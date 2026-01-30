@@ -33,7 +33,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ```bash
 # Frontend
-cd frontend && npm run lint
+cd frontend && ni lint
 
 # Backend
 cd backend && golangci-lint run

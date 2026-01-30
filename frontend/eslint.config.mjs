@@ -1,18 +1,51 @@
-import { defineConfig, globalIgnores } from "eslint/config";
+import antfu from "@antfu/eslint-config";
+import tailwindcss from "eslint-plugin-better-tailwindcss";
+import pluginQuery from "@tanstack/eslint-plugin-query";
+import sonarjs from "eslint-plugin-sonarjs";
 import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
 
-const eslintConfig = defineConfig([
+export default antfu(
+  {
+    react: {
+      reactCompiler: false,
+      overrides: {
+        "react/no-context-provider": "off",
+        "react/no-forward-ref": "off",
+        "react/no-use-context": "off",
+        "react-hooks/set-state-in-effect": "off",
+      },
+    },
+    nextjs: true,
+    ignores: ["public/**", ".next/**", "out/**", "build/**", "next-env.d.ts"],
+    typescript: {
+      overrides: {
+        "ts/consistent-type-definitions": ["error", "type"],
+        "ts/no-explicit-any": "error",
+      },
+    },
+    test: {
+      overrides: {
+        "test/prefer-lowercase-title": "off",
+      },
+    },
+    stylistic: {
+      overrides: {
+        "antfu/top-level-function": "off",
+      },
+    },
+  },
+  {
+    rules: {
+      "node/prefer-global/process": "off",
+    },
+  },
   ...nextVitals,
-  ...nextTs,
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
-]);
-
-export default eslintConfig;
+  ...pluginQuery.configs["flat/recommended"],
+  ...tailwindcss.configs.recommended,
+  {
+    rules: {
+      "better-tailwindcss/enforce-consistent-class-order": "warn",
+      "better-tailwindcss/enforce-shorthand-classes": "warn",
+    },
+  },
+);

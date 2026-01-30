@@ -1,7 +1,6 @@
 import antfu from "@antfu/eslint-config";
 import tailwindcss from "eslint-plugin-better-tailwindcss";
 import pluginQuery from "@tanstack/eslint-plugin-query";
-import sonarjs from "eslint-plugin-sonarjs";
 import nextVitals from "eslint-config-next/core-web-vitals";
 
 export default antfu(

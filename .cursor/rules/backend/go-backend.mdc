@@ -1,5 +1,5 @@
 ---
-globs: .go,.mod
+globs: .go
 alwaysApply: false
 ---
 

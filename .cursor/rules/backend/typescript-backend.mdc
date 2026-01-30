@@ -3,6 +3,10 @@ globs: .ts,.json
 alwaysApply: false
 ---
 
+- **原則**
+    frontend/eslint.config.mjs に準拠したコードのみ生成する。
+    以下の行為を禁止する。"状態遷移ロジック（例：RenderJob の queued→running の判断）、リトライ/優先度/DLQ 等のジョブ制御、複数テーブルまたぐ複雑な整合性をここで担保する"
+
 - **対象範囲**
     役割: CRUD / 認証 / 署名URL / DBメタデータ操作
     非対象: ジョブ制御、状態遷移、AIパイプライン、動画レンダ制御（→ Go/Python）
@@ -12,11 +16,6 @@ alwaysApply: false
     Supabase Auth/OAuth/Session まわり
     Storage（R2/R2互換）への 署名URL発行（または委譲）
     画面表示に必要な メタデータ整形（薄い変換）
-
-- **禁止行為**
-    状態遷移ロジック（例：RenderJob の queued→running の判断）
-    リトライ/優先度/DLQ 等のジョブ制御
-    複数テーブルまたぐ複雑な整合性をここで担保する
 
 - **API設計ルール**
     ルート構成は app/api/v1/**/route.ts を基本とする。

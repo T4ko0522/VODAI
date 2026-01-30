@@ -1,0 +1,61 @@
+---
+globs: .tsx,.jsx,.css
+alwaysApply: false
+---
+
+- **原則**
+    **描画・入力・状態管理（UI都合）**に集中する
+    API からのデータ整形も「表示に必要な最小限」のみに留める
+    使われる場所が 2 箇所未満なら共通化しない
+    共通化するなら「用途・責務・依存」をコメントで明示する
+
+- **コンポーネント設計**
+    Page（Route）: 画面の組み立て。大きな状態や取得を持つのはここ
+    Container（feature component）: API/状態を持って UI を組み立てる
+    Presentational（UI component）: props だけで描画。副作用なし
+    ui/（shadcn/ui）: は自由に改造して構わない。
+    data, info, obj のような曖昧 props 名は禁止
+    boolean は isOpen, canEdit のように 状態が読める名前
+    コールバックは onClose, onSubmit のように イベント名で統一
+    useEffect は最小限。データ変換や計算を useEffect に押し込まない
+    描画から導ける値 は state にしない（派生 state を持たない）
+
+- **Next.jsルール**
+    デフォルトは Server Component
+    以下が必要なときだけ use client、"ブラウザ API（localStorage 等）インタラクション（フォーム、ドラッグ、ショートカット）、Remotion プレビュー（クライアント実行）
+    Page で取得して Container に渡す（可能な範囲で）
+    Client 側取得が必要な場合でも、取得ロジックを UI 部品に散らさない（Container に閉じる）
+
+- **状態管理ルール**
+    同じ情報を複数 state に持たない
+    モーダル開閉など UI state は「最も近い親」で持つ
+    loading / error / success を明示し、描画分岐を固定化する
+    "とりあえず null チェック" の連鎖は禁止
+
+- **アクセシビリティ**
+    button には適切な type を付ける（フォーム事故防止）
+    アイコンのみボタンには aria-label
+    フォーカスリングを消さない（shadcn標準を維持）
+    Dialog/Popover/Dropdown のトリガーとラベルを適切に
+
+- **パフォーマンス・レンダリング**
+    先に memo/useMemo/useCallback を乱用しない（必要になってから）
+    リストは key を安定させる（index key 原則禁止）
+    高頻度更新（タイムライン/プレビュー）は、更新範囲を局所化する
+
+- **CSS、レイアウト規約**
+    レイアウトは Tailwind のユーティリティを基本
+    コンポーネント内部に 画面全体前提 の CSS を持ち込まない
+    余白・サイズは design token（spacing scale）から逸脱しない
+
+- **shadcn/ui 運用ルール**
+    uiコンポーネントは直接改造しない
+    components/ui/* はベンダーとして扱う
+    挙動変更したい場合は Wrapper コンポーネントを作る
+
+-**Tailwind の書き方**
+    className は意味のまとまりで整理する（レイアウト/余白/文字/色）
+    同じ className の塊を 3 回以上書くなら共通化を検討（早すぎる共通化はNG）
+    Variant の統一
+    ボタン・バッジ等の variant は shadcn の流儀に寄せる
+    新 variant 追加は「全体設計」に影響するため、勝手に増やさない

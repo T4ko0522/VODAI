@@ -4,7 +4,7 @@
 
 Remotion を軸に **React コード**で動画編集を行う Web アプリケーション。簡単な編集は **React コードのプリセット**を適用し、高度な編集はコードエディタや AI 生成で行う。
 
-ユーザーは LLM と対話しながら編集意図を伝え、**AI コーディングエージェント（Claude API）**が Remotion 用 React コードを生成（またはプリセット適用）する。対話履歴や編集の採用/却下から **ユーザーの好み（編集嗜好）をメモリとして蓄積**し、継続利用で提案品質を改善する。
+ユーザーは LLM と対話しながら編集意図を伝え、**AI コーディングエージェント**が Remotion 用 React コードを生成（またはプリセット適用）する。対話履歴や編集の採用/却下から **ユーザーの好み（編集嗜好）をメモリとして蓄積**し、継続利用で提案品質を改善する。
 
 ## 技術選定
 
@@ -25,14 +25,7 @@ Remotion を軸に **React コード**で動画編集を行う Web アプリケ�
 ### 開発
 
 ```bash
-# Frontend
-cd frontend && npm run dev
-
-# Backend (Go)
-cd backend && go run ./src
-
-# AI Worker (Python)
-cd worker && python -m src.main
+./dev.ps1
 ```
 
 ### Lint

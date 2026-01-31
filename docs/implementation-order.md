@@ -7,9 +7,12 @@ design.md に基づく推奨実装順序。依存関係を考慮し、段階的�
 ## Phase 1: 基盤インフラ
 
 ### 1.1 外部サービスセットアップ
-- [ ] Supabase プロジェクト作成（DB + Auth）
-- [ ] Cloudflare R2 バケット作成
-- [ ] Redis インスタンス準備（マネージド推奨）
+- [x] Supabase プロジェクト作成（DB + Auth）
+- [x] Cloudflare R2 バケット作成
+- [x] Redis インスタンス準備（マネージド推奨）
+
+* Redis, Cloudflareは今後継続的に利用するか分かりません。
+* 今後はRedis, MinlOをセルフホスティングするかもしれません。
 
 ### 1.2 DBスキーマ設計・作成
 - [ ] User テーブル

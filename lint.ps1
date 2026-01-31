@@ -46,8 +46,8 @@ while ($true) {
 
 switch ($selected) {
     0 {
-        Set-Location "$root\frontend"
-        try { npm run lint } finally { Set-Location $root }
+        Push-Location "$root\frontend"
+        try { npm run lint } finally { Pop-Location }
     }
     1 {
         Set-Location "$root\backend"

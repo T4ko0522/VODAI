@@ -39,3 +39,8 @@ alwaysApply: false
 
 - **テスト規約**
     time.Sleep 依存の flaky テストは禁止
+
+- **コード生成ルール**
+    生成前に「この変更が引っかかる linter」を想定し、回避する形で書く
+    HTTP・ファイル・DB など close/ctx/err は必ずテンプレ化して漏れを防ぐ
+    例外的な実装（nolint/非推奨/危険なI/O）は、理由と影響範囲を必ず残す

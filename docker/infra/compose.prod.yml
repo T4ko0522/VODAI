@@ -1,0 +1,6 @@
+services:
+  redis:
+    restart: unless-stopped
+
+  minio:
+    restart: unless-stopped

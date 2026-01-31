@@ -1,7 +1,6 @@
 import antfu from "@antfu/eslint-config";
 import tailwindcss from "eslint-plugin-better-tailwindcss";
 import pluginQuery from "@tanstack/eslint-plugin-query";
-import nextVitals from "eslint-config-next/core-web-vitals";
 
 export default antfu(
   {
@@ -15,7 +14,7 @@ export default antfu(
       },
     },
     nextjs: true,
-    ignores: ["public/**", ".next/**", "out/**", "build/**", "next-env.d.ts"],
+    ignores: ["public/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "src/components/ui/**", "node_modules/**", "*.mjs"],
     typescript: {
       overrides: {
         "ts/consistent-type-definitions": ["error", "type"],
@@ -38,9 +37,8 @@ export default antfu(
       "node/prefer-global/process": "off",
     },
   },
-  ...nextVitals,
   ...pluginQuery.configs["flat/recommended"],
-  ...tailwindcss.configs.recommended,
+  tailwindcss.configs.recommended,
   {
     rules: {
       "better-tailwindcss/enforce-consistent-class-order": "warn",

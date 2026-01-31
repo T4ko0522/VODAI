@@ -40,6 +40,11 @@ export default antfu(
   ...pluginQuery.configs["flat/recommended"],
   tailwindcss.configs.recommended,
   {
+    settings: {
+      "better-tailwindcss": {
+        entryPoint: "src/app/globals.css",
+      },
+    },
     rules: {
       "better-tailwindcss/enforce-consistent-class-order": "warn",
       "better-tailwindcss/enforce-shorthand-classes": "warn",

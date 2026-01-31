@@ -1,0 +1,47 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: vodai-redis
+    command: >
+      sh -c '
+        exec redis-server /usr/local/etc/redis/redis.conf
+        --requirepass "$${REDIS_PASSWORD}"
+      '
+    volumes:
+      - redis-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - vodai-internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: vodai-minio
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    networks:
+      - vodai-internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/ready >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  vodai-internal:
+    name: vodai-internal
+    driver: bridge
+
+volumes:
+  redis-data:
+  minio-data:

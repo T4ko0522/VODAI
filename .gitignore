@@ -8,8 +8,9 @@ Thumbs.db
 # envoronment variables
 .env
 .env.local
+.env.development
 .env.dev
-.env.prod
+.env.production
 .env.test
 
 # backend

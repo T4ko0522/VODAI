@@ -25,7 +25,7 @@ design.md に基づく推奨実装順序。依存関係を考慮し、段階的�
 ## Phase 2: 認証・ユーザー管理
 
 ### 2.1 Next.js プロジェクト初期化
-- [ ] Next.js + TypeScript + TailwindCSS + shadcn/ui セットアップ
+- [x] Next.js + TypeScript + TailwindCSS + shadcn/ui セットアップ
 - [ ] Supabase SDK 統合
 
 ### 2.2 認証機能
@@ -78,6 +78,10 @@ design.md に基づく推奨実装順序。依存関係を考慮し、段階的�
 ---
 
 ## Phase 5: Go Backend（ジョブ管理）
+
+MEMO
+https://github.com/minio/minio-go  
+https://github.com/redis/go-redis
 
 ### 5.1 Go プロジェクト初期化
 - [ ] Go モジュール構成

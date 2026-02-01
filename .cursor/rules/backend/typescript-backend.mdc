@@ -14,7 +14,7 @@ alwaysApply: false
 - **Next.js Backend は「CRUD」だけ**
     DBの Create/Read/Update/Delete
     Supabase Auth/OAuth/Session まわり
-    Storage（R2/R2互換）への 署名URL発行（または委譲）
+    Storage（MinIO）への 署名URL発行（または委譲）
     画面表示に必要な メタデータ整形（薄い変換）
 
 - **API設計ルール**

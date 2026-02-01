@@ -18,7 +18,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 | AI Coding Agent | Claude API |
 | GPU / レンダ | Vast.ai |
 | DB | Supabase Postgres |
-| Storage | Cloudflare R2 |
+| Storage | MinIO |
 | Queue | Redis |
 
 ## 実行コマンド

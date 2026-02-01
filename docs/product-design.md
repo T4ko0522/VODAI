@@ -49,7 +49,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * **AI Coding Agent**: Claude API（Remotion React生成）
 * **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）
 * **DB**: Supabase Postgres（Auth + アプリDB）
-* **Storage**: Cloudflare R2（動画素材/生成物）
+* **Storage**: MinIO（動画素材/生成物）
 * **Queue**: Redis（ジョブキュー/イベント）
 
 ---
@@ -71,7 +71,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * Supabase SDKで以下を担当（原則CRUD）
 
   * ユーザー/プロジェクト/アセット/ジョブメタデータ
-  * R2署名URL発行（もしくはその委譲）
+  * MinIO署名URL発行（もしくはその委譲）
   * 認証関連（Signup/Signin/OAuth/Reset）
 * ルール：**基本はCRUDのみ**（ビジネスロジックはGo/Python側へ寄せる）
 
@@ -113,7 +113,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * PreferenceProfile（嗜好プロファイル）
 * Usage（API使用量/課金）
 
-### 5.2 ストレージ（R2）キー設計案
+### 5.2 ストレージ（MinIO）キー設計案
 
 * `raw/{userId}/{projectId}/{assetId}/original.mp4`
 * `proxy/{userId}/{projectId}/{assetId}/preview.mp4`（プレビュー軽量版）
@@ -144,7 +144,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ### 7.1 ユーザー作業フロー（編集ループ）
 
-1. ユーザーが素材アップロード（R2）
+1. ユーザーが素材アップロード（MinIO）
 2. プロジェクト作成、素材登録（DB）
 3. 編集画面でプレビュー（Remotion）
 4. LLMへ指示（「こう編集して」）
@@ -167,7 +167,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 1. RenderJob作成（queued）
 2. Redisにジョブ投入
 3. Go workerが取得し、Vastレンダワーカーへ依頼
-4. Remotion SSRでレンダ → outputをR2に保存
+4. Remotion SSRでレンダ → outputをMinIOに保存
 5. DB更新（done + outputURL）
 
 ---
@@ -262,7 +262,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 * Auth：Supabase（OAuth含む）
 * RLS：ユーザー毎のデータ分離
-* R2：署名URLで限定公開（期限付き）
+* MinIO：署名URLで限定公開（期限付き）
 * 生成コード/テンプレ：安全境界の明確化（Trusted/Untrustedの区別を将来設計に含める）
 * レート制限：LLM/エクスポート APIは必須（濫用対策）
 * 監査ログ：ジョブ実行履歴、生成物、エラー
@@ -287,7 +287,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * Vast.ai：レンダ/AI処理用（必要時スケール）
 * Redis：マネージド
 * Supabase：DB/Auth
-* R2：素材/生成物
+* MinIO：素材/生成物
 
 ---
 

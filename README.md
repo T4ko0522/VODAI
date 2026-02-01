@@ -26,18 +26,12 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ### 開発
 
 ```bash
+# front, back, worker実行ショートカット
 ./dev.ps1
-```
 
-### Lint
+# 開発用dockerショートカット
+./dcr-dev.ps1
 
-```bash
-# Frontend
-cd frontend && ni lint
-
-# Backend
-cd backend && golangci-lint run
-
-# Worker
-cd worker && flake8
+# lint実行ショートカット
+./lint.ps1
 ```

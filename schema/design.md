@@ -9,7 +9,7 @@
 * `profiles (1)` ── `projects (N)`
 * `projects (1)` ── `assets (N)`
 * `assets (1)` ── `transcripts (0..1)` ── `subtitle_segments (N)`
-* `projects (1)` ── `code_artifacts (N)` / `edit_plans (N)`
+* `projects (1)` ── `code_artifacts (N)` / `edit_plans (1)`
 * `projects (1)` ── `render_jobs (N)` ── `render_outputs (0..N)`
 * `profiles (1)` ── `preference_profiles (1..N)`（粒度を `user` / `project` にできる）
 
@@ -140,8 +140,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 * `id uuid pk`
 * `user_id uuid not null`
-* `project_id uuid not null`
-* `name text not null default 'main'`（複数ブランチ用）
+* `project_id uuid not null unique`（1 project : 1 edit_plan）
 * `active_code_artifact_id uuid null`
 * `active_preset_artifact_id uuid null`
 * `active_subtitle_srt_key text null`
@@ -149,17 +148,12 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 * `created_at / updated_at`
 * `is_active boolean not null default true`
 
-**unique**
-
-* `(project_id, name)` unique
-
 **index**
 
 * `(project_id, is_active)`
 
 ---
 
-# FIXME
 ### 7 > code_artifacts（Remotion Reactコード/プリセット/差分）
 
 DBにTSX本文を入れるかは悩みどころですが、初期は入れて良いです（後でminioに移してもよい）。
@@ -168,12 +162,14 @@ DBにTSX本文を入れるかは悩みどころですが、初期は入れて良
 * `user_id uuid not null`
 * `project_id uuid not null`
 * `kind code_kind not null`
-* `format artifact_format not null default 'tsx'`
+* `format artifact_format not null`
 * `title text`
-* `content text null`（小さければDB、重ければminio）
 * `object_key text null`（bundle.zipなど）
+* `bytes bigint not null`
+* `etag text null`
+* `sha256 text null`
 * `source text null`（`llm:claude` / `manual`）
-* `hash text null`（差分比較やキャッシュ）
+* `parent_id uuid null`
 * `created_at / updated_at`
 
 **index**
@@ -234,32 +230,33 @@ Go主導の状態遷移をDBで追う。
 
 ---
 
-# TODO
 ### 10 > preference_profiles（嗜好メモリ）
-
-「学習」ではなく構造化保存。粒度は2案：
-
-* **A: user単位だけ**（シンプル）
-* **B: user + project単位**（プロジェクトごとの作風を許容）
-
-テーブル案：
 
 * `id uuid pk`
 * `user_id uuid not null`
 * `scope text not null`（`user|project`）
-* `project_id uuid null`
-* `profile jsonb not null default '{}'`（字幕/テンポ/演出/画面）
-* `updated_from text null`（`chat|accept_reject|manual`）
+* `project_id uuid null`（scope='project' のとき必須）
+* `title text not null`（箇条書きの1行）
+* `content text not null`（詳細。短文でもOK）
+* `tags text[] not null default '{}'`（UIフィルタ用）
+* `key text null`（構造化キー。例：subtitle.font_family / editing.pace）
+* `value jsonb null`（構造化値。例："Noto Sans JP" / { "pace": "fast" }）
+* `weight real not null default 1.0`（強さ/優先度）
+* `source text not null`（`chat|accept_reject|manual|system`）
+* `evidence jsonb not null default '{}'`（会話IDや操作履歴など）
+* `is_deleted boolean not null default false`
+* `deleted_at timestamptz null`
 * `created_at / updated_at`
 
-**unique**
+**constraints**
 
-* `(user_id, scope, project_id)` unique（project scope時は project_id必須運用）
+* `scope` は `('user','project')`
+* `scope='project'` の場合 `project_id IS NOT NULL`
+* `weight > 0`（0〜でも良いが、まずは正で）
 
 ---
 
 ### 11 > usage_events（課金/使用量・監査の素）
-
 
 * `id uuid pk`
 * `user_id uuid not null`
@@ -314,12 +311,3 @@ Go主導の状態遷移をDBで追う。
 7. `code_artifacts` → `edit_plans`
 8. `preference_profiles`
 9. `usage_events` / `audit_logs`
-
----
-
-## 設計の確認ポイント（ここだけ先に決めるとブレない）
-
-* **Transcriptは「assetごとに1つ」で固定する？**（Yesなら `asset_id unique`）
-* **EditPlanはブランチを持つ？**（`name` で複数を許すか）
-* **CodeArtifactの本文をDBに入れる？**（初期はDBでOK、肥大化したらminio）
-* **Preferenceの粒度**（userのみ / projectまで）

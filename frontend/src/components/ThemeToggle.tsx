@@ -1,5 +1,5 @@
 "use client";
-import clsx from "clsx";
+
 import { MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 
@@ -10,10 +10,7 @@ export const ThemeToggle = () => {
   return (
     <button
       aria-label="Toggle theme"
-      className={clsx(
-        "rounded-md p-2 transition",
-        isDark ? "bg-slate-800 text-white" : "bg-slate-200 text-black",
-      )}
+      className="rounded-md p-2 transition bg-muted text-foreground hover:bg-muted/80"
       onClick={() => setTheme(isDark ? "light" : "dark")}
     >
       {isDark ? <MoonIcon /> : <SunIcon />}

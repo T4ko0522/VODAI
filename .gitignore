@@ -4,6 +4,8 @@ Thumbs.db
 .temp/
 *.pem
 *.log
+.cursorrules
+.claude
 
 # envoronment variables
 .env

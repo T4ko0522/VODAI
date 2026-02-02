@@ -15,8 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useDeleteUser } from "../api/v1/users/[userId]/swr";
-import { useUsers } from "../api/v1/users/swr";
+import { useDeleteUser } from "../../api/v1/users/[userId]/swr";
+import { useUsers } from "../../api/v1/users/swr";
 
 /* ============================
    ErrorBoundary

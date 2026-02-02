@@ -47,7 +47,7 @@ while ($true) {
 switch ($selected) {
     0 {
         Set-Location "$root\frontend"
-        try { npm run dev } finally { Set-Location $root }
+        try { pnpm run dev } finally { Set-Location $root }
     }
     1 {
         Set-Location "$root\backend"

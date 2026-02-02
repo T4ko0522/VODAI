@@ -37,6 +37,8 @@ export default antfu(
     stylistic: {
       overrides: {
         "antfu/top-level-function": "off",
+        "style/quotes": ["error", "double"],
+        "style/semi": ["error", "always"],
       },
     },
   },

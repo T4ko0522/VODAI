@@ -6,6 +6,7 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { GitHubIcon, GoogleIcon } from "@/components/icons/oauth";
+import { Ripple } from "@/components/ripple";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -165,38 +166,40 @@ export default function SigninPage() {
             )}
           </div>
 
-          <Button
-            type="submit"
-            disabled={submitPhase !== "idle"}
-            className="relative w-full overflow-hidden"
-          >
-            <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
-              <span
-                className={
-                  submitPhase === "exiting"
-                    ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
-                    : submitPhase === "loading"
-                      ? "block w-full translate-x-full"
-                      : "block w-full"
-                }
-                onAnimationEnd={handleExitingAnimationEnd}
-              >
-                ログイン
-                {" "}
-                <ArrowRight size={16} className="inline-block align-middle" />
+          <Ripple className="w-full">
+            <Button
+              type="submit"
+              disabled={submitPhase !== "idle"}
+              className="relative w-full overflow-hidden"
+            >
+              <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
+                <span
+                  className={
+                    submitPhase === "exiting"
+                      ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
+                      : submitPhase === "loading"
+                        ? "block w-full translate-x-full"
+                        : "block w-full"
+                  }
+                  onAnimationEnd={handleExitingAnimationEnd}
+                >
+                  ログイン
+                  {" "}
+                  <ArrowRight size={16} className="inline-block align-middle" />
+                </span>
+                <span
+                  className={
+                    submitPhase === "loading"
+                      ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
+                      : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
+                  }
+                >
+                  <span className="mr-2 animate-spin">⟳</span>
+                  処理中...
+                </span>
               </span>
-              <span
-                className={
-                  submitPhase === "loading"
-                    ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
-                    : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
-                }
-              >
-                <span className="mr-2 animate-spin">⟳</span>
-                処理中...
-              </span>
-            </span>
-          </Button>
+            </Button>
+          </Ripple>
 
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
@@ -210,14 +213,18 @@ export default function SigninPage() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Button type="button" variant="outline" className="w-full">
-              <GoogleIcon className="mr-2 size-5" />
-              Googleでログイン
-            </Button>
-            <Button type="button" variant="outline" className="w-full">
-              <GitHubIcon className="mr-2 size-5" />
-              GitHubでログイン
-            </Button>
+            <Ripple className="w-full">
+              <Button type="button" variant="outline" className="w-full">
+                <GoogleIcon className="mr-2 size-5" />
+                Googleでログイン
+              </Button>
+            </Ripple>
+            <Ripple className="w-full">
+              <Button type="button" variant="outline" className="w-full">
+                <GitHubIcon className="mr-2 size-5" />
+                GitHubでログイン
+              </Button>
+            </Ripple>
           </div>
         </form>
 

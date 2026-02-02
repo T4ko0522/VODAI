@@ -15,8 +15,9 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [showRequiredErrors, setShowRequiredErrors] = useState(false);
+  /** 送信ボタンアニメーション: idle → 右へ抜ける(exiting) → 左から入る(loading) */
+  const [submitPhase, setSubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
   // const router = useRouter();
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
@@ -47,9 +48,19 @@ export default function SignupPage() {
       return;
     }
     setShowRequiredErrors(false);
-    setIsLoading(true);
-    // TODO: サインアップ API 呼び出し
-    setIsLoading(false);
+    setSubmitPhase("exiting");
+  }
+
+  /** 右へ抜けるアニメーション終了 → 左からローディング表示へ */
+  function handleExitingAnimationEnd() {
+    if (submitPhase !== "exiting") {
+      return;
+    }
+    setSubmitPhase("loading");
+    // TODO: サインアップ API 呼び出し。完了時に setSubmitPhase("idle");
+    setTimeout(() => {
+      // setSubmitPhase("idle");
+    }, 2000);
   }
 
   const asteriskClass = (value: string) =>
@@ -263,22 +274,39 @@ export default function SignupPage() {
             </p>
           </div>
 
-          <Button type="submit" disabled={isLoading} className="w-full">
-            {isLoading
-              ? (
-                  <>
-                    <span className="mr-2 animate-spin">⟳</span>
-                    {" "}
-                    処理中...
-                  </>
-                )
-              : (
-                  <>
-                    アカウントを作成
-                    {" "}
-                    <ArrowRight size={16} />
-                  </>
-                )}
+          <Button
+            type="submit"
+            disabled={submitPhase !== "idle"}
+            className="relative w-full overflow-hidden"
+          >
+            <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
+              {/* レイヤ1: アカウントを作成 → クリックで右へ抜ける (easeOutCubic)。loading 中は右に隠したまま */}
+              <span
+                className={
+                  submitPhase === "exiting"
+                    ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
+                    : submitPhase === "loading"
+                      ? "block w-full translate-x-full"
+                      : "block w-full"
+                }
+                onAnimationEnd={handleExitingAnimationEnd}
+              >
+                アカウントを作成
+                {" "}
+                <ArrowRight size={16} className="inline-block align-middle" />
+              </span>
+              {/* レイヤ2: 左から入る 処理中... (easeOutCubic) */}
+              <span
+                className={
+                  submitPhase === "loading"
+                    ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
+                    : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
+                }
+              >
+                <span className="mr-2 animate-spin">⟳</span>
+                処理中...
+              </span>
+            </span>
           </Button>
 
           <div className="relative my-6">
@@ -307,17 +335,17 @@ export default function SignupPage() {
         <p className="text-center text-xs font-light text-foreground">
           アカウントを作成することで、
           <Link
-            href="/terms-privacy"
+            href="/terms"
             className="text-primary/80 hover:text-primary"
           >
             利用規約
           </Link>
           に同意したことになります。プライバシーについての詳細は
           <Link
-            href="/terms-privacy"
+            href="/privacy"
             className="text-primary/80 hover:text-primary"
           >
-            利用規約とプライバシーポリシー
+            プライバシーポリシー
           </Link>
           をご覧ください。
         </p>

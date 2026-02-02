@@ -158,3 +158,19 @@
     transform: translate(6%, -8%);
   }
 }
+
+/* ボタン: 右へ抜ける (easeOutCubic) */
+@keyframes slide-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* ボタン: 左から入る (easeOutCubic) */
+@keyframes slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}

@@ -41,10 +41,10 @@ jobs:
               - 'worker/**'
 
   # ============================================================
-  # Frontend Lint
+  # Frontend (Lint + Build)
   # ============================================================
-  lint_frontend:
-    name: Lint Frontend
+  frontend:
+    name: Frontend
     needs: detect_changes
     if: needs.detect_changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -72,6 +72,9 @@ jobs:
 
       - name: Run ESLint
         run: pnpm lint
+
+      - name: Build Next.js
+        run: pnpm build
 
   # ============================================================
   # Backend Lint
@@ -128,38 +131,3 @@ jobs:
       - name: Run flake8
         run: flake8 .
 
-  # ============================================================
-  # Frontend Compile (Build)
-  # ============================================================
-  compile_frontend:
-    name: Compile Frontend
-    needs: [detect_changes, lint_frontend]
-    if: |
-      always() &&
-      needs.detect_changes.outputs.frontend == 'true' &&
-      (needs.lint_frontend.result == 'success' || needs.lint_frontend.result == 'skipped')
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Build Next.js
-        run: pnpm build

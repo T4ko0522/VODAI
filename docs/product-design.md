@@ -43,8 +43,13 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ## 3.1 技術スタック
 
-* **Frontend**: Next.js, TypeScript, TailwindCSS, shadcn/ui
+* **Frontend**: Next.js, TypeScript, TailwindCSS, Radix UI (shadcn/ui)
+  * **状態管理/フェッチ**: SWR
+  * **バリデーション**: Zod
+  * **アニメーション**: framer-motion, GSAP
 * **Backend**: Next.js（CRUD/API）, Go（ジョブ管理/並列/レンダ制御）
+  * **ORM**: Prisma（PostgreSQL adapter）
+  * **API仕様**: OpenAPI + openapi-typescript
 * **AI Worker**: Python（対話制御、Whisper文字起こし）
 * **AI Coding Agent**: Claude API（Remotion React生成）
 * **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）

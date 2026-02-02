@@ -47,19 +47,29 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 
 ### 2.1 Next.js プロジェクト初期化
 - [x] Next.js + TypeScript + TailwindCSS + shadcn/ui セットアップ
-- [ ] Supabase SDK 統合
+- [x] Supabase SDK 統合（`@supabase/ssr`, `@supabase/supabase-js`）
+- [x] Prisma ORM 統合（`@prisma/client`, `@prisma/adapter-pg`）
+- [x] SWR 統合（データフェッチング）
+- [x] Zod 統合（バリデーション）
+- [x] OpenAPI 型生成（`openapi-typescript`, `openapi-fetch`）
 
 ### 2.2 認証機能
-- [ ] SignUp / SignIn ページ
+- [ ] SignUp / SignIn ページ（スキャフォールド済み）
 - [ ] Password Reset
 - [ ] Google OAuth / GitHub OAuth
-- [ ] 認証ミドルウェア
+- [x] 認証ミドルウェア（Bearer Token検証）
 
 **成果物**: ログイン可能なWebアプリ基盤
 
 ---
 
 ## Phase 3: コアCRUD（Next.js Backend）
+
+### 3.0 API基盤（追加）
+- [x] API Route構造（`/api/v1/`）
+- [x] API共通ライブラリ（auth, prisma, apiLogger）
+- [x] エラーレスポンススキーマ
+- [x] SWRフック統合パターン
 
 ### 3.1 プロジェクト管理
 - [ ] プロジェクト CRUD API

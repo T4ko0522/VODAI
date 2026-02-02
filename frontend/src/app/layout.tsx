@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { ExampleHeader } from "@/components/Headers/ExampleHeader";
+import { Geist_Mono, Noto_Sans_JP } from "next/font/google";
 import SWRProvider from "@/components/providers/SWRProvider";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const notoSansJP = Noto_Sans_JP({
+  variable: "--font-sans-jp",
   subsets: ["latin"],
+  weight: ["400", "500", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -29,17 +29,14 @@ export default function RootLayout({
     <html
       lang="ja"
       className={`
-        ${geistSans.variable}
+        ${notoSansJP.variable}
         ${geistMono.variable}
       `}
       suppressHydrationWarning
     >
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <SWRProvider>
-            <ExampleHeader />
-            <main className="mx-auto max-w-5xl px-6 pt-20">{children}</main>
-          </SWRProvider>
+          <SWRProvider>{children}</SWRProvider>
         </ThemeProvider>
       </body>
     </html>

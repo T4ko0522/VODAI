@@ -14,7 +14,15 @@ export default antfu(
       },
     },
     nextjs: true,
-    ignores: ["public/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "src/components/ui/**", "node_modules/**", "*.mjs"],
+    ignores: [
+      "node_modules/**",
+      ".next/**",
+      "out/**",
+      "build/**",
+      "next-env.d.ts",
+      "src/components/ui/**",
+      "*.mjs",
+    ],
     typescript: {
       overrides: {
         "ts/consistent-type-definitions": ["error", "type"],

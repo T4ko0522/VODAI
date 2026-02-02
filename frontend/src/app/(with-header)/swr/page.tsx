@@ -243,7 +243,7 @@ export default function SWRPage() {
   }, [deleteUserId]);
 
   // 編集ダイアログ用 state
-  const [editingUser, setEditingUser] = useState<User | null>(null);
+  // const [editingUser, setEditingUser] = useState<User | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -255,7 +255,7 @@ export default function SWRPage() {
 
   /* --- ハンドラ --- */
   const handleEdit = (user: User) => {
-    setEditingUser(user);
+    // setEditingUser(user);
     setName(user.name);
     setEmail(user.email);
     setIsDialogOpen(true);
@@ -276,43 +276,43 @@ export default function SWRPage() {
     }
   };
 
-  const handleSave = async () => {
-    if (!editingUser)
-      return;
-    try {
-      // // const updatedUser = await updateUser(editingUser.id.toString(), {
-      // //   name,
-      // //   email,
-      // // });
-      // // mutate(
-      // //   (current) =>
-      // //     current?.map((u) => (u.id === updatedUser.id ? updatedUser : u)),
-      // //   {
-      // //     revalidate: true,
-      // //   }
-      // // );
-      // setIsDialogOpen(false);
-      // setEditingUser(null);
-    }
-    catch (error) {
-      // eslint-disable-next-line no-alert
-      alert("Failed to update user");
-    }
-  };
+  // const handleSave = async () => {
+  //   if (!editingUser)
+  //     return;
+  //   try {
+  //     const updatedUser = await updateUser(editingUser.id.toString(), {
+  //       name,
+  //       email,
+  //     });
+  //     mutate(
+  //       (current) =>
+  //         current?.map((u) => (u.id === updatedUser.id ? updatedUser : u)),
+  //       {
+  //         revalidate: true,
+  //       }
+  //     );
+  //     setIsDialogOpen(false);
+  //     setEditingUser(null);
+  //   }
+  //   catch (error) {
+  //     // eslint-disable-next-line no-alert
+  //     alert("Failed to update user");
+  //   }
+  // };
 
-  const handleAddUser = async () => {
-    try {
-      // const newUser = await addUser({ name: addName, email: addEmail });
-      // mutate((current) => [...(current || []), newUser], { revalidate: true });
-      // setIsAddDialogOpen(false);
-      // setAddName("");
-      // setAddEmail("");
-    }
-    catch (error) {
-      // eslint-disable-next-line no-alert
-      alert("Failed to add user");
-    }
-  };
+  // const handleAddUser = async () => {
+  //   try {
+  //     // const newUser = await addUser({ name: addName, email: addEmail });
+  //     // mutate((current) => [...(current || []), newUser], { revalidate: true });
+  //     // setIsAddDialogOpen(false);
+  //     // setAddName("");
+  //     // setAddEmail("");
+  //   }
+  //   catch (error) {
+  //     // eslint-disable-next-line no-alert
+  //     alert("Failed to add user");
+  //   }
+  // };
 
   const handleReset = () => mutate();
 
@@ -358,7 +358,7 @@ export default function SWRPage() {
           </div>
           <DialogFooter>
             <Button onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave}>Save</Button>
+            {/* <Button onClick={handleSave}>Save</Button> */}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -389,7 +389,7 @@ export default function SWRPage() {
           </div>
           <DialogFooter>
             <Button onClick={() => setIsAddDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleAddUser}>Add</Button>
+            {/* <Button onClick={handleAddUser}>Add</Button> */}
           </DialogFooter>
         </DialogContent>
       </Dialog>

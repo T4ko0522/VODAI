@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { users } from "@/services/UserService";
 
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   // Return the list of users as JSON
   return NextResponse.json(users);
 }
@@ -25,6 +25,6 @@ export async function POST(request: NextRequest) {
   };
   users.push(newUser);
 
-  console.log(users);
+  // console.log(users);
   return NextResponse.json(newUser, { status: 201 });
 }

@@ -57,6 +57,7 @@ export default antfu(
     },
     rules: {
       "better-tailwindcss/enforce-consistent-class-order": "warn",
+      "better-tailwindcss/enforce-consistent-line-wrapping": "off",
       "better-tailwindcss/enforce-shorthand-classes": "warn",
     },
   },

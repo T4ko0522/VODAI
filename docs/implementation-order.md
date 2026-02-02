@@ -54,7 +54,7 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 - [x] OpenAPI 型生成（`openapi-typescript`, `openapi-fetch`）
 
 ### 2.2 認証機能
-- [ ] SignUp / SignIn ページ（スキャフォールド済み）
+- [x] SignUp / SignIn ページ（スキャフォールド済み）
 - [ ] Password Reset
 - [ ] Google OAuth / GitHub OAuth
 - [x] 認証ミドルウェア（Bearer Token検証）

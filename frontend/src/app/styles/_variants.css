@@ -1,0 +1,2 @@
+/* ダークモード variant 定義 */
+@custom-variant dark (&:is(.dark *));

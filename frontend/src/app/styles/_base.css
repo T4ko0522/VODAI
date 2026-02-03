@@ -1,0 +1,17 @@
+/*
+ * テキスト色（ライト/ダーク対応）
+ * - text-foreground: 本文・見出し（ライト=濃い色、ダーク=明るい色）
+ * - text-muted-foreground: ラベル・補足・ヒント（両モードで適度なコントラスト）
+ * - text-primary: リンク・アクション・強調
+ * - text-primary-foreground: primary 背景の上に載せる文字（ボタン内など）
+ * - text-input-foreground: 入力欄の通常テキスト（ライト=黒、ダーク=白）
+ * - placeholder:text-input-placeholder: 入力欄のプレースホルダー（少し薄い）
+ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}

@@ -1,0 +1,38 @@
+/* 装飾用のゆっくり浮遊アニメーション */
+@keyframes float {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(6%, -8%);
+  }
+}
+
+/* ボタン: 右へ抜ける (easeOutCubic) */
+@keyframes slide-out-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* ボタン: 左から入る (easeOutCubic) */
+@keyframes slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* 波紋: クリック位置から広がりフェードアウト */
+@keyframes ripple {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-ripple {
+  animation: ripple 0.6s ease-out forwards;
+}

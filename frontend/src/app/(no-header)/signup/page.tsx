@@ -17,6 +17,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showRequiredErrors, setShowRequiredErrors] = useState(false);
+  const [signupError, setSignupError] = useState("");
   /** 送信ボタンアニメーション: idle → 右へ抜ける(exiting) → 左から入る(loading) */
   const [submitPhase, setSubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
   /** 登録フロー: form=入力画面, verify=メール確認コード入力画面 */
@@ -54,20 +55,48 @@ export default function SignupPage() {
       return;
     }
     setShowRequiredErrors(false);
+    setSignupError("");
     setSubmitPhase("exiting");
   }
 
   /** 右へ抜けるアニメーション終了 → 左からローディング表示へ。ロード完了で確認コード画面へ */
-  function handleExitingAnimationEnd() {
+  async function handleExitingAnimationEnd() {
     if (submitPhase !== "exiting") {
       return;
     }
     setSubmitPhase("loading");
-    // TODO: サインアップ API 呼び出し。メール送信完了後に setSignupStep("verify"); setSubmitPhase("idle");
-    setTimeout(() => {
+    setSignupError("");
+    try {
+      const response = await fetch("/api/v1/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          username: username.trim(),
+        }),
+      });
+      if (!response.ok) {
+        let message = "サインアップに失敗しました";
+        try {
+          const payload = await response.json();
+          if (payload?.message) {
+            message = payload.message as string;
+          }
+        }
+        catch {
+          // ignore json parse errors
+        }
+        throw new Error(message);
+      }
       setSubmitPhase("idle");
       setSignupStep("verify");
-    }, 2000);
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "サインアップに失敗しました";
+      setSignupError(message);
+      setSubmitPhase("idle");
+    }
   }
 
   /** 確認コード送信（検証） */
@@ -266,6 +295,11 @@ export default function SignupPage() {
 
                 {/* 通常のサインアップフォーム（上部に配置） */}
                 <form onSubmit={handleSubmit} noValidate className="mb-6 space-y-6">
+                  {signupError && (
+                    <p className="rounded-md border border-input-error/30 bg-input-error/10 px-3 py-2 text-sm text-input-error" role="alert">
+                      {signupError}
+                    </p>
+                  )}
                   <div>
                     <Label
                       htmlFor="email"

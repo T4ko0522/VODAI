@@ -2,18 +2,25 @@
 
 import { MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useEffect, useState } from "react";
 
 export const ThemeToggle = () => {
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const isDark = theme === "dark";
 
   return (
     <button
       aria-label="Toggle theme"
-      className="rounded-md p-2 transition bg-muted text-foreground hover:bg-muted/80"
+      className="rounded-md bg-muted p-2 text-foreground transition hover:bg-muted/80"
       onClick={() => setTheme(isDark ? "light" : "dark")}
     >
-      {isDark ? <MoonIcon /> : <SunIcon />}
+      {!mounted ? <SunIcon /> : (isDark ? <MoonIcon /> : <SunIcon />)}
     </button>
   );
 };

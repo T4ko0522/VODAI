@@ -7,7 +7,8 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@v1/*": ["./src/app/api/v1/*"]
     },
     "resolveJsonModule": true,
     "allowJs": true,

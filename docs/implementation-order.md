@@ -13,6 +13,7 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 
 ### 1.2 DBスキーマ設計・作成（コアテーブル）
 - [x] profiles テーブル（ユーザー拡張）
+- [x] email_verifications テーブル（メール認証OTP）
 - [x] projects テーブル（動画編集プロジェクト）
 - [x] assets テーブル（素材：video/audio/image）
 - [x] RLS ポリシー設定（キャッシュパターン使用）
@@ -49,15 +50,17 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 - [x] Next.js + TypeScript + TailwindCSS + shadcn/ui セットアップ
 - [x] Supabase SDK 統合（`@supabase/ssr`, `@supabase/supabase-js`）
 - [x] Prisma ORM 統合（`@prisma/client`, `@prisma/adapter-pg`）
-- [x] SWR 統合（データフェッチング）
+- [x] Redux Toolkit + RTK Query 統合（データフェッチング）
 - [x] Zod 統合（バリデーション）
 - [x] OpenAPI 型生成（`openapi-typescript`, `openapi-fetch`）
 
 ### 2.2 認証機能
-- [x] SignUp / SignIn ページ（スキャフォールド済み）
+- [x] SignUp / SignIn ページ（実装済み）
+- [x] メール認証コード送信/検証（`/api/v1/auth/signup` → `/verify`）
+- [x] 認証コード再送（`/api/v1/auth/resend`）
 - [ ] Password Reset
 - [ ] Google OAuth / GitHub OAuth
-- [x] 認証ミドルウェア（Bearer Token検証）
+- [x] Bearer Token検証ヘルパー（`/api/v1/(lib)/auth.ts`）
 
 **成果物**: ログイン可能なWebアプリ基盤
 
@@ -69,7 +72,7 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 - [x] API Route構造（`/api/v1/`）
 - [x] API共通ライブラリ（auth, prisma, apiLogger）
 - [x] エラーレスポンススキーマ
-- [x] SWRフック統合パターン
+- [x] RTK Query 統合パターン
 
 ### 3.1 プロジェクト管理
 - [ ] プロジェクト CRUD API
@@ -348,6 +351,7 @@ Phase 12 (運用)
 | テーブル | Phase | 状態 |
 |---------|-------|------|
 | profiles | 1.2 | ✅ 完了 |
+| email_verifications | 1.2 | ✅ 完了 |
 | projects | 1.2 | ✅ 完了 |
 | assets | 1.2 | ✅ 完了 |
 | render_jobs | 1.3 | ✅ 完了 |

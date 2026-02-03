@@ -44,17 +44,18 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ## 3.1 技術スタック
 
 * **Frontend**: Next.js, TypeScript, TailwindCSS, Radix UI (shadcn/ui)
-  * **状態管理/フェッチ**: SWR
+  * **状態管理/フェッチ**: Redux Toolkit + RTK Query
   * **バリデーション**: Zod
   * **アニメーション**: framer-motion, GSAP
 * **Backend**: Next.js（CRUD/API）, Go（ジョブ管理/並列/レンダ制御）
   * **ORM**: Prisma（PostgreSQL adapter）
   * **API仕様**: OpenAPI + openapi-typescript
+  * **メール送信**: Resend（認証コード送信）
 * **AI Worker**: Python（対話制御、Whisper文字起こし）
 * **AI Coding Agent**: Claude API（Remotion React生成）
 * **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）
 * **DB**: Supabase Postgres（Auth + アプリDB）
-* **Storage**: MinIO（動画素材/生成物）
+* **Storage**: MinIO（動画素材/生成物）, Supabase Storage（アバター画像）
 * **Queue**: Redis（ジョブキュー/イベント）
 
 ---
@@ -107,6 +108,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ### 5.1 エンティティ（概念）
 
 * User
+* EmailVerification（メール認証OTP）
 * Project（動画編集プロジェクト）
 * Asset（素材：video/audio/image）
 * Transcript（文字起こし）
@@ -234,6 +236,14 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ## 10. フロントエンド画面設計
 
 ### 10.1 ページ一覧
+
+**現状のフロント実装（2026-02-03）**
+
+* `/`（With Header）: UIコンポーネントのデモ（ボタン/入力/タブ等）
+* `/signin`: メール+パスワードでログイン
+* `/signup`: メール認証コード入力を含むサインアップ
+
+**今後の予定**
 
 1. **TOP**
 

@@ -1,7 +1,7 @@
 ## 設計方針
 
 * `auth.users` を正にして、アプリ側は `profiles`（=ユーザー拡張）を持つ
-* 全テーブルに `user_id` を置き、RLSは `user_id` で分離
+* 原則 `user_id` を置き、RLSは `user_id` で分離（`email_verifications` は例外）
 * 「一覧系」は `project_id` に集約して探索しやすく（`user_id`, `project_id` 複合index）
 * ジョブやAI処理は 状態遷移が重要なので、`status` と `attempt` と `locked_at` を用意
 * 生成物/素材は minioのobject key をDBに保存（minioの実体はDBに入れない）
@@ -19,6 +19,7 @@
 * `projects (1)` ── `code_artifacts (N)` / `edit_plans (0..N, active=1)`
 * `projects (1)` ── `render_jobs (N)` ── `render_outputs (0..N)`
 * `profiles (1)` ── `preference_profiles (1..N)`（粒度を `user` / `project` にできる）
+* `email_verifications`（スタンドアロン、service role のみ）
 
 ---
 
@@ -84,7 +85,30 @@ CREATE TRIGGER profiles_updated_at
 
 ---
 
-### 2 > projects（動画編集プロジェクト）
+### 2 > email_verifications（メール認証OTP）
+
+サインアップのメール確認フロー用。**service role のみ利用**を前提（RLS不要/非公開）。
+
+* `id uuid pk default gen_random_uuid()`
+* `email text not null`
+* `token text not null`
+* `password text not null`
+* `username text not null`
+* `expires_at timestamptz not null`
+* `created_at timestamptz not null default now()`
+
+**index**
+
+* `(email)`
+* `(email, token)`
+
+**備考**
+
+* 期限切れレコードは定期削除（pg_cron等）を想定
+
+---
+
+### 3 > projects（動画編集プロジェクト）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -109,7 +133,7 @@ CREATE TRIGGER profiles_updated_at
 
 ---
 
-### 3 > assets（素材：video/audio/image）
+### 4 > assets（素材：video/audio/image）
 
 minioのキー設計が明確なので、DBには **キーとメタ**を置きます。
 
@@ -146,7 +170,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ---
 
-### 4 > transcripts（Whisper結果）
+### 5 > transcripts（Whisper結果）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -173,7 +197,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ---
 
-### 5 > subtitle_segments（字幕セグメント）
+### 6 > subtitle_segments（字幕セグメント）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -207,7 +231,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ---
 
-### 6 > edit_plans（「現在の編集状態」）
+### 7 > edit_plans（「現在の編集状態」）
 
 履歴保持のため、1 project に対して複数の edit_plan を許可し、`is_active = true` は1つのみ。
 
@@ -235,7 +259,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ---
 
-### 7 > code_artifacts（Remotion Reactコード/プリセット/差分）
+### 8 > code_artifacts（Remotion Reactコード/プリセット/差分）
 
 DBにTSX本文を入れるかは悩みどころですが、初期は入れて良いです（後でminioに移してもよい）。
 
@@ -267,7 +291,7 @@ DBにTSX本文を入れるかは悩みどころですが、初期は入れて良
 
 ---
 
-### 8 > render_jobs（エクスポート/文字起こしなどジョブ管理）
+### 9 > render_jobs（エクスポート/文字起こしなどジョブ管理）
 
 Go主導の状態遷移をDBで追う。
 
@@ -310,7 +334,7 @@ Go主導の状態遷移をDBで追う。
 
 ---
 
-### 9 > render_outputs（生成物）
+### 10 > render_outputs（生成物）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -335,7 +359,7 @@ Go主導の状態遷移をDBで追う。
 
 ---
 
-### 10 > preference_profiles（嗜好メモリ）
+### 11 > preference_profiles（嗜好メモリ）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -369,7 +393,7 @@ Go主導の状態遷移をDBで追う。
 
 ---
 
-### 11 > usage_events（課金/使用量・監査の素）
+### 12 > usage_events（課金/使用量・監査の素）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -393,7 +417,7 @@ Go主導の状態遷移をDBで追う。
 
 ---
 
-### 12 > audit_logs（重要操作の監査）
+### 13 > audit_logs（重要操作の監査）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -450,6 +474,7 @@ CREATE POLICY tablename_delete ON tablename
 * Go/Pythonワーカーは **service role** で実行し、RLSを迂回して `render_jobs` や `assets.status` を更新する。
 * もし worker を anon/auth で叩くなら、`rpc`（SECURITY DEFINER）に寄せるが、初期は service role が現実的。
 * `audit_logs` はINSERTのみ許可、SELECT/UPDATE/DELETEはservice role専用。
+* `email_verifications` は service role のみ利用（RLS不要/非公開）。
 
 ---
 
@@ -484,11 +509,12 @@ ALTER TABLE transcripts ADD CONSTRAINT transcripts_asset_fk
 ## 作る順
 
 1. `profiles`
-2. `projects`
-3. `assets`
-4. `render_jobs`
-5. `render_outputs`
-6. `transcripts` → `subtitle_segments`
-7. `code_artifacts` → `edit_plans`
-8. `preference_profiles`
-9. `usage_events` / `audit_logs`
+2. `email_verifications`
+3. `projects`
+4. `assets`
+5. `render_jobs`
+6. `render_outputs`
+7. `transcripts` → `subtitle_segments`
+8. `code_artifacts` → `edit_plans`
+9. `preference_profiles`
+10. `usage_events` / `audit_logs`

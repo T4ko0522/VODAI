@@ -40,9 +40,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // プロフィール情報を取得
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("display_name, avatar_url")
+      .eq("id", data.user.id)
+      .single();
+
     return AppResponse({
       user: data.user,
       session: data.session,
+      profile: profile ?? null,
     });
   }
   catch (error) {

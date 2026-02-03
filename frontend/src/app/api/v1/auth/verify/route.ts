@@ -120,13 +120,22 @@ export async function POST(request: NextRequest) {
       return AppResponse({
         user: userData.user,
         session: null,
+        profile: null,
         message: "User created. Please sign in.",
       });
     }
 
+    // プロフィール情報を取得
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("display_name, avatar_url")
+      .eq("id", signInData.user.id)
+      .single();
+
     return AppResponse({
       user: signInData.user,
       session: signInData.session,
+      profile: profile ?? null,
     });
   }
   catch (error) {

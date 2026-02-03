@@ -4,14 +4,19 @@ import type * as React from "react";
 
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { GitHubIcon, GoogleIcon } from "@/components/icons/oauth";
 import { Ripple } from "@/components/motion/ripple";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { setAuth } from "@/features/auth/authSlice";
+import { useAppDispatch } from "@/store/hooks";
 
 export default function SignupPage() {
+  const router = useRouter();
+  const dispatch = useAppDispatch();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +31,6 @@ export default function SignupPage() {
   const [verifyCodeDigits, setVerifyCodeDigits] = useState<[string, string, string, string, string, string]>(["", "", "", "", "", ""]);
   const [verifyCodeError, setVerifyCodeError] = useState("");
   const [resendMessage, setResendMessage] = useState("");
-  // const router = useRouter();
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
   const isValidEmail = (value: string) => {
@@ -120,20 +124,26 @@ export default function SignupPage() {
             token: code,
           }),
         });
+        const body = await response.json().catch(() => ({}));
         if (!response.ok) {
-          let message = "認証に失敗しました";
-          try {
-            const payload = await response.json();
-            if (payload?.message) {
-              message = payload.message as string;
-            }
-          }
-          catch {
-            // ignore json parse errors
-          }
+          const message = typeof body?.message === "string"
+            ? body.message
+            : "認証に失敗しました";
           throw new Error(message);
         }
-        setResendMessage("認証が完了しました。サインインしてください。");
+
+        // Redux に認証状態を保存
+        if (body.session?.access_token && body.user) {
+          dispatch(setAuth({
+            token: body.session.access_token,
+            user: body.user,
+          }));
+          router.replace("/");
+        }
+        else {
+          // セッションがない場合はサインインページへ
+          setResendMessage("認証が完了しました。サインインしてください。");
+        }
       }
       catch (error) {
         const message = error instanceof Error ? error.message : "認証に失敗しました";

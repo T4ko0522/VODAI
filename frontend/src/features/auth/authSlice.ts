@@ -1,5 +1,5 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
-import type { User } from "@/types/api";
+import type { User } from "@supabase/supabase-js";
 import { createSlice } from "@reduxjs/toolkit";
 
 type AuthState = {
@@ -20,6 +20,12 @@ const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
+    setAuth(state, action: PayloadAction<{ token: string, user: User }>) {
+      state.token = action.payload.token;
+      state.user = action.payload.user;
+      state.status = "authenticated";
+      state.error = null;
+    },
     setToken(state, action: PayloadAction<string | null>) {
       state.token = action.payload;
       state.status = action.payload ? "authenticated" : "unauthenticated";
@@ -39,5 +45,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { setToken, setUser, setAuthError, clearAuth } = authSlice.actions;
+export const { setAuth, setToken, setUser, setAuthError, clearAuth } = authSlice.actions;
 export default authSlice.reducer;

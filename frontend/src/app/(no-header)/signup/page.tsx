@@ -137,6 +137,7 @@ export default function SignupPage() {
           dispatch(setAuth({
             token: body.session.access_token,
             user: body.user,
+            profile: body.profile ?? null,
           }));
           router.replace("/");
         }

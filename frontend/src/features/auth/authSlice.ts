@@ -2,9 +2,15 @@ import type { PayloadAction } from "@reduxjs/toolkit";
 import type { User } from "@supabase/supabase-js";
 import { createSlice } from "@reduxjs/toolkit";
 
+type Profile = {
+  display_name: string | null
+  avatar_url: string | null
+};
+
 type AuthState = {
   token: string | null
   user: User | null
+  profile: Profile | null
   status: "idle" | "authenticated" | "unauthenticated"
   error: string | null
 };
@@ -12,6 +18,7 @@ type AuthState = {
 const initialState: AuthState = {
   token: null,
   user: null,
+  profile: null,
   status: "idle",
   error: null,
 };
@@ -20,9 +27,10 @@ const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
-    setAuth(state, action: PayloadAction<{ token: string, user: User }>) {
+    setAuth(state, action: PayloadAction<{ token: string, user: User, profile?: Profile | null }>) {
       state.token = action.payload.token;
       state.user = action.payload.user;
+      state.profile = action.payload.profile ?? null;
       state.status = "authenticated";
       state.error = null;
     },
@@ -33,17 +41,22 @@ const authSlice = createSlice({
     setUser(state, action: PayloadAction<User | null>) {
       state.user = action.payload;
     },
+    setProfile(state, action: PayloadAction<Profile | null>) {
+      state.profile = action.payload;
+    },
     setAuthError(state, action: PayloadAction<string | null>) {
       state.error = action.payload;
     },
     clearAuth(state) {
       state.token = null;
       state.user = null;
+      state.profile = null;
       state.status = "unauthenticated";
       state.error = null;
     },
   },
 });
 
-export const { setAuth, setToken, setUser, setAuthError, clearAuth } = authSlice.actions;
+export const { setAuth, setToken, setUser, setProfile, setAuthError, clearAuth } = authSlice.actions;
+export type { Profile };
 export default authSlice.reducer;

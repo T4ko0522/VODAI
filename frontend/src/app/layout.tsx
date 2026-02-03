@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Noto_Sans_JP } from "next/font/google";
-import SWRProvider from "@/components/providers/SWRProvider";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
+import StoreProvider from "@/store/provider";
 import "./globals.css";
 
 const notoSansJP = Noto_Sans_JP({
@@ -36,7 +36,7 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <SWRProvider>{children}</SWRProvider>
+          <StoreProvider>{children}</StoreProvider>
         </ThemeProvider>
       </body>
     </html>

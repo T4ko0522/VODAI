@@ -9,4 +9,6 @@ export type PostRequest = z.infer<typeof VerifyRequestSchema>;
 
 export type PostResponse = {
   user: import("@supabase/supabase-js").User
+  session: import("@supabase/supabase-js").Session | null
+  message?: string
 };

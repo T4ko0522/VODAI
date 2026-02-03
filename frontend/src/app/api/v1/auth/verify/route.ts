@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { generateAvatarPng } from "@/lib/avatar";
 import { isOTPExpired } from "@/lib/otp";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
@@ -57,11 +58,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const displayName = verification.username || email.split("@")[0];
+
     // Supabase Admin APIでユーザー作成（メール確認済みとして）
     const { data: userData, error: createError } = await supabase.auth.admin.createUser({
       email: verification.email,
       password: verification.password,
-      user_metadata: { username: verification.username },
+      user_metadata: { name: displayName },
       email_confirm: true,
     });
 
@@ -72,14 +75,58 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const userId = userData.user.id;
+
+    // アバターPNG生成・アップロード
+    const avatarBuffer = await generateAvatarPng(displayName);
+    const avatarPath = `${userId}/avatar.png`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("avatars")
+      .upload(avatarPath, avatarBuffer, {
+        contentType: "image/png",
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.error("Avatar upload failed:", uploadError);
+    }
+    else {
+      // プロフィールにアバターURLを保存
+      const { data: { publicUrl } } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(avatarPath);
+
+      await supabase
+        .from("profiles")
+        .update({ avatar_url: publicUrl })
+        .eq("id", userId);
+    }
+
     // 検証レコード削除
     await supabase
       .from("email_verifications")
       .delete()
       .eq("id", verification.id);
 
+    // 作成したユーザーでサインインしてセッションを取得
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      email: verification.email,
+      password: verification.password,
+    });
+
+    if (signInError || !signInData.session) {
+      // ユーザーは作成済みなので、サインインページへ誘導
+      return AppResponse({
+        user: userData.user,
+        session: null,
+        message: "User created. Please sign in.",
+      });
+    }
+
     return AppResponse({
-      user: userData.user,
+      user: signInData.user,
+      session: signInData.session,
     });
   }
   catch (error) {

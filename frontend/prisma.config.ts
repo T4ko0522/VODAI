@@ -9,6 +9,7 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // マイグレーションは direct 接続を推奨。DIRECT_URL が未設定の場合は DATABASE_URL を使用
+    url: process.env.DIRECT_URL ?? env("DATABASE_URL"),
   },
 });

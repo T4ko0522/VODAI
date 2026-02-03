@@ -86,25 +86,26 @@
 }
 
 .dark {
-  --background: oklch(0.129 0.042 264.695);
+  /* 背景: より黒に寄せたダーク（L を下げて chroma も控えめに） */
+  --background: oklch(0.065 0.01 264);
   --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
+  --card: oklch(0.11 0.018 265);
   --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
+  --popover: oklch(0.11 0.018 265);
   --popover-foreground: oklch(0.984 0.003 247.858);
   /* primary: ダーク用の明るめの青 */
   --primary: oklch(0.624 0.214 264.376);
-  --primary-foreground: oklch(0.129 0.042 264.695);
-  --secondary: oklch(0.279 0.041 260.031);
+  --primary-foreground: oklch(0.065 0.01 264);
+  --secondary: oklch(0.16 0.02 260);
   --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
+  --muted: oklch(0.16 0.02 260);
   --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.08 264);
+  --accent: oklch(0.16 0.06 264);
   --accent-foreground: oklch(0.624 0.214 264.376);
   --destructive: oklch(0.704 0.191 22.216);
   --input-error: var(--destructive);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 12%);
   /* 入力欄: 通常テキスト=白、placeholder=少し薄いグレー */
   --input-foreground: oklch(0.984 0 0);
   --input-placeholder: oklch(0.6 0 0);
@@ -114,12 +115,12 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
+  --sidebar: oklch(0.095 0.015 265);
   --sidebar-foreground: oklch(0.984 0.003 247.858);
   --sidebar-primary: oklch(0.624 0.214 264.376);
-  --sidebar-primary-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-accent: oklch(0.279 0.08 264);
+  --sidebar-primary-foreground: oklch(0.065 0.01 264);
+  --sidebar-accent: oklch(0.16 0.06 264);
   --sidebar-accent-foreground: oklch(0.624 0.214 264.376);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-border: oklch(1 0 0 / 12%);
   --sidebar-ring: oklch(0.624 0.214 264.376);
 }

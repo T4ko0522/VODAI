@@ -25,6 +25,7 @@ export default function SignupPage() {
   /** メール送信済みの確認コード入力（6桁・1文字ずつ） */
   const [verifyCodeDigits, setVerifyCodeDigits] = useState<[string, string, string, string, string, string]>(["", "", "", "", "", ""]);
   const [verifyCodeError, setVerifyCodeError] = useState("");
+  const [resendMessage, setResendMessage] = useState("");
   // const router = useRouter();
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
@@ -108,7 +109,37 @@ export default function SignupPage() {
       return;
     }
     setVerifyCodeError("");
-    // TODO: 確認コード検証 API 呼び出し。成功時はログイン状態へ遷移など
+    setResendMessage("");
+    void (async () => {
+      try {
+        const response = await fetch("/api/v1/auth/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            token: code,
+          }),
+        });
+        if (!response.ok) {
+          let message = "認証に失敗しました";
+          try {
+            const payload = await response.json();
+            if (payload?.message) {
+              message = payload.message as string;
+            }
+          }
+          catch {
+            // ignore json parse errors
+          }
+          throw new Error(message);
+        }
+        setResendMessage("認証が完了しました。サインインしてください。");
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message : "認証に失敗しました";
+        setVerifyCodeError(message);
+      }
+    })();
   }
 
   /** 6桁のうち index 番目を更新（1文字のみ・数字のみ）。ペースト時は複数桁を分割して詰める */
@@ -263,6 +294,11 @@ export default function SignupPage() {
                         {verifyCodeError}
                       </p>
                     )}
+                    {resendMessage && !verifyCodeError && (
+                      <p className="mt-2 text-center text-sm text-primary">
+                        {resendMessage}
+                      </p>
+                    )}
                   </div>
                   <Ripple className="w-full">
                     <Button type="submit" className="h-12 w-full text-base">
@@ -276,7 +312,37 @@ export default function SignupPage() {
                   <button
                     type="button"
                     className="text-primary/80 hover:text-primary"
-                    onClick={() => {}}
+                    onClick={() => {
+                      setResendMessage("");
+                      setVerifyCodeError("");
+                      void (async () => {
+                        try {
+                          const response = await fetch("/api/v1/auth/resend", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ email: email.trim() }),
+                          });
+                          if (!response.ok) {
+                            let message = "再送信に失敗しました";
+                            try {
+                              const payload = await response.json();
+                              if (payload?.message) {
+                                message = payload.message as string;
+                              }
+                            }
+                            catch {
+                              // ignore json parse errors
+                            }
+                            throw new Error(message);
+                          }
+                          setResendMessage("確認コードを再送信しました");
+                        }
+                        catch (error) {
+                          const message = error instanceof Error ? error.message : "再送信に失敗しました";
+                          setVerifyCodeError(message);
+                        }
+                      })();
+                    }}
                   >
                     再送信
                   </button>

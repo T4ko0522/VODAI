@@ -1,8 +1,13 @@
 import type { NextRequest } from "next/server";
+
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { supabaseServer } from "@/lib/supabase/server";
+import { sendVerificationEmail } from "@/lib/email/send-verification";
+import { generateOTP, getOTPExpiration } from "@/lib/otp";
+import { supabaseAdmin } from "@/lib/supabase/server";
+
 import { SignupRequestSchema } from "./schema";
+
 import "server-only";
 
 export async function POST(request: NextRequest) {
@@ -16,28 +21,52 @@ export async function POST(request: NextRequest) {
       return AppResponse(...ErrResp.parse(400), parsed.error.flatten());
     }
 
-    const supabase = supabaseServer();
-    const { data, error } = await supabase.auth.signUp({
-      email: parsed.data.email,
-      password: parsed.data.password,
-      options: {
-        data: { username: parsed.data.username },
-      },
-    });
+    const { email, password, username } = parsed.data;
+    const supabase = supabaseAdmin();
 
-    if (error) {
+    // 既存の未検証OTPを削除
+    await supabase
+      .from("email_verifications")
+      .delete()
+      .eq("email", email);
+
+    // OTP生成・保存
+    const token = generateOTP();
+    const expiresAt = getOTPExpiration(10);
+
+    const { error: insertError } = await supabase
+      .from("email_verifications")
+      .insert({
+        email,
+        token,
+        password,
+        username,
+        expires_at: expiresAt.toISOString(),
+      });
+
+    if (insertError) {
       return AppResponse(
-        ...ErrResp.parse({ code: 400, message: error.message }),
-        error,
+        ...ErrResp.parse({ code: 500, message: "Failed to create verification" }),
+        insertError,
       );
     }
 
+    // カスタムメール送信
+    await sendVerificationEmail({
+      to: email,
+      username,
+      code: token,
+    });
+
     return AppResponse({
-      user: data.user,
-      session: data.session,
+      message: "Verification email sent",
+      email,
     });
   }
   catch (error) {
-    return AppResponse(...ErrResp.parse(500), error);
+    const logPayload = error instanceof Error
+      ? { name: error.name, message: error.message }
+      : { unknown: String(error) };
+    return AppResponse(...ErrResp.parse(500), logPayload);
   }
 }

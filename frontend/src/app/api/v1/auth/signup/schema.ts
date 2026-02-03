@@ -9,6 +9,6 @@ export const SignupRequestSchema = z.object({
 export type PostRequest = z.infer<typeof SignupRequestSchema>;
 
 export type PostResponse = {
-  user: import("@supabase/supabase-js").User | null
-  session: import("@supabase/supabase-js").Session | null
+  message: string
+  email: string
 };

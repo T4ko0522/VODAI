@@ -81,6 +81,15 @@
   --sidebar-ring: oklch(0.2 0 0);
   /* 認証ページのリンク（新規登録・利用規約など）用の青 */
   --link: oklch(0.488 0.243 264.376);
+  /* 認証オーブ: ライト・ダーク共通で同じグラデーション色 */
+  --auth-orb-1: rgb(33 144 255 / 0.55);
+  --auth-orb-2: rgb(136 68 204 / 0.6);
+  --auth-orb-3: rgb(102 0 102 / 0.65);
+  --auth-orb-4: rgb(221 0 187 / 0.6);
+  --auth-orb-5: rgb(255 170 0 / 0.55);
+  --auth-orb-shadow: rgb(0 0 0 / 0.25);
+  --auth-orb-glow-mid: rgb(102 0 102 / 0.2);
+  --auth-orb-glow-violet: rgb(136 68 204 / 0.25);
 }
 
 .dark {
@@ -119,22 +128,39 @@
   --sidebar-border: oklch(1 0 0 / 15%);
   --sidebar-ring: oklch(0.98 0 0);
   --link: oklch(0.624 0.214 264.376);
+  /*
+   * 認証オーブ: 同じ色相で不透明度を上げる。
+   * 半透明のため暗い背景が透過して暗く見えるのと、
+   * backdrop-filter が暗い背景をブレンドするのを打ち消す。
+   */
+  --auth-orb-1: rgb(33 144 255 / 0.82);
+  --auth-orb-2: rgb(136 68 204 / 0.85);
+  --auth-orb-3: rgb(102 0 102 / 0.88);
+  --auth-orb-4: rgb(221 0 187 / 0.85);
+  --auth-orb-5: rgb(255 170 0 / 0.82);
+  --auth-orb-shadow: rgb(0 0 0 / 0.35);
+  --auth-orb-glow-mid: rgb(102 0 102 / 0.35);
+  --auth-orb-glow-violet: rgb(136 68 204 / 0.4);
 }
 
-/* 認証ページの丸オーブ用: アイコン風プリズムグラデーション（青→紫→マゼンタ→オレンジ） */
+/* 認証ページの丸オーブ: プリズムグラデーション（右下→左上） */
 .auth-hero-orb {
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    rgb(33 144 255 / 0.4) 0deg,
-    rgb(136 68 204 / 0.45) 72deg,
-    rgb(102 0 102 / 0.5) 144deg,
-    rgb(221 0 187 / 0.45) 216deg,
-    rgb(255 170 0 / 0.4) 288deg,
-    rgb(33 144 255 / 0.4) 360deg
+  background: linear-gradient(
+    to top left,
+    var(--auth-orb-1) 0%,
+    var(--auth-orb-2) 25%,
+    var(--auth-orb-3) 50%,
+    var(--auth-orb-4) 75%,
+    var(--auth-orb-5) 100%
   );
   backdrop-filter: blur(12px);
   box-shadow:
-    0 25px 50px -12px rgb(0 0 0 / 0.2),
-    0 12px 30px -8px rgb(102 0 102 / 0.15),
-    0 0 80px -20px rgb(136 68 204 / 0.2);
+    0 25px 50px -12px var(--auth-orb-shadow),
+    0 12px 30px -8px var(--auth-orb-glow-mid),
+    0 0 80px -20px var(--auth-orb-glow-violet);
+}
+
+/* ダーク時: 暗い背景のブレンドを抑え、オーブを明るく見せる */
+.dark .auth-hero-orb {
+  backdrop-filter: blur(6px);
 }

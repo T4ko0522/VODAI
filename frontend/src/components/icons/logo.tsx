@@ -15,8 +15,8 @@ type LogoIconProps = {
 export function LogoIcon({
   className,
   "aria-hidden": ariaHidden,
-  width = 24,
-  height = 24,
+  width = 512,
+  height = 512,
 }: LogoIconProps) {
   return (
     <Image

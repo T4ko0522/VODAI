@@ -4,7 +4,7 @@ import type * as React from "react";
 
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Ripple } from "@/components/motion/ripple";
 import { OAuthButtons } from "@/components/OAuthButtons";
@@ -14,8 +14,19 @@ import { Label } from "@/components/ui/label";
 import { setAuth } from "@/features/auth/authSlice";
 import { useAppDispatch } from "@/store/hooks";
 
+/** クエリに redirect があればそこへ、なければ "/" へ（相対パスのみ許可） */
+function useRedirectTo(): string {
+  const searchParams = useSearchParams();
+  const r = searchParams.get("redirect");
+  if (typeof r !== "string" || !r.startsWith("/") || r.startsWith("//")) {
+    return "/";
+  }
+  return r;
+}
+
 export default function SignupPage() {
   const router = useRouter();
+  const redirectTo = useRedirectTo();
   const dispatch = useAppDispatch();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -31,6 +42,8 @@ export default function SignupPage() {
   const [verifyCodeDigits, setVerifyCodeDigits] = useState<[string, string, string, string, string, string]>(["", "", "", "", "", ""]);
   const [verifyCodeError, setVerifyCodeError] = useState("");
   const [resendMessage, setResendMessage] = useState("");
+  /** 認証するボタン: idle → 右へ抜ける(exiting) → 左から入る(loading) */
+  const [verifySubmitPhase, setVerifySubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
   const isValidEmail = (value: string) => {
@@ -104,7 +117,7 @@ export default function SignupPage() {
     }
   }
 
-  /** 確認コード送信（検証） */
+  /** 確認コード送信（検証）: バリデーションのみ行い、exiting へ。API は handleVerifyExitingAnimationEnd で実行 */
   function handleVerifySubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const code = verifyCodeDigits.join("").trim();
@@ -114,43 +127,52 @@ export default function SignupPage() {
     }
     setVerifyCodeError("");
     setResendMessage("");
-    void (async () => {
-      try {
-        const response = await fetch("/api/v1/auth/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: email.trim(),
-            token: code,
-          }),
-        });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          const message = typeof body?.message === "string"
-            ? body.message
-            : "認証に失敗しました";
-          throw new Error(message);
-        }
+    setVerifySubmitPhase("exiting");
+  }
 
-        // Redux に認証状態を保存
-        if (body.session?.access_token && body.user) {
-          dispatch(setAuth({
-            token: body.session.access_token,
-            user: body.user,
-            profile: body.profile ?? null,
-          }));
-          router.replace("/");
-        }
-        else {
-          // セッションがない場合はサインインページへ
-          setResendMessage("認証が完了しました。サインインしてください。");
-        }
+  /** 認証するボタン: 右へ抜けるアニメーション終了 → loading 表示 → API 呼び出し */
+  async function handleVerifyExitingAnimationEnd() {
+    if (verifySubmitPhase !== "exiting") {
+      return;
+    }
+    setVerifySubmitPhase("loading");
+    const code = verifyCodeDigits.join("").trim();
+    try {
+      const response = await fetch("/api/v1/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          token: code,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = typeof body?.message === "string"
+          ? body.message
+          : "認証に失敗しました";
+        throw new Error(message);
       }
-      catch (error) {
-        const message = error instanceof Error ? error.message : "認証に失敗しました";
-        setVerifyCodeError(message);
+
+      if (body.session?.access_token && body.user) {
+        dispatch(setAuth({
+          token: body.session.access_token,
+          user: body.user,
+          profile: body.profile ?? null,
+        }));
+        router.replace(redirectTo);
       }
-    })();
+      else {
+        setResendMessage("認証が完了しました。サインインしてください。");
+      }
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "認証に失敗しました";
+      setVerifyCodeError(message);
+    }
+    finally {
+      setVerifySubmitPhase("idle");
+    }
   }
 
   /** 6桁のうち index 番目を更新（1文字のみ・数字のみ）。ペースト時は複数桁を分割して詰める */
@@ -304,8 +326,37 @@ export default function SignupPage() {
                     )}
                   </div>
                   <Ripple className="w-full">
-                    <Button type="submit" className="h-12 w-full text-base">
-                      認証する
+                    <Button
+                      type="submit"
+                      disabled={verifySubmitPhase !== "idle"}
+                      className="relative h-12 w-full overflow-hidden bg-link text-base text-white hover:bg-link hover:opacity-90"
+                    >
+                      <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
+                        <span
+                          className={
+                            verifySubmitPhase === "exiting"
+                              ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
+                              : verifySubmitPhase === "loading"
+                                ? "block w-full translate-x-full"
+                                : "block w-full"
+                          }
+                          onAnimationEnd={handleVerifyExitingAnimationEnd}
+                        >
+                          認証する
+                          {" "}
+                          <ArrowRight size={16} className="inline-block align-middle" />
+                        </span>
+                        <span
+                          className={
+                            verifySubmitPhase === "loading"
+                              ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
+                              : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
+                          }
+                        >
+                          <span className="mr-2 animate-spin">⟳</span>
+                          処理中...
+                        </span>
+                      </span>
                     </Button>
                   </Ripple>
                 </form>

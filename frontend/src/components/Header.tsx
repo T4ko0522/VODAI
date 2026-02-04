@@ -163,9 +163,6 @@ export function Header() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" sideOffset={0} className="min-w-52 rounded-t-none border-t-0">
                     <div className="px-2.5 py-2">
-                      <div className="max-w-[200px] truncate text-sm text-muted-foreground">
-                        {user.email}
-                      </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         プラン:
                         {" "}

@@ -366,7 +366,7 @@ export default function SignupPage() {
                 {/* サインアップフォーム */}
                 <div className="mb-8 flex flex-col items-center">
                   <h2 className="mt-4 text-center text-2xl font-light tracking-wide">
-                    VODAIに登録
+                    VODAIにサインアップ
                   </h2>
                 </div>
 

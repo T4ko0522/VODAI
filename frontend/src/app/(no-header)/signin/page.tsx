@@ -84,7 +84,7 @@ export default function SigninPage() {
     if (!res.ok) {
       const message = typeof body?.message === "string"
         ? body.message
-        : "ログインに失敗しました。メールアドレスとパスワードを確認してください。";
+        : "サインインに失敗しました。メールアドレスとパスワードを確認してください。";
       setSigninError(message);
       setSubmitPhase("idle");
       return;
@@ -136,7 +136,7 @@ export default function SigninPage() {
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 flex flex-col items-center">
           <h2 className="mt-4 text-center text-2xl font-light tracking-wide">
-            VODAIにログイン
+            VODAIにサインイン
           </h2>
         </div>
 
@@ -232,7 +232,7 @@ export default function SigninPage() {
                   }
                   onAnimationEnd={handleExitingAnimationEnd}
                 >
-                  ログイン
+                  サインイン
                   {" "}
                   <ArrowRight size={16} className="inline-block align-middle" />
                 </span>
@@ -265,13 +265,13 @@ export default function SigninPage() {
             <Ripple className="w-full">
               <Button type="button" variant="outline" className="w-full">
                 <GoogleIcon className="mr-2 size-5" />
-                Googleでログイン
+                Googleでサインイン
               </Button>
             </Ripple>
             <Ripple className="w-full">
               <Button type="button" variant="outline" className="w-full">
                 <GitHubIcon className="mr-2 size-5" />
-                GitHubでログイン
+                GitHubでサインイン
               </Button>
             </Ripple>
           </div>

@@ -6,7 +6,7 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { GitHubIcon, GoogleIcon } from "@/components/icons/oauth";
+import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { Ripple } from "@/components/motion/ripple";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

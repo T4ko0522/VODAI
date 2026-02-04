@@ -6,8 +6,8 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { Ripple } from "@/components/motion/ripple";
+import { OAuthButtons } from "@/components/OAuthButtons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -436,20 +436,19 @@ export default function SignupPage() {
                     </div>
                     <div className="mt-2 space-y-1">
                       <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
-                        {[1, 2, 3, 4].map(n => (
+                        {[
+                          "var(--input-error)",
+                          "oklch(0.72 0.16 55)",
+                          "var(--link)",
+                          "oklch(0.55 0.18 145)",
+                        ].map((segmentColor, i) => (
                           <div
-                            key={n}
+                            key={segmentColor}
                             className="h-full flex-1 transition-colors"
                             style={{
                               backgroundColor:
-                                n <= passwordStrength.level
-                                  ? passwordStrength.level === 1
-                                    ? "var(--input-error)"
-                                    : passwordStrength.level === 2
-                                      ? "var(--chart-4)"
-                                      : passwordStrength.level === 3
-                                        ? "var(--primary)"
-                                        : "var(--chart-2)"
+                                i + 1 <= passwordStrength.level
+                                  ? segmentColor
                                   : "transparent",
                             }}
                           />
@@ -550,31 +549,7 @@ export default function SignupPage() {
                     </Button>
                   </Ripple>
 
-                  <div className="relative my-6">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t border-border" />
-                    </div>
-                    <div className="relative flex justify-center">
-                      <span className="bg-background px-2 text-xs text-muted-foreground">
-                        または
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <Ripple className="w-full">
-                      <Button type="button" variant="outline" className="w-full">
-                        <GoogleIcon className="mr-2 size-5" />
-                        Googleでサインアップ
-                      </Button>
-                    </Ripple>
-                    <Ripple className="w-full">
-                      <Button type="button" variant="outline" className="w-full">
-                        <GitHubIcon className="mr-2 size-5" />
-                        GitHubでサインアップ
-                      </Button>
-                    </Ripple>
-                  </div>
+                  <OAuthButtons action="signup" />
                 </form>
 
                 <p className="text-center text-xs font-light text-foreground">

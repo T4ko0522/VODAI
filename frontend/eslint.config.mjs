@@ -59,6 +59,13 @@ export default antfu(
       "better-tailwindcss/enforce-consistent-class-order": "warn",
       "better-tailwindcss/enforce-consistent-line-wrapping": "off",
       "better-tailwindcss/enforce-shorthand-classes": "warn",
+      "better-tailwindcss/no-unknown-classes": [
+        "error", {
+        ignore: [
+          "auth-hero-orb"
+        ]
+      },
+    ],
     },
   },
 );

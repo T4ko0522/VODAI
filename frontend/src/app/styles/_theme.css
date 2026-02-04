@@ -35,92 +35,106 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-link: var(--link);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* 主テーマ: 標準的な青 (primary / ring / accent で共通利用) */
+/* 主テーマ: 白/黒ニュートラル（ライト・ダーク両対応） */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  /* primary: メインの青（ボタン・リンク・アクション） */
-  --primary: oklch(0.488 0.243 264.376);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  /* accent: リンク・強調も青系で統一 */
-  --accent: oklch(0.92 0.04 264);
-  --accent-foreground: oklch(0.398 0.177 264.376);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.2 0 0);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: oklch(0.2 0 0);
+  --muted: oklch(0.96 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.93 0 0);
+  --accent-foreground: oklch(0.25 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  /* 入力必須エラー表示（未入力で送信時など） */
   --input-error: var(--destructive);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  /* 入力欄: 通常テキスト=黒、placeholder=少し薄いグレー */
-  --input-foreground: oklch(0.129 0 0);
+  --border: oklch(0.9 0 0);
+  --input: oklch(0.9 0 0);
+  --input-foreground: oklch(0.145 0 0);
   --input-placeholder: oklch(0.5 0 0);
-  /* ring: フォーカスリングを青に */
-  --ring: oklch(0.488 0.243 264.376);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.92 0.04 264);
-  --sidebar-accent-foreground: oklch(0.398 0.177 264.376);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.488 0.243 264.376);
+  --ring: oklch(0.2 0 0);
+  --chart-1: oklch(0.35 0 0);
+  --chart-2: oklch(0.5 0 0);
+  --chart-3: oklch(0.65 0 0);
+  --chart-4: oklch(0.45 0 0);
+  --chart-5: oklch(0.55 0 0);
+  --sidebar: oklch(0.98 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.2 0 0);
+  --sidebar-primary-foreground: oklch(0.98 0 0);
+  --sidebar-accent: oklch(0.93 0 0);
+  --sidebar-accent-foreground: oklch(0.25 0 0);
+  --sidebar-border: oklch(0.9 0 0);
+  --sidebar-ring: oklch(0.2 0 0);
+  /* 認証ページのリンク（新規登録・利用規約など）用の青 */
+  --link: oklch(0.488 0.243 264.376);
 }
 
 .dark {
-  /* 背景: より黒に寄せたダーク（L を下げて chroma も控えめに） */
-  --background: oklch(0.065 0.01 264);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.11 0.018 265);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.11 0.018 265);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  /* primary: ダーク用の明るめの青 */
-  --primary: oklch(0.624 0.214 264.376);
-  --primary-foreground: oklch(0.065 0.01 264);
-  --secondary: oklch(0.16 0.02 260);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.16 0.02 260);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.16 0.06 264);
-  --accent-foreground: oklch(0.624 0.214 264.376);
+  --background: oklch(0.12 0 0);
+  --foreground: oklch(0.98 0 0);
+  --card: oklch(0.14 0 0);
+  --card-foreground: oklch(0.98 0 0);
+  --popover: oklch(0.14 0 0);
+  --popover-foreground: oklch(0.98 0 0);
+  --primary: oklch(0.98 0 0);
+  --primary-foreground: oklch(0.12 0 0);
+  --secondary: oklch(0.22 0 0);
+  --secondary-foreground: oklch(0.98 0 0);
+  --muted: oklch(0.22 0 0);
+  --muted-foreground: oklch(0.65 0 0);
+  --accent: oklch(0.25 0 0);
+  --accent-foreground: oklch(0.98 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --input-error: var(--destructive);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 12%);
-  /* 入力欄: 通常テキスト=白、placeholder=少し薄いグレー */
-  --input-foreground: oklch(0.984 0 0);
-  --input-placeholder: oklch(0.6 0 0);
-  --ring: oklch(0.624 0.214 264.376);
-  --chart-1: oklch(0.624 0.214 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.095 0.015 265);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.624 0.214 264.376);
-  --sidebar-primary-foreground: oklch(0.065 0.01 264);
-  --sidebar-accent: oklch(0.16 0.06 264);
-  --sidebar-accent-foreground: oklch(0.624 0.214 264.376);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.624 0.214 264.376);
+  --border: oklch(1 0 0 / 15%);
+  --input: oklch(1 0 0 / 15%);
+  --input-foreground: oklch(0.98 0 0);
+  --input-placeholder: oklch(0.55 0 0);
+  --ring: oklch(0.98 0 0);
+  --chart-1: oklch(0.7 0 0);
+  --chart-2: oklch(0.55 0 0);
+  --chart-3: oklch(0.8 0 0);
+  --chart-4: oklch(0.6 0 0);
+  --chart-5: oklch(0.5 0 0);
+  --sidebar: oklch(0.1 0 0);
+  --sidebar-foreground: oklch(0.98 0 0);
+  --sidebar-primary: oklch(0.98 0 0);
+  --sidebar-primary-foreground: oklch(0.12 0 0);
+  --sidebar-accent: oklch(0.25 0 0);
+  --sidebar-accent-foreground: oklch(0.98 0 0);
+  --sidebar-border: oklch(1 0 0 / 15%);
+  --sidebar-ring: oklch(0.98 0 0);
+  --link: oklch(0.624 0.214 264.376);
+}
+
+/* 認証ページの丸オーブ用: アイコン風プリズムグラデーション（青→紫→マゼンタ→オレンジ） */
+.auth-hero-orb {
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgb(33 144 255 / 0.4) 0deg,
+    rgb(136 68 204 / 0.45) 72deg,
+    rgb(102 0 102 / 0.5) 144deg,
+    rgb(221 0 187 / 0.45) 216deg,
+    rgb(255 170 0 / 0.4) 288deg,
+    rgb(33 144 255 / 0.4) 360deg
+  );
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 25px 50px -12px rgb(0 0 0 / 0.2),
+    0 12px 30px -8px rgb(102 0 102 / 0.15),
+    0 0 80px -20px rgb(136 68 204 / 0.2);
 }

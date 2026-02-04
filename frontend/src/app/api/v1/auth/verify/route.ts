@@ -59,13 +59,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const displayName = verification.username || email.split("@")[0];
+    const userName = verification.username || email.split("@")[0];
+    const displayName = userName;
 
     // Supabase Admin APIでユーザー作成（メール確認済みとして）
     const { data: userData, error: createError } = await supabase.auth.admin.createUser({
       email: verification.email,
       password: verification.password,
-      user_metadata: { name: displayName },
+      user_metadata: {
+        user_name: userName,
+        username: userName,
+        name: displayName,
+      },
       email_confirm: true,
     });
 
@@ -79,7 +84,7 @@ export async function POST(request: NextRequest) {
     const userId = userData.user.id;
 
     // アバターPNG生成・アップロード
-    const avatarBuffer = await generateAvatarPng(displayName);
+    const avatarBuffer = await generateAvatarPng(displayName || userName);
     const avatarPath = `${userId}/avatar.png`;
 
     const { error: uploadError } = await supabase.storage
@@ -129,7 +134,7 @@ export async function POST(request: NextRequest) {
     // プロフィール情報を取得
     const { data: profile } = await supabase
       .from("profiles")
-      .select("display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan")
       .eq("id", signInData.user.id)
       .single();
 

@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     const supabase = supabaseAdmin();
     const { data: profile } = await supabase
       .from("profiles")
-      .select("display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan")
       .eq("id", user.id)
       .single();
 

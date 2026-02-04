@@ -60,8 +60,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${baseUrl}/signin?error=invalid_state`);
   }
 
-  // State Cookieを削除
+  // リダイレクト先を取得してからCookieを削除
+  const redirectPath = cookieStore.get("oauth_redirect")?.value;
   cookieStore.delete("oauth_state");
+  cookieStore.delete("oauth_redirect");
 
   try {
     // 1. 認可コードをアクセストークンに交換
@@ -225,8 +227,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${baseUrl}/signin?error=session_failed`);
     }
 
-    // 6. セッションCookieを設定してリダイレクト
-    const response = NextResponse.redirect(`${baseUrl}/dashboard`);
+    // 6. セッションCookieを設定してリダイレクト（oauth_redirect があればそこへ）
+    const successUrl = redirectPath && redirectPath.startsWith("/") && !redirectPath.startsWith("//")
+      ? `${baseUrl}${redirectPath}`
+      : `${baseUrl}/`;
+    const response = NextResponse.redirect(successUrl);
 
     response.cookies.set({
       name: "vodai_at",

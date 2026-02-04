@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { createSlice } from "@reduxjs/toolkit";
 
 type Profile = {
+  user_name: string | null
   display_name: string | null
   avatar_url: string | null
   plan?: string | null

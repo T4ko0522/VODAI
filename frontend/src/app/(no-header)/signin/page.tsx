@@ -112,24 +112,16 @@ export default function SigninPage() {
       {/* イラスト（画面全体に配置・アニメーション） */}
       <div className="pointer-events-none fixed inset-0" aria-hidden>
         <div
-          className="absolute bottom-8 left-8 size-56 md:size-72"
+          className="absolute top-8 left-8 size-56 md:size-72"
           style={{ animation: "float 8s ease-in-out infinite" }}
         >
-          <div className="
-            size-full rounded-full bg-linear-to-r from-primary/30
-            to-primary/20 backdrop-blur-md
-          "
-          />
+          <div className="auth-hero-orb size-full rounded-full" />
         </div>
         <div
-          className="absolute top-8 right-8 size-40 md:size-52"
+          className="absolute right-8 bottom-8 size-40 md:size-52"
           style={{ animation: "float 6s ease-in-out -2s infinite" }}
         >
-          <div className="
-            size-full rounded-full bg-linear-to-r from-primary/25
-            to-primary/15 backdrop-blur-md
-          "
-          />
+          <div className="auth-hero-orb size-full rounded-full" />
         </div>
       </div>
 
@@ -219,7 +211,7 @@ export default function SigninPage() {
             <Button
               type="submit"
               disabled={submitPhase !== "idle"}
-              className="relative w-full overflow-hidden"
+              className="relative w-full overflow-hidden bg-link text-white hover:bg-link hover:opacity-90"
             >
               <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                 <span
@@ -281,7 +273,7 @@ export default function SigninPage() {
           アカウントをお持ちでない方は
           <Link
             href="/signup"
-            className="text-primary/80 hover:text-primary"
+            className="text-link hover:opacity-80"
           >
             新規登録
           </Link>

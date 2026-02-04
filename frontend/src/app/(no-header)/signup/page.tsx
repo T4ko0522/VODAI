@@ -212,21 +212,13 @@ export default function SignupPage() {
           className="absolute bottom-8 left-8 size-56 md:size-72"
           style={{ animation: "float 8s ease-in-out infinite" }}
         >
-          <div className="
-            size-full rounded-full bg-linear-to-r from-primary/30
-            to-primary/20 backdrop-blur-md
-          "
-          />
+          <div className="auth-hero-orb size-full rounded-full" />
         </div>
         <div
           className="absolute top-8 right-8 size-40 md:size-52"
           style={{ animation: "float 6s ease-in-out -2s infinite" }}
         >
-          <div className="
-            size-full rounded-full bg-linear-to-r from-primary/25
-            to-primary/15 backdrop-blur-md
-          "
-          />
+          <div className="auth-hero-orb size-full rounded-full" />
         </div>
       </div>
 
@@ -322,7 +314,7 @@ export default function SignupPage() {
                   {" "}
                   <button
                     type="button"
-                    className="text-primary/80 hover:text-primary"
+                    className="text-link hover:opacity-80"
                     onClick={() => {
                       setResendMessage("");
                       setVerifyCodeError("");
@@ -525,7 +517,7 @@ export default function SignupPage() {
                     <Button
                       type="submit"
                       disabled={submitPhase !== "idle"}
-                      className="relative w-full overflow-hidden"
+                      className="relative w-full overflow-hidden bg-link text-white hover:bg-link hover:opacity-90"
                     >
                       <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                         {/* レイヤ1: アカウントを作成 → クリックで右へ抜ける (easeOutCubic)。loading 中は右に隠したまま */}
@@ -589,14 +581,14 @@ export default function SignupPage() {
                   アカウントを作成することで、
                   <Link
                     href="/terms"
-                    className="text-primary/80 hover:text-primary"
+                    className="text-link hover:opacity-80"
                   >
                     利用規約
                   </Link>
                   に同意したことになります。プライバシーについての詳細は
                   <Link
                     href="/privacy"
-                    className="text-primary/80 hover:text-primary"
+                    className="text-link hover:opacity-80"
                   >
                     プライバシーポリシー
                   </Link>

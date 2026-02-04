@@ -3,7 +3,7 @@
 import { BookOpen, ChevronDown, CreditCard, FolderKanban, LogOut, MessageCircle, Palette, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { LogoIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -51,8 +51,18 @@ function useScrolled(): boolean {
   );
 }
 
+/** リダイレクト先として許可するパス（相対パスのみ・現在が認証ページのときは "/"） */
+function useRedirectParam(): string {
+  const pathname = usePathname();
+  if (!pathname || pathname === "/signin" || pathname === "/signup") {
+    return "/";
+  }
+  return pathname;
+}
+
 export function Header() {
   const router = useRouter();
+  const redirectTo = useRedirectParam();
   const dispatch = useAppDispatch();
   const { status, user, profile } = useAppSelector(s => s.auth);
   const mounted = useMounted();
@@ -67,7 +77,7 @@ export function Header() {
     }
     finally {
       dispatch(clearAuth());
-      router.push("/signin");
+      router.push("/");
     }
   };
 
@@ -230,7 +240,7 @@ export function Header() {
                       className="text-foreground hover:bg-muted hover:text-foreground"
                       asChild
                     >
-                      <Link href="/signin">サインイン</Link>
+                      <Link href={`/signin?redirect=${encodeURIComponent(redirectTo)}`}>サインイン</Link>
                     </Button>
                     <Button
                       variant="outline"
@@ -238,7 +248,7 @@ export function Header() {
                       className="border-2 border-foreground text-foreground hover:bg-muted hover:text-foreground"
                       asChild
                     >
-                      <Link href="/signup">サインアップ</Link>
+                      <Link href={`/signup?redirect=${encodeURIComponent(redirectTo)}`}>サインアップ</Link>
                     </Button>
                   </>
                 )

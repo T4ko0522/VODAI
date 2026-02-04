@@ -199,6 +199,11 @@ export default function SigninPage() {
                 このフィールドを入力してください
               </p>
             )}
+            <p className="mt-1.5 text-right text-xs">
+              <Link href="/forgot-password" className="text-link hover:opacity-80">
+                パスワードを忘れた場合
+              </Link>
+            </p>
           </div>
 
           {signinError && (
@@ -248,7 +253,7 @@ export default function SigninPage() {
         <p className="text-center text-xs font-light text-foreground">
           アカウントをお持ちでない方は
           <Link
-            href="/signup"
+            href={`/signup?redirect=${encodeURIComponent(redirectTo)}`}
             className="text-link hover:opacity-80"
           >
             新規登録

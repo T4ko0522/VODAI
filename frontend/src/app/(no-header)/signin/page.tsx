@@ -6,8 +6,8 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { Ripple } from "@/components/motion/ripple";
+import { OAuthButtons } from "@/components/OAuthButtons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -242,31 +242,7 @@ export default function SigninPage() {
             </Button>
           </Ripple>
 
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-background px-2 text-xs text-muted-foreground">
-                または
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Ripple className="w-full">
-              <Button type="button" variant="outline" className="w-full">
-                <GoogleIcon className="mr-2 size-5" />
-                Googleでサインイン
-              </Button>
-            </Ripple>
-            <Ripple className="w-full">
-              <Button type="button" variant="outline" className="w-full">
-                <GitHubIcon className="mr-2 size-5" />
-                GitHubでサインイン
-              </Button>
-            </Ripple>
-          </div>
+          <OAuthButtons action="signin" />
         </form>
 
         <p className="text-center text-xs font-light text-foreground">

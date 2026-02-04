@@ -5,6 +5,7 @@ import { createSlice } from "@reduxjs/toolkit";
 type Profile = {
   display_name: string | null
   avatar_url: string | null
+  plan?: string | null
 };
 
 type AuthState = {
@@ -47,6 +48,13 @@ const authSlice = createSlice({
     setAuthError(state, action: PayloadAction<string | null>) {
       state.error = action.payload;
     },
+    hydrateAuth(state, action: PayloadAction<{ token: string, user: User, profile?: Profile | null }>) {
+      state.token = action.payload.token;
+      state.user = action.payload.user;
+      state.profile = action.payload.profile ?? null;
+      state.status = "authenticated";
+      state.error = null;
+    },
     clearAuth(state) {
       state.token = null;
       state.user = null;
@@ -57,6 +65,6 @@ const authSlice = createSlice({
   },
 });
 
-export const { setAuth, setToken, setUser, setProfile, setAuthError, clearAuth } = authSlice.actions;
+export const { setAuth, setToken, setUser, setProfile, setAuthError, hydrateAuth, clearAuth } = authSlice.actions;
 export type { Profile };
 export default authSlice.reducer;

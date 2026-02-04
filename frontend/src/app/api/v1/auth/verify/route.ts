@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
+import { setAuthCookie } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { generateAvatarPng } from "@/lib/avatar";
 import { isOTPExpired } from "@/lib/otp";
@@ -128,15 +129,17 @@ export async function POST(request: NextRequest) {
     // プロフィール情報を取得
     const { data: profile } = await supabase
       .from("profiles")
-      .select("display_name, avatar_url")
+      .select("display_name, avatar_url, plan")
       .eq("id", signInData.user.id)
       .single();
 
-    return AppResponse({
+    const response = AppResponse({
       user: signInData.user,
       session: signInData.session,
       profile: profile ?? null,
     });
+    setAuthCookie(response, signInData.session.access_token);
+    return response;
   }
   catch (error) {
     const logPayload = error instanceof Error

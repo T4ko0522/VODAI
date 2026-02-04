@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { Ripple } from "@/components/motion/ripple";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,15 @@ const OAUTH_START = {
   google: "/api/v1/auth/oauth/google",
   github: "/api/v1/auth/oauth/github",
 } as const;
+
+/** リダイレクト先として許可するパスのみ返す（相対パス・// 禁止） */
+function useRedirectParam(): string {
+  const r = useSearchParams().get("redirect");
+  if (typeof r !== "string" || !r.startsWith("/") || r.startsWith("//")) {
+    return "/";
+  }
+  return r;
+}
 
 type OAuthAction = "signin" | "signup";
 
@@ -23,6 +33,7 @@ type OAuthButtonsProps = {
 
 export function OAuthButtons({ action = "signin" }: OAuthButtonsProps) {
   const labels = LABELS[action];
+  const redirectParam = useRedirectParam();
 
   return (
     <>
@@ -40,7 +51,7 @@ export function OAuthButtons({ action = "signin" }: OAuthButtonsProps) {
       <div className="flex flex-col gap-2">
         <Ripple className="w-full">
           <Button variant="outline" className="w-full" asChild>
-            <a href={OAUTH_START.google}>
+            <a href={`${OAUTH_START.google}?redirect=${encodeURIComponent(redirectParam)}`}>
               <GoogleIcon className="mr-2 size-5" />
               {labels.google}
             </a>
@@ -48,7 +59,7 @@ export function OAuthButtons({ action = "signin" }: OAuthButtonsProps) {
         </Ripple>
         <Ripple className="w-full">
           <Button variant="outline" className="w-full" asChild>
-            <a href={OAUTH_START.github}>
+            <a href={`${OAUTH_START.github}?redirect=${encodeURIComponent(redirectParam)}`}>
               <GitHubIcon className="mr-2 size-5" />
               {labels.github}
             </a>

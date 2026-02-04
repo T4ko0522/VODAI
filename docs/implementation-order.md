@@ -59,7 +59,7 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 - [x] メール認証コード送信/検証（`/api/v1/auth/signup` → `/verify`）
 - [x] 認証コード再送（`/api/v1/auth/resend`）
 - [ ] Password Reset
-- [ ] Google OAuth / GitHub OAuth
+- [x] Google OAuth / GitHub OAuth
 - [x] Bearer Token検証ヘルパー（`/api/v1/(lib)/auth.ts`）
 
 **成果物**: ログイン可能なWebアプリ基盤

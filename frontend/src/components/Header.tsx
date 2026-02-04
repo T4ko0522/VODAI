@@ -80,6 +80,7 @@ export function Header() {
     : isAuthResolved
       ? guestHeaderNavLinks
       : [];
+  const userName = profile?.user_name ?? null;
   const displayName = profile?.display_name ?? user?.user_metadata?.name ?? null;
   const avatarUrl = profile?.avatar_url ?? user?.user_metadata?.avatar_url ?? null;
   const currentPlan = profile?.plan ?? "未設定";
@@ -141,13 +142,22 @@ export function Header() {
                             />
                           )
                         : <span className="size-10 shrink-0" aria-hidden />}
-                      {displayName
-                        ? (
-                            <span className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground" title={displayName}>
-                              {displayName}
-                            </span>
-                          )
-                        : <span className="min-w-0 flex-1" />}
+                      <div className="flex min-w-0 flex-1 flex-col items-start justify-center gap-0">
+                        {userName
+                          ? (
+                              <span className="w-full truncate text-left text-sm font-medium text-foreground" title={userName}>
+                                {userName}
+                              </span>
+                            )
+                          : null}
+                        {displayName && displayName !== userName
+                          ? (
+                              <span className="hidden w-full max-w-full truncate text-left text-sm text-muted-foreground group-data-[state=open]:block" title={displayName}>
+                                {displayName}
+                              </span>
+                            )
+                          : null}
+                      </div>
                       <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden />
                     </button>
                   </DropdownMenuTrigger>

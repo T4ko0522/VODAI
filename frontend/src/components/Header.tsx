@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { BookOpen, ChevronDown, CreditCard, FolderKanban, LogOut, MessageCircle, Palette, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -162,13 +162,47 @@ export function Header() {
                     </div>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
-                      <Link href="/">ホームへ移動</Link>
+                      <Link href="/profile" className="flex items-center gap-2">
+                        <User className="size-4" />
+                        プロフィール
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link href="/pricing">料金プラン</Link>
+                      <Link href="/settings" className="flex items-center gap-2">
+                        <Settings className="size-4" />
+                        設定
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link href="/docs">ドキュメント</Link>
+                      <Link href="/projects" className="flex items-center gap-2">
+                        <FolderKanban className="size-4" />
+                        プロジェクト
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/settings/appearance" className="flex items-center gap-2">
+                        <Palette className="size-4" />
+                        外観
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/docs" className="flex items-center gap-2">
+                        <BookOpen className="size-4" />
+                        ドキュメント
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/pricing" className="flex items-center gap-2">
+                        <CreditCard className="size-4" />
+                        料金
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/contact" className="flex items-center gap-2">
+                        <MessageCircle className="size-4" />
+                        問い合わせ
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => void handleSignOut()}>

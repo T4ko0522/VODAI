@@ -125,7 +125,7 @@ export function Header() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="flex items-center gap-2.5 rounded-md p-2 transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="group flex max-w-52 min-w-52 items-center justify-start gap-2.5 overflow-hidden rounded-md border border-transparent p-2 transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:rounded-b-none data-[state=open]:border-b-0 data-[state=open]:border-border data-[state=open]:bg-popover data-[state=open]:shadow-md"
                       aria-label="アカウントメニュー"
                     >
                       {avatarUrl
@@ -135,22 +135,24 @@ export function Header() {
                               alt=""
                               width={40}
                               height={40}
-                              className="size-10 rounded-full object-cover"
+                              className="size-10 shrink-0 rounded-full object-cover"
                               unoptimized
                               aria-hidden
                             />
                           )
                         : <span className="size-10 shrink-0" aria-hidden />}
-                      <ChevronDown className="size-5 text-muted-foreground" aria-hidden />
+                      {displayName
+                        ? (
+                            <span className="min-w-0 flex-1 truncate text-left text-sm font-medium text-foreground" title={displayName}>
+                              {displayName}
+                            </span>
+                          )
+                        : <span className="min-w-0 flex-1" />}
+                      <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-52">
+                  <DropdownMenuContent align="end" sideOffset={0} className="min-w-52 rounded-t-none border-t-0">
                     <div className="px-2.5 py-2">
-                      {displayName && (
-                        <div className="max-w-[200px] truncate text-sm font-medium text-foreground">
-                          {displayName}
-                        </div>
-                      )}
                       <div className="max-w-[200px] truncate text-sm text-muted-foreground">
                         {user.email}
                       </div>

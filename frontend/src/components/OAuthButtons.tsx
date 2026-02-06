@@ -1,6 +1,3 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
 import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { Ripple } from "@/components/motion/ripple";
 import { Button } from "@/components/ui/button";
@@ -9,15 +6,6 @@ const OAUTH_START = {
   google: "/api/v1/auth/oauth/google",
   github: "/api/v1/auth/oauth/github",
 } as const;
-
-/** リダイレクト先として許可するパスのみ返す（相対パス・// 禁止） */
-function useRedirectParam(): string {
-  const r = useSearchParams().get("redirect");
-  if (typeof r !== "string" || !r.startsWith("/") || r.startsWith("//")) {
-    return "/";
-  }
-  return r;
-}
 
 type OAuthAction = "signin" | "signup";
 
@@ -29,11 +17,12 @@ const LABELS: Record<OAuthAction, { google: string, github: string }> = {
 type OAuthButtonsProps = {
   /** ボタンラベルに使う文言（サインイン / サインアップ） */
   action?: OAuthAction
+  /** リダイレクト先（親コンポーネントから渡す） */
+  redirectParam: string
 };
 
-export function OAuthButtons({ action = "signin" }: OAuthButtonsProps) {
+export function OAuthButtons({ action = "signin", redirectParam }: OAuthButtonsProps) {
   const labels = LABELS[action];
-  const redirectParam = useRedirectParam();
 
   return (
     <>

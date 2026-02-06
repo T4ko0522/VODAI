@@ -21,11 +21,39 @@ alwaysApply: false
     useEffect は最小限。データ変換や計算を useEffect に押し込まない
     描画から導ける値 は state にしない（派生 state を持たない）
 
-- **Next.jsルール**
-    デフォルトは Server Component
-    以下が必要なときだけ use client、"ブラウザ API（localStorage 等）インタラクション（フォーム、ドラッグ、ショートカット）、Remotion プレビュー（クライアント実行）
-    Page で取得して Container に渡す（可能な範囲で）
-    Client 側取得が必要な場合でも、取得ロジックを UI 部品に散らさない（Container に閉じる）
+- **Next.js Server/Client Component 設計**
+    **基本方針: Server Component をデフォルトとし、"use client" は必要最小限に留める**
+
+    **Server Component（デフォルト）で書くもの**
+    - 静的な表示のみのコンポーネント（Footer、Card、Badge 等）
+    - データ取得（async/await で直接 fetch）
+    - メタデータ生成
+    - 子にクライアントコンポーネントを含んでも、自身が状態を持たないなら Server でOK
+
+    **"use client" が必要なケース（これ以外は書かない）**
+    - useState / useReducer を使う（フォーム入力、モーダル開閉、タブ切り替え等）
+    - useEffect を使う（マウント検知、外部ライブラリ初期化等）
+    - ブラウザ API を使う（localStorage, window, document, navigator 等）
+    - イベントハンドラを直接定義する（onClick, onChange, onSubmit 等）
+    - React hooks を使う（useRouter, useSearchParams, usePathname 等の Next.js クライアントフック）
+    - Context を consume する（useContext, useTheme 等）
+    - Radix UI / Base UI 等のインタラクティブプリミティブを直接使う
+
+    **設計パターン**
+    - Page（Route）: 可能な限り Server Component。searchParams/params を受け取り、子に渡す
+    - Container: クライアント機能が必要なら "use client"。API 呼び出し・状態管理をここに閉じる
+    - Presentational: props のみで描画。状態を持たないなら Server Component
+    - Provider（Redux, Theme 等）: "use client" 必須。layout.tsx でラップ
+
+    **リファクタリング指針**
+    - useSearchParams を使うだけのコンポーネント → 親から props で受け取る形に変更
+    - new Date() 等の純粋な計算のみ → Server Component で静的生成
+    - クライアントコンポーネントを子に持つだけ → 親は Server Component のまま
+
+    **禁止事項**
+    - "念のため use client" は禁止（必要性を説明できること）
+    - Page 全体を "use client" にしない（フォーム部分だけを Client Component として分離）
+    - Server Component で取得できるデータを Client で再取得しない
 
 - **状態管理ルール**
     同じ情報を複数 state に持たない

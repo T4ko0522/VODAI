@@ -247,7 +247,7 @@ export default function SigninPage() {
             </Button>
           </Ripple>
 
-          <OAuthButtons action="signin" />
+          <OAuthButtons action="signin" redirectParam={redirectTo} />
         </form>
 
         <p className="text-center text-xs font-light text-foreground">

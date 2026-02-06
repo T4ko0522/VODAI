@@ -600,7 +600,7 @@ export default function SignupPage() {
                     </Button>
                   </Ripple>
 
-                  <OAuthButtons action="signup" />
+                  <OAuthButtons action="signup" redirectParam={redirectTo} />
                 </form>
 
                 <p className="text-center text-xs font-light text-foreground">

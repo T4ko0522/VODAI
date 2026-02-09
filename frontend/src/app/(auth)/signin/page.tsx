@@ -33,6 +33,8 @@ export default function SigninPage() {
   const [signinError, setSigninError] = useState("");
   /** 送信ボタンアニメーション: idle → 右へ抜ける(exiting) → 左から入る(loading) */
   const [submitPhase, setSubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
+  /** 送信ごとにインクリメントし、アニメーション要素の key に使う。2回目以降の送信でアニメーションを確実に再実行する */
+  const [submitKey, setSubmitKey] = useState(0);
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
   const isValidEmail = (value: string) => {
@@ -60,6 +62,7 @@ export default function SigninPage() {
     }
     setShowRequiredErrors(false);
     setSigninError("");
+    setSubmitKey(k => k + 1);
     setSubmitPhase("exiting");
   }
 
@@ -150,7 +153,11 @@ export default function SigninPage() {
                 required
                 placeholder="Email"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (signinError)
+                    setSigninError("");
+                }}
               />
             </div>
             {showRequiredErrors && !email.trim() && (
@@ -183,7 +190,11 @@ export default function SigninPage() {
                   required
                   placeholder="Password"
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (signinError)
+                      setSigninError("");
+                  }}
                 />
                 <button
                   type="button"
@@ -220,6 +231,7 @@ export default function SigninPage() {
             >
               <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                 <span
+                  key={submitKey}
                   className={
                     submitPhase === "exiting"
                       ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"

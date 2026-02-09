@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
+import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 
+import { NextResponse } from "next/server";
 import { generateAvatarPng } from "@/lib/avatar";
 import { getBaseUrl, getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
 import { verifyState } from "@/lib/oauth/pkce";
@@ -218,15 +219,7 @@ export async function GET(request: NextRequest) {
       : `${baseUrl}/`;
     const response = NextResponse.redirect(successUrl);
 
-    response.cookies.set({
-      name: "vodai_at",
-      value: sessionData.session.access_token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7日間
-    });
+    setAuthTokens(response, sessionData.session.access_token, sessionData.session.refresh_token);
 
     return response;
   }

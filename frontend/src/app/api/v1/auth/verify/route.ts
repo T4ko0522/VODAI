@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
-import { setAuthCookie } from "@v1/(lib)/authCookie";
+import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { generateAvatarPng } from "@/lib/avatar";
 import { isOTPExpired } from "@/lib/otp";
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
       session: signInData.session,
       profile: profile ?? null,
     });
-    setAuthCookie(response, signInData.session.access_token);
+    setAuthTokens(response, signInData.session.access_token, signInData.session.refresh_token);
     return response;
   }
   catch (error) {

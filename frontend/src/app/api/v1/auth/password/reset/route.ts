@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
-import { setAuthCookie } from "@v1/(lib)/authCookie";
+import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       session: sessionData.session,
       profile: profile ?? null,
     });
-    setAuthCookie(response, sessionData.session.access_token);
+    setAuthTokens(response, sessionData.session.access_token, sessionData.session.refresh_token);
     return response;
   }
   catch (error) {

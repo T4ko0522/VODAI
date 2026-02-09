@@ -1,16 +1,10 @@
 "use client";
 
+import { Camera } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { setProfile } from "@/features/auth/authSlice";
@@ -22,6 +16,20 @@ const PLAN_LABELS: Record<string, string> = {
   pro: "Pro",
   enterprise: "Enterprise",
 };
+
+function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
+  if (!url || !updatedAt) {
+    return url;
+  }
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("t", updatedAt);
+    return parsed.toString();
+  }
+  catch {
+    return `${url}${url.includes("?") ? "&" : "?"}t=${encodeURIComponent(updatedAt)}`;
+  }
+}
 
 export function ProfileClient() {
   const dispatch = useAppDispatch();
@@ -41,7 +49,8 @@ export function ProfileClient() {
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const currentPlan = profile?.plan ?? null;
-  const avatarSrc = profile?.avatar_url ?? avatarUrlFallback ?? null;
+  const baseAvatarUrl = profile?.avatar_url ?? avatarUrlFallback ?? null;
+  const avatarSrc = withCacheBuster(baseAvatarUrl, profile?.updated_at ?? null);
 
   const handleAvatarCropComplete = async (blob: Blob) => {
     setErrorMessage(null);
@@ -113,24 +122,27 @@ export function ProfileClient() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">プロフィール</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          アカウント情報の表示と編集
-        </p>
-      </div>
+    <>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
+        {/* 左: 公開情報 */}
+        <section className="space-y-6" aria-labelledby="profile-public-heading">
+          <div>
+            <h2 id="profile-public-heading" className="text-lg font-medium">公開情報</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              他のユーザーに表示される情報です。ユーザー名は 3〜32 文字で一意である必要があります。
+              <br />
+              アバターをクリックして画像をアップロード・トリミングで変更できます。即時保存されます。
+            </p>
+          </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>公開情報</CardTitle>
-          <CardDescription>
-            他のユーザーに表示される情報です。ユーザー名は 3〜32 文字で一意である必要があります。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="flex items-center gap-4">
-            <div className="relative size-20 shrink-0 overflow-hidden rounded-full border bg-muted">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+            <button
+              type="button"
+              disabled={avatarUploading}
+              onClick={() => setCropDialogOpen(true)}
+              className="group relative size-36 shrink-0 overflow-hidden rounded-full border bg-muted transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 sm:size-60"
+              aria-label="アバターを変更"
+            >
               {avatarSrc
                 ? (
                     <Image
@@ -142,97 +154,91 @@ export function ProfileClient() {
                     />
                   )
                 : (
-                    <div className="flex size-full items-center justify-center text-2xl text-muted-foreground">
+                    <div className="flex size-full items-center justify-center text-4xl text-muted-foreground sm:text-5xl">
                       ?
                     </div>
                   )}
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-sm text-muted-foreground">
-                アバターは画像をアップロードしてトリミングで設定できます。変更は即時保存されます。
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={avatarUploading}
-                onClick={() => setCropDialogOpen(true)}
+              <span
+                className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
+                aria-hidden
               >
-                {avatarUploading ? "更新中..." : "アバターを変更"}
-              </Button>
+                <Camera className="size-10 text-white sm:size-14" />
+              </span>
+            </button>
+            <form onSubmit={handleSubmit} className="max-w-md min-w-0 flex-1 space-y-5">
               {avatarSuccessMessage && (
-                <p className="text-sm text-muted-foreground" role="status">
+                <p className="text-base text-muted-foreground" role="status">
                   {avatarSuccessMessage}
                 </p>
               )}
-            </div>
+              <div className="space-y-2">
+                <Label htmlFor="user_name" className="text-base">
+                  ユーザーネーム
+                </Label>
+                <Input
+                  id="user_name"
+                  value={userName}
+                  onChange={e => setUserName(e.target.value)}
+                  placeholder={profile?.user_name ?? "username"}
+                  minLength={3}
+                  maxLength={32}
+                  autoComplete="username"
+                  className="h-11 text-base"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="display_name" className="text-base">
+                  ディスプレイネーム
+                </Label>
+                <Input
+                  id="display_name"
+                  value={displayName}
+                  onChange={e => setDisplayName(e.target.value)}
+                  placeholder={profile?.display_name ?? "displayname"}
+                  autoComplete="name"
+                  className="h-11 text-base"
+                />
+              </div>
+
+              {errorMessage && (
+                <p className="text-base text-destructive" role="alert">
+                  {errorMessage}
+                </p>
+              )}
+              {successMessage && (
+                <p className="text-base text-muted-foreground" role="status">
+                  {successMessage}
+                </p>
+              )}
+
+              <Button type="submit" disabled={isSubmitting} size="lg" variant="primaryAction">
+                {isSubmitting ? "更新中..." : "ユーザー名・ディスプレイ名を保存"}
+              </Button>
+            </form>
           </div>
+        </section>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="user_name">ユーザーネーム</Label>
-              <Input
-                id="user_name"
-                value={userName}
-                onChange={e => setUserName(e.target.value)}
-                placeholder={profile?.user_name ?? "username"}
-                minLength={3}
-                maxLength={32}
-                autoComplete="username"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="display_name">ディスプレイネーム</Label>
-              <Input
-                id="display_name"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                placeholder={profile?.display_name ?? "displayname"}
-                autoComplete="name"
-              />
-            </div>
-
-            {errorMessage && (
-              <p className="text-sm text-destructive" role="alert">
-                {errorMessage}
-              </p>
-            )}
-            {successMessage && (
-              <p className="text-sm text-muted-foreground" role="status">
-                {successMessage}
-              </p>
-            )}
-
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "更新中..." : "ユーザー名・ディスプレイ名を保存"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>プラン</CardTitle>
-          <CardDescription>現在のサブスクリプション</CardDescription>
-        </CardHeader>
-        <CardContent>
+        {/* 右: プラン */}
+        <section className="space-y-3 lg:border-l lg:border-border lg:pt-0 lg:pl-8" aria-labelledby="profile-plan-heading">
+          <h2 id="profile-plan-heading" className="text-xl font-medium">プラン</h2>
+          <p className="text-base text-muted-foreground">現在のサブスクリプション</p>
           {currentPlan
             ? (
-                <Badge variant="secondary">
+                <Badge variant="secondary" className="px-3 py-1.5 text-base">
                   {PLAN_LABELS[currentPlan] ?? currentPlan}
                 </Badge>
               )
             : (
-                <p className="text-sm text-muted-foreground">未設定</p>
+                <p className="text-base text-muted-foreground">未設定</p>
               )}
-        </CardContent>
-      </Card>
+        </section>
+      </div>
 
       <AvatarCropDialog
         open={cropDialogOpen}
         onOpenChange={setCropDialogOpen}
         onCropComplete={handleAvatarCropComplete}
       />
-    </div>
+    </>
   );
 }

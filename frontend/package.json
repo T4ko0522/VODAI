@@ -8,10 +8,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint --fix",
     "generate-types": "npx openapi-typescript ./openapi.yaml -o src/types/openapi.d.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.888.0",
+    "@aws-sdk/s3-request-presigner": "^3.888.0",
     "@base-ui/react": "^1.1.0",
     "@gsap/react": "^2.1.2",
     "@libts/nullish": "^1.0.1",

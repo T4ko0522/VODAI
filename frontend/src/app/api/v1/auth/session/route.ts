@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       const supabase = supabaseAdmin();
       const { data: profile } = await supabase
         .from("profiles")
-        .select("user_name, display_name, avatar_url, plan")
+        .select("user_name, display_name, avatar_url, plan, updated_at")
         .eq("id", user.id)
         .single();
 
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     const supabaseWithAdmin = supabaseAdmin();
     const { data: profile } = await supabaseWithAdmin
       .from("profiles")
-      .select("user_name, display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan, updated_at")
       .eq("id", refreshData.user.id)
       .single();
 

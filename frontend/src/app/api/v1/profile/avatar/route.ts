@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       .from("profiles")
       .update({ avatar_url: publicUrl.publicUrl })
       .eq("id", user.id)
-      .select("user_name, display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan, updated_at")
       .single();
 
     if (updateError) {
@@ -85,6 +85,7 @@ export async function POST(request: NextRequest) {
       display_name: updated?.display_name ?? null,
       avatar_url: updated?.avatar_url ?? null,
       plan: updated?.plan ?? null,
+      updated_at: updated?.updated_at ?? null,
     };
 
     return AppResponse({ profile });

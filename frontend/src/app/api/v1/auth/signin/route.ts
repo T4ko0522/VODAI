@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     // プロフィール情報を取得
     const { data: profile } = await supabase
       .from("profiles")
-      .select("user_name, display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan, updated_at")
       .eq("id", data.user.id)
       .single();
 

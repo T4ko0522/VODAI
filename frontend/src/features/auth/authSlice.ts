@@ -7,6 +7,7 @@ type Profile = {
   display_name: string | null
   avatar_url: string | null
   plan?: string | null
+  updated_at?: string | null
 };
 
 type AuthState = {

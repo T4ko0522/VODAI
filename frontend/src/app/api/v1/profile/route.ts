@@ -53,7 +53,7 @@ export async function PATCH(request: NextRequest) {
       .from("profiles")
       .update(update)
       .eq("id", user.id)
-      .select("user_name, display_name, avatar_url, plan")
+      .select("user_name, display_name, avatar_url, plan, updated_at")
       .single();
 
     if (error) {
@@ -77,6 +77,7 @@ export async function PATCH(request: NextRequest) {
       display_name: updated?.display_name ?? null,
       avatar_url: updated?.avatar_url ?? null,
       plan: updated?.plan ?? null,
+      updated_at: updated?.updated_at ?? null,
     };
 
     return AppResponse({ profile });

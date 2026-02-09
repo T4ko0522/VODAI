@@ -40,6 +40,20 @@ function useMounted(): boolean {
   return useSyncExternalStore(() => () => {}, () => true, () => false);
 }
 
+function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
+  if (!url || !updatedAt) {
+    return url;
+  }
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("t", updatedAt);
+    return parsed.toString();
+  }
+  catch {
+    return `${url}${url.includes("?") ? "&" : "?"}t=${encodeURIComponent(updatedAt)}`;
+  }
+}
+
 /** リダイレクト先として許可するパス（相対パスのみ・現在が認証ページのときは "/"） */
 function useRedirectParam(): string {
   const pathname = usePathname();
@@ -76,7 +90,8 @@ export function AuthedHeader() {
   const showGuestActions = mounted && isAuthResolved && !isAuthenticated;
   const userName = profile?.user_name ?? null;
   const displayName = profile?.display_name ?? user?.user_metadata?.name ?? null;
-  const avatarUrl = profile?.avatar_url ?? user?.user_metadata?.avatar_url ?? null;
+  const baseAvatarUrl = profile?.avatar_url ?? user?.user_metadata?.avatar_url ?? null;
+  const avatarUrl = withCacheBuster(baseAvatarUrl, profile?.updated_at ?? null);
   const currentPlan = profile?.plan ?? "未設定";
 
   const rightSlot = showAuthMenu

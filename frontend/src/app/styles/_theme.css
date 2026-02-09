@@ -22,6 +22,8 @@
   --color-input-placeholder: var(--input-placeholder);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-input-error: var(--input-error);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -36,6 +38,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-link: var(--link);
+  --color-primary-action: var(--primary-action);
+  --color-primary-action-foreground: var(--primary-action-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -60,6 +64,9 @@
   --accent: oklch(0.93 0 0);
   --accent-foreground: oklch(0.25 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  /* 作成・成功アクション用の緑（ボタン variant: success で利用） */
+  --success: oklch(0.45 0.18 155);
+  --success-foreground: oklch(0.98 0 0);
   --input-error: var(--destructive);
   --border: oklch(0.9 0 0);
   --input: oklch(0.9 0 0);
@@ -81,6 +88,9 @@
   --sidebar-ring: oklch(0.2 0 0);
   /* 認証ページのリンク（新規登録・利用規約など）用の青 */
   --link: oklch(0.488 0.243 264.376);
+  /* 送信・保存ボタン用（signin と同じ青。ボタン variant: primaryAction で利用） */
+  --primary-action: var(--link);
+  --primary-action-foreground: oklch(0.98 0 0);
   /* 認証オーブ: ライト・ダーク共通で同じグラデーション色 */
   --auth-orb-1: rgb(33 144 255 / 0.55);
   --auth-orb-2: rgb(136 68 204 / 0.6);
@@ -110,6 +120,8 @@
   --accent: oklch(0.25 0 0);
   --accent-foreground: oklch(0.98 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.55 0.2 155);
+  --success-foreground: oklch(0.98 0 0);
   --input-error: var(--destructive);
   --border: oklch(1 0 0 / 15%);
   --input: oklch(1 0 0 / 15%);
@@ -130,6 +142,8 @@
   --sidebar-border: oklch(1 0 0 / 15%);
   --sidebar-ring: oklch(0.98 0 0);
   --link: oklch(0.624 0.214 264.376);
+  --primary-action: var(--link);
+  --primary-action-foreground: oklch(0.98 0 0);
   /*
    * 認証オーブ: 同じ色相で不透明度を上げる。
    * 半透明のため暗い背景が透過して暗く見えるのと、

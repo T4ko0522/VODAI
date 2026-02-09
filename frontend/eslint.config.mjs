@@ -62,8 +62,9 @@ export default antfu(
       "better-tailwindcss/no-unknown-classes": [
         "error", {
         ignore: [
-          "auth-hero-orb"
-        ]
+          "auth-hero-orb",
+          "sidebar-active-bar",
+        ],
       },
     ],
     },

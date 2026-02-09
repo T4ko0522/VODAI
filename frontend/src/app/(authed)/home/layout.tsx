@@ -5,5 +5,9 @@ export default function HomeLayout({
 }: {
   children: React.ReactNode
 }) {
-  return <AppSidebarLayout>{children}</AppSidebarLayout>;
+  return (
+    <div className="size-full">
+      <AppSidebarLayout>{children}</AppSidebarLayout>
+    </div>
+  );
 }

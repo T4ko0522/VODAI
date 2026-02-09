@@ -12,7 +12,7 @@ export default function AuthedLayout({
       style={{ "--header-height": HEADER_HEIGHT } as React.CSSProperties}
     >
       <AuthedHeader />
-      <main className="mx-auto max-w-5xl flex-1 px-6 pt-6 pb-8">
+      <main className="w-full flex-1 px-6 pt-6 pb-8">
         {children}
       </main>
       <Footer />

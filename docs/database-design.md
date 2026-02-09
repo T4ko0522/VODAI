@@ -116,6 +116,7 @@ CREATE TRIGGER profiles_updated_at
 * `description text`
 * `status project_status not null default 'active'`
 * `source_asset_id uuid null` → `assets(id) ON DELETE SET NULL`
+* `thumbnail_object_key text null`（MinIO オブジェクトキー。サムネイル画像。自動生成または手動で設定）
 * `created_at timestamptz not null default now()`
 * `updated_at timestamptz not null default now()`
 * `deleted_at timestamptz null`（ソフトデリート）

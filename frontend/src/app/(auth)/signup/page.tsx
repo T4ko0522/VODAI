@@ -328,8 +328,9 @@ export default function SignupPage() {
                   <Ripple className="w-full">
                     <Button
                       type="submit"
+                      variant="primaryAction"
                       disabled={verifySubmitPhase !== "idle"}
-                      className="relative h-12 w-full overflow-hidden bg-link text-base text-white hover:bg-link hover:opacity-90"
+                      className="relative h-12 w-full overflow-hidden text-base"
                     >
                       <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                         <span
@@ -566,8 +567,9 @@ export default function SignupPage() {
                   <Ripple className="w-full">
                     <Button
                       type="submit"
+                      variant="primaryAction"
                       disabled={submitPhase !== "idle"}
-                      className="relative w-full overflow-hidden bg-link text-white hover:bg-link hover:opacity-90"
+                      className="relative w-full overflow-hidden"
                     >
                       <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                         {/* レイヤ1: アカウントを作成 → クリックで右へ抜ける (easeOutCubic)。loading 中は右に隠したまま */}

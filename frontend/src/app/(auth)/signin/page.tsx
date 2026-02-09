@@ -226,8 +226,9 @@ export default function SigninPage() {
           <Ripple className="w-full">
             <Button
               type="submit"
+              variant="primaryAction"
               disabled={submitPhase !== "idle"}
-              className="relative w-full overflow-hidden bg-link text-white hover:bg-link hover:opacity-90"
+              className="relative w-full overflow-hidden"
             >
               <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
                 <span

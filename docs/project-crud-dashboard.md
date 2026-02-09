@@ -34,16 +34,18 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - `DELETE /api/v1/projects/{projectId}`
 
 ### 振る舞い
-- 一覧取得は `deleted_at IS NULL` をデフォルトにする
-- `DELETE` は物理削除ではなく `deleted_at` を更新するソフトデリート
-- `status` は `archived` 切替を許可する
+- 一覧取得は `status = active` かつ `deleted_at IS NULL` をデフォルトにする
+- `status` は `archived` 切替を許可する（`archived` は論理削除扱いで、復元可能）
+- `archived` への切替時は `deleted_at` を更新する
+- `archived` からの復元は `status=active` かつ `deleted_at=NULL` で行う（30日以内のみ許可）
+- `DELETE` は物理削除（完全削除）とする
 - `source_asset_id` は `assets.user_id = auth.uid()` を満たす `assets.id` のみ許可する
 - すべての操作で `user_id = auth.uid()` を強制する
 
 ### サムネイルの設定（自動・手動）
 - **保存場所**: `projects.thumbnail_object_key` に MinIO のオブジェクトキーを保存する。表示時は API で署名付き URL を発行する。
 - **手動設定**
-  - `PATCH /api/v1/projects/{projectId}` の body で `thumbnail_object_key` を任意指定できる。指定したキーが当該ユーザー・プロジェクトで利用可能なストレージ内であることを API で検証する（例: プロジェクト用バケットのプレフィックス、またはアップロード API で発行したキーに限定）。
+  - `PATCH /api/v1/projects/{projectId}` の body で `thumbnail_object_key` を任意指定できる。指定したキーが `thumbnails/{userId}/{projectId}/` 配下であることを API で検証する。
   - `thumbnail_object_key` に `null` を送るとサムネイルをクリアできる（任意実装）。
   - 手動設定用に「サムネイル画像アップロード API」を用意し、アップロード成功時に返す `object_key` を `PATCH` で渡す運用でもよい。
 - **自動設定の契機**
@@ -68,7 +70,7 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - `thumbnail_object_key` 任意（手動でサムネイルを設定・クリアする場合。指定時は当該プロジェクトで利用可能なオブジェクトキーであることを検証する）
 
 - `GET` 一覧のクエリ
-- `status` 任意。未指定時は `active` のみ。全件取得は `status=all` を使用する
+- `status` 任意。未指定時は `active` のみ。`archived` を含めて取得したい場合は `status=all` を使用する（`active` と `archived` を返す）。
 - `q` 任意。`title ILIKE` で簡易検索
 - `limit` 任意。デフォルト 20
 - `cursor` 任意。`created_at` ベースのカーソル or `id` 併用
@@ -86,7 +88,7 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - `description` は最大長を決める
 - `status` は enum 準拠
 - `source_asset_id` が指定された場合は `assets.user_id = auth.uid()` を満たすことを検証
-- `thumbnail_object_key` が指定された場合は、当該ユーザー・プロジェクトのストレージ範囲内のキーか検証する（不正なキーは 400）
+- `thumbnail_object_key` が指定された場合は、`thumbnails/{userId}/{projectId}/` 配下のキーか検証する（不正なキーは 400）
 
 ### エラーハンドリング
 - 認証失敗は 401
@@ -105,7 +107,7 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - `projects` の一覧で `asset` 件数が欲しい場合は JOIN または VIEW を追加
 - サムネイルは `thumbnail_object_key` を API で返し、表示用署名 URL は既存の署名 URL 発行 API を利用する
 - `search` を `description` まで広げる場合は index を検討
-- `deleted_at` の復元を可能にするなら `PATCH` に `restore` を追加
+- `archived` の復元を可能にするなら `PATCH` に `restore` を追加
 
 ## ダッシュボード UI（プロジェクト一覧）
 
@@ -137,7 +139,7 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - 変更（タイトル、説明、ステータス）
 - サムネイルの手動設定・変更（画像アップロードまたは既存キー指定のうえ `PATCH` で `thumbnail_object_key` を更新）
 - アーカイブ
-- 削除（ソフトデリート）
+- 削除（完全削除）
 - 詳細ページへの遷移（将来：編集画面）
 
 ### データ取得
@@ -158,5 +160,5 @@ Phase 3.1 の「プロジェクト CRUD API」「ダッシュボード UI（プ�
 - プロジェクトを作成できる
 - プロジェクトを更新できる
 - プロジェクトをアーカイブできる
-- プロジェクトを削除できる（ソフトデリート）
+- プロジェクトを削除できる（完全削除）
 - 一覧が `deleted_at IS NULL` のみを返す

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CreditCard, FolderKanban, Home, MessageCircle, Palette, Settings, User } from "lucide-react";
+import { BookOpen, CreditCard, FolderKanban, Home, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -16,15 +16,12 @@ import {
 const mainNavItems = [
   { label: "ホーム", href: "/home", icon: Home },
   { label: "プロジェクト", href: "/projects", icon: FolderKanban },
-  { label: "プロフィール", href: "/profile", icon: User },
   { label: "設定", href: "/settings", icon: Settings },
-  { label: "外観", href: "/settings/appearance", icon: Palette },
 ] as const;
 
 const secondaryNavItems = [
   { label: "ドキュメント", href: "/docs", icon: BookOpen },
   { label: "料金", href: "/pricing", icon: CreditCard },
-  { label: "問い合わせ", href: "/contact", icon: MessageCircle },
 ] as const;
 
 /**
@@ -39,12 +36,17 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-2">
               {mainNavItems.map(({ label, href, icon: Icon }) => (
                 <SidebarMenuItem key={href}>
-                  <SidebarMenuButton asChild isActive={pathname === href} tooltip={label}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === href}
+                    tooltip={label}
+                    className="sidebar-active-bar px-4 py-6 text-xl data-[active=true]:relative [&>svg]:size-6"
+                  >
                     <Link href={href}>
-                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <Icon className="size-6 shrink-0" strokeWidth={1.5} aria-hidden />
                       <span>{label}</span>
                     </Link>
                   </SidebarMenuButton>
@@ -56,12 +58,17 @@ export function AppSidebar() {
 
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-2">
               {secondaryNavItems.map(({ label, href, icon: Icon }) => (
                 <SidebarMenuItem key={href}>
-                  <SidebarMenuButton asChild isActive={pathname === href} tooltip={label}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === href}
+                    tooltip={label}
+                    className="sidebar-active-bar px-4 py-6 text-xl data-[active=true]:relative [&>svg]:size-6"
+                  >
                     <Link href={href}>
-                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <Icon className="size-6 shrink-0" strokeWidth={1.5} aria-hidden />
                       <span>{label}</span>
                     </Link>
                   </SidebarMenuButton>

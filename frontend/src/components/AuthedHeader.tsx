@@ -26,7 +26,7 @@ function getPathLabel(pathname: string | null): string {
     "/": "ホーム",
     "/home": "ホーム",
     "/settings": "設定",
-    "/profile": "プロフィール",
+    "/settings/profile": "プロフィール",
     "/projects": "プロジェクト",
     "/settings/appearance": "外観",
     "/docs": "ドキュメント",
@@ -130,7 +130,7 @@ export function AuthedHeader() {
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/profile" className="flex items-center gap-2">
+              <Link href="/settings/profile" className="flex items-center gap-2">
                 <User className="size-4" />
                 プロフィール
               </Link>

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { LogoIcon } from "@/components/icons";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
 type HeaderLink = {
@@ -14,7 +13,6 @@ type HeaderBaseProps = {
   pathLabel?: string
   rightSlot?: React.ReactNode
   headerClassName?: string
-  showThemeToggle?: boolean
   /** サイドバーと併用するときは "sticky" にしてコンテンツ領域内に収める */
   position?: "fixed" | "sticky"
 };
@@ -24,7 +22,6 @@ export function HeaderBase({
   pathLabel,
   rightSlot,
   headerClassName,
-  showThemeToggle = true,
   position = "fixed",
 }: HeaderBaseProps) {
   return (
@@ -64,13 +61,6 @@ export function HeaderBase({
                   ))}
                 </nav>
               )}
-          {showThemeToggle
-            ? (
-                <div className="pt-0.5" aria-label="テーマ切替">
-                  <ThemeToggle />
-                </div>
-              )
-            : null}
         </div>
 
         <div className="flex items-center gap-4 pt-0.5">

@@ -37,6 +37,13 @@ export default function StoreProvider({ children }: { children: ReactNode }) {
           return;
         }
         const body = await response.json().catch(() => ({}));
+
+        // リフレッシュが行われた場合、新しい Cookie で再読み込み
+        if (body?.refreshed) {
+          window.location.reload();
+          return;
+        }
+
         if (body?.token && body?.user) {
           storeRef.current?.dispatch(hydrateAuth({
             token: body.token as string,

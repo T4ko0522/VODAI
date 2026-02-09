@@ -1,17 +1,18 @@
 import { configureStore } from "@reduxjs/toolkit";
 import authReducer from "@/features/auth/authSlice";
 import uiReducer from "@/features/ui/uiSlice";
-import { usersApi } from "@/features/users/usersApi";
+// import { usersApi } from "@/features/users/usersApi";
 
 export const makeStore = () =>
   configureStore({
     reducer: {
-      [usersApi.reducerPath]: usersApi.reducer,
+      // [usersApi.reducerPath]: usersApi.reducer,
       auth: authReducer,
       ui: uiReducer,
     },
     middleware: getDefaultMiddleware =>
-      getDefaultMiddleware().concat(usersApi.middleware),
+      // getDefaultMiddleware().concat(usersApi.middleware),
+      getDefaultMiddleware(),
   });
 
 export type AppStore = ReturnType<typeof makeStore>;

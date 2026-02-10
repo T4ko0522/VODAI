@@ -1,5 +1,5 @@
-import { HomeClient } from "./HomeClient";
+import { ProjectsDashboard } from "@/features/projects/ProjectsDashboard";
 
 export default function HomePage() {
-  return <HomeClient />;
+  return <ProjectsDashboard />;
 }

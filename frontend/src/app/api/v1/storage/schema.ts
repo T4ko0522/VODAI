@@ -1,0 +1,20 @@
+import z from "zod";
+
+export const SignedUrlMethodSchema = z.enum(["GET", "PUT"]);
+export type SignedUrlMethod = z.infer<typeof SignedUrlMethodSchema>;
+
+export const SignedUrlRequestSchema = z.object({
+  object_key: z.string().trim().min(1, "object_key は必須です").max(1024, "object_key が長すぎます"),
+  method: SignedUrlMethodSchema,
+  expires_in: z.coerce.number().int().min(60).max(3600).optional(),
+  content_type: z.string().trim().min(1).max(255).optional(),
+});
+
+export type SignedUrlRequest = z.infer<typeof SignedUrlRequestSchema>;
+
+export type SignedUrlResponse = {
+  object_key: string
+  method: SignedUrlMethod
+  expires_in: number
+  url: string
+};

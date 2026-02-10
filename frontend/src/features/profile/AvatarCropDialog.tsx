@@ -167,7 +167,7 @@ export function AvatarCropDialog({
                 >
                   別の画像を選択
                 </Button>
-                <Button type="button" onClick={handleApply}>
+                <Button type="button" variant="primaryAction" onClick={handleApply}>
                   適用
                 </Button>
               </>

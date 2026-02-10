@@ -1,5 +1,6 @@
 "use client";
 
+import type { RootState } from "@/store";
 import { Camera } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
@@ -10,12 +11,6 @@ import { Label } from "@/components/ui/label";
 import { setProfile } from "@/features/auth/authSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { AvatarCropDialog } from "./AvatarCropDialog";
-
-const PLAN_LABELS: Record<string, string> = {
-  free: "Free",
-  pro: "Pro",
-  enterprise: "Enterprise",
-};
 
 function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
   if (!url || !updatedAt) {
@@ -33,7 +28,7 @@ function withCacheBuster(url: string | null, updatedAt: string | null): string |
 
 export function ProfileClient() {
   const dispatch = useAppDispatch();
-  const { user, profile } = useAppSelector(s => s.auth);
+  const { user, profile } = useAppSelector((s: RootState) => s.auth);
   const displayNameFallback = user?.user_metadata?.name ?? "";
   const avatarUrlFallback = user?.user_metadata?.avatar_url ?? null;
 
@@ -48,8 +43,8 @@ export function ProfileClient() {
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
 
-  const currentPlan = profile?.plan ?? null;
-  const baseAvatarUrl = profile?.avatar_url ?? avatarUrlFallback ?? null;
+  const currentPlan = profile?.plan;
+  const baseAvatarUrl = profile?.avatar_url ?? avatarUrlFallback;
   const avatarSrc = withCacheBuster(baseAvatarUrl, profile?.updated_at ?? null);
 
   const handleAvatarCropComplete = async (blob: Blob) => {
@@ -225,7 +220,7 @@ export function ProfileClient() {
           {currentPlan
             ? (
                 <Badge variant="secondary" className="px-3 py-1.5 text-base">
-                  {PLAN_LABELS[currentPlan] ?? currentPlan}
+                  {currentPlan}
                 </Badge>
               )
             : (

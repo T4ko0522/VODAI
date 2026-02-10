@@ -9,6 +9,7 @@ import {
   setAuthTokens,
 } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { formatPlan } from "@v1/profile/schema";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 import "server-only";
@@ -38,7 +39,12 @@ export async function GET(request: NextRequest) {
       return AppResponse({
         token: accessToken,
         user,
-        profile: profile ?? null,
+        profile: profile
+          ? {
+              ...profile,
+              plan: formatPlan(profile.plan),
+            }
+          : null,
       });
     }
     catch {
@@ -81,7 +87,12 @@ export async function GET(request: NextRequest) {
     const response = AppResponse({
       token: refreshData.session.access_token,
       user: refreshData.user,
-      profile: profile ?? null,
+      profile: profile
+        ? {
+            ...profile,
+            plan: formatPlan(profile.plan),
+          }
+        : null,
       refreshed: true,
     });
 

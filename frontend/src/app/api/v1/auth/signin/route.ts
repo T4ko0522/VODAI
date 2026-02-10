@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { formatPlan } from "@v1/profile/schema";
 import { supabaseServer } from "@/lib/supabase/server";
 
 import { SigninRequestSchema } from "./schema";
@@ -51,7 +52,12 @@ export async function POST(request: NextRequest) {
     const response = AppResponse({
       user: data.user,
       session: data.session,
-      profile: profile ?? null,
+      profile: profile
+        ? {
+            ...profile,
+            plan: formatPlan(profile.plan),
+          }
+        : null,
     });
     setAuthTokens(response, data.session.access_token, data.session.refresh_token);
     return response;

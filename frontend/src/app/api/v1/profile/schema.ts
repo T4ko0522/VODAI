@@ -1,5 +1,26 @@
 import z from "zod";
 
+/** Plan enum: DBの値をバリデーション */
+export const PlanSchema = z.enum(["free", "pro", "enterprise"]);
+export type Plan = z.infer<typeof PlanSchema>;
+
+/** フォーマット済みPlan（フロントエンド表示用） */
+export type FormattedPlan = "Free" | "Pro" | "Enterprise";
+
+const PLAN_FORMAT_MAP: Record<Plan, FormattedPlan> = {
+  free: "Free",
+  pro: "Pro",
+  enterprise: "Enterprise",
+} as const;
+
+/** DBのplan値をバリデーション＆フォーマット */
+export function formatPlan(plan: unknown): FormattedPlan | null {
+  const result = PlanSchema.safeParse(plan);
+  if (!result.success)
+    return null;
+  return PLAN_FORMAT_MAP[result.data];
+}
+
 /** PATCH body: 更新するフィールドのみ。user_name は 3〜32 文字（DB 制約に合わせる） */
 export const PatchProfileRequestSchema = z.object({
   user_name: z
@@ -17,6 +38,6 @@ export type ProfileResponse = {
   user_name: string | null
   display_name: string | null
   avatar_url: string | null
-  plan: string | null
+  plan: FormattedPlan | null
   updated_at: string | null
 };

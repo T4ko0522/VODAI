@@ -5,6 +5,7 @@ import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { formatPlan } from "@v1/profile/schema";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 import "server-only";
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
       user_name: updated?.user_name ?? null,
       display_name: updated?.display_name ?? null,
       avatar_url: updated?.avatar_url ?? null,
-      plan: updated?.plan ?? null,
+      plan: formatPlan(updated?.plan),
       updated_at: updated?.updated_at ?? null,
     };
 

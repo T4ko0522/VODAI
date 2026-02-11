@@ -1,0 +1,13 @@
+[project]
+name = "vodai-poc"
+version = "0.1.0"
+description = "One-shot VODAI POC pipeline"
+requires-python = ">=3.12.9"
+dependencies = [
+  "whisperx",
+  "faster-whisper",
+  "scenedetect",
+]
+
+[tool.uv]
+package = false

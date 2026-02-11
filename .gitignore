@@ -35,6 +35,8 @@ frontend/src/generated/
 
 # worker
 worker/venv/
+worker/scripts/runs/**
+worker/*.mp4
 __pycache__/
 *.pyc
 *.pyo

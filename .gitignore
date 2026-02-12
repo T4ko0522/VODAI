@@ -34,7 +34,7 @@ next-env.d.ts
 frontend/src/generated/
 
 # worker
-worker/venv/
+worker/.venv/
 worker/scripts/runs/**
 worker/*.mp4
 __pycache__/

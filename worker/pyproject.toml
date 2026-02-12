@@ -1,12 +1,17 @@
 [project]
-name = "vodai-poc"
+name = "vodai-worker"
 version = "0.1.0"
-description = "One-shot VODAI POC pipeline"
+description = "VODAI Python worker - LLM/Whisper/AI pipeline"
 requires-python = ">=3.12.9"
 dependencies = [
   "whisperx",
   "faster-whisper",
   "scenedetect",
+]
+
+[dependency-groups]
+dev = [
+  "flake8>=7.3.0",
 ]
 
 [tool.uv]

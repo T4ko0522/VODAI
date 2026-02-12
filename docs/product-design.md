@@ -15,6 +15,8 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * エクスポート（サーバー側Remotionレンダ）
 * LLM対話による編集指示/提案
 * Whisperによる自動文字起こし（字幕生成）
+* **話者分離による発話者識別**（Speaker A/B…）
+* **シーン検出による自動カット点抽出**
 * Reactコードエディタ（手動編集 + IDE連携想定）
 * Reactプリセットの適用（簡単な編集作業用）
 * ユーザーダッシュボード/設定/使用量表示
@@ -51,7 +53,10 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
   * **ORM**: Prisma（PostgreSQL adapter）
   * **API仕様**: OpenAPI + openapi-typescript
   * **メール送信**: Resend（認証コード送信）
-* **AI Worker**: Python（対話制御、Whisper文字起こし）
+* **AI Worker**: Python（対話制御、Whisper文字起こし、話者分離）
+  * **ASR**: faster-whisper
+  * **アライン + 話者分離**: whisperx + pyannote
+  * **シーン検出**: scenedetect
 * **AI Coding Agent**: Claude API（Remotion React生成）
 * **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）
 * **DB**: Supabase Postgres（Auth + アプリDB）
@@ -94,7 +99,10 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 * LLM対話の実装（会話状態管理、意図抽出、提案生成）
 * Whisperによる文字起こし → 字幕セグメント生成
+* **話者分離（Diarization）** → 話者ラベル付与（Speaker A/B…）
 * ユーザー嗜好メモリの抽出/更新（構造化）
+
+> 詳細は `docs/voice-recognition-system.md` を参照
 
 #### AIコーディングエージェント
 
@@ -112,6 +120,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * Project（動画編集プロジェクト）
 * Asset（素材：video/audio/image）
 * Transcript（文字起こし）
+* SpeakerTurns（話者区間）
 * SubtitleSegments（字幕セグメント）
 * EditPlan（編集プラン：適用中のプリセット/コード状態）
 * CodeArtifact（Remotion Reactコード/テンプレ・プリセット）
@@ -162,12 +171,19 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 9. 確定したらエクスポート（Goジョブ投入）
 10. mp4完成 → クライアントで成果物プレビュー/ダウンロード
 
-### 7.2 文字起こしフロー
+### 7.2 文字起こし + 話者分離フロー
 
-1. Asset登録後、Whisperジョブを投入
-2. PythonがWhisper実行 → transcript生成
-3. セグメント化（字幕候補）
-4. Reactテンプレ（プリセット）に反映可能な形で保存
+1. Asset登録後、分析ジョブを投入
+2. **シーン検出**（scenedetect）→ scene list 生成
+3. **音声抽出**（ffmpeg）→ audio.wav（16k/mono）生成
+4. **文字起こし**（faster-whisper）→ segments 生成
+5. **アライメント**（whisperx）→ word/token 単位タイムコード付与
+6. **話者分離**（whisperx + pyannote）→ speaker turns 生成
+7. **マージ処理** → segment に speaker を付与、scene と transcript を紐付け
+8. Reactテンプレ（プリセット）に反映可能な形で保存
+
+> 話者分離は全体音声で一括実行推奨（区間分割すると話者クラスタが別人扱いになる）
+> 詳細は `docs/voice-recognition-system.md` を参照
 
 ### 7.3 エクスポートフロー（Go主導）
 
@@ -281,6 +297,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * 生成コード/テンプレ：安全境界の明確化（Trusted/Untrustedの区別を将来設計に含める）
 * レート制限：LLM/エクスポート APIは必須（濫用対策）
 * 監査ログ：ジョブ実行履歴、生成物、エラー
+* **HFトークン管理**：Hugging Face トークンはサーバ側シークレット管理（DBに平文保存しない）
 
 ---
 

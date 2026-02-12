@@ -179,23 +179,49 @@ https://github.com/redis/go-redis
 - [ ] Redis 購読（Go からのジョブ受信）
 - [ ] DB 接続（Supabase Postgres）
 
-### 7.2 DBスキーマ（文字起こし関連）
+### 7.2 DBスキーマ（音声認識関連）
 - [x] transcripts テーブル作成（Phase 1.5で完了）
 - [x] subtitle_segments テーブル作成（Phase 1.5で完了）
+- [ ] scenes テーブル作成（scene_id, asset_id, start_ms, end_ms, confidence, method）
+- [ ] speaker_turns テーブル作成（speaker_id, asset_id, start_ms, end_ms, confidence）
+- [ ] scene_transcripts テーブル作成（scene × segment 紐付け）
 - [x] RLS ポリシー設定（Phase 1.5で完了）
 
-### 7.3 Whisper 文字起こし
-- [ ] Whisper モデル統合（whisper-large-v3等）
-- [ ] 音声抽出 → 文字起こし処理
+### 7.3 シーン検出
+- [ ] scenedetect 統合
+- [ ] scene list 生成（start_ms, end_ms, confidence）
+- [ ] scenes.json 保存
+
+### 7.4 Whisper 文字起こし
+- [ ] faster-whisper モデル統合（large-v3）
+- [ ] 音声抽出（ffmpeg → 16k/mono WAV）
+- [ ] segments 生成
 - [ ] transcript 保存（format: srt/vtt/ass/json）
 - [ ] MinIO への SRT ファイルアップロード
 
-### 7.4 字幕機能
-- [ ] セグメント化ロジック（start_ms, end_ms, text, confidence）
+### 7.5 アライメント + 話者分離
+- [ ] whisperx 統合（word/token 単位タイムコード）
+- [ ] pyannote diarization 統合
+- [ ] HFトークン管理（シークレット、キャッシュ、プリフェッチ）
+- [ ] speaker_turns 生成（speaker_id, start_ms, end_ms）
+- [ ] speakers.json 保存
+
+### 7.6 マージ処理
+- [ ] segment に speaker を付与（時間重なりで割当）
+- [ ] scene × transcript 紐付け
+- [ ] merged.json 生成
+
+### 7.7 字幕機能
+- [ ] セグメント化ロジック（start_ms, end_ms, text, confidence, speaker_id）
 - [ ] subtitle_segments 保存
 - [ ] 字幕プリセット連携
 
-**成果物**: 自動文字起こし・字幕生成機能
+### 7.8 話者編集 UI
+- [ ] Speaker A/B… の名称変更機能
+- [ ] 話者区間の手動修正（分割・結合・再割当）
+- [ ] diarization 失敗時のフォールバック（speaker 表示 OFF）
+
+**成果物**: 自動文字起こし・話者分離・字幕生成機能
 
 ---
 
@@ -363,6 +389,9 @@ Phase 12 (運用)
 | subtitle_segments | 1.5 | ✅ 完了 |
 | code_artifacts | 1.5 | ✅ 完了 |
 | edit_plans | 1.5 | ✅ 完了 |
+| scenes | 7.2 | ⬜ 未着手 |
+| speaker_turns | 7.2 | ⬜ 未着手 |
+| scene_transcripts | 7.2 | ⬜ 未着手 |
 
 ---
 

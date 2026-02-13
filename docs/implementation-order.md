@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-database-design.md / product-design.md に基づく推奨実装順序。依存関係を考慮し、段階的に機能を構築する。
+database-design.md / product-design.md / backend-design.md に基づく推奨実装順序。依存関係を考慮し、段階的に機能を構築する。
 
 ---
 
@@ -122,33 +122,21 @@ database-design.md / product-design.md に基づく推奨実装順序。依存�
 
 ---
 
-## Phase 5: Go Backend（ジョブ管理）
+## Phase 5: Go Backend（制御面）
 
-MEMO
-https://github.com/minio/minio-go
-https://github.com/redis/go-redis
+Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 
-### 5.1 Go プロジェクト初期化
-- [ ] Go モジュール構成
-- [ ] DB 接続（Supabase Postgres）
-- [ ] Redis 接続
-- [ ] MinIO 接続
+### 5.1 連携準備（概要）
+- [ ] Next.js → Go API の呼び出し経路を確定
+- [ ] ジョブAPIのI/O契約を確定（render/plan/codegen）
+- [ ] エラーコード運用（`ERR_TRANSIENT_*` / `ERR_PERMANENT_*`）を全層で統一
 
-### 5.2 ジョブ管理システム
-- [x] render_jobs テーブル作成（Phase 1.3で完了）
-- [x] render_outputs テーブル作成（Phase 1.3で完了）
-- [ ] 状態遷移管理（queued → running → uploading → done/failed）
-- [ ] Redis Queue 投入・取得
-- [ ] ロック機構（locked_by, locked_at）
-- [ ] リトライ管理（attempt, max_attempts）
+### 5.2 受け入れ条件（概要）
+- [ ] ジョブ作成・状態取得・キャンセル・再試行が UI から操作可能
+- [ ] stale lock 回復と DLQ 遷移が監視可能
+- [ ] 主要メトリクス/ログがダッシュボードで確認可能
 
-### 5.3 ジョブ API
-- [ ] ジョブ作成エンドポイント
-- [ ] ジョブ状態確認エンドポイント
-- [ ] キャンセル機能（cancel_requested → cancelled）
-- [ ] stale lock 検出・回復
-
-**成果物**: ジョブを投入・管理できるバックエンド
+**成果物**: Go 制御面が Next.js / Worker と統合された状態
 
 ---
 
@@ -161,11 +149,11 @@ https://github.com/redis/go-redis
 ### 6.2 Remotion SSR レンダリング
 - [ ] レンダワーカー実装
 - [ ] MinIO への出力アップロード
-- [ ] DB 更新（outputURL）
+- [ ] DB 更新（render_outputs）
 
 ### 6.3 リトライ・DLQ
-- [ ] 指数バックオフ実装
-- [ ] Dead Letter Queue
+- [ ] 指数バックオフ運用
+- [ ] Dead Letter Queue 運用
 - [ ] UI からの再試行
 
 **成果物**: 動画エクスポート（mp4生成）機能
@@ -176,7 +164,7 @@ https://github.com/redis/go-redis
 
 ### 7.1 Python プロジェクト初期化
 - [ ] Python ワーカー構成
-- [ ] Redis 購読（Go からのジョブ受信）
+- [ ] DB polling / キュー受信（Go との契約に準拠）
 - [ ] DB 接続（Supabase Postgres）
 
 ### 7.2 DBスキーマ（音声認識関連）
@@ -353,7 +341,7 @@ Phase 3 (CRUD) ←──────────────────┐
 Phase 4 (Remotion) ───→ Phase 10 (エディタ)
     │   └─ code_artifacts, edit_plans テーブル（完了）
     ↓
-Phase 5 (Go Backend)
+Phase 5 (Go 制御面) ※詳細は go-implementation-order.md
     │   └─ render_jobs, render_outputs テーブル（完了）
     ↓
 Phase 6 (エクスポート)

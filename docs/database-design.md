@@ -30,7 +30,8 @@
 CREATE TYPE asset_type AS ENUM ('video', 'audio', 'image');
 CREATE TYPE asset_status AS ENUM ('uploaded', 'processing', 'ready', 'failed');
 CREATE TYPE job_type AS ENUM ('render', 'transcribe', 'plan', 'codegen');
-CREATE TYPE job_status AS ENUM ('queued', 'running', 'uploading', 'done', 'failed', 'cancel_requested', 'cancelled');
+CREATE TYPE job_status AS ENUM ('queued', 'running', 'uploading', 'done', 'failed', 'dlq', 'cancel_requested', 'cancelled');
+-- dlq: Dead Letter Queue（リトライ上限到達 or 恒久的エラー）
 CREATE TYPE code_kind AS ENUM ('preset', 'generated', 'manual');
 CREATE TYPE artifact_format AS ENUM ('tsx', 'json', 'md', 'zip');
 CREATE TYPE platform AS ENUM ('web', 'api', 'worker');
@@ -307,9 +308,11 @@ Go主導の状態遷移をDBで追う。
 * `input jsonb not null default '{}'`（render設定、対象assetなど）
 * `locked_by text null`（worker id）
 * `locked_at timestamptz null`
+* `next_run_at timestamptz not null default now()`（再実行可能時刻。バックオフ制御用）
 * `started_at timestamptz null`
 * `finished_at timestamptz null`
-* `error text null`
+* `error_code text null`（エラーコード。例: `ERR_TRANSIENT_NETWORK`）
+* `error text null`（エラー詳細メッセージ）
 * `created_at timestamptz not null default now()`
 * `updated_at timestamptz not null default now()`
 
@@ -318,20 +321,50 @@ Go主導の状態遷移をDBで追う。
 * `attempt >= 0`
 * `attempt <= max_attempts`
 * `max_attempts > 0`
+* `next_run_at >= created_at`
 * `started_at IS NULL OR started_at >= created_at`
 * `finished_at IS NULL OR (started_at IS NOT NULL AND finished_at >= started_at)`
+* `error_code IS NULL OR error_code ~ '^ERR_[A-Z]+_[A-Z_]+$'`（エラーコード形式検証）
 
 **index（重要）**
 
 * `(user_id)` — RLS用
-* `(status, priority DESC, created_at ASC) WHERE status IN ('queued', 'running')` — キュー取り出し最適化（部分インデックス）
+* `(status, priority DESC, next_run_at ASC) WHERE status = 'queued' AND next_run_at <= now()` — キュー取り出し最適化（部分インデックス）
 * `(project_id, created_at desc)`
 * `(user_id, status)`
 * `(locked_at) WHERE status = 'running' AND locked_at IS NOT NULL` — stale lock検出用
+* `(status) WHERE status = 'dlq'` — DLQ 一覧取得用
 
 **備考**
 
-* Redisキューが主でも、DBの `queued` を source of truth にすると復旧が楽。
+* DBの `queued` を source of truth にすると復旧が楽。
+* `next_run_at` によりバックオフをSQLで判定可能。プロセス再起動時も状態が失われない。
+
+**エラーコード体系**
+
+```
+ERR_TRANSIENT_NETWORK      # ネットワークタイムアウト
+ERR_TRANSIENT_DB           # DB 接続エラー
+ERR_TRANSIENT_VAST         # Vast.ai 一時障害
+ERR_TRANSIENT_MINIO        # MinIO 一時障害
+
+ERR_PERMANENT_INPUT        # 入力不正（バリデーション失敗）
+ERR_PERMANENT_NOT_FOUND    # リソース不存在
+ERR_PERMANENT_AUTH         # 認証/認可エラー
+ERR_PERMANENT_VALIDATION   # 生成コードの検証失敗
+
+ERR_RESOURCE_OOM           # メモリ不足
+ERR_RESOURCE_DISK          # ディスク容量不足
+ERR_RESOURCE_GPU           # GPU 不足/タイムアウト
+ERR_RESOURCE_QUOTA         # API レート制限
+```
+
+**DLQ 移行ルール**
+
+* `ERR_PERMANENT_*` → 即時 `dlq` に遷移（リトライしない）
+* `ERR_TRANSIENT_*` / `ERR_RESOURCE_*` → `attempt >= max_attempts` で `dlq` に遷移
+* `cancelled` は DLQ ではなく終端状態として分離
+* DLQ からの復帰は手動のみ（`dlq -> queued`、API/管理操作経由）
 
 ---
 

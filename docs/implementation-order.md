@@ -163,7 +163,7 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 ## Phase 7: Python AI Worker
 
 ### 7.1 Python プロジェクト初期化
-- [ ] Python ワーカー構成
+- [x] Python ワーカー構成（CLI + パイプライン実行基盤）
 - [ ] DB polling / キュー受信（Go との契約に準拠）
 - [ ] DB 接続（Supabase Postgres）
 
@@ -176,19 +176,19 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 - [x] RLS ポリシー設定（Phase 1.5で完了）
 
 ### 7.3 シーン検出
-- [ ] scenedetect 統合
-- [ ] scene list 生成（start_ms, end_ms, confidence）
-- [ ] scenes.json 保存
+- [x] scenedetect 統合（`video/scenes.py`）
+- [ ] scene list 生成（start_ms, end_ms, confidence）※ start/end は実装済み、confidence は未対応
+- [ ] scenes.json 保存（現状は `shots.json`）
 
 ### 7.4 Whisper 文字起こし
-- [ ] faster-whisper モデル統合（large-v3）
-- [ ] 音声抽出（ffmpeg → 16k/mono WAV）
-- [ ] segments 生成
-- [ ] transcript 保存（format: srt/vtt/ass/json）
+- [x] faster-whisper モデル統合（large-v3）
+- [x] 音声抽出（ffmpeg → 16k/mono WAV）
+- [x] segments 生成
+- [ ] transcript 保存（format: srt/vtt/ass/json）※ 現状は JSON のみ
 - [ ] MinIO への SRT ファイルアップロード
 
 ### 7.5 アライメント + 話者分離
-- [ ] whisperx 統合（word/token 単位タイムコード）
+- [x] whisperx 統合（word/token 単位タイムコード）
 - [ ] pyannote diarization 統合
 - [ ] HFトークン管理（シークレット、キャッシュ、プリフェッチ）
 - [ ] speaker_turns 生成（speaker_id, start_ms, end_ms）

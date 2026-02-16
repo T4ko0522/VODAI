@@ -24,6 +24,8 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-input-error: var(--input-error);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -67,6 +69,9 @@
   /* 作成・成功アクション用の緑（ボタン variant: success で利用） */
   --success: oklch(0.45 0.18 155);
   --success-foreground: oklch(0.98 0 0);
+  /* アーカイブ・注意用のオレンジ（ボタン variant: warning で利用） */
+  --warning: oklch(0.72 0.19 55);
+  --warning-foreground: oklch(0.98 0 0);
   --input-error: var(--destructive);
   --border: oklch(0.9 0 0);
   --input: oklch(0.9 0 0);
@@ -122,6 +127,8 @@
   --destructive: oklch(0.704 0.191 22.216);
   --success: oklch(0.55 0.2 155);
   --success-foreground: oklch(0.98 0 0);
+  --warning: oklch(0.78 0.16 55);
+  --warning-foreground: oklch(0.98 0 0);
   --input-error: var(--destructive);
   --border: oklch(1 0 0 / 15%);
   --input: oklch(1 0 0 / 15%);

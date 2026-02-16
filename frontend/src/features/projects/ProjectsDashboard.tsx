@@ -1,8 +1,9 @@
 "use client";
 
 import type { Project, ProjectOrder, ProjectsListStatus } from "@/app/api/v1/projects/schema";
-import { ImageIcon, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Archive, ImageIcon, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,74 +95,84 @@ function ProjectCard({
   const statusLabel = project.status === "archived" ? "アーカイブ" : "アクティブ";
   const updatedAt = formatDate(project.updated_at);
 
+  const editorHref = `/editor/${project.id}`;
+
   return (
-    <Card className="overflow-hidden">
-      <div className="relative aspect-video w-full bg-muted">
-        {project.thumbnail_url
-          ? (
-              <Image
-                src={project.thumbnail_url}
-                alt=""
-                fill
-                className="object-cover"
-                unoptimized
-              />
-            )
-          : (
-              <div className="flex size-full items-center justify-center text-muted-foreground">
-                <div className="flex items-center gap-2 text-sm">
-                  <ImageIcon className="size-4" aria-hidden />
-                  サムネイル未設定
-                </div>
-              </div>
-            )}
-      </div>
-      <CardHeader className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">{project.title}</CardTitle>
-          <Badge variant={project.status === "archived" ? "outline" : "secondary"}>
-            {statusLabel}
-          </Badge>
-        </div>
-        {project.description
-          ? (
-              <CardDescription className="max-h-12 overflow-hidden text-sm">
-                {project.description}
-              </CardDescription>
-            )
-          : (
-              <CardDescription className="text-sm text-muted-foreground">
-                説明は未設定です
-              </CardDescription>
-            )}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">
-          最終更新:
-          {" "}
-          {updatedAt}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(project)}>
-            <Pencil className="size-4" aria-hidden />
-            編集
-          </Button>
-          {project.status === "archived"
+    <Card className="gap-0 overflow-hidden pt-0">
+      <Link
+        href={editorHref}
+        className="block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&:hover]:opacity-95"
+        aria-label={`${project.title}を開く`}
+      >
+        <div className="relative aspect-video w-full overflow-hidden rounded-t-xl bg-muted">
+          {project.thumbnail_url
             ? (
-                <Button type="button" size="sm" variant="secondary" onClick={() => onRestore(project)} disabled={archiving}>
-                  <RotateCcw className="size-4" aria-hidden />
-                  復元
-                </Button>
+                <Image
+                  src={project.thumbnail_url}
+                  alt=""
+                  fill
+                  className="object-cover"
+                  unoptimized
+                />
               )
             : (
-                <Button type="button" size="sm" variant="secondary" onClick={() => onArchive(project)} disabled={archiving}>
-                  アーカイブ
-                </Button>
+                <div className="flex size-full items-center justify-center text-muted-foreground">
+                  <div className="flex items-center gap-2 text-sm">
+                    <ImageIcon className="size-4" aria-hidden />
+                    サムネイル未設定
+                  </div>
+                </div>
               )}
-          <Button type="button" size="sm" variant="destructive" onClick={() => onDelete(project)} disabled={deleting}>
-            <Trash2 className="size-4" aria-hidden />
-            削除
+        </div>
+        <CardHeader className="space-y-2 pt-4 transition-opacity">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base">{project.title}</CardTitle>
+            <Badge variant={project.status === "archived" ? "warning" : "success"}>
+              {statusLabel}
+            </Badge>
+          </div>
+          {project.description
+            ? (
+                <CardDescription className="max-h-12 overflow-hidden text-sm">
+                  {project.description}
+                </CardDescription>
+              )
+            : (
+                <CardDescription className="text-sm text-muted-foreground">
+                  説明は未設定です
+                </CardDescription>
+              )}
+        </CardHeader>
+        <div className="px-6">
+          <p className="text-xs text-muted-foreground">
+            最終更新:
+            {" "}
+            {updatedAt}
+          </p>
+        </div>
+      </Link>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(project)}>
+            <Pencil className="size-4" aria-hidden />
+            概要
           </Button>
+          <div className="ml-auto flex items-center gap-1">
+            {project.status === "archived"
+              ? (
+                  <Button type="button" size="icon-sm" variant="success" onClick={() => onRestore(project)} disabled={archiving} aria-label="復元">
+                    <RotateCcw className="size-4" aria-hidden />
+                  </Button>
+                )
+              : (
+                  <Button type="button" size="icon-sm" variant="warning" onClick={() => onArchive(project)} disabled={archiving} aria-label="アーカイブ">
+                    <Archive className="size-4" aria-hidden />
+                  </Button>
+                )}
+            <Button type="button" size="icon-sm" variant="destructive" onClick={() => onDelete(project)} disabled={deleting} aria-label="削除">
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -190,6 +201,7 @@ export function ProjectsDashboard() {
   const [thumbnailCropOpen, setThumbnailCropOpen] = useState(false);
   const [filePendingCrop, setFilePendingCrop] = useState<File | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+  const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
   const thumbnailFileInputRef = useRef<HTMLInputElement>(null);
 
   // Query args derived from state
@@ -297,13 +309,27 @@ export function ProjectsDashboard() {
     }
   };
 
-  const handleArchive = async (project: Project) => {
+  const handleArchiveClick = (project: Project) => {
+    setProjectToArchive(project);
+  };
+
+  const handleArchiveOpenChange = (open: boolean) => {
+    if (!open) {
+      setProjectToArchive(null);
+    }
+  };
+
+  const handleArchiveConfirm = async () => {
+    if (!projectToArchive) {
+      return;
+    }
     try {
       await updateProject({
-        projectId: project.id,
+        projectId: projectToArchive.id,
         body: { status: "archived" },
       }).unwrap();
       await refetch();
+      setProjectToArchive(null);
     }
     catch {
       // noop
@@ -520,7 +546,7 @@ export function ProjectsDashboard() {
       )}
 
       {isInitialLoading && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-0 sm:grid-cols-2 lg:grid-cols-3">
           {SKELETON_IDS.map(id => (
             <Card key={id} className="overflow-hidden">
               <Skeleton className="aspect-video w-full" />
@@ -558,13 +584,13 @@ export function ProjectsDashboard() {
       )}
 
       {!isInitialLoading && items.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-0 sm:grid-cols-2 lg:grid-cols-3">
           {items.map(project => (
             <ProjectCard
               key={project.id}
               project={project}
               onEdit={handleOpenEdit}
-              onArchive={handleArchive}
+              onArchive={handleArchiveClick}
               onRestore={handleRestore}
               onDelete={handleDeleteClick}
               deleting={deleteStatus.isLoading}
@@ -577,7 +603,7 @@ export function ProjectsDashboard() {
       <Dialog open={editOpen} onOpenChange={handleEditOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>プロジェクトを編集</DialogTitle>
+            <DialogTitle>概要</DialogTitle>
             <DialogDescription>タイトルや説明、サムネイル設定を更新します。</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEditSubmit} className="space-y-4">
@@ -611,7 +637,7 @@ export function ProjectsDashboard() {
                 />
                 <Button
                   type="button"
-                  variant="primaryAction"
+                  variant="success"
                   size="sm"
                   onClick={() => thumbnailFileInputRef.current?.click()}
                   disabled={uploadThumbnailStatus.isLoading || deleteThumbnailStatus.isLoading}
@@ -676,7 +702,7 @@ export function ProjectsDashboard() {
               <p className="text-sm text-destructive" role="alert">{editError}</p>
             )}
             <DialogFooter>
-              <Button type="submit" variant="success" disabled={updateStatus.isLoading}>
+              <Button type="submit" variant="primaryAction" disabled={updateStatus.isLoading}>
                 {updateStatus.isLoading ? "更新中..." : "保存する"}
               </Button>
             </DialogFooter>
@@ -694,6 +720,30 @@ export function ProjectsDashboard() {
         file={filePendingCrop}
         onCropComplete={handleThumbnailCropComplete}
       />
+
+      <Dialog open={projectToArchive !== null} onOpenChange={handleArchiveOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>プロジェクトをアーカイブ</DialogTitle>
+            <DialogDescription>
+              このプロジェクトをアーカイブしますか？アーカイブしたプロジェクトは一覧の「アーカイブ」タブで確認でき、30日以内であれば復元できます。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setProjectToArchive(null)}>
+              キャンセル
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={updateStatus.isLoading}
+              onClick={handleArchiveConfirm}
+            >
+              {updateStatus.isLoading ? "アーカイブ中..." : "アーカイブする"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={projectToDelete !== null} onOpenChange={handleDeleteOpenChange}>
         <DialogContent>

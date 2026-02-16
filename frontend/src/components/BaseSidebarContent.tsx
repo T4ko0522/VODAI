@@ -43,7 +43,7 @@ export function BaseSidebarContent({ groups }: BaseSidebarContentProps) {
   const pathname = usePathname();
 
   return (
-    <SidebarContent>
+    <SidebarContent className="overflow-x-hidden">
       {groups.map((items, groupIndex) => (
         <React.Fragment key={items[0]?.href ?? `group-${groupIndex}`}>
           <SidebarGroup>

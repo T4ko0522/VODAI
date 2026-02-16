@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { BillingContent } from "@/features/billing/BillingContent";
 
 export const metadata = {
   title: "請求",
@@ -22,19 +16,7 @@ export default function BillingPage() {
           </p>
         </div>
 
-        <Card className="border-0 bg-transparent shadow-none">
-          <CardHeader>
-            <CardTitle>現在のプラン</CardTitle>
-            <CardDescription>
-              プランの変更や支払い方法の設定は今後利用可能になります。
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              請求情報はプロフィール画面でも確認できます。
-            </p>
-          </CardContent>
-        </Card>
+        <BillingContent />
       </div>
     </div>
   );

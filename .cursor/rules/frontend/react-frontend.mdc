@@ -76,6 +76,7 @@ alwaysApply: false
     レイアウトは Tailwind のユーティリティを基本
     コンポーネント内部に 画面全体前提 の CSS を持ち込まない
     余白・サイズは design token（spacing scale）から逸脱しない
+    **UIサイズ**: 新規UIは全体的に大きめに作る（文字は text-sm より text-base を優先、余白・アイコン・タップ領域も大きめ）
 
 - **shadcn/ui 運用ルール**
     uiコンポーネントは直接改造しない

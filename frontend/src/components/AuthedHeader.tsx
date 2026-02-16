@@ -28,6 +28,8 @@ function getPathLabel(pathname: string | null): string {
     "/settings": "設定",
     "/settings/profile": "プロフィール",
     "/settings/appearance": "外観",
+    "/settings/billing": "請求",
+    "/settings/storage": "ストレージ",
     "/docs": "ドキュメント",
     "/pricing": "料金",
     "/contact": "問い合わせ",

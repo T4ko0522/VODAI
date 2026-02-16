@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronDown, CreditCard, FolderKanban, LogOut, MessageCircle, Palette, Settings, User } from "lucide-react";
+import { BookOpen, ChevronDown, CreditCard, LogOut, MessageCircle, Palette, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -27,7 +27,6 @@ function getPathLabel(pathname: string | null): string {
     "/home": "ホーム",
     "/settings": "設定",
     "/settings/profile": "プロフィール",
-    "/projects": "プロジェクト",
     "/settings/appearance": "外観",
     "/docs": "ドキュメント",
     "/pricing": "料金",
@@ -154,12 +153,6 @@ export function AuthedHeader() {
               <Link href="/settings" className="flex items-center gap-2">
                 <Settings className="size-4" />
                 設定
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/projects" className="flex items-center gap-2">
-                <FolderKanban className="size-4" />
-                プロジェクト
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

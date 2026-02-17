@@ -145,9 +145,9 @@ function EditorSidebarInner({ activeView, isPanelOpen, onViewChange, onTogglePan
           isCollapsed && "h-auto p-2 pt-4 pb-0",
         )}
       >
-        <Link className="relative inline-flex size-8 items-center justify-center" href="/" aria-label="ホーム">
+        <Link className="relative inline-flex size-10 items-center justify-center" href="/" aria-label="ホーム">
           <span className="flex size-full items-center justify-center object-contain drop-shadow-md md:drop-shadow-none [&_path]:transition-[d] [&_path]:duration-[3s]">
-            <LogoIcon className="size-6 shrink-0" />
+            <LogoIcon className="size-8 shrink-0" />
           </span>
         </Link>
       </SidebarHeader>

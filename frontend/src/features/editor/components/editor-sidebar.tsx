@@ -1,13 +1,13 @@
 "use client";
 
-import type * as React from "react";
-
+import type { ComponentType } from "react";
+import { FolderClosed, Info, Music, Settings, Sparkles, Star, Type } from "lucide-react";
 import Link from "next/link";
-import { memo } from "react";
+import { memo, useCallback } from "react";
+import { LogoIcon } from "@/components/icons";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -18,155 +18,173 @@ import {
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { GridIcon, InfoIcon, LogoIcon, SettingsIcon, TransitionIcon } from "./icons";
-import { UserMenu } from "./user-menu";
 
-export type SidebarView = "library" | "settings" | "transitions" | "inspector";
+export type SidebarView
+  = "library"
+    | "text"
+    | "audio"
+    | "effects"
+    | "favorites"
+    | "settings"
+    | "inspector";
 
-export type EditorSidebarProps = {
-  activeView: SidebarView
-  isPanelOpen: boolean
-  onViewChange: (view: SidebarView) => void
-  onTogglePanel: () => void
+export type EditorSidebarProps
+  = {
+    activeView: SidebarView
+    isPanelOpen: boolean
+    onViewChange: (view: SidebarView) => void
+    onTogglePanel: () => void
+  };
+
+// --- Config (single source of truth) ---
+
+type NavItemConfig = {
+  id: SidebarView
+  icon: ComponentType<{ className?: string }>
+  label: string
+  shortcut?: string
 };
 
-const SIDEBAR_ITEMS: {
-  id: SidebarView
-  icon: React.FC<{ className?: string }>
-  label: string
-  miniLabel: string
-  shortcut?: string
-}[] = [
-  { id: "library", icon: GridIcon, label: "Library", miniLabel: "Library", shortcut: "1" },
-  { id: "transitions", icon: TransitionIcon, label: "Transitions", miniLabel: "Effects", shortcut: "2" },
-  { id: "inspector", icon: InfoIcon, label: "Inspector", miniLabel: "Details", shortcut: "3" },
-  { id: "settings", icon: SettingsIcon, label: "Settings", miniLabel: "Config", shortcut: "4" },
+const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
+  { id: "library", icon: FolderClosed, label: "メディア", shortcut: "1" },
+  { id: "text", icon: Type, label: "テキスト", shortcut: "2" },
+  { id: "audio", icon: Music, label: "オーディオ", shortcut: "3" },
+  { id: "effects", icon: Sparkles, label: "エフェクト", shortcut: "4" },
+  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "5" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "6" },
+  { id: "inspector", icon: Info, label: "詳細", shortcut: "7" },
 ];
+
+// --- Presentational: 1 nav item (no state, click via onSelect) ---
+
+type SidebarNavItemProps = {
+  icon: ComponentType<{ className?: string }>
+  label: string
+  shortcut?: string
+  isActive: boolean
+  isCollapsed: boolean
+  onSelect: () => void
+};
+
+function SidebarNavItem({
+  icon: Icon,
+  label,
+  shortcut,
+  isActive,
+  isCollapsed,
+  onSelect,
+}: SidebarNavItemProps) {
+  return (
+    <SidebarMenuItem>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <SidebarMenuButton
+            type="button"
+            onClick={onSelect}
+            isActive={isActive}
+            aria-label={label}
+            className={cn(
+              "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-[10px] leading-tight font-semibold",
+              "hover:bg-transparent focus:bg-transparent active:bg-transparent data-[active=true]:bg-transparent",
+            )}
+          >
+            <span
+              className={cn(
+                "rounded-md p-1.5 transition-colors group-hover/sidebar-item:bg-(--hover-overlay)",
+                isActive && "bg-(--hover-overlay)",
+              )}
+            >
+              <Icon
+                className={cn(
+                  "size-4 shrink-0",
+                  isActive ? "text-primary" : "text-(--text-tertiary) group-hover/sidebar-item:text-primary/70",
+                )}
+              />
+            </span>
+            <span className={cn(isActive ? "text-primary" : "text-(--text-tertiary)")}>{label}</span>
+          </SidebarMenuButton>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={8} hidden={!isCollapsed}>
+          <p>
+            {label}
+            {shortcut != null && (
+              <span className="ml-2 text-(--text-muted)">
+                (
+                {shortcut}
+                )
+              </span>
+            )}
+          </p>
+        </TooltipContent>
+      </Tooltip>
+    </SidebarMenuItem>
+  );
+}
+
+// --- Container: nav list + sidebar context ---
 
 function EditorSidebarInner({ activeView, isPanelOpen, onViewChange, onTogglePanel }: EditorSidebarProps) {
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
 
+  const handleItemSelect = useCallback(
+    (id: SidebarView) => {
+      if (activeView === id)
+        onTogglePanel();
+      else
+        onViewChange(id);
+    },
+    [activeView, onViewChange, onTogglePanel],
+  );
+
   return (
-    <Sidebar collapsible="icon" className="border-r border-(--border-default)">
+    <Sidebar collapsible="icon" className="shrink-0 border-r border-(--border-default)">
       <SidebarHeader
         className={cn(
-          "flex h-[88px] flex-row justify-start p-4 pt-8",
-          isCollapsed && "relative inline-block h-auto w-full max-w-28 p-2 pt-4 pb-0",
+          "flex h-[72px] flex-row justify-center p-2 pt-6",
+          isCollapsed && "h-auto p-2 pt-4 pb-0",
         )}
       >
-        <Link className="relative inline-block h-auto w-full max-w-28 p-2" href="/">
-          <span
-            className={cn(
-              "flex size-full items-center justify-center object-contain drop-shadow-md md:drop-shadow-none [&_path]:transition-[d] [&_path]:duration-[3s]",
-            )}
-          >
-            <LogoIcon className="size-7 shrink-0" />
+        <Link className="relative inline-flex size-8 items-center justify-center" href="/" aria-label="ホーム">
+          <span className="flex size-full items-center justify-center object-contain drop-shadow-md md:drop-shadow-none [&_path]:transition-[d] [&_path]:duration-[3s]">
+            <LogoIcon className="size-6 shrink-0" />
           </span>
         </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-0">
-        <SidebarGroup className="p-0">
-          <SidebarGroupContent>
-            <div className="mb-2 flex justify-center">
-              <UserMenu />
-            </div>
-
-            <SidebarMenu className="flex flex-col gap-[10px]">
-              {SIDEBAR_ITEMS.map(({ id, icon: Icon, label, miniLabel, shortcut }) => {
-                const isActive = activeView === id && isPanelOpen;
-                return (
-                  <SidebarMenuItem key={id} className={cn("p-0")}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <SidebarMenuButton
-                          onClick={() => {
-                            if (activeView === id) {
-                              onTogglePanel();
-                            }
-                            else {
-                              onViewChange(id);
-                            }
-                          }}
-                          isActive={isActive}
-                          className={cn(
-                            !isCollapsed && "flex h-10 items-center gap-3 rounded-md px-3 transition-colors",
-
-                            isCollapsed
-                            && "group/sidebar-item flex h-auto flex-col items-center justify-center gap-[2px] p-0 text-center text-[11px] leading-[16px] font-semibold hover:bg-transparent focus:bg-transparent active:bg-transparent data-[active=true]:bg-transparent",
-                          )}
-                        >
-                          <div
-                            className={cn(
-                              "rounded-md p-1.5 transition-colors group-hover/sidebar-item:bg-(--hover-overlay)",
-                              isActive && "bg-(--hover-overlay)",
-                            )}
-                          >
-                            <Icon
-                              className={cn(
-                                "size-4 shrink-0",
-                                isActive ? "text-primary" : "text-(--text-tertiary) group-hover/sidebar-item:text-primary/70",
-                              )}
-                            />
-                          </div>
-                          {isCollapsed && (
-                            <span className={cn(isActive ? "text-primary" : "text-(--text-tertiary)")}>
-                              {miniLabel}
-                            </span>
-                          )}
-                          {!isCollapsed && (
-                            <span
-                              className={cn(
-                                "text-sm",
-                                isActive ? "font-medium text-primary" : "text-(--text-tertiary)",
-                              )}
-                            >
-                              {label}
-                            </span>
-                          )}
-                        </SidebarMenuButton>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" sideOffset={8} hidden={!isCollapsed}>
-                        <p>
-                          {label}
-                          {shortcut && (
-                            <span className="ml-2 text-(--text-muted)">
-                              (
-                              {shortcut}
-                              )
-                            </span>
-                          )}
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </SidebarMenuItem>
-                );
-              })}
+      <SidebarContent className="flex w-full flex-1 flex-col items-center px-0">
+        <SidebarGroup className="w-full p-0">
+          <SidebarGroupContent className="w-full">
+            <SidebarMenu className="flex w-full flex-col items-center gap-2">
+              {SIDEBAR_NAV_ITEMS.map(item => (
+                <SidebarNavItem
+                  key={item.id}
+                  icon={item.icon}
+                  label={item.label}
+                  shortcut={item.shortcut}
+                  isActive={activeView === item.id && isPanelOpen}
+                  isCollapsed={isCollapsed}
+                  onSelect={() => handleItemSelect(item.id)}
+                />
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-
-      <SidebarFooter className="mt-auto border-t border-(--border-default) p-3">
-        {!isCollapsed && (
-          <div className="text-xs text-(--text-muted)">
-            <span className="font-medium text-white">∞</span>
-            {" "}
-            Credits
-          </div>
-        )}
-      </SidebarFooter>
     </Sidebar>
   );
 }
 
-export const EditorSidebar = memo((props: EditorSidebarProps) => {
+// --- Public component ---
+
+function EditorSidebarComponent(props: EditorSidebarProps) {
   return (
     <TooltipProvider delayDuration={300}>
       <EditorSidebarInner {...props} />
     </TooltipProvider>
   );
-});
+}
+
+export const EditorSidebar = memo(EditorSidebarComponent);
 
 export default EditorSidebar;

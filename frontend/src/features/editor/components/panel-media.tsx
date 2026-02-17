@@ -6,7 +6,7 @@ import { memo, useCallback, useRef, useState } from "react";
 import { PanelLeftClose, TrashIcon } from "./icons";
 import { MediaThumbnail } from "./media-thumbnail";
 
-type ProjectLibraryProps = {
+type PanelMediaProps = {
   media: MediaItem[]
   onSelect: (item: MediaItem) => void
   selectedId: string | null
@@ -125,7 +125,7 @@ const LibraryItem = memo(({
   );
 });
 
-export const ProjectLibrary = memo(({
+export const PanelMedia = memo(({
   media,
   onSelect,
   selectedId,
@@ -133,7 +133,7 @@ export const ProjectLibrary = memo(({
   onImport,
   onRemove,
   onClose,
-}: ProjectLibraryProps) => {
+}: PanelMediaProps) => {
   const [thumbnailSize, setThumbnailSize] = useState(80);
   const [filter, setFilter] = useState<"all" | "video" | "image" | "audio">("all");
   const fileInputRef = useRef<HTMLInputElement>(null);

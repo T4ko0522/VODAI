@@ -93,7 +93,7 @@ export const SettingsPanel = memo(({
     <PanelContainer>
       <PanelContent>
         {/* Project Info Section */}
-        <PanelSectionBordered title="Project" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
+        <PanelSectionBordered title="プロジェクト" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
           <div className="space-y-1.5">
             <label className="text-xs text-neutral-400">プロジェクト名</label>
             <input

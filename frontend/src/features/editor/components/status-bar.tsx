@@ -28,7 +28,7 @@ export const StatusBar = memo(({
 
   return (
     <div
-      className="flex h-7 items-center justify-between border-t border-(--border-default) bg-(--surface-0) px-4 text-[11px] text-neutral-500 select-none"
+      className="relative z-20 flex h-7 shrink-0 items-center justify-between border-t border-(--border-default) bg-(--surface-0) px-4 text-[11px] text-neutral-500 select-none"
       role="status"
       aria-live="polite"
     >

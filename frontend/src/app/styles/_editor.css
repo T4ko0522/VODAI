@@ -1,0 +1,69 @@
+/*
+ * Editor feature tokens.
+ * frontend/src/features/editor/** から参照される変数をここで一元管理する。
+ */
+:root {
+    --surface-0: #f7f8fb;
+    --surface-1: #ffffff;
+    --surface-2: #eef1f6;
+    --surface-3: #e5e9f1;
+    --surface-4: #dbe2ee;
+    --text-primary: #111827;
+    --text-secondary: #334155;
+    --text-tertiary: #64748b;
+    --text-muted: #94a3b8;
+    --text-faint: #b0bac8;
+    --border-default: #d7deea;
+    --border-subtle: #e5e9f1;
+    --border-strong: #bfc8d8;
+    --border-emphasis: #97a4b8;
+    --hover-overlay: rgb(15 23 42 / 5%);
+    --active-overlay: rgb(15 23 42 / 9%);
+    --tertiary: #4f46e5;
+    --tertiary-hover: #4338ca;
+    --tertiary-muted: rgb(79 70 229 / 14%);
+    --accent-primary: #2563eb;
+    --accent-secondary: #7c3aed;
+    --accent-hover: #1d4ed8;
+    --accent-text: #1e40af;
+    --accent-bg-subtle: rgb(37 99 235 / 12%);
+    --accent-muted: rgb(37 99 235 / 18%);
+    --accent-border: rgb(37 99 235 / 32%);
+    --accent-ring: rgb(37 99 235 / 32%);
+    --accent-shadow: 0 0 0 2px rgb(37 99 235 / 22%);
+    --focus-ring: rgb(79 70 229 / 35%);
+    --success-muted: rgb(22 163 74 / 14%);
+}
+
+.dark {
+    --surface-0: #0d0e11;
+    --surface-1: #15171b;
+    --surface-2: #1d2026;
+    --surface-3: #272b33;
+    --surface-4: #313744;
+    --text-primary: #f9fafb;
+    --text-secondary: #e2e8f0;
+    --text-tertiary: #b5bfce;
+    --text-muted: #8e99a9;
+    --text-faint: #738092;
+    --border-default: #313742;
+    --border-subtle: #242a34;
+    --border-strong: #464f5d;
+    --border-emphasis: #647084;
+    --hover-overlay: rgb(255 255 255 / 7%);
+    --active-overlay: rgb(255 255 255 / 12%);
+    --tertiary: #948cff;
+    --tertiary-hover: #a8a1ff;
+    --tertiary-muted: rgb(148 140 255 / 24%);
+    --accent-primary: #73b8ff;
+    --accent-secondary: #a18cff;
+    --accent-hover: #89c4ff;
+    --accent-text: #a3d3ff;
+    --accent-bg-subtle: rgb(115 184 255 / 18%);
+    --accent-muted: rgb(115 184 255 / 24%);
+    --accent-border: rgb(115 184 255 / 50%);
+    --accent-ring: rgb(115 184 255 / 50%);
+    --accent-shadow: 0 0 0 2px rgb(115 184 255 / 40%);
+    --focus-ring: rgb(148 140 255 / 55%);
+    --success-muted: rgb(52 211 153 / 22%);
+}

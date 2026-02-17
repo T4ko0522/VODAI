@@ -5,7 +5,7 @@ import { memo, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, PanelLeftClose } from "./icons";
 
 /**
- * Shared Panel Header Component
+ * Shared Panel Header Component.
  * Used at the top of all side panels for consistent styling
  */
 export const PanelHeader = memo(({

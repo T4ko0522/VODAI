@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 
 export type SidebarView
-  = "library"
+  = "media"
     | "text"
     | "audio"
     | "effects"
@@ -46,7 +46,7 @@ type NavItemConfig = {
 };
 
 const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
-  { id: "library", icon: FolderClosed, label: "メディア", shortcut: "1" },
+  { id: "media", icon: FolderClosed, label: "メディア", shortcut: "1" },
   { id: "text", icon: Type, label: "テキスト", shortcut: "2" },
   { id: "audio", icon: Music, label: "オーディオ", shortcut: "3" },
   { id: "effects", icon: Sparkles, label: "エフェクト", shortcut: "4" },

@@ -2,32 +2,37 @@
 
 import type * as React from "react";
 import type { Marker } from "../types";
-import type { SidebarView } from "./editor-sidebar";
+import type { ChatMessage } from "./editor-chat";
+import type { SidebarView } from "./sidebar";
 
+import { skipToken } from "@reduxjs/toolkit/query";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useGetProjectQuery } from "@/features/projects/projectsApi";
 import { UI_CONSTANTS } from "../constants";
 
 import { useRafCallback } from "../hooks/use-debounced-callback";
 import { useTimelineState } from "../hooks/use-timeline-state";
 import { AddMarkerDialog } from "./add-marker-dialog";
-import { EditorHeader } from "./editor-header";
-import { EditorSidebar } from "./editor-sidebar";
+import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
+import { EditorHeader } from "./header";
 import { InspectorPanel } from "./inspector-panel";
 import { PanelErrorBoundary } from "./panel-error-boundary";
+import { PanelMedia } from "./panel-media";
+import { PanelHeader } from "./panel-primitives";
+import { PanelText } from "./panel-text";
 import { PreviewPlayer } from "./preview-player";
-import { ProjectLibrary } from "./project-library";
 import { SettingsPanel } from "./settings-panel";
 import { ShortcutsModal } from "./shortcuts-modal";
+import { EditorSidebar } from "./sidebar";
 import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
 import { StatusBar } from "./status-bar";
 import { Timeline } from "./timeline";
-import { TransitionsPanel } from "./transitions-panel";
 
 export const Editor: React.FC = () => {
   const timeline = useTimelineState({});
-
   const [defaultDuration, setDefaultDuration] = useState(5);
 
   // Simple playback state (no actual playback engine)
@@ -39,7 +44,7 @@ export const Editor: React.FC = () => {
   }, [timeline.timelineDuration]);
 
   // UI State
-  const [activeView, setActiveView] = useState<SidebarView>("library");
+  const [activeView, setActiveView] = useState<SidebarView>("media");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [playerZoom, setPlayerZoom] = useState(1);
   const [isCinemaMode, setIsCinemaMode] = useState(false);
@@ -50,6 +55,10 @@ export const Editor: React.FC = () => {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isSafeGuidesVisible, setIsSafeGuidesVisible] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
+  const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatPanelWidth, setChatPanelWidth] = useState<number>(UI_CONSTANTS.CHAT_PANEL_DEFAULT_WIDTH);
+  const [isResizingChat, setIsResizingChat] = useState(false);
 
   // Markers state
   const [markers, setMarkers] = useState<Marker[]>([]);
@@ -57,6 +66,15 @@ export const Editor: React.FC = () => {
 
   const resizeRef = useRef<{ startY: number, startHeight: number } | null>(null);
   const sidebarResizeRef = useRef<{ startX: number, startWidth: number } | null>(null);
+  const chatResizeRef = useRef<{ startX: number, startWidth: number } | null>(null);
+
+  const handleSendChatMessage = useCallback((content: string) => {
+    setChatMessages(prev => [
+      ...prev,
+      { id: `user-${Date.now()}`, role: "user", content },
+    ]);
+    // TODO: ここで LLM API を呼び、応答を assistant として追加する
+  }, []);
 
   // Dummy refs for preview player (no actual video elements)
   const videoRefA = useRef<HTMLVideoElement>(null);
@@ -94,6 +112,18 @@ export const Editor: React.FC = () => {
     }
   });
 
+  const handleChatResize = useRafCallback((e: MouseEvent) => {
+    if (chatResizeRef.current) {
+      const deltaX = chatResizeRef.current.startX - e.clientX;
+      const proposedWidth = chatResizeRef.current.startWidth + deltaX;
+      const newWidth = Math.max(
+        UI_CONSTANTS.CHAT_PANEL_MIN_WIDTH,
+        Math.min(UI_CONSTANTS.CHAT_PANEL_MAX_WIDTH, proposedWidth),
+      );
+      setChatPanelWidth(newWidth);
+    }
+  });
+
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizingTimeline) {
@@ -102,16 +132,21 @@ export const Editor: React.FC = () => {
       if (isResizingSidebar) {
         handleSidebarResize(e);
       }
+      if (isResizingChat) {
+        handleChatResize(e);
+      }
     };
     const handleMouseUp = () => {
       setIsResizingTimeline(false);
       setIsResizingSidebar(false);
+      setIsResizingChat(false);
       resizeRef.current = null;
       sidebarResizeRef.current = null;
+      chatResizeRef.current = null;
       document.body.style.cursor = "default";
     };
 
-    if (isResizingTimeline || isResizingSidebar) {
+    if (isResizingTimeline || isResizingSidebar || isResizingChat) {
       document.body.style.cursor = isResizingTimeline ? "ns-resize" : "ew-resize";
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
@@ -121,7 +156,7 @@ export const Editor: React.FC = () => {
         document.body.style.cursor = "default";
       };
     }
-  }, [isResizingTimeline, isResizingSidebar, handleTimelineResize, handleSidebarResize]);
+  }, [isResizingTimeline, isResizingSidebar, isResizingChat, handleTimelineResize, handleSidebarResize, handleChatResize]);
 
   const handleZoomToFit = useCallback(() => {
     const { timelineClips: clips, setZoomLevel } = timeline;
@@ -166,11 +201,21 @@ export const Editor: React.FC = () => {
     );
   }, []);
 
-  // Project Name State
-  const [projectName] = useState<string>("Untitled Project");
+  const params = useParams();
+  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
+  const { data } = useGetProjectQuery(projectId ?? skipToken);
+  const projectName = data?.project?.title ?? "Untitled Project";
 
   return (
-    <SidebarProvider defaultOpen={true}>
+    <SidebarProvider
+      defaultOpen={true}
+      style={
+        {
+          "--sidebar-width": "4.5rem",
+          "--sidebar-width-icon": "3rem",
+        } as React.CSSProperties
+      }
+    >
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-(--surface-0) font-sans text-neutral-200 selection:bg-(--accent-muted)">
         {/* Main editor row */}
         <div className="flex min-h-0 flex-1">
@@ -187,12 +232,9 @@ export const Editor: React.FC = () => {
           {/* Main Content Area */}
           <SidebarInset className="flex max-h-[calc(100vh-28px)] min-h-[calc(100vh-28px)] min-w-0 flex-1 flex-col">
             <EditorHeader
-              onBack={() => {}}
-              onUndo={timeline.undo}
-              onRedo={timeline.redo}
               onShowShortcuts={() => setIsShortcutsOpen(true)}
-              canUndo={timeline.history.length > 0}
-              canRedo={timeline.future.length > 0}
+              isPanelOpen={isPanelOpen}
+              onTogglePanel={() => setIsPanelOpen(p => !p)}
             />
 
             <div className="relative flex flex-1 overflow-hidden">
@@ -209,17 +251,48 @@ export const Editor: React.FC = () => {
                 {isPanelOpen && !isCinemaMode && (
                   <>
                     <ErrorBoundary>
-                      {activeView === "library" && (
-                        <PanelErrorBoundary fallbackTitle="Library Error">
-                          <ProjectLibrary
+                      {activeView === "media" && (
+                        <PanelErrorBoundary fallbackTitle="Media Error">
+                          <PanelMedia
                             media={timeline.media}
                             selectedId={timeline.selectedClipIds[0]}
                             onSelect={m => timeline.setSelectedClipIds([m.id])}
                             onAddToTimeline={timeline.handleAddToTimeline}
                             onImport={() => {}}
                             onRemove={timeline.handleRemoveMedia}
-                            onClose={() => setIsPanelOpen(false)}
                           />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "text" && (
+                        <PanelErrorBoundary fallbackTitle="Text Error">
+                          <PanelText
+                            selectedId={selectedTextPresetId}
+                            onSelect={p => setSelectedTextPresetId(p.id)}
+                            onAddToTimeline={(preset) => {
+                              const trackId = timeline.getOrCreateTextTrackId();
+                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
+                            }}
+                          />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "audio" && (
+                        <PanelErrorBoundary fallbackTitle="Audio Error">
+                          <div className="flex h-full flex-col">
+                            <PanelHeader title="オーディオ" onClose={() => setIsPanelOpen(false)} />
+                            <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
+                              準備中
+                            </div>
+                          </div>
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "favorites" && (
+                        <PanelErrorBoundary fallbackTitle="Favorites Error">
+                          <div className="flex h-full flex-col">
+                            <PanelHeader title="お気に入り" onClose={() => setIsPanelOpen(false)} />
+                            <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
+                              準備中
+                            </div>
+                          </div>
                         </PanelErrorBoundary>
                       )}
                       {activeView === "settings" && (
@@ -239,18 +312,6 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "transitions" && (
-                        <PanelErrorBoundary fallbackTitle="Transitions Error">
-                          <TransitionsPanel
-                            onClose={() => setIsPanelOpen(false)}
-                            clips={timeline.timelineClips}
-                            selectedClipIds={timeline.selectedClipIds}
-                            onUpdateClip={timeline.handleClipUpdate}
-                            onApplyTransition={() => { }}
-                            selectedClipId={timeline.selectedClipIds[0] ?? null}
-                          />
-                        </PanelErrorBoundary>
-                      )}
                       {activeView === "inspector" && (
                         <PanelErrorBoundary fallbackTitle="Inspector Error">
                           <InspectorPanel
@@ -267,15 +328,6 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                     </ErrorBoundary>
-
-                    {/* Sidebar resize handle */}
-                    <div
-                      className="absolute inset-y-0 right-0 w-1 cursor-ew-resize transition-colors hover:bg-(--accent-hover)"
-                      onMouseDown={(e) => {
-                        setIsResizingSidebar(true);
-                        sidebarResizeRef.current = { startX: e.clientX, startWidth: sidebarWidth };
-                      }}
-                    />
                   </>
                 )}
               </SidebarPanelWrapper>
@@ -376,6 +428,31 @@ export const Editor: React.FC = () => {
                   </PanelErrorBoundary>
                 )}
               </div>
+
+              {/* Right: LLM Chat (resizable) */}
+              <PanelErrorBoundary fallbackTitle="Chat Error">
+                <div
+                  className="relative flex h-full shrink-0 flex-col"
+                  style={{ width: chatPanelWidth }}
+                >
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="チャットパネル幅を変更"
+                    className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
+                    onMouseDown={(e) => {
+                      setIsResizingChat(true);
+                      chatResizeRef.current = { startX: e.clientX, startWidth: chatPanelWidth };
+                    }}
+                  >
+                    <div className="absolute inset-y-0 left-0 w-px bg-(--border-default) group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
+                  </div>
+                  <EditorChat
+                    messages={chatMessages}
+                    onSendMessage={handleSendChatMessage}
+                  />
+                </div>
+              </PanelErrorBoundary>
             </div>
           </SidebarInset>
         </div>

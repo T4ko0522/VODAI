@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { FolderClosed, Info, Music, Settings, Sparkles, Star, Type } from "lucide-react";
+import { FolderClosed, Info, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -23,7 +23,6 @@ export type SidebarView
   = "media"
     | "text"
     | "audio"
-    | "effects"
     | "favorites"
     | "settings"
     | "inspector";
@@ -49,10 +48,9 @@ const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
   { id: "media", icon: FolderClosed, label: "メディア", shortcut: "1" },
   { id: "text", icon: Type, label: "テキスト", shortcut: "2" },
   { id: "audio", icon: Music, label: "オーディオ", shortcut: "3" },
-  { id: "effects", icon: Sparkles, label: "エフェクト", shortcut: "4" },
-  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "5" },
-  { id: "settings", icon: Settings, label: "設定", shortcut: "6" },
-  { id: "inspector", icon: Info, label: "詳細", shortcut: "7" },
+  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "4" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "5" },
+  { id: "inspector", icon: Info, label: "詳細", shortcut: "6" },
 ];
 
 // --- Presentational: 1 nav item (no state, click via onSelect) ---

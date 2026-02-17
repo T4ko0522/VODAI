@@ -1,9 +1,8 @@
 "use client";
 
 import type { MediaItem, TimelineClip, Track } from "../types";
-import { Copy, Palette, RotateCcw, Scissors, Trash2, Zap } from "lucide-react";
+import { Copy, RotateCcw, Scissors, Trash2, Zap } from "lucide-react";
 import { memo, useCallback, useState } from "react";
-import { EffectsPanel } from "./effects-panel";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "./icons";
 import {
   ActionButton,
@@ -15,7 +14,6 @@ import {
   PanelHeader,
   PanelSection,
 } from "./panel-primitives";
-import { TextEditorPanel } from "./text-editor-panel";
 
 type InspectorPanelProps = {
   onClose: () => void
@@ -44,7 +42,6 @@ export const InspectorPanel = memo(({
   const media = clip ? mediaMap[clip.mediaId] : null;
   const track = clip ? tracks.find(t => t.id === clip.trackId) : null;
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
-  const [activeTab, setActiveTab] = useState<"properties" | "effects">("properties");
 
   const isTextClip = track?.type === "text" && clip?.textOverlay;
 
@@ -59,43 +56,9 @@ export const InspectorPanel = memo(({
     [clip, onUpdateClip],
   );
 
-  const hasEffects
-    = clip?.effects
-      && Object.values(clip.effects).some((v, i) => {
-        const defaults = [0, 0, 0, 0, 0, 100];
-        return v !== defaults[i];
-      });
-
   return (
     <PanelContainer>
       <PanelHeader title="Inspector" onClose={onClose} />
-
-      {clip && media && media.type === "video" && !isTextClip && (
-        <div className="flex border-b border-(--border-default)">
-          <button
-            onClick={() => setActiveTab("properties")}
-            className={`flex-1 py-2.5 text-[10px] font-bold tracking-wider uppercase transition-colors ${
-              activeTab === "properties"
-                ? "border-b-2 border-(--tertiary) text-white"
-                : "text-(--text-tertiary) hover:text-(--text-secondary)"
-            }`}
-          >
-            Properties
-          </button>
-          <button
-            onClick={() => setActiveTab("effects")}
-            className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-[10px] font-bold tracking-wider uppercase transition-colors ${
-              activeTab === "effects"
-                ? "border-b-2 border-(--tertiary) text-white"
-                : "text-(--text-tertiary) hover:text-(--text-secondary)"
-            }`}
-          >
-            <Palette className="size-3" />
-            Effects
-            {hasEffects && <span className="size-1.5 rounded-full bg-(--tertiary)"></span>}
-          </button>
-        </div>
-      )}
 
       <PanelContent>
         {!clip
@@ -118,9 +81,6 @@ export const InspectorPanel = memo(({
                       <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
                     </div>
                   </div>
-
-                  {/* Text Editor Panel */}
-                  <TextEditorPanel clip={clip} onUpdateClip={onUpdateClip} />
 
                   {/* Quick Actions for Text */}
                   <PanelDivider />
@@ -206,311 +166,307 @@ export const InspectorPanel = memo(({
                       <p className="text-xs text-(--text-tertiary)">Media not found</p>
                     </div>
                   )
-                : activeTab === "effects" && media.type === "video"
-                  ? (
-                      <EffectsPanel clip={clip} onUpdateClip={onUpdateClip} />
-                    )
-                  : (
-                      <>
-                        {/* Media Identity with Preview */}
-                        <div className="flex flex-col gap-3">
-                          <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
-                            {media.type === "video"
-                              ? (
-                                  <>
-                                    <video
-                                      src={media.url}
-                                      className="size-full object-contain"
-                                      loop
-                                      muted
-                                      playsInline
-                                      ref={(el) => {
-                                        if (el) {
-                                          if (isPreviewPlaying)
-                                            el.play();
-                                          else el.pause();
-                                        }
-                                      }}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsPreviewPlaying(!isPreviewPlaying)}
-                                      className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
-                                    >
-                                      {isPreviewPlaying
-                                        ? (
-                                            <PauseIcon className="size-10 text-white/80" />
-                                          )
-                                        : (
-                                            <PlayIcon className="size-10 text-white/80" />
-                                          )}
-                                    </button>
-                                  </>
-                                )
-                              : (
-                                  <div className="flex size-full items-center justify-center">
-                                    <MusicIcon className="size-12 text-(--text-muted)" />
-                                  </div>
-                                )}
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
-                              {media.prompt || "Untitled Clip"}
-                            </h3>
-                            <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
-                          </div>
+                : (
+                    <>
+                      {/* Media Identity with Preview */}
+                      <div className="flex flex-col gap-3">
+                        <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
+                          {media.type === "video"
+                            ? (
+                                <>
+                                  <video
+                                    src={media.url}
+                                    className="size-full object-contain"
+                                    loop
+                                    muted
+                                    playsInline
+                                    ref={(el) => {
+                                      if (el) {
+                                        if (isPreviewPlaying)
+                                          el.play();
+                                        else el.pause();
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsPreviewPlaying(!isPreviewPlaying)}
+                                    className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
+                                  >
+                                    {isPreviewPlaying
+                                      ? (
+                                          <PauseIcon className="size-10 text-white/80" />
+                                        )
+                                      : (
+                                          <PlayIcon className="size-10 text-white/80" />
+                                        )}
+                                  </button>
+                                </>
+                              )
+                            : (
+                                <div className="flex size-full items-center justify-center">
+                                  <MusicIcon className="size-12 text-(--text-muted)" />
+                                </div>
+                              )}
                         </div>
+                        <div className="flex flex-col gap-1">
+                          <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
+                            {media.prompt || "Untitled Clip"}
+                          </h3>
+                          <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
+                        </div>
+                      </div>
 
-                        {/* Quick Actions */}
-                        <PanelSection title="Quick Actions">
-                          <div className="grid grid-cols-5 gap-2">
-                            <ActionButton
-                              icon={<Scissors className="size-4" />}
-                              label="Split"
-                              onClick={() => onSplitClip?.(clip.id, clip.start + clip.duration / 2)}
-                              disabled={!onSplitClip || clip.isLocked}
-                            />
-                            <ActionButton
-                              icon={<Copy className="size-4" />}
-                              label="Duplicate"
-                              onClick={() => onDuplicateClip?.(clip.id)}
-                              disabled={!onDuplicateClip}
-                            />
-                            <ActionButton
-                              icon={clip.isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
-                              label={clip.isLocked ? "Unlock" : "Lock"}
-                              onClick={() => onUpdateClip(clip.id, { isLocked: !clip.isLocked })}
-                            />
-                            <ActionButton
-                              icon={<RotateCcw className="size-4" />}
-                              label="Reset"
-                              onClick={() =>
-                                onUpdateClip(clip.id, {
-                                  volume: 1,
-                                  speed: 1,
-                                  offset: 0,
-                                  effects: undefined,
-                                  fadeIn: 0,
-                                  fadeOut: 0,
-                                })}
-                              disabled={clip.isLocked}
-                            />
-                            <ActionButton
-                              icon={<Trash2 className="size-4" />}
-                              label="Delete"
-                              onClick={() => onDeleteClip?.(clip.id)}
-                              variant="danger"
-                              disabled={!onDeleteClip || clip.isLocked}
-                            />
+                      {/* Quick Actions */}
+                      <PanelSection title="Quick Actions">
+                        <div className="grid grid-cols-5 gap-2">
+                          <ActionButton
+                            icon={<Scissors className="size-4" />}
+                            label="Split"
+                            onClick={() => onSplitClip?.(clip.id, clip.start + clip.duration / 2)}
+                            disabled={!onSplitClip || clip.isLocked}
+                          />
+                          <ActionButton
+                            icon={<Copy className="size-4" />}
+                            label="Duplicate"
+                            onClick={() => onDuplicateClip?.(clip.id)}
+                            disabled={!onDuplicateClip}
+                          />
+                          <ActionButton
+                            icon={clip.isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
+                            label={clip.isLocked ? "Unlock" : "Lock"}
+                            onClick={() => onUpdateClip(clip.id, { isLocked: !clip.isLocked })}
+                          />
+                          <ActionButton
+                            icon={<RotateCcw className="size-4" />}
+                            label="Reset"
+                            onClick={() =>
+                              onUpdateClip(clip.id, {
+                                volume: 1,
+                                speed: 1,
+                                offset: 0,
+                                effects: undefined,
+                                fadeIn: 0,
+                                fadeOut: 0,
+                              })}
+                            disabled={clip.isLocked}
+                          />
+                          <ActionButton
+                            icon={<Trash2 className="size-4" />}
+                            label="Delete"
+                            onClick={() => onDeleteClip?.(clip.id)}
+                            variant="danger"
+                            disabled={!onDeleteClip || clip.isLocked}
+                          />
+                        </div>
+                      </PanelSection>
+
+                      <PanelDivider />
+
+                      {/* Speed Control */}
+                      <PanelSection
+                        title="Speed"
+                        badge={
+                          clip.speed !== 1
+                            ? (
+                                <span className="rounded-sm bg-(--tertiary-muted) px-1.5 py-0.5 text-[9px] font-bold text-(--tertiary)">
+                                  {clip.speed}
+                                  x
+                                </span>
+                              )
+                            : null
+                        }
+                      >
+                        <div className="flex flex-wrap gap-1.5">
+                          {speedPresets.map(speed => (
+                            <button
+                              key={speed}
+                              type="button"
+                              onClick={() => handleSpeedChange(speed)}
+                              className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
+                                (clip.speed ?? 1) === speed
+                                  ? "bg-(--tertiary) text-white"
+                                  : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+                              }`}
+                            >
+                              {speed}
+                              x
+                            </button>
+                          ))}
+                        </div>
+                        <div className="mt-2 flex items-center gap-2">
+                          <Zap className="size-3.5 text-(--text-tertiary)" />
+                          <input
+                            type="range"
+                            min="0.1"
+                            max="4"
+                            step="0.1"
+                            value={clip.speed ?? 1}
+                            onChange={e => handleSpeedChange(Number.parseFloat(e.target.value))}
+                            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
+                          />
+                          <span className="w-10 text-right font-mono text-xs text-(--text-secondary)">
+                            {(clip.speed ?? 1).toFixed(1)}
+                            x
+                          </span>
+                        </div>
+                      </PanelSection>
+
+                      <PanelDivider />
+
+                      {/* Audio */}
+                      <PanelSection title="Audio">
+                        <InfoCard className="flex flex-col gap-3">
+                          <div className="flex items-center justify-between text-xs">
+                            <div className="flex items-center gap-2 text-(--text-secondary)">
+                              <VolumeIcon className="size-3.5 text-(--text-tertiary)" />
+                              <span>Volume</span>
+                            </div>
+                            <span className="font-mono text-(--text-secondary)">
+                              {Math.round((clip.volume ?? 1) * 100)}
+                              %
+                            </span>
                           </div>
-                        </PanelSection>
-
-                        <PanelDivider />
-
-                        {/* Speed Control */}
-                        <PanelSection
-                          title="Speed"
-                          badge={
-                            clip.speed !== 1
-                              ? (
-                                  <span className="rounded-sm bg-(--tertiary-muted) px-1.5 py-0.5 text-[9px] font-bold text-(--tertiary)">
-                                    {clip.speed}
-                                    x
-                                  </span>
-                                )
-                              : null
-                          }
-                        >
-                          <div className="flex flex-wrap gap-1.5">
-                            {speedPresets.map(speed => (
+                          <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            value={clip.volume ?? 1}
+                            onChange={e => onUpdateClip(clip.id, { volume: Number.parseFloat(e.target.value) })}
+                            className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                          />
+                          <div className="flex gap-1.5">
+                            {[0, 0.25, 0.5, 0.75, 1].map(vol => (
                               <button
-                                key={speed}
+                                key={vol}
                                 type="button"
-                                onClick={() => handleSpeedChange(speed)}
-                                className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
-                                  (clip.speed ?? 1) === speed
-                                    ? "bg-(--tertiary) text-white"
+                                onClick={() => onUpdateClip(clip.id, { volume: vol })}
+                                className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
+                                  (clip.volume ?? 1) === vol
+                                    ? "bg-white text-black"
                                     : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
                                 }`}
                               >
-                                {speed}
-                                x
+                                {vol === 0 ? "Mute" : `${Math.round(vol * 100)}%`}
                               </button>
                             ))}
                           </div>
-                          <div className="mt-2 flex items-center gap-2">
-                            <Zap className="size-3.5 text-(--text-tertiary)" />
-                            <input
-                              type="range"
-                              min="0.1"
-                              max="4"
-                              step="0.1"
-                              value={clip.speed ?? 1}
-                              onChange={e => handleSpeedChange(Number.parseFloat(e.target.value))}
-                              className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
-                            />
-                            <span className="w-10 text-right font-mono text-xs text-(--text-secondary)">
-                              {(clip.speed ?? 1).toFixed(1)}
-                              x
-                            </span>
-                          </div>
-                        </PanelSection>
 
-                        <PanelDivider />
-
-                        {/* Audio */}
-                        <PanelSection title="Audio">
-                          <InfoCard className="flex flex-col gap-3">
-                            <div className="flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2 text-(--text-secondary)">
-                                <VolumeIcon className="size-3.5 text-(--text-tertiary)" />
-                                <span>Volume</span>
+                          {/* Fade In/Out Controls */}
+                          <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-(--text-tertiary)">Fade In</span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max={Math.min(clip.duration / 2, 3)}
+                                  step="0.1"
+                                  value={clip.fadeIn ?? 0}
+                                  onChange={e => onUpdateClip(clip.id, { fadeIn: Number.parseFloat(e.target.value) })}
+                                  className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                />
+                                <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
+                                  {(clip.fadeIn ?? 0).toFixed(1)}
+                                  s
+                                </span>
                               </div>
-                              <span className="font-mono text-(--text-secondary)">
-                                {Math.round((clip.volume ?? 1) * 100)}
-                                %
-                              </span>
                             </div>
-                            <input
-                              type="range"
-                              min="0"
-                              max="1"
-                              step="0.01"
-                              value={clip.volume ?? 1}
-                              onChange={e => onUpdateClip(clip.id, { volume: Number.parseFloat(e.target.value) })}
-                              className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                            />
-                            <div className="flex gap-1.5">
-                              {[0, 0.25, 0.5, 0.75, 1].map(vol => (
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] text-(--text-tertiary)">Fade Out</span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max={Math.min(clip.duration / 2, 3)}
+                                  step="0.1"
+                                  value={clip.fadeOut ?? 0}
+                                  onChange={e => onUpdateClip(clip.id, { fadeOut: Number.parseFloat(e.target.value) })}
+                                  className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                />
+                                <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
+                                  {(clip.fadeOut ?? 0).toFixed(1)}
+                                  s
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex gap-1">
+                              {[0, 0.5, 1, 2].map(val => (
                                 <button
-                                  key={vol}
+                                  key={val}
                                   type="button"
-                                  onClick={() => onUpdateClip(clip.id, { volume: vol })}
-                                  className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
-                                    (clip.volume ?? 1) === vol
+                                  onClick={() => onUpdateClip(clip.id, { fadeIn: val, fadeOut: val })}
+                                  className={`flex-1 rounded-sm py-1 text-[9px] font-medium transition-all ${
+                                    (clip.fadeIn ?? 0) === val && (clip.fadeOut ?? 0) === val
                                       ? "bg-white text-black"
                                       : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
                                   }`}
                                 >
-                                  {vol === 0 ? "Mute" : `${Math.round(vol * 100)}%`}
+                                  {val === 0 ? "None" : `${val}s`}
                                 </button>
                               ))}
                             </div>
+                          </div>
+                        </InfoCard>
+                      </PanelSection>
 
-                            {/* Fade In/Out Controls */}
-                            <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[10px] text-(--text-tertiary)">Fade In</span>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="range"
-                                    min="0"
-                                    max={Math.min(clip.duration / 2, 3)}
-                                    step="0.1"
-                                    value={clip.fadeIn ?? 0}
-                                    onChange={e => onUpdateClip(clip.id, { fadeIn: Number.parseFloat(e.target.value) })}
-                                    className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                                  />
-                                  <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
-                                    {(clip.fadeIn ?? 0).toFixed(1)}
-                                    s
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <span className="text-[10px] text-(--text-tertiary)">Fade Out</span>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="range"
-                                    min="0"
-                                    max={Math.min(clip.duration / 2, 3)}
-                                    step="0.1"
-                                    value={clip.fadeOut ?? 0}
-                                    onChange={e => onUpdateClip(clip.id, { fadeOut: Number.parseFloat(e.target.value) })}
-                                    className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                                  />
-                                  <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
-                                    {(clip.fadeOut ?? 0).toFixed(1)}
-                                    s
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="flex gap-1">
-                                {[0, 0.5, 1, 2].map(val => (
-                                  <button
-                                    key={val}
-                                    type="button"
-                                    onClick={() => onUpdateClip(clip.id, { fadeIn: val, fadeOut: val })}
-                                    className={`flex-1 rounded-sm py-1 text-[9px] font-medium transition-all ${
-                                      (clip.fadeIn ?? 0) === val && (clip.fadeOut ?? 0) === val
-                                        ? "bg-white text-black"
-                                        : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                                    }`}
-                                  >
-                                    {val === 0 ? "None" : `${val}s`}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </InfoCard>
-                        </PanelSection>
+                      <PanelDivider />
 
-                        <PanelDivider />
-
-                        {/* Track & Media Info */}
-                        <PanelSection title="Info" defaultOpen={false}>
-                          <div className="grid grid-cols-2 gap-3">
-                            <div className="flex flex-col gap-1">
-                              <label className="text-[9px] text-(--text-muted) uppercase">Track</label>
-                              <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
-                                {track?.name || clip.trackId}
-                              </div>
-                            </div>
-                            <div className="flex flex-col gap-1">
-                              <label className="text-[9px] text-(--text-muted) uppercase">Type</label>
-                              <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
-                                {media.type === "video"
-                                  ? (
-                                      <FilmIcon className="size-3 text-(--tertiary)" />
-                                    )
-                                  : (
-                                      <MusicIcon className="size-3 text-(--success)" />
-                                    )}
-                                <span className="capitalize">{media.type}</span>
-                              </div>
+                      {/* Track & Media Info */}
+                      <PanelSection title="Info" defaultOpen={false}>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] text-(--text-muted) uppercase">Track</label>
+                            <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
+                              {track?.name || clip.trackId}
                             </div>
                           </div>
-                          {media.type === "video" && media.resolution && (
-                            <InfoCard className="mt-1 space-y-2">
-                              <InfoRow label="Resolution" value={`${media.resolution.width} x ${media.resolution.height}`} />
-                              <InfoRow label="Aspect" value={media.aspectRatio} />
-                              <InfoRow label="Source Length" value={`${media.duration.toFixed(2)}s`} />
-                            </InfoCard>
-                          )}
-                        </PanelSection>
-
-                        {/* Transition Info */}
-                        {clip.transition && clip.transition.type !== "none" && (
-                          <>
-                            <PanelDivider />
-                            <PanelSection title="Transition">
-                              <div className="flex items-center justify-between rounded-lg border border-(--tertiary)/30 bg-(--tertiary-muted) p-3">
-                                <div className="flex flex-col">
-                                  <span className="text-xs font-medium text-(--tertiary) capitalize">
-                                    {clip.transition.type.replace("-", " ")}
-                                  </span>
-                                  <span className="text-[10px] text-(--text-tertiary)">Applied to this clip</span>
-                                </div>
-                                <div className="font-mono text-xs text-(--tertiary)">
-                                  {clip.transition.duration}
-                                  s
-                                </div>
-                              </div>
-                            </PanelSection>
-                          </>
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[9px] text-(--text-muted) uppercase">Type</label>
+                            <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
+                              {media.type === "video"
+                                ? (
+                                    <FilmIcon className="size-3 text-(--tertiary)" />
+                                  )
+                                : (
+                                    <MusicIcon className="size-3 text-(--success)" />
+                                  )}
+                              <span className="capitalize">{media.type}</span>
+                            </div>
+                          </div>
+                        </div>
+                        {media.type === "video" && media.resolution && (
+                          <InfoCard className="mt-1 space-y-2">
+                            <InfoRow label="Resolution" value={`${media.resolution.width} x ${media.resolution.height}`} />
+                            <InfoRow label="Aspect" value={media.aspectRatio} />
+                            <InfoRow label="Source Length" value={`${media.duration.toFixed(2)}s`} />
+                          </InfoCard>
                         )}
-                      </>
-                    )}
+                      </PanelSection>
+
+                      {/* Transition Info */}
+                      {clip.transition && clip.transition.type !== "none" && (
+                        <>
+                          <PanelDivider />
+                          <PanelSection title="Transition">
+                            <div className="flex items-center justify-between rounded-lg border border-(--tertiary)/30 bg-(--tertiary-muted) p-3">
+                              <div className="flex flex-col">
+                                <span className="text-xs font-medium text-(--tertiary) capitalize">
+                                  {clip.transition.type.replace("-", " ")}
+                                </span>
+                                <span className="text-[10px] text-(--text-tertiary)">Applied to this clip</span>
+                              </div>
+                              <div className="font-mono text-xs text-(--tertiary)">
+                                {clip.transition.duration}
+                                s
+                              </div>
+                            </div>
+                          </PanelSection>
+                        </>
+                      )}
+                    </>
+                  )}
       </PanelContent>
     </PanelContainer>
   );

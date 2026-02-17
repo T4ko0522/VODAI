@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 
-import type { MediaItem, StoryboardPanel, TimelineClip, Track } from "../types";
+import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../types";
 import { useCallback, useMemo, useState } from "react";
 
 const INITIAL_TRACKS: Track[] = [
@@ -69,7 +69,8 @@ export type UseTimelineStateResult = {
   handleDeleteClip: (clipIds: string[]) => void
   handleRippleDeleteClip: (clipIds: string[]) => void
   handleDuplicateClip: (clipIds: string[]) => void
-  handleAddTextClip: (trackId: string, start: number) => void
+  handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
+  getOrCreateTextTrackId: () => string
   handleOverwriteClips: (movedClipIds: string[]) => void
   onToolChange: (newTool: "select" | "razor") => void
 };
@@ -173,6 +174,18 @@ export function useTimelineState({
       ];
     });
   }, []);
+
+  const getOrCreateTextTrackId = useCallback(() => {
+    const textTrack = tracks.find(t => t.type === "text");
+    if (textTrack)
+      return textTrack.id;
+    const newId = `t${Date.now()}`;
+    setTracks(prev => [
+      ...prev,
+      { id: newId, name: "Text 1", type: "text", volume: 1 },
+    ]);
+    return newId;
+  }, [tracks]);
 
   const handleReorderTracks = useCallback((trackIds: string[]) => {
     setTracks((prev) => {
@@ -459,9 +472,27 @@ export function useTimelineState({
     [timelineClips, markPreviewStale],
   );
 
+  const defaultTextOverlay: TextOverlayStyle = {
+    text: "New Text",
+    fontSize: 48,
+    fontFamily: "Inter, sans-serif",
+    fontWeight: "bold",
+    color: "#ffffff",
+    backgroundColor: "#000000",
+    backgroundOpacity: 50,
+    textAlign: "center",
+    position: { x: 50, y: 50 },
+    animation: "fade-in",
+  };
+
   const handleAddTextClip = useCallback(
-    (trackId: string, start: number) => {
+    (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => {
       pushToHistory();
+      const textOverlay: TextOverlayStyle = {
+        ...defaultTextOverlay,
+        ...initialOverlay,
+        position: { ...defaultTextOverlay.position, ...initialOverlay?.position },
+      };
       const newClip: TimelineClip = {
         speed: 1,
         id: `text-${Date.now()}`,
@@ -471,18 +502,7 @@ export function useTimelineState({
         duration: 3, // Default 3 second duration
         offset: 0,
         volume: 1,
-        textOverlay: {
-          text: "New Text",
-          fontSize: 48,
-          fontFamily: "Inter, sans-serif",
-          fontWeight: "bold",
-          color: "#ffffff",
-          backgroundColor: "#000000",
-          backgroundOpacity: 50,
-          textAlign: "center",
-          position: { x: 50, y: 50 },
-          animation: "fade-in",
-        },
+        textOverlay,
       };
       setTimelineClips(prev => [...prev, newClip]);
       setSelectedClipIds([newClip.id]);
@@ -532,6 +552,7 @@ export function useTimelineState({
     handleDuplicateClip,
     handleOverwriteClips,
     handleAddTextClip,
+    getOrCreateTextTrackId,
     onToolChange,
   };
 }

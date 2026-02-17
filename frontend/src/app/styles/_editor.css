@@ -22,15 +22,16 @@
     --tertiary: #4f46e5;
     --tertiary-hover: #4338ca;
     --tertiary-muted: rgb(79 70 229 / 14%);
-    --accent-primary: #2563eb;
-    --accent-secondary: #7c3aed;
-    --accent-hover: #1d4ed8;
-    --accent-text: #1e40af;
-    --accent-bg-subtle: rgb(37 99 235 / 12%);
-    --accent-muted: rgb(37 99 235 / 18%);
-    --accent-border: rgb(37 99 235 / 32%);
-    --accent-ring: rgb(37 99 235 / 32%);
-    --accent-shadow: 0 0 0 2px rgb(37 99 235 / 22%);
+    /* auth-orb-1 / auth-orb-2 に合わせた青→紫 */
+    --accent-primary: #2190ff;
+    --accent-secondary: #8844cc;
+    --accent-hover: #1a7ae6;
+    --accent-text: #1565c0;
+    --accent-bg-subtle: rgb(33 144 255 / 12%);
+    --accent-muted: rgb(33 144 255 / 18%);
+    --accent-border: rgb(33 144 255 / 32%);
+    --accent-ring: rgb(33 144 255 / 32%);
+    --accent-shadow: 0 0 0 2px rgb(33 144 255 / 22%);
     --focus-ring: rgb(79 70 229 / 35%);
     --success-muted: rgb(22 163 74 / 14%);
 }
@@ -55,15 +56,16 @@
     --tertiary: #948cff;
     --tertiary-hover: #a8a1ff;
     --tertiary-muted: rgb(148 140 255 / 24%);
-    --accent-primary: #73b8ff;
-    --accent-secondary: #a18cff;
-    --accent-hover: #89c4ff;
-    --accent-text: #a3d3ff;
-    --accent-bg-subtle: rgb(115 184 255 / 18%);
-    --accent-muted: rgb(115 184 255 / 24%);
-    --accent-border: rgb(115 184 255 / 50%);
-    --accent-ring: rgb(115 184 255 / 50%);
-    --accent-shadow: 0 0 0 2px rgb(115 184 255 / 40%);
+    /* auth-orb と同系で暗い背景用に明るめ */
+    --accent-primary: #5ba8ff;
+    --accent-secondary: #a855f7;
+    --accent-hover: #74b8ff;
+    --accent-text: #90caf9;
+    --accent-bg-subtle: rgb(91 168 255 / 18%);
+    --accent-muted: rgb(91 168 255 / 24%);
+    --accent-border: rgb(91 168 255 / 50%);
+    --accent-ring: rgb(91 168 255 / 50%);
+    --accent-shadow: 0 0 0 2px rgb(91 168 255 / 40%);
     --focus-ring: rgb(148 140 255 / 55%);
     --success-muted: rgb(52 211 153 / 22%);
 }

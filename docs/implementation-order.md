@@ -84,8 +84,8 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] アセット登録・一覧 API
 
 ### 3.3 ユーザー設定
-- [ ] Settings ページ（言語、アカウント情報）
-- [ ] 使用量表示 UI
+- [x] Settings ページ（プロフィール、外観、ストレージ、課金）
+- [ ] 使用量表示 UI（ページは存在するがバックエンド未接続）
 
 **成果物**: プロジェクト・素材を管理できるダッシュボード
 
@@ -103,20 +103,22 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] RLS ポリシー設定（Phase 1.5で完了）
 
 ### 4.3 プレビュー機能
-- [ ] 編集画面 UI レイアウト
-- [ ] Remotion Player 統合
+- [x] 編集画面 UI レイアウト（エディタ全体: サイドバー、パネル、プレビュー、タイムライン、ステータスバー、チャット）
+- [ ] Remotion Player 統合（プレビューコンテナは準備済み、Remotion未接続）
 - [ ] 素材読み込み・表示（MinIO署名URL経由）
 
 ### 4.4 プリセット機能
-- [ ] プリセット定義（kind: preset）
-- [ ] プリセット適用 UI
+- [x] テキストプリセット定義（タイトル/キャプション/字幕/クレジット + Google Fonts 17書体）
+- [ ] 動画プリセット定義（kind: preset）
+- [ ] プリセット適用 UI（テキストパネルUIは実装済み、エディタとの統合は未完了）
 - [ ] プリセット切替・即時プレビュー
 - [ ] active_preset_artifact_id 管理
 
 ### 4.5 編集状態管理
-- [ ] edit_plans の is_active 管理（部分ユニーク制約）
+- [x] クライアントサイド タイムライン状態管理（use-timeline-state: クリップ/トラック/選択/Undo-Redo）
+- [ ] edit_plans の is_active 管理（部分ユニーク制約）・DB永続化
 - [ ] config（字幕ON/OFFなど）の状態管理
-- [ ] 編集履歴保持
+- [ ] 編集履歴保持（クライアント側Undo/Redoは実装済み、DB保存は未実装）
 
 **成果物**: クライアントサイドで動画プレビューできる編集画面
 
@@ -222,7 +224,8 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 - [ ] preference_profiles からのコンテキスト取得
 
 ### 8.2 チャット UI
-- [ ] LLM チャットコンポーネント
+- [x] LLM チャットコンポーネント（EditorChat: メッセージ表示・入力UI、エディタ右パネルに統合済み）
+- [ ] LLM API 接続（現在はスタブ、応答なし）
 - [ ] 提案表示・差分適用 UI
 - [ ] Undo 機能
 - [ ] 採用/却下のフィードバック収集

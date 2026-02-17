@@ -402,10 +402,7 @@ export const Timeline = memo(({
                       <FilmIcon className="size-6" />
                     </div>
                     <div className="text-center">
-                      <p className="text-sm font-medium text-(--text-secondary)">No clips yet</p>
-                      <p className="mt-1 text-xs text-(--text-tertiary)">
-                        Drag media from the library or generate content to get started
-                      </p>
+                      <p className="text-sm font-medium text-(--text-secondary)">TODO: ここにRemotionを組み込む</p>
                     </div>
                   </div>
                 </div>
@@ -413,12 +410,12 @@ export const Timeline = memo(({
             : (
                 <>
                   {/* Canvas Ruler */}
-                  <TimelineRuler
+                  {/* <TimelineRuler
                     duration={duration}
                     zoomLevel={zoomLevel}
                     scrollContainerRef={scrollContainerRef}
                     onClick={time => onSeek(time)}
-                  />
+                  /> */}
 
                   {/* Timeline Markers overlay */}
                   {markers.length > 0 && onMarkerClick && onMarkerDelete && onMarkerUpdate && (

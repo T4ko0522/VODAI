@@ -135,7 +135,7 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
           </svg>
         ),
         shortcuts: [
-          { key: "1", desc: "Library Panel" },
+          { key: "1", desc: "Media Panel" },
           { key: "2", desc: "Create Panel" },
           { key: "3", desc: "Storyboard Panel" },
           { key: "4", desc: "Inspector Panel" },

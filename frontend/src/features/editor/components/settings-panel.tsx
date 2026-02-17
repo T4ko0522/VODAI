@@ -1,16 +1,21 @@
 "use client";
+
+import { skipToken } from "@reduxjs/toolkit/query";
+import { useParams } from "next/navigation";
 import { memo, useCallback, useState } from "react";
+import { useGetProjectQuery, useUpdateProjectMutation } from "@/features/projects/projectsApi";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
 import { SettingsIcon } from "./icons";
 import {
   NumberInput,
   PanelContainer,
   PanelContent,
-  PanelHeader,
   PanelSectionBordered,
   Select,
   Toggle,
 } from "./panel-primitives";
+
+const PROJECT_TITLE_MAX_LENGTH = 120;
 
 type ProjectSettings = {
   projectName: string
@@ -26,9 +31,6 @@ type ProjectSettings = {
 
 type SettingsPanelProps = {
   onClose: () => void
-  onClearTimeline: () => void
-  onClearLibrary: () => void
-  onClearAll: () => void
   defaultDuration: number
   onDurationChange: (val: number) => void
   projectSettings?: Partial<ProjectSettings>
@@ -36,17 +38,22 @@ type SettingsPanelProps = {
 };
 
 export const SettingsPanel = memo(({
-  onClose,
-  onClearTimeline,
-  onClearLibrary,
-  onClearAll,
   defaultDuration,
   onDurationChange,
   projectSettings,
   onSettingsChange,
 }: SettingsPanelProps) => {
+  const params = useParams();
+  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
+  const { data } = useGetProjectQuery(projectId ?? skipToken);
+  const [updateProject] = useUpdateProjectMutation();
+  const projectTitle = data?.project?.title ?? "新規プロジェクト";
+
+  const [localProjectNameEdit, setLocalProjectNameEdit] = useState<string | null>(null);
+  const displayProjectName = localProjectNameEdit ?? projectTitle;
+
   const [settings, setSettings] = useState<ProjectSettings>({
-    projectName: projectSettings?.projectName || "Untitled Project",
+    projectName: projectSettings?.projectName || projectTitle,
     aspectRatio: projectSettings?.aspectRatio || "16:9",
     frameRate: projectSettings?.frameRate || PLAYBACK_CONSTANTS.DEFAULT_FPS,
     defaultClipDuration: defaultDuration,
@@ -56,6 +63,17 @@ export const SettingsPanel = memo(({
     showWaveforms: projectSettings?.showWaveforms ?? true,
     showThumbnails: projectSettings?.showThumbnails ?? true,
   });
+
+  const saveProjectName = useCallback(() => {
+    if (!projectId)
+      return;
+    const value = localProjectNameEdit ?? projectTitle;
+    const trimmed = value.trim().slice(0, PROJECT_TITLE_MAX_LENGTH);
+    if (trimmed && trimmed !== projectTitle) {
+      updateProject({ projectId, body: { title: trimmed } });
+    }
+    setLocalProjectNameEdit(null);
+  }, [projectId, localProjectNameEdit, projectTitle, updateProject]);
 
   const updateSetting = useCallback(
     <K extends keyof ProjectSettings>(key: K, value: ProjectSettings[K]) => {
@@ -71,62 +89,32 @@ export const SettingsPanel = memo(({
     [onSettingsChange, onDurationChange],
   );
 
-  const handleClearTimeline = useCallback(() => {
-    onClearTimeline();
-  }, [onClearTimeline]);
-
-  const handleClearLibrary = useCallback(() => {
-    onClearLibrary();
-  }, [onClearLibrary]);
-
-  const handleResetSettings = useCallback(() => {
-    const defaults: ProjectSettings = {
-      projectName: "Untitled Project",
-      aspectRatio: "16:9",
-      frameRate: 30,
-      defaultClipDuration: 5,
-      autoSave: true,
-      autoSaveInterval: 60,
-      snapToGrid: true,
-      showWaveforms: true,
-      showThumbnails: true,
-    };
-    setSettings(defaults);
-    onSettingsChange?.(defaults);
-    onDurationChange(5);
-  }, [onSettingsChange, onDurationChange]);
-
-  const handleClearAll = useCallback(() => {
-    onClearAll();
-  }, [onClearAll]);
-
   return (
     <PanelContainer>
-      <PanelHeader title="Project Settings" onClose={onClose} />
-
       <PanelContent>
         {/* Project Info Section */}
         <PanelSectionBordered title="Project" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
           <div className="space-y-1.5">
-            <label className="text-xs text-neutral-400">Project Name</label>
+            <label className="text-xs text-neutral-400">プロジェクト名</label>
             <input
               type="text"
-              value={settings.projectName}
-              onChange={e => updateSetting("projectName", e.target.value)}
+              value={displayProjectName}
+              onChange={e => setLocalProjectNameEdit(e.target.value || null)}
+              onBlur={saveProjectName}
               className="w-full rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2 text-sm text-neutral-200 focus:border-(--accent-primary) focus:outline-none"
-              placeholder="Enter project name..."
+              placeholder="プロジェクト名を入力"
             />
           </div>
 
           <Select
-            label="Aspect Ratio"
+            label="アスペクト比"
             value={settings.aspectRatio}
             options={ASPECT_RATIOS.map(ar => ({ value: ar.value, label: ar.label }))}
             onChange={v => updateSetting("aspectRatio", v)}
           />
 
           <Select
-            label="Frame Rate"
+            label="フレームレート"
             value={settings.frameRate}
             options={[
               { value: 24, label: "24 fps (Film)" },
@@ -137,60 +125,9 @@ export const SettingsPanel = memo(({
             onChange={v => updateSetting("frameRate", Number(v))}
           />
         </PanelSectionBordered>
-
-        {/* Timeline Section */}
-        <PanelSectionBordered
-          title="Timeline"
-          icon={(
-            <svg
-              className="size-4 text-emerald-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M3 9h18" />
-              <path d="M3 15h18" />
-              <path d="M9 3v18" />
-            </svg>
-          )}
-        >
-          <NumberInput
-            label="Default Clip Duration"
-            value={settings.defaultClipDuration}
-            min={1}
-            max={60}
-            step={1}
-            unit="seconds"
-            onChange={v => updateSetting("defaultClipDuration", v)}
-          />
-
-          <Toggle
-            label="Snap to Grid"
-            description="Snap clips to other clips and markers"
-            checked={settings.snapToGrid}
-            onChange={v => updateSetting("snapToGrid", v)}
-          />
-
-          <Toggle
-            label="Show Waveforms"
-            description="Display audio waveforms on clips"
-            checked={settings.showWaveforms}
-            onChange={v => updateSetting("showWaveforms", v)}
-          />
-
-          <Toggle
-            label="Show Thumbnails"
-            description="Display video thumbnails on clips"
-            checked={settings.showThumbnails}
-            onChange={v => updateSetting("showThumbnails", v)}
-          />
-        </PanelSectionBordered>
-
         {/* Keyboard Shortcuts */}
         <PanelSectionBordered
-          title="Keyboard Shortcuts"
+          title="キーボードショートカット"
           icon={(
             <svg
               className="size-4 text-purple-400"
@@ -214,16 +151,16 @@ export const SettingsPanel = memo(({
         >
           <div className="space-y-2">
             {[
-              { keys: "Space", action: "Play / Pause" },
-              { keys: "Cmd/Ctrl + Z", action: "Undo" },
-              { keys: "Cmd/Ctrl + Shift + Z", action: "Redo" },
-              { keys: "Delete / Backspace", action: "Delete clip" },
-              { keys: "Cmd/Ctrl + D", action: "Duplicate clip" },
-              { keys: "Cmd/Ctrl + A", action: "Select all clips" },
-              { keys: "Arrow Left/Right", action: "Navigate clips" },
-              { keys: "Alt + Arrow", action: "Nudge clip" },
-              { keys: "Home / End", action: "Jump to start/end" },
-              { keys: "J / K / L", action: "Rewind / Pause / Forward" },
+              { keys: "Space", action: "再生 / 一時停止" },
+              { keys: "Cmd/Ctrl + Z", action: "元に戻す" },
+              { keys: "Cmd/Ctrl + Shift + Z", action: "やり直し" },
+              { keys: "Delete / Backspace", action: "クリップを削除" },
+              { keys: "Cmd/Ctrl + D", action: "クリップを複製" },
+              { keys: "Cmd/Ctrl + A", action: "すべてのクリップを選択" },
+              { keys: "Arrow Left/Right", action: "クリップ間を移動" },
+              { keys: "Alt + Arrow", action: "クリップを微移動" },
+              { keys: "Home / End", action: "先頭/末尾へ移動" },
+              { keys: "J / K / L", action: "巻き戻し / 一時停止 / 早送り" },
             ].map(shortcut => (
               <div key={shortcut.action} className="flex items-center justify-between py-1">
                 <span className="text-xs text-neutral-400">{shortcut.action}</span>
@@ -234,57 +171,6 @@ export const SettingsPanel = memo(({
             ))}
           </div>
         </PanelSectionBordered>
-
-        {/* Danger Zone */}
-        <PanelSectionBordered
-          title="Danger Zone"
-          icon={(
-            <svg className="size-4 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-              <path d="M12 9v4" />
-              <path d="M12 17h.01" />
-            </svg>
-          )}
-          defaultOpen={false}
-        >
-          <div className="space-y-3">
-            <button
-              onClick={handleClearAll}
-              className="w-full rounded-lg border border-red-500/50 bg-red-500/20 px-4 py-2.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/30"
-            >
-              New Project (Clear All)
-            </button>
-
-            <div className="space-y-3 border-t border-(--border-default) pt-3">
-              <button
-                onClick={handleClearTimeline}
-                className="w-full rounded-lg border border-red-900/30 bg-red-900/10 px-4 py-2.5 text-xs font-medium text-red-400 transition-colors hover:bg-red-900/20"
-              >
-                Clear Timeline
-              </button>
-
-              <button
-                onClick={handleClearLibrary}
-                className="w-full rounded-lg border border-red-900/30 bg-red-900/10 px-4 py-2.5 text-xs font-medium text-red-400 transition-colors hover:bg-red-900/20"
-              >
-                Clear Media Library
-              </button>
-
-              <button
-                onClick={handleResetSettings}
-                className="w-full rounded-lg border border-(--border-default) bg-(--hover-overlay) px-4 py-2.5 text-xs font-medium text-neutral-400 transition-colors hover:bg-(--active-overlay)"
-              >
-                Reset All Settings
-              </button>
-            </div>
-          </div>
-        </PanelSectionBordered>
-
-        {/* Footer */}
-        <div className="mt-auto border-t border-(--border-default) pt-4 text-center">
-          <p className="text-[10px] text-neutral-600">Seq Video Editor v1.0.2</p>
-          <p className="mt-1 text-[10px] text-neutral-700">Built with Next.js & FFmpeg</p>
-        </div>
       </PanelContent>
     </PanelContainer>
   );

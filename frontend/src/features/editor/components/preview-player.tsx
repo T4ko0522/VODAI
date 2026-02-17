@@ -108,8 +108,7 @@ export const PreviewPlayer = memo(({
           {!hasClips && (
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center text-(--text-tertiary)">
               <VideoIcon className="mb-4 size-16 opacity-20" />
-              <p className="text-sm font-medium text-(--text-secondary)">No clips in timeline</p>
-              <p className="mt-1 text-xs text-(--text-muted)">Add media or generate content to preview</p>
+              <p className="text-sm font-medium text-(--text-secondary)">TODO: ここにRemotionのPreviewを組み込む</p>
             </div>
           )}
 
@@ -120,7 +119,7 @@ export const PreviewPlayer = memo(({
                 type="button"
                 className="absolute inset-0 flex size-full cursor-default items-center justify-center bg-black"
                 onClick={onTogglePlay}
-                aria-label={isPlaying ? "Pause" : "Play"}
+                aria-label={isPlaying ? "一時停止" : "再生"}
               >
                 {/* Placeholder until Remotion preview is integrated */}
               </button>

@@ -2,5 +2,6 @@
 @import "./styles/_imports.css";
 @import "./styles/_variants.css";
 @import "./styles/_theme.css";
+@import "./styles/_editor.css";
 @import "./styles/_base.css";
 @import "./styles/_animations.css";

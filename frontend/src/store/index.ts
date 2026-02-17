@@ -1,6 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import authReducer from "@/features/auth/authSlice";
 import { projectsApi } from "@/features/projects/projectsApi";
+import projectsReducer from "@/features/projects/projectsSlice";
 import uiReducer from "@/features/ui/uiSlice";
 // import { usersApi } from "@/features/users/usersApi";
 
@@ -10,6 +11,7 @@ export const makeStore = () =>
       [projectsApi.reducerPath]: projectsApi.reducer,
       // [usersApi.reducerPath]: usersApi.reducer,
       auth: authReducer,
+      projects: projectsReducer,
       ui: uiReducer,
     },
     middleware: getDefaultMiddleware =>

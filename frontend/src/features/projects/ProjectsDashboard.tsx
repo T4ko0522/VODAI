@@ -37,12 +37,25 @@ import {
   useUpdateProjectMutation,
   useUploadThumbnailMutation,
 } from "@/features/projects/projectsApi";
+import {
+  openEditDialog,
+  selectProjectsUi,
+  setActiveProjectId,
+  setCreateError,
+  setCreateForm,
+  setCreateOpen,
+  setEditError,
+  setEditForm,
+  setEditOpen,
+  setProjectsOrder,
+  setProjectsSearchInput,
+  setProjectsStatus,
+  setProjectToArchiveId,
+  setProjectToDeleteId,
+  setThumbnailError,
+} from "@/features/projects/projectsSlice";
 import { ThumbnailCropDialog } from "@/features/projects/ThumbnailCropDialog";
-
-type ProjectFormState = {
-  title: string
-  description: string
-};
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
 const DEFAULT_LIMIT = 12;
 
@@ -54,11 +67,6 @@ const SORT_OPTIONS: { label: string, value: ProjectOrder }[] = [
   { label: "更新日（新しい順）", value: "updated_at_desc" },
   { label: "更新日（古い順）", value: "updated_at_asc" },
 ];
-
-const INITIAL_FORM: ProjectFormState = {
-  title: "",
-  description: "",
-};
 
 const THUMBNAIL_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 const THUMBNAIL_MAX_BYTES = 5 * 1024 * 1024;
@@ -153,7 +161,7 @@ function ProjectCard({
       </Link>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => onEdit(project)}>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => onEdit(project)}>
             <Pencil className="size-4" aria-hidden />
             概要
           </Button>
@@ -180,28 +188,30 @@ function ProjectCard({
 }
 
 export function ProjectsDashboard() {
-  // Filter state
-  const [status, setStatus] = useState<ProjectsListStatus>("active");
-  const [order, setOrder] = useState<ProjectOrder>("created_at_desc");
-  const [searchInput, setSearchInput] = useState("");
+  const dispatch = useAppDispatch();
+  const {
+    status,
+    order,
+    searchInput,
+    createOpen,
+    editOpen,
+    activeProjectId,
+    createForm,
+    editForm,
+    createError,
+    editError,
+    thumbnailError,
+    projectToDeleteId,
+    projectToArchiveId,
+  } = useAppSelector(selectProjectsUi);
 
   // Deferred search query for debouncing
   const deferredQuery = useDeferredValue(searchInput.trim());
 
-  // Dialog state
-  const [createOpen, setCreateOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
-  const [createForm, setCreateForm] = useState<ProjectFormState>(INITIAL_FORM);
-  const [editForm, setEditForm] = useState<ProjectFormState>(INITIAL_FORM);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
+  // Local-only state (non-serializable objects)
   const [selectedThumbnailFile, setSelectedThumbnailFile] = useState<File | null>(null);
   const [thumbnailCropOpen, setThumbnailCropOpen] = useState(false);
   const [filePendingCrop, setFilePendingCrop] = useState<File | null>(null);
-  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
-  const [projectToArchive, setProjectToArchive] = useState<Project | null>(null);
   const thumbnailFileInputRef = useRef<HTMLInputElement>(null);
 
   // Query args derived from state
@@ -226,54 +236,57 @@ export function ProjectsDashboard() {
   const [deleteThumbnail, deleteThumbnailStatus] = useDeleteThumbnailMutation();
 
   // Derive display values from API data directly
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const activeProject = useMemo(
+    () => items.find(project => project.id === activeProjectId) ?? null,
+    [items, activeProjectId],
+  );
+  const projectToDelete = useMemo(
+    () => items.find(project => project.id === projectToDeleteId) ?? null,
+    [items, projectToDeleteId],
+  );
+  const projectToArchive = useMemo(
+    () => items.find(project => project.id === projectToArchiveId) ?? null,
+    [items, projectToArchiveId],
+  );
   const isInitialLoading = isFetching && items.length === 0;
   const hasError = isError;
   const showEmpty = !isFetching && items.length === 0 && !hasError;
 
   const handleStatusChange = (value: string) => {
-    setStatus(value as ProjectsListStatus);
+    dispatch(setProjectsStatus(value as ProjectsListStatus));
   };
 
   const handleOrderChange = (value: ProjectOrder) => {
-    setOrder(value);
+    dispatch(setProjectsOrder(value));
   };
 
   const handleOpenEdit = (project: Project) => {
-    setActiveProject(project);
-    setEditForm({
+    dispatch(openEditDialog({
+      projectId: project.id,
       title: project.title,
       description: project.description ?? "",
-    });
-    setEditError(null);
-    setThumbnailError(null);
+    }));
     setSelectedThumbnailFile(null);
     setFilePendingCrop(null);
-    setEditOpen(true);
   };
 
   const handleCreateOpenChange = (open: boolean) => {
-    setCreateOpen(open);
-    if (!open) {
-      setCreateForm(INITIAL_FORM);
-      setCreateError(null);
-    }
+    dispatch(setCreateOpen(open));
   };
 
   const handleEditOpenChange = (open: boolean) => {
-    setEditOpen(open);
+    dispatch(setEditOpen(open));
     if (!open) {
-      setEditError(null);
-      setThumbnailError(null);
-      setActiveProject(null);
       setFilePendingCrop(null);
       setThumbnailCropOpen(false);
+      setSelectedThumbnailFile(null);
     }
   };
 
   const handleCreateSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setCreateError(null);
+    dispatch(setCreateError(null));
     try {
       await createProject({
         title: createForm.title.trim(),
@@ -283,7 +296,7 @@ export function ProjectsDashboard() {
       await refetch();
     }
     catch (error) {
-      setCreateError(getFetchErrorMessage(error, "プロジェクトの作成に失敗しました"));
+      dispatch(setCreateError(getFetchErrorMessage(error, "プロジェクトの作成に失敗しました")));
     }
   };
 
@@ -292,7 +305,7 @@ export function ProjectsDashboard() {
     if (!activeProject) {
       return;
     }
-    setEditError(null);
+    dispatch(setEditError(null));
     try {
       await updateProject({
         projectId: activeProject.id,
@@ -305,17 +318,17 @@ export function ProjectsDashboard() {
       await refetch();
     }
     catch (error) {
-      setEditError(getFetchErrorMessage(error, "更新に失敗しました"));
+      dispatch(setEditError(getFetchErrorMessage(error, "更新に失敗しました")));
     }
   };
 
   const handleArchiveClick = (project: Project) => {
-    setProjectToArchive(project);
+    dispatch(setProjectToArchiveId(project.id));
   };
 
   const handleArchiveOpenChange = (open: boolean) => {
     if (!open) {
-      setProjectToArchive(null);
+      dispatch(setProjectToArchiveId(null));
     }
   };
 
@@ -329,7 +342,7 @@ export function ProjectsDashboard() {
         body: { status: "archived" },
       }).unwrap();
       await refetch();
-      setProjectToArchive(null);
+      dispatch(setProjectToArchiveId(null));
     }
     catch {
       // noop
@@ -350,12 +363,12 @@ export function ProjectsDashboard() {
   };
 
   const handleDeleteClick = (project: Project) => {
-    setProjectToDelete(project);
+    dispatch(setProjectToDeleteId(project.id));
   };
 
   const handleDeleteOpenChange = (open: boolean) => {
     if (!open) {
-      setProjectToDelete(null);
+      dispatch(setProjectToDeleteId(null));
     }
   };
 
@@ -366,7 +379,7 @@ export function ProjectsDashboard() {
     try {
       await deleteProject(projectToDelete.id).unwrap();
       await refetch();
-      setProjectToDelete(null);
+      dispatch(setProjectToDeleteId(null));
     }
     catch {
       // noop
@@ -374,7 +387,7 @@ export function ProjectsDashboard() {
   };
 
   const handleThumbnailFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setThumbnailError(null);
+    dispatch(setThumbnailError(null));
     const file = event.target.files?.[0];
     if (!file) {
       setSelectedThumbnailFile(null);
@@ -382,7 +395,7 @@ export function ProjectsDashboard() {
       return;
     }
     if (file.size > THUMBNAIL_MAX_BYTES) {
-      setThumbnailError("ファイルサイズは 5MB 以内にしてください");
+      dispatch(setThumbnailError("ファイルサイズは 5MB 以内にしてください"));
       setSelectedThumbnailFile(null);
       setFilePendingCrop(null);
       event.target.value = "";
@@ -396,13 +409,13 @@ export function ProjectsDashboard() {
   const uploadThumbnailFile = async (file: File) => {
     if (!activeProject)
       return;
-    setThumbnailError(null);
+    dispatch(setThumbnailError(null));
     try {
       const result = await uploadThumbnail({
         projectId: activeProject.id,
         file,
       }).unwrap();
-      setActiveProject(result.project);
+      dispatch(setActiveProjectId(result.project.id));
       setSelectedThumbnailFile(null);
       if (thumbnailFileInputRef.current) {
         thumbnailFileInputRef.current.value = "";
@@ -410,7 +423,7 @@ export function ProjectsDashboard() {
       await refetch();
     }
     catch (error) {
-      setThumbnailError(getFetchErrorMessage(error, "サムネイルのアップロードに失敗しました"));
+      dispatch(setThumbnailError(getFetchErrorMessage(error, "サムネイルのアップロードに失敗しました")));
       setSelectedThumbnailFile(file);
     }
   };
@@ -431,14 +444,14 @@ export function ProjectsDashboard() {
     if (!activeProject) {
       return;
     }
-    setThumbnailError(null);
+    dispatch(setThumbnailError(null));
     try {
       const result = await deleteThumbnail(activeProject.id).unwrap();
-      setActiveProject(result.project);
+      dispatch(setActiveProjectId(result.project.id));
       await refetch();
     }
     catch (error) {
-      setThumbnailError(getFetchErrorMessage(error, "サムネイルの削除に失敗しました"));
+      dispatch(setThumbnailError(getFetchErrorMessage(error, "サムネイルの削除に失敗しました")));
     }
   };
 
@@ -469,7 +482,7 @@ export function ProjectsDashboard() {
                 <Input
                   id="create-title"
                   value={createForm.title}
-                  onChange={event => setCreateForm(prev => ({ ...prev, title: event.target.value }))}
+                  onChange={event => dispatch(setCreateForm({ title: event.target.value }))}
                   placeholder="例: 旅行Vlog 2026"
                   required
                 />
@@ -479,7 +492,7 @@ export function ProjectsDashboard() {
                 <Textarea
                   id="create-description"
                   value={createForm.description}
-                  onChange={event => setCreateForm(prev => ({ ...prev, description: event.target.value }))}
+                  onChange={event => dispatch(setCreateForm({ description: event.target.value }))}
                   placeholder="プロジェクトの概要を記入"
                   rows={3}
                 />
@@ -502,7 +515,7 @@ export function ProjectsDashboard() {
           type="search"
           placeholder="プロジェクトを検索…"
           value={searchInput}
-          onChange={event => setSearchInput(event.target.value)}
+          onChange={event => dispatch(setProjectsSearchInput(event.target.value))}
           className="max-w-sm"
           aria-label="プロジェクトを検索"
         />
@@ -575,7 +588,7 @@ export function ProjectsDashboard() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button type="button" variant="success" className="gap-2" onClick={() => setCreateOpen(true)}>
+            <Button type="button" variant="success" className="gap-2" onClick={() => dispatch(setCreateOpen(true))}>
               <Plus className="size-4" aria-hidden />
               新規作成
             </Button>
@@ -685,7 +698,7 @@ export function ProjectsDashboard() {
               <Input
                 id="edit-title"
                 value={editForm.title}
-                onChange={event => setEditForm(prev => ({ ...prev, title: event.target.value }))}
+                onChange={event => dispatch(setEditForm({ title: event.target.value }))}
                 required
               />
             </div>
@@ -694,7 +707,7 @@ export function ProjectsDashboard() {
               <Textarea
                 id="edit-description"
                 value={editForm.description}
-                onChange={event => setEditForm(prev => ({ ...prev, description: event.target.value }))}
+                onChange={event => dispatch(setEditForm({ description: event.target.value }))}
                 rows={3}
               />
             </div>
@@ -730,7 +743,7 @@ export function ProjectsDashboard() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setProjectToArchive(null)}>
+            <Button type="button" variant="outline" onClick={() => dispatch(setProjectToArchiveId(null))}>
               キャンセル
             </Button>
             <Button
@@ -754,7 +767,7 @@ export function ProjectsDashboard() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setProjectToDelete(null)}>
+            <Button type="button" variant="outline" onClick={() => dispatch(setProjectToDeleteId(null))}>
               キャンセル
             </Button>
             <Button

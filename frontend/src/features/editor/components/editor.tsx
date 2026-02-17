@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker } from "../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../types";
 import type { ChatMessage } from "./editor-chat";
 import type { SidebarView } from "./sidebar";
 
@@ -13,7 +13,6 @@ import { useGetProjectQuery } from "@/features/projects/projectsApi";
 import { UI_CONSTANTS } from "../constants";
 
 import { useRafCallback } from "../hooks/use-debounced-callback";
-import { useTimelineState } from "../hooks/use-timeline-state";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -32,16 +31,26 @@ import { StatusBar } from "./status-bar";
 import { Timeline } from "./timeline";
 
 export const Editor: React.FC = () => {
-  const timeline = useTimelineState({});
   const [defaultDuration, setDefaultDuration] = useState(5);
+  const [zoomLevel, setZoomLevel] = useState(40);
+  const [tool, setTool] = useState<"select" | "razor">("select");
+  const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
+
+  // UI-only mode: timeline composition state is intentionally disabled.
+  const timelineDuration = Math.max(10, defaultDuration);
+  const timelineClips: TimelineClip[] = [];
+  const tracks: Track[] = [];
+  const media: MediaItem[] = [];
+  const mediaMap: Record<string, MediaItem> = {};
 
   // Simple playback state (no actual playback engine)
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const noop = useCallback(() => {}, []);
 
   const handleSeek = useCallback((time: number) => {
-    setCurrentTime(Math.max(0, Math.min(time, timeline.timelineDuration)));
-  }, [timeline.timelineDuration]);
+    setCurrentTime(Math.max(0, Math.min(time, timelineDuration)));
+  }, [timelineDuration]);
 
   // UI State
   const [activeView, setActiveView] = useState<SidebarView>("media");
@@ -75,12 +84,6 @@ export const Editor: React.FC = () => {
     ]);
     // TODO: ここで LLM API を呼び、応答を assistant として追加する
   }, []);
-
-  // Dummy refs for preview player (no actual video elements)
-  const videoRefA = useRef<HTMLVideoElement>(null);
-  const videoRefB = useRef<HTMLVideoElement>(null);
-  const whiteOverlayRef = useRef<HTMLDivElement>(null);
-  const previewVideoRef = useRef<HTMLVideoElement>(null);
 
   const handleTimelineResize = useRafCallback((e: MouseEvent) => {
     if (resizeRef.current) {
@@ -159,16 +162,8 @@ export const Editor: React.FC = () => {
   }, [isResizingTimeline, isResizingSidebar, isResizingChat, handleTimelineResize, handleSidebarResize, handleChatResize]);
 
   const handleZoomToFit = useCallback(() => {
-    const { timelineClips: clips, setZoomLevel } = timeline;
-    if (clips.length === 0)
-      return;
-    const maxEnd = Math.max(...clips.map(c => c.start + c.duration));
-    if (maxEnd <= 0)
-      return;
-    const containerWidth = 800;
-    const newZoom = Math.max(10, Math.min(200, (containerWidth - 100) / maxEnd));
-    setZoomLevel(newZoom);
-  }, [timeline]);
+    setZoomLevel(40);
+  }, []);
 
   // View change handler
   const handleViewChange = useCallback((view: SidebarView) => {
@@ -254,12 +249,12 @@ export const Editor: React.FC = () => {
                       {activeView === "media" && (
                         <PanelErrorBoundary fallbackTitle="Media Error">
                           <PanelMedia
-                            media={timeline.media}
-                            selectedId={timeline.selectedClipIds[0]}
-                            onSelect={m => timeline.setSelectedClipIds([m.id])}
-                            onAddToTimeline={timeline.handleAddToTimeline}
+                            media={media}
+                            selectedId={selectedClipIds[0] ?? null}
+                            onSelect={noop}
+                            onAddToTimeline={noop}
                             onImport={() => {}}
-                            onRemove={timeline.handleRemoveMedia}
+                            onRemove={noop}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -268,10 +263,7 @@ export const Editor: React.FC = () => {
                           <PanelText
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
-                            onAddToTimeline={(preset) => {
-                              const trackId = timeline.getOrCreateTextTrackId();
-                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
-                            }}
+                            onAddToTimeline={noop}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -299,11 +291,12 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Settings Error">
                           <SettingsPanel
                             onClose={() => setIsPanelOpen(false)}
-                            onClearTimeline={() => timeline.setTimelineClips([])}
-                            onClearLibrary={() => timeline.setMedia([])}
+                            onClearTimeline={() => {
+                              setSelectedClipIds([]);
+                            }}
+                            onClearLibrary={noop}
                             onClearAll={() => {
-                              timeline.setTimelineClips([]);
-                              timeline.setMedia([]);
+                              setSelectedClipIds([]);
                               setCurrentTime(0);
                               setIsPlaying(false);
                             }}
@@ -315,15 +308,15 @@ export const Editor: React.FC = () => {
                       {activeView === "inspector" && (
                         <PanelErrorBoundary fallbackTitle="Inspector Error">
                           <InspectorPanel
-                            selectedClipId={timeline.selectedClipIds[0] ?? null}
-                            clips={timeline.timelineClips}
-                            mediaMap={timeline.mediaMap}
-                            onUpdateClip={timeline.handleClipUpdate}
+                            selectedClipId={selectedClipIds[0] ?? null}
+                            clips={timelineClips}
+                            mediaMap={mediaMap}
+                            onUpdateClip={noop}
                             onClose={() => setIsPanelOpen(false)}
-                            tracks={timeline.tracks}
-                            onDeleteClip={id => timeline.handleDeleteClip([id])}
-                            onDuplicateClip={id => timeline.handleDuplicateClip([id])}
-                            onSplitClip={timeline.handleSplitClip}
+                            tracks={tracks}
+                            onDeleteClip={noop}
+                            onDuplicateClip={noop}
+                            onSplitClip={noop}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -336,35 +329,15 @@ export const Editor: React.FC = () => {
                 {/* Preview Player */}
                 <PanelErrorBoundary fallbackTitle="Preview Error">
                   <PreviewPlayer
-                    currentTime={currentTime}
                     isPlaying={isPlaying}
-                    duration={timeline.timelineDuration}
-                    onSeek={handleSeek}
                     onTogglePlay={() => setIsPlaying(p => !p)}
-                    videoRefA={videoRefA}
-                    videoRefB={videoRefB}
-                    whiteOverlayRef={whiteOverlayRef}
-                    previewVideoRef={previewVideoRef}
                     playerZoom={playerZoom}
-                    onZoomChange={setPlayerZoom}
-                    isCinemaMode={isCinemaMode}
                     onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
                     isSafeGuidesVisible={isSafeGuidesVisible}
                     onToggleSafeGuides={() => setIsSafeGuidesVisible(p => !p)}
-                    timelineClips={timeline.timelineClips}
-                    mediaMap={timeline.mediaMap}
+                    timelineClips={timelineClips}
                     onPlay={() => setIsPlaying(true)}
                     onZoomReset={() => setPlayerZoom(1)}
-                    activeClip={timeline.timelineClips.find(
-                      c =>
-                        c.trackId.startsWith("video")
-                        && currentTime >= c.start
-                        && currentTime < c.start + c.duration,
-                    )}
-                    textClips={timeline.timelineClips.filter((c) => {
-                      const track = timeline.tracks.find(t => t.id === c.trackId);
-                      return track?.type === "text" && c.textOverlay;
-                    })}
                   />
                 </PanelErrorBoundary>
 
@@ -387,34 +360,34 @@ export const Editor: React.FC = () => {
                         <div className="absolute inset-x-0 top-0 h-px group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
                       </div>
                       <Timeline
-                        tracks={timeline.tracks}
-                        clips={timeline.timelineClips}
-                        mediaMap={timeline.mediaMap}
+                        tracks={tracks}
+                        clips={timelineClips}
+                        mediaMap={mediaMap}
                         currentTime={currentTime}
-                        duration={timeline.timelineDuration}
-                        zoomLevel={timeline.zoomLevel}
-                        selectedClipIds={timeline.selectedClipIds}
-                        tool={timeline.tool}
+                        duration={timelineDuration}
+                        zoomLevel={zoomLevel}
+                        selectedClipIds={selectedClipIds}
+                        tool={tool}
                         isPlaying={isPlaying}
                         isLooping={isLooping}
                         onPlayPause={() => setIsPlaying(p => !p)}
                         onToggleLoop={() => setIsLooping(l => !l)}
                         onSeek={handleSeek}
-                        onZoomChange={timeline.setZoomLevel}
-                        onToolChange={timeline.setTool}
-                        onSelectClips={timeline.handleSelectClips}
-                        onClipUpdate={timeline.handleClipUpdate}
-                        onTrackUpdate={timeline.handleTrackUpdate}
-                        onSplitClip={timeline.handleSplitClip}
-                        onDeleteClip={timeline.handleDeleteClip}
-                        onRippleDeleteClip={timeline.handleRippleDeleteClip}
-                        onDuplicateClip={timeline.handleDuplicateClip}
-                        onDragStart={timeline.pushToHistory}
-                        onDetachAudio={timeline.handleDetachAudio}
-                        historyCount={timeline.history.length}
-                        futureCount={timeline.future.length}
-                        onUndo={timeline.undo}
-                        onRedo={timeline.redo}
+                        onZoomChange={setZoomLevel}
+                        onToolChange={setTool}
+                        onSelectClips={setSelectedClipIds}
+                        onClipUpdate={noop}
+                        onTrackUpdate={noop}
+                        onSplitClip={noop}
+                        onDeleteClip={noop}
+                        onRippleDeleteClip={noop}
+                        onDuplicateClip={noop}
+                        onDragStart={noop}
+                        onDetachAudio={noop}
+                        historyCount={0}
+                        futureCount={0}
+                        onUndo={noop}
+                        onRedo={noop}
                         onShowShortcuts={() => setIsShortcutsOpen(true)}
                         markers={markers}
                         onAddMarker={() => setShowAddMarkerDialog(true)}
@@ -422,7 +395,7 @@ export const Editor: React.FC = () => {
                         onMarkerDelete={handleMarkerDelete}
                         onMarkerUpdate={handleMarkerUpdate}
                         onZoomToFit={handleZoomToFit}
-                        onOverwriteClips={timeline.handleOverwriteClips}
+                        onOverwriteClips={noop}
                       />
                     </div>
                   </PanelErrorBoundary>
@@ -459,10 +432,10 @@ export const Editor: React.FC = () => {
 
         <StatusBar
           projectName={projectName}
-          totalDuration={timeline.timelineDuration}
-          clipCount={timeline.timelineClips.length}
-          trackCount={timeline.tracks.length}
-          zoomLevel={timeline.zoomLevel}
+          totalDuration={timelineDuration}
+          clipCount={timelineClips.length}
+          trackCount={tracks.length}
+          zoomLevel={zoomLevel}
         />
 
         {/* Add marker dialog */}

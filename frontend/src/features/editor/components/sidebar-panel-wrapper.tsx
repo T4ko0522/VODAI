@@ -1,10 +1,14 @@
 "use client";
 
 import type * as React from "react";
-
 import type { ReactNode } from "react";
 import { useSidebar } from "@/components/ui/sidebar";
 
+/**
+ * エディタ左サイドバー右隣の「パネル領域」ラッパー。
+ * 表示条件: サイドバーが開いている & パネルが開いている & シネマモードでない。
+ * リサイズハンドルは右端に1つだけ持つ。
+ */
 type SidebarPanelWrapperProps = {
   children: ReactNode
   isPanelOpen: boolean
@@ -20,10 +24,9 @@ export function SidebarPanelWrapper({
   sidebarWidth,
   onResizeStart,
 }: SidebarPanelWrapperProps) {
-  const { visible } = useSidebar();
+  const { open: isSidebarOpen } = useSidebar();
 
-  // Don't render panel if sidebar is not visible, panel is closed, or in cinema mode
-  if (!visible || !isPanelOpen || isCinemaMode) {
+  if (!isSidebarOpen || !isPanelOpen || isCinemaMode) {
     return null;
   }
 
@@ -34,9 +37,11 @@ export function SidebarPanelWrapper({
     >
       {children}
       <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="パネル幅を変更"
         className="group absolute inset-y-0 right-0 w-1.5 cursor-ew-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
         onMouseDown={onResizeStart}
-
       >
         <div className="absolute inset-y-0 right-0 w-px bg-(--border-default) group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
       </div>

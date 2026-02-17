@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { clearAuth } from "@/features/auth/authSlice";
 import { useGetProjectQuery, useUpdateProjectMutation } from "@/features/projects/projectsApi";
@@ -33,14 +32,17 @@ const DISPLAY_NAME_MAX_LENGTH = 7;
 
 export type EditorHeaderProps = {
   onShowShortcuts: () => void
+  isPanelOpen: boolean
+  onTogglePanel: () => void
 };
 
 export const EditorHeader = memo(({
   onShowShortcuts,
+  isPanelOpen,
+  onTogglePanel,
 }: EditorHeaderProps) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { toggleSidebar, open: sidebarOpen } = useSidebar();
   const params = useParams();
   const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
   const profile = useAppSelector(state => state.auth.profile);
@@ -118,10 +120,10 @@ export const EditorHeader = memo(({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                onClick={toggleSidebar}
+                onClick={onTogglePanel}
                 className="inline-flex aspect-square cursor-pointer items-center justify-center rounded-md bg-transparent p-2 text-(--text-tertiary) transition-colors hover:bg-(--hover-overlay) hover:text-white disabled:opacity-50"
               >
-                {sidebarOpen
+                {isPanelOpen
                   ? (
                       <ArrowLeftFromLine className={cn("size-4 shrink-0")} />
                     )
@@ -131,7 +133,7 @@ export const EditorHeader = memo(({
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="text-xs">
-              {sidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
+              {isPanelOpen ? "Hide Sidebar" : "Show Sidebar"}
             </TooltipContent>
           </Tooltip>
           {isEditing

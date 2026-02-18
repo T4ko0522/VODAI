@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 type ShortcutHandlers = {
   onPlayPause?: () => void
@@ -13,7 +13,10 @@ type ShortcutHandlers = {
   onEscape?: () => void
 };
 
-export function useShortcuts(handlers: ShortcutHandlers, dependencies: unknown[] = []) {
+export function useShortcuts(handlers: ShortcutHandlers) {
+  const handlersRef = useRef(handlers);
+  handlersRef.current = handlers;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore if user is typing in an input
@@ -25,56 +28,58 @@ export function useShortcuts(handlers: ShortcutHandlers, dependencies: unknown[]
         return;
       }
 
+      const h = handlersRef.current;
+
       // Space: Play/Pause
-      if (e.code === "Space" && handlers.onPlayPause) {
+      if (e.code === "Space" && h.onPlayPause) {
         e.preventDefault();
-        handlers.onPlayPause();
+        h.onPlayPause();
       }
 
       // Ctrl/Cmd + Z: Undo
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && !e.shiftKey && handlers.onUndo) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && !e.shiftKey && h.onUndo) {
         e.preventDefault();
-        handlers.onUndo();
+        h.onUndo();
       }
 
       // Ctrl/Cmd + Shift + Z: Redo
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && e.shiftKey && handlers.onRedo) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && e.shiftKey && h.onRedo) {
         e.preventDefault();
-        handlers.onRedo();
+        h.onRedo();
       }
 
       // Ctrl/Cmd + C: Cut/Razor Tool (Context specific)
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyC" && handlers.onCut) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyC" && h.onCut) {
         e.preventDefault();
-        handlers.onCut();
+        h.onCut();
       }
 
       // Ctrl/Cmd + D: Duplicate
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyD" && handlers.onDuplicate) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyD" && h.onDuplicate) {
         e.preventDefault();
-        handlers.onDuplicate();
+        h.onDuplicate();
       }
 
       // Delete / Backspace
-      if ((e.code === "Delete" || e.code === "Backspace") && !e.shiftKey && handlers.onDelete) {
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.shiftKey && h.onDelete) {
         e.preventDefault();
-        handlers.onDelete();
+        h.onDelete();
       }
 
       // Shift + Delete: Ripple Delete
-      if ((e.code === "Delete" || e.code === "Backspace") && e.shiftKey && handlers.onRippleDelete) {
+      if ((e.code === "Delete" || e.code === "Backspace") && e.shiftKey && h.onRippleDelete) {
         e.preventDefault();
-        handlers.onRippleDelete();
+        h.onRippleDelete();
       }
 
       // Escape
-      if (e.code === "Escape" && handlers.onEscape) {
+      if (e.code === "Escape" && h.onEscape) {
         e.preventDefault();
-        handlers.onEscape();
+        h.onEscape();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handlers, ...dependencies]);
+  }, []);
 }

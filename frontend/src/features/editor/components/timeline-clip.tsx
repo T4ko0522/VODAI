@@ -206,7 +206,7 @@ export const TimelineClipItem = memo(
               <span
                 className={`truncate text-[10px] font-medium drop-shadow-md ${isAudio ? "text-emerald-100" : "text-(--text-primary)"}`}
               >
-                {media?.prompt || "Media"}
+                {media?.prompt || "Untitled"}
               </span>
             </div>
           )}

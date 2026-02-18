@@ -1,4 +1,5 @@
 "use client";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { ArrowLeftFromLine, Home, Keyboard, LogOut, PanelLeft, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { clearAuth } from "@/features/auth/authSlice";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -112,7 +113,7 @@ export const EditorHeader = memo(({
     <TooltipProvider delayDuration={300}>
       <header className="z-40 flex h-12 shrink-0 items-center justify-between border-b border-(--border-default) bg-(--surface-0) px-4">
         <div className="flex items-center gap-3">
-          <Tooltip>
+          <TooltipPrimitive.Root>
             <TooltipTrigger asChild>
               <Button
                 onClick={onTogglePanel}
@@ -130,7 +131,7 @@ export const EditorHeader = memo(({
             <TooltipContent side="bottom" className="text-xs">
               {isPanelOpen ? "Hide Sidebar" : "Show Sidebar"}
             </TooltipContent>
-          </Tooltip>
+          </TooltipPrimitive.Root>
           {isEditing
             ? (
                 <input

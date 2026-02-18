@@ -129,7 +129,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
 ];
 
 /** プレビュー用の固定文言 */
-const PREVIEW_TEXT = "Hello World! こんにちは！";
+const PREVIEW_TEXT = "プレビューテキスト";
 
 const FONT_FILE_ACCEPT = ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2";
 
@@ -151,7 +151,7 @@ function customFontFromFile(file: File): CustomFontOption {
   };
 }
 
-/** パネル上部のプレビューエリア（選択フォントで Hello World! こんにちは！ を表示） */
+/** パネル上部のプレビューエリア（選択フォントでプレビュー文言を表示） */
 function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
   return (
     <div className="shrink-0 border-b border-(--border-default) bg-(--surface-1) p-4">

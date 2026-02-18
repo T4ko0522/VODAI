@@ -1,9 +1,9 @@
 "use client";
 
 import { memo } from "react";
+import { useEditorProjectTitle } from "../hooks/use-editor-project";
 
 type StatusBarProps = {
-  projectName?: string
   totalDuration: number
   clipCount: number
   trackCount: number
@@ -12,13 +12,14 @@ type StatusBarProps = {
 };
 
 export const StatusBar = memo(({
-  projectName = "Untitled Project",
   totalDuration,
   clipCount,
   trackCount,
   zoomLevel,
   fps = 30,
 }: StatusBarProps) => {
+  const projectName = useEditorProjectTitle();
+
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);

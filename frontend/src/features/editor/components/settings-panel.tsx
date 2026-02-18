@@ -1,21 +1,15 @@
 "use client";
 
-import { skipToken } from "@reduxjs/toolkit/query";
-import { useParams } from "next/navigation";
 import { memo, useCallback, useState } from "react";
-import { useGetProjectQuery, useUpdateProjectMutation } from "@/features/projects/projectsApi";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
+import { EDITOR_PROJECT_TITLE_MAX_LENGTH, useEditorProject } from "../hooks/use-editor-project";
 import { SettingsIcon } from "./icons";
 import {
-  NumberInput,
   PanelContainer,
   PanelContent,
   PanelSectionBordered,
   Select,
-  Toggle,
 } from "./panel-primitives";
-
-const PROJECT_TITLE_MAX_LENGTH = 120;
 
 type ProjectSettings = {
   projectName: string
@@ -43,11 +37,10 @@ export const SettingsPanel = memo(({
   projectSettings,
   onSettingsChange,
 }: SettingsPanelProps) => {
-  const params = useParams();
-  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
-  const { data } = useGetProjectQuery(projectId ?? skipToken);
-  const [updateProject] = useUpdateProjectMutation();
-  const projectTitle = data?.project?.title ?? "新規プロジェクト";
+  const { title: projectTitle, renameProject } = useEditorProject({
+    fallbackTitle: "新規プロジェクト",
+    maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  });
 
   const [localProjectNameEdit, setLocalProjectNameEdit] = useState<string | null>(null);
   const displayProjectName = localProjectNameEdit ?? projectTitle;
@@ -65,15 +58,10 @@ export const SettingsPanel = memo(({
   });
 
   const saveProjectName = useCallback(() => {
-    if (!projectId)
-      return;
     const value = localProjectNameEdit ?? projectTitle;
-    const trimmed = value.trim().slice(0, PROJECT_TITLE_MAX_LENGTH);
-    if (trimmed && trimmed !== projectTitle) {
-      updateProject({ projectId, body: { title: trimmed } });
-    }
+    renameProject(value);
     setLocalProjectNameEdit(null);
-  }, [projectId, localProjectNameEdit, projectTitle, updateProject]);
+  }, [localProjectNameEdit, projectTitle, renameProject]);
 
   const updateSetting = useCallback(
     <K extends keyof ProjectSettings>(key: K, value: ProjectSettings[K]) => {

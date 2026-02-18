@@ -1,9 +1,8 @@
 "use client";
-import { skipToken } from "@reduxjs/toolkit/query";
 import { ArrowLeftFromLine, Home, Keyboard, LogOut, PanelLeft, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,9 +13,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { clearAuth } from "@/features/auth/authSlice";
-import { useGetProjectQuery, useUpdateProjectMutation } from "@/features/projects/projectsApi";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { EDITOR_PROJECT_TITLE_MAX_LENGTH, useEditorProject } from "../hooks/use-editor-project";
 
 function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
   if (!url)
@@ -27,7 +26,6 @@ function withCacheBuster(url: string | null, updatedAt: string | null): string |
   return `${url}${sep}t=${updatedAt}`;
 }
 
-const TITLE_MAX_LENGTH = 120;
 const DISPLAY_NAME_MAX_LENGTH = 7;
 
 export type EditorHeaderProps = {
@@ -43,8 +41,6 @@ export const EditorHeader = memo(({
 }: EditorHeaderProps) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const params = useParams();
-  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
   const profile = useAppSelector(state => state.auth.profile);
   const user = useAppSelector(state => state.auth.user);
   const baseAvatarUrl = profile?.avatar_url ?? user?.user_metadata?.avatar_url ?? null;
@@ -54,7 +50,10 @@ export const EditorHeader = memo(({
     = displayName.length > DISPLAY_NAME_MAX_LENGTH
       ? `${displayName.slice(0, DISPLAY_NAME_MAX_LENGTH)}...`
       : displayName;
-  const { data } = useGetProjectQuery(projectId ?? skipToken);
+  const { title: projectTitle, renameProject } = useEditorProject({
+    fallbackTitle: "Editor",
+    maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  });
 
   const handleSignOut = useCallback(async () => {
     try {
@@ -65,9 +64,6 @@ export const EditorHeader = memo(({
       router.push("/");
     }
   }, [dispatch, router]);
-  const [updateProject] = useUpdateProjectMutation();
-  const projectTitle = data?.project?.title ?? "Editor";
-
   const [isEditing, setIsEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(projectTitle);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -89,14 +85,9 @@ export const EditorHeader = memo(({
   }, [projectTitle]);
 
   const saveTitle = useCallback(() => {
-    if (!projectId)
-      return;
-    const trimmed = draftTitle.trim();
-    if (trimmed && trimmed !== projectTitle) {
-      updateProject({ projectId, body: { title: trimmed.slice(0, TITLE_MAX_LENGTH) } });
-    }
+    renameProject(draftTitle);
     setIsEditing(false);
-  }, [projectId, draftTitle, projectTitle, updateProject]);
+  }, [draftTitle, renameProject]);
 
   const cancelEditing = useCallback(() => {
     setDraftTitle(projectTitle);
@@ -145,7 +136,7 @@ export const EditorHeader = memo(({
                   onChange={e => setDraftTitle(e.target.value)}
                   onBlur={saveTitle}
                   onKeyDown={handleKeyDown}
-                  maxLength={TITLE_MAX_LENGTH}
+                  maxLength={EDITOR_PROJECT_TITLE_MAX_LENGTH}
                   className="max-w-[280px] min-w-[120px] rounded-sm border border-(--border-emphasis) bg-transparent px-2 py-1 text-sm font-semibold tracking-wide text-white outline-none"
                   aria-label="プロジェクト名"
                 />

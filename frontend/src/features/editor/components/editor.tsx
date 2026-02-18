@@ -5,14 +5,12 @@ import type { Marker, MediaItem, TimelineClip, Track } from "../types";
 import type { ChatMessage } from "./editor-chat";
 import type { SidebarView } from "./sidebar";
 
-import { skipToken } from "@reduxjs/toolkit/query";
-import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { useGetProjectQuery } from "@/features/projects/projectsApi";
 import { UI_CONSTANTS } from "../constants";
 
 import { useRafCallback } from "../hooks/use-debounced-callback";
+import { useEditorProject } from "../hooks/use-editor-project";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -196,10 +194,7 @@ export const Editor: React.FC = () => {
     );
   }, []);
 
-  const params = useParams();
-  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
-  const { data } = useGetProjectQuery(projectId ?? skipToken);
-  const projectName = data?.project?.title ?? "Untitled Project";
+  const { title: projectName } = useEditorProject();
 
   return (
     <SidebarProvider

@@ -1,0 +1,254 @@
+import { create } from "zustand";
+import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
+
+export type WorkspaceFile = {
+  path: string
+  content: string
+  language: string
+};
+
+type WorkspaceState = {
+  files: Map<string, WorkspaceFile>
+  directories: Set<string>
+  activeFilePath: string | null
+
+  // Actions
+  initFromTemplate: () => void
+  createFile: (path: string, content: string) => void
+  updateFile: (path: string, content: string) => void
+  deleteFile: (path: string) => void
+  renameFile: (oldPath: string, newPath: string) => void
+  createDirectory: (path: string) => void
+  deleteDirectory: (path: string) => void
+  renameDirectory: (oldPath: string, newPath: string) => void
+  movePath: (oldPath: string, newPath: string) => void
+  setActiveFile: (path: string | null) => void
+  getFile: (path: string) => WorkspaceFile | undefined
+  getFilesByDirectory: (dir: string) => WorkspaceFile[]
+};
+
+function normalizePath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/^\.?\//, "")
+    .replace(/\/+/g, "/")
+    .replace(/\/$/, "")
+    .trim();
+}
+
+function dirname(path: string): string {
+  const normalized = normalizePath(path);
+  const idx = normalized.lastIndexOf("/");
+  return idx > 0 ? normalized.slice(0, idx) : "";
+}
+
+function collectAncestorDirs(path: string): string[] {
+  const normalized = normalizePath(path);
+  if (!normalized)
+    return [];
+  const parts = normalized.split("/");
+  const dirs: string[] = [];
+  for (let i = 1; i <= parts.length; i++) {
+    dirs.push(parts.slice(0, i).join("/"));
+  }
+  return dirs;
+}
+
+function rebuildDirectorySet(files: Map<string, WorkspaceFile>, existing?: Set<string>): Set<string> {
+  const next = new Set<string>();
+  if (existing) {
+    for (const dir of existing) {
+      next.add(normalizePath(dir));
+    }
+  }
+  for (const filePath of files.keys()) {
+    const dir = dirname(filePath);
+    for (const ancestor of collectAncestorDirs(dir)) {
+      next.add(ancestor);
+    }
+  }
+  next.delete("");
+  return next;
+}
+
+function inferLanguage(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase();
+  switch (ext) {
+    case "ts":
+    case "tsx":
+      return "typescript";
+    case "js":
+    case "jsx":
+      return "javascript";
+    case "css":
+      return "css";
+    case "json":
+      return "json";
+    case "html":
+      return "html";
+    default:
+      return "plaintext";
+  }
+}
+
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
+  files: new Map(),
+  directories: new Set(),
+  activeFilePath: null,
+
+  initFromTemplate: () => {
+    const files = new Map<string, WorkspaceFile>();
+    for (const tmpl of DEFAULT_TEMPLATE_FILES) {
+      files.set(tmpl.path, {
+        path: tmpl.path,
+        content: tmpl.content,
+        language: tmpl.language,
+      });
+    }
+    set({ files, directories: rebuildDirectorySet(files), activeFilePath: null });
+  },
+
+  createFile: (path, content) => {
+    set((state) => {
+      const normalizedPath = normalizePath(path);
+      if (!normalizedPath)
+        return state;
+      const next = new Map(state.files);
+      next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
+      return { files: next, directories: rebuildDirectorySet(next, state.directories) };
+    });
+  },
+
+  updateFile: (path, content) => {
+    set((state) => {
+      const existing = state.files.get(path);
+      if (!existing)
+        return state;
+      const next = new Map(state.files);
+      next.set(path, { ...existing, content });
+      return { files: next };
+    });
+  },
+
+  deleteFile: (path) => {
+    set((state) => {
+      const normalizedPath = normalizePath(path);
+      const next = new Map(state.files);
+      next.delete(normalizedPath);
+      const activeFilePath = state.activeFilePath === normalizedPath ? null : state.activeFilePath;
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath };
+    });
+  },
+
+  renameFile: (oldPath, newPath) => {
+    set((state) => {
+      const normalizedOldPath = normalizePath(oldPath);
+      const normalizedNewPath = normalizePath(newPath);
+      if (!normalizedOldPath || !normalizedNewPath)
+        return state;
+      const existing = state.files.get(normalizedOldPath);
+      if (!existing)
+        return state;
+      const next = new Map(state.files);
+      next.delete(normalizedOldPath);
+      next.set(normalizedNewPath, { ...existing, path: normalizedNewPath, language: inferLanguage(normalizedNewPath) });
+      const activeFilePath = state.activeFilePath === normalizedOldPath ? normalizedNewPath : state.activeFilePath;
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath };
+    });
+  },
+
+  createDirectory: (path) => {
+    set((state) => {
+      const normalizedPath = normalizePath(path);
+      if (!normalizedPath)
+        return state;
+      const directories = new Set(state.directories);
+      for (const ancestor of collectAncestorDirs(normalizedPath)) {
+        directories.add(ancestor);
+      }
+      return { directories };
+    });
+  },
+
+  deleteDirectory: (path) => {
+    set((state) => {
+      const normalizedPath = normalizePath(path);
+      if (!normalizedPath)
+        return state;
+      const nextFiles = new Map<string, WorkspaceFile>();
+      for (const [filePath, file] of state.files) {
+        if (filePath !== normalizedPath && !filePath.startsWith(`${normalizedPath}/`)) {
+          nextFiles.set(filePath, file);
+        }
+      }
+      const activeFilePath = state.activeFilePath && (state.activeFilePath === normalizedPath || state.activeFilePath.startsWith(`${normalizedPath}/`))
+        ? null
+        : state.activeFilePath;
+      return { files: nextFiles, directories: rebuildDirectorySet(nextFiles, state.directories), activeFilePath };
+    });
+  },
+
+  renameDirectory: (oldPath, newPath) => {
+    set((state) => {
+      const normalizedOldPath = normalizePath(oldPath);
+      const normalizedNewPath = normalizePath(newPath);
+      if (!normalizedOldPath || !normalizedNewPath || normalizedOldPath === normalizedNewPath)
+        return state;
+
+      const nextFiles = new Map<string, WorkspaceFile>();
+      for (const [filePath, file] of state.files) {
+        if (filePath === normalizedOldPath || filePath.startsWith(`${normalizedOldPath}/`)) {
+          const suffix = filePath.slice(normalizedOldPath.length);
+          const movedPath = `${normalizedNewPath}${suffix}`;
+          nextFiles.set(movedPath, { ...file, path: movedPath, language: inferLanguage(movedPath) });
+          continue;
+        }
+        nextFiles.set(filePath, file);
+      }
+
+      const activeFilePath = state.activeFilePath && (state.activeFilePath === normalizedOldPath || state.activeFilePath.startsWith(`${normalizedOldPath}/`))
+        ? `${normalizedNewPath}${state.activeFilePath.slice(normalizedOldPath.length)}`
+        : state.activeFilePath;
+
+      const directories = rebuildDirectorySet(nextFiles, state.directories);
+      for (const ancestor of collectAncestorDirs(normalizedNewPath)) {
+        directories.add(ancestor);
+      }
+
+      return { files: nextFiles, directories, activeFilePath };
+    });
+  },
+
+  movePath: (oldPath, newPath) => {
+    const normalizedOldPath = normalizePath(oldPath);
+    const normalizedNewPath = normalizePath(newPath);
+    if (!normalizedOldPath || !normalizedNewPath || normalizedOldPath === normalizedNewPath)
+      return;
+
+    const state = get();
+    if (state.files.has(normalizedOldPath)) {
+      state.renameFile(normalizedOldPath, normalizedNewPath);
+      return;
+    }
+    state.renameDirectory(normalizedOldPath, normalizedNewPath);
+  },
+
+  setActiveFile: (path) => {
+    set({ activeFilePath: path });
+  },
+
+  getFile: (path) => {
+    return get().files.get(path);
+  },
+
+  getFilesByDirectory: (dir) => {
+    const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+    const result: WorkspaceFile[] = [];
+    for (const [filePath, file] of get().files) {
+      if (filePath.startsWith(prefix)) {
+        result.push(file);
+      }
+    }
+    return result;
+  },
+}));

@@ -75,6 +75,19 @@ export type UseTimelineStateResult = {
   onToolChange: (newTool: "select" | "razor") => void
 };
 
+const defaultTextOverlay: TextOverlayStyle = {
+  text: "New Text",
+  fontSize: 48,
+  fontFamily: "Inter, sans-serif",
+  fontWeight: "bold",
+  color: "#ffffff",
+  backgroundColor: "#000000",
+  backgroundOpacity: 50,
+  textAlign: "center",
+  position: { x: 50, y: 50 },
+  animation: "fade-in",
+};
+
 export function useTimelineState({
   initialMedia,
   initialClips,
@@ -471,19 +484,6 @@ export function useTimelineState({
     },
     [timelineClips, markPreviewStale],
   );
-
-  const defaultTextOverlay: TextOverlayStyle = {
-    text: "New Text",
-    fontSize: 48,
-    fontFamily: "Inter, sans-serif",
-    fontWeight: "bold",
-    color: "#ffffff",
-    backgroundColor: "#000000",
-    backgroundOpacity: 50,
-    textAlign: "center",
-    position: { x: 50, y: 50 },
-    animation: "fade-in",
-  };
 
   const handleAddTextClip = useCallback(
     (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => {

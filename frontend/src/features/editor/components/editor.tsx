@@ -1,21 +1,25 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker, MediaItem, TimelineClip, Track } from "../types";
+import type { Marker, MediaItem } from "../types";
 import type { ChatMessage } from "./editor-chat";
 import type { SidebarView } from "./sidebar";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { UI_CONSTANTS } from "../constants";
-
+import { ASPECT_RATIOS, PLAYBACK_CONSTANTS, UI_CONSTANTS } from "../constants";
 import { useRafCallback } from "../hooks/use-debounced-callback";
+import { useTimelineState } from "../hooks/use-timeline-state";
+import { useWorkspaceStore } from "../stores/workspace-store";
+import { parseRemotionCodeToTimeline } from "../utils";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
 import { EditorHeader } from "./header";
 import { InspectorPanel } from "./inspector-panel";
 import { PanelErrorBoundary } from "./panel-error-boundary";
+import { PanelExplorer } from "./panel-explorer";
 import { PanelMedia } from "./panel-media";
 import { PanelHeader } from "./panel-primitives";
 import { PanelText } from "./panel-text";
@@ -27,27 +31,166 @@ import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
 import { StatusBar } from "./status-bar";
 import { Timeline } from "./timeline";
 
+const CodeEditor = dynamic(
+  () => import("./code-editor").then(m => ({ default: m.CodeEditor })),
+  { ssr: false },
+);
+
 export const Editor: React.FC = () => {
   const [defaultDuration, setDefaultDuration] = useState(5);
-  const [zoomLevel, setZoomLevel] = useState(40);
-  const [tool, setTool] = useState<"select" | "razor">("select");
-  const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
 
-  // UI-only mode: timeline composition state is intentionally disabled.
-  const timelineDuration = Math.max(10, defaultDuration);
-  const timelineClips: TimelineClip[] = [];
-  const tracks: Track[] = [];
-  const media: MediaItem[] = [];
-  const mediaMap: Record<string, MediaItem> = {};
+  // Timeline composition state via useTimelineState hook
+  const timeline = useTimelineState({});
+  const {
+    media,
+    setMedia,
+    mediaMap,
+    tracks,
+    setTracks,
+    timelineClips,
+    setTimelineClips,
+    timelineDuration,
+    selectedClipIds,
+    zoomLevel,
+    setZoomLevel,
+    tool,
+    setTool,
+    history,
+    future,
+    undo,
+    redo,
+    handleClipUpdate,
+    handleTrackUpdate,
+    handleSelectClips,
+    handleZoomChange,
+    handleAddToTimeline,
+    handleRemoveMedia,
+    handleSplitClip,
+    handleDetachAudio,
+    handleDeleteClip,
+    handleRippleDeleteClip,
+    handleDuplicateClip,
+    handleOverwriteClips,
+  } = timeline;
+
+  // Remotion composition config
+  const fps = PLAYBACK_CONSTANTS.DEFAULT_FPS;
+  const aspectRatio = ASPECT_RATIOS[0]; // 16:9 default
+  const compositionWidth = aspectRatio.width;
+  const compositionHeight = aspectRatio.height;
+  const effectiveDuration = Math.max(timelineDuration, defaultDuration);
+  const durationInFrames = Math.max(1, Math.round(effectiveDuration * fps));
 
   // Simple playback state (no actual playback engine)
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const noop = useCallback(() => {}, []);
 
   const handleSeek = useCallback((time: number) => {
-    setCurrentTime(Math.max(0, Math.min(time, timelineDuration)));
-  }, [timelineDuration]);
+    setCurrentTime(Math.max(0, Math.min(time, effectiveDuration)));
+  }, [effectiveDuration]);
+
+  // File import handler for PanelMedia
+  const handleImportFile = useCallback((file: File) => {
+    const url = URL.createObjectURL(file);
+    const type: MediaItem["type"] = file.type.startsWith("video/")
+      ? "video"
+      : file.type.startsWith("audio/")
+        ? "audio"
+        : "image";
+
+    if (type === "video" || type === "audio") {
+      const el = document.createElement(type);
+      el.src = url;
+      el.onloadedmetadata = () => {
+        const newItem: MediaItem = {
+          id: `media-${Date.now()}`,
+          url,
+          prompt: file.name,
+          duration: el.duration,
+          aspectRatio: type === "video"
+            ? `${(el as HTMLVideoElement).videoWidth}:${(el as HTMLVideoElement).videoHeight}`
+            : "16:9",
+          status: "ready",
+          type,
+          resolution: type === "video"
+            ? { width: (el as HTMLVideoElement).videoWidth, height: (el as HTMLVideoElement).videoHeight }
+            : undefined,
+        };
+        setMedia(prev => [...prev, newItem]);
+      };
+    }
+    else {
+      const newItem: MediaItem = {
+        id: `media-${Date.now()}`,
+        url,
+        prompt: file.name,
+        duration: 5,
+        aspectRatio: "16:9",
+        status: "ready",
+        type: "image",
+      };
+      setMedia(prev => [...prev, newItem]);
+    }
+  }, [setMedia]);
+
+  // Workspace / Code Editor tab state
+  const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
+  const workspaceFiles = useWorkspaceStore(s => s.files);
+  const [editorTab, setEditorTab] = useState<"code" | "preview">("preview");
+  const lastAppliedRemotionSignatureRef = useRef<string | null>(null);
+
+  // Auto-switch tab when activeFilePath changes
+  useEffect(() => {
+    if (activeFilePath) {
+      setEditorTab("code");
+    }
+    else {
+      setEditorTab("preview");
+    }
+  }, [activeFilePath]);
+
+  useEffect(() => {
+    const fileCandidates: string[] = [];
+    if (activeFilePath) {
+      fileCandidates.push(activeFilePath);
+    }
+    fileCandidates.push("src/Composition.tsx");
+    for (const path of workspaceFiles.keys()) {
+      if (path.startsWith("src/") && (path.endsWith(".tsx") || path.endsWith(".jsx"))) {
+        if (!fileCandidates.includes(path)) {
+          fileCandidates.push(path);
+        }
+      }
+    }
+
+    for (const path of fileCandidates) {
+      const file = workspaceFiles.get(path);
+      if (!file?.content)
+        continue;
+      if (!file.content.includes("remotion"))
+        continue;
+
+      const parsed = parseRemotionCodeToTimeline(file.content, fps);
+      if (!parsed)
+        continue;
+
+      const signature = JSON.stringify({
+        file: path,
+        media: parsed.media.map(m => `${m.type}:${m.url}:${m.duration}`),
+        clips: parsed.clips.map(c => `${c.trackId}:${c.start}:${c.duration}:${c.offset}:${c.mediaId}`),
+      });
+      if (lastAppliedRemotionSignatureRef.current === signature) {
+        return;
+      }
+
+      lastAppliedRemotionSignatureRef.current = signature;
+      setMedia(parsed.media);
+      setTracks(parsed.tracks);
+      setTimelineClips(parsed.clips);
+      setCurrentTime(0);
+      return;
+    }
+  }, [activeFilePath, fps, setMedia, setTimelineClips, setTracks, workspaceFiles]);
 
   // UI State
   const [activeView, setActiveView] = useState<SidebarView>("media");
@@ -160,12 +303,16 @@ export const Editor: React.FC = () => {
 
   const handleZoomToFit = useCallback(() => {
     setZoomLevel(40);
-  }, []);
+  }, [setZoomLevel]);
 
   // View change handler
   const handleViewChange = useCallback((view: SidebarView) => {
     setActiveView(view);
     setIsPanelOpen(true);
+  }, []);
+
+  const handleTogglePanel = useCallback(() => {
+    setIsPanelOpen(p => !p);
   }, []);
 
   const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {
@@ -213,7 +360,7 @@ export const Editor: React.FC = () => {
             activeView={activeView}
             isPanelOpen={isPanelOpen}
             onViewChange={handleViewChange}
-            onTogglePanel={() => setIsPanelOpen(!isPanelOpen)}
+            onTogglePanel={handleTogglePanel}
           />
 
           {/* Main Content Area */}
@@ -243,10 +390,10 @@ export const Editor: React.FC = () => {
                           <PanelMedia
                             media={media}
                             selectedId={selectedClipIds[0] ?? null}
-                            onSelect={noop}
-                            onAddToTimeline={noop}
-                            onImport={() => {}}
-                            onRemove={noop}
+                            onSelect={() => {}}
+                            onAddToTimeline={handleAddToTimeline}
+                            onImport={handleImportFile}
+                            onRemove={handleRemoveMedia}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -255,7 +402,10 @@ export const Editor: React.FC = () => {
                           <PanelText
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
-                            onAddToTimeline={noop}
+                            onAddToTimeline={(preset) => {
+                              const trackId = timeline.getOrCreateTextTrackId();
+                              timeline.handleAddTextClip(trackId, 0, preset.overlay);
+                            }}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -279,6 +429,19 @@ export const Editor: React.FC = () => {
                           </div>
                         </PanelErrorBoundary>
                       )}
+                      {activeView === "explorer" && (
+                        <PanelErrorBoundary fallbackTitle="Explorer Error">
+                          <PanelExplorer
+                            tracks={tracks}
+                            clips={timelineClips}
+                            media={media}
+                            mediaMap={mediaMap}
+                            selectedClipIds={selectedClipIds}
+                            onClose={() => setIsPanelOpen(false)}
+                            onSelectClips={handleSelectClips}
+                          />
+                        </PanelErrorBoundary>
+                      )}
                       {activeView === "settings" && (
                         <PanelErrorBoundary fallbackTitle="Settings Error">
                           <SettingsPanel
@@ -294,12 +457,12 @@ export const Editor: React.FC = () => {
                             selectedClipId={selectedClipIds[0] ?? null}
                             clips={timelineClips}
                             mediaMap={mediaMap}
-                            onUpdateClip={noop}
+                            onUpdateClip={handleClipUpdate}
                             onClose={() => setIsPanelOpen(false)}
                             tracks={tracks}
-                            onDeleteClip={noop}
-                            onDuplicateClip={noop}
-                            onSplitClip={noop}
+                            onDeleteClip={(id: string) => handleDeleteClip([id])}
+                            onDuplicateClip={(id: string) => handleDuplicateClip([id])}
+                            onSplitClip={handleSplitClip}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -309,20 +472,66 @@ export const Editor: React.FC = () => {
               </SidebarPanelWrapper>
               {/* Main preview area */}
               <div className="flex min-w-0 flex-1 flex-col bg-(--surface-0)">
-                {/* Preview Player */}
-                <PanelErrorBoundary fallbackTitle="Preview Error">
-                  <PreviewPlayer
-                    isPlaying={isPlaying}
-                    onTogglePlay={() => setIsPlaying(p => !p)}
-                    playerZoom={playerZoom}
-                    onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
-                    isSafeGuidesVisible={isSafeGuidesVisible}
-                    onToggleSafeGuides={() => setIsSafeGuidesVisible(p => !p)}
-                    timelineClips={timelineClips}
-                    onPlay={() => setIsPlaying(true)}
-                    onZoomReset={() => setPlayerZoom(1)}
-                  />
-                </PanelErrorBoundary>
+                {/* Tab bar (only when a file is active) */}
+                {activeFilePath && (
+                  <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab("code")}
+                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                        editorTab === "code"
+                          ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
+                      }`}
+                    >
+                      コード
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab("preview")}
+                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                        editorTab === "preview"
+                          ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
+                      }`}
+                    >
+                      プレビュー
+                    </button>
+                  </div>
+                )}
+
+                {/* Code Editor (shown when tab is "code" and file is active) */}
+                {activeFilePath && editorTab === "code" && (
+                  <PanelErrorBoundary fallbackTitle="Code Editor Error">
+                    <CodeEditor />
+                  </PanelErrorBoundary>
+                )}
+
+                {/* Preview Player (shown when tab is "preview" or no file active) */}
+                {(!activeFilePath || editorTab === "preview") && (
+                  <PanelErrorBoundary fallbackTitle="Preview Error">
+                    <PreviewPlayer
+                      isPlaying={isPlaying}
+                      currentTime={currentTime}
+                      onTogglePlay={() => setIsPlaying(p => !p)}
+                      playerZoom={playerZoom}
+                      onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
+                      isSafeGuidesVisible={isSafeGuidesVisible}
+                      onToggleSafeGuides={() => setIsSafeGuidesVisible(p => !p)}
+                      timelineClips={timelineClips}
+                      tracks={tracks}
+                      mediaMap={mediaMap}
+                      onTimeChange={setCurrentTime}
+                      onPlayStateChange={setIsPlaying}
+                      onPlay={() => setIsPlaying(true)}
+                      onZoomReset={() => setPlayerZoom(1)}
+                      compositionWidth={compositionWidth}
+                      compositionHeight={compositionHeight}
+                      fps={fps}
+                      durationInFrames={durationInFrames}
+                    />
+                  </PanelErrorBoundary>
+                )}
 
                 {/* Timeline */}
                 {!isCinemaMode && (
@@ -347,7 +556,7 @@ export const Editor: React.FC = () => {
                         clips={timelineClips}
                         mediaMap={mediaMap}
                         currentTime={currentTime}
-                        duration={timelineDuration}
+                        duration={effectiveDuration}
                         zoomLevel={zoomLevel}
                         selectedClipIds={selectedClipIds}
                         tool={tool}
@@ -356,21 +565,21 @@ export const Editor: React.FC = () => {
                         onPlayPause={() => setIsPlaying(p => !p)}
                         onToggleLoop={() => setIsLooping(l => !l)}
                         onSeek={handleSeek}
-                        onZoomChange={setZoomLevel}
+                        onZoomChange={handleZoomChange}
                         onToolChange={setTool}
-                        onSelectClips={setSelectedClipIds}
-                        onClipUpdate={noop}
-                        onTrackUpdate={noop}
-                        onSplitClip={noop}
-                        onDeleteClip={noop}
-                        onRippleDeleteClip={noop}
-                        onDuplicateClip={noop}
-                        onDragStart={noop}
-                        onDetachAudio={noop}
-                        historyCount={0}
-                        futureCount={0}
-                        onUndo={noop}
-                        onRedo={noop}
+                        onSelectClips={handleSelectClips}
+                        onClipUpdate={handleClipUpdate}
+                        onTrackUpdate={handleTrackUpdate}
+                        onSplitClip={handleSplitClip}
+                        onDeleteClip={handleDeleteClip}
+                        onRippleDeleteClip={handleRippleDeleteClip}
+                        onDuplicateClip={handleDuplicateClip}
+                        onDragStart={() => {}}
+                        onDetachAudio={handleDetachAudio}
+                        historyCount={history.length}
+                        futureCount={future.length}
+                        onUndo={undo}
+                        onRedo={redo}
                         onShowShortcuts={() => setIsShortcutsOpen(true)}
                         markers={markers}
                         onAddMarker={() => setShowAddMarkerDialog(true)}
@@ -378,7 +587,7 @@ export const Editor: React.FC = () => {
                         onMarkerDelete={handleMarkerDelete}
                         onMarkerUpdate={handleMarkerUpdate}
                         onZoomToFit={handleZoomToFit}
-                        onOverwriteClips={noop}
+                        onOverwriteClips={handleOverwriteClips}
                       />
                     </div>
                   </PanelErrorBoundary>
@@ -414,7 +623,7 @@ export const Editor: React.FC = () => {
         </div>
 
         <StatusBar
-          totalDuration={timelineDuration}
+          totalDuration={effectiveDuration}
           clipCount={timelineClips.length}
           trackCount={tracks.length}
           zoomLevel={zoomLevel}

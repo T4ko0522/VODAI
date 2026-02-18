@@ -63,7 +63,8 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "tslog": "^4.10.2",
-    "zod": "^4.3.5"
+    "zod": "^4.3.5",
+    "zustand": "^5.0.11"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^7.2.0",

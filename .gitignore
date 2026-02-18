@@ -5,7 +5,7 @@ Thumbs.db
 *.pem
 *.log
 .cursorrules
-.claude
+.claude/settings.local.json
 
 # envoronment variables
 .env

@@ -1,21 +1,33 @@
 "use client";
 
+import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type * as React from "react";
-import type { TimelineClip } from "../types";
-import { memo, useRef } from "react";
+import type { MediaItem, TimelineClip, Track } from "../types";
+import { Player } from "@remotion/player";
+import { memo, useEffect, useMemo, useRef } from "react";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Grid3x3Icon, MaximizeIcon, PlayIcon, VideoIcon } from "./icons";
+import { MainComposition } from "../remotion/main-composition";
+import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "./icons";
 
 export type PreviewPlayerProps = {
   isPlaying: boolean
+  currentTime: number
   timelineClips: TimelineClip[]
+  tracks: Track[]
+  mediaMap: Record<string, MediaItem>
   playerZoom: number
   isSafeGuidesVisible: boolean
+  compositionWidth: number
+  compositionHeight: number
+  fps: number
+  durationInFrames: number
+  onTimeChange: (time: number) => void
+  onPlayStateChange: (playing: boolean) => void
   onPlay: () => void
   onTogglePlay: () => void
   onZoomReset: () => void
@@ -24,22 +36,98 @@ export type PreviewPlayerProps = {
 };
 
 /**
- * Preview area UI only. Playback is handled by Remotion preview system
- * (mount Remotion's preview into the container ref or as children).
+ * Preview area with Remotion Player.
+ * Renders the MainComposition inside the Remotion Player for real-time preview.
  */
 export const PreviewPlayer = memo(({
   isPlaying,
+  currentTime,
   playerZoom,
   isSafeGuidesVisible,
   timelineClips,
-  onPlay,
-  onTogglePlay,
+  tracks,
+  mediaMap,
+  compositionWidth,
+  compositionHeight,
+  fps,
+  durationInFrames,
+  onTimeChange,
+  onPlayStateChange,
+  onPlay: _onPlay,
+  onTogglePlay: _onTogglePlay,
   onZoomReset,
   onToggleSafeGuides,
   onToggleCinemaMode,
 }: PreviewPlayerProps) => {
-  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<PlayerRef>(null);
+  const lastSyncedFrameRef = useRef<number | null>(null);
+  const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
+  const playerInputProps = useMemo(() => ({ clips: timelineClips, tracks, mediaMap }), [timelineClips, tracks, mediaMap]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player)
+      return;
+
+    const onFrameUpdate: CallbackListener<"frameupdate"> = ({ detail }) => {
+      lastSyncedFrameRef.current = detail.frame;
+      if (lastEmittedFrameRef.current !== detail.frame) {
+        lastEmittedFrameRef.current = detail.frame;
+        onTimeChange(detail.frame / fps);
+      }
+    };
+    const onPlay: CallbackListener<"play"> = () => {
+      onPlayStateChange(true);
+    };
+    const onPause: CallbackListener<"pause"> = () => {
+      onPlayStateChange(false);
+    };
+    const onEnded: CallbackListener<"ended"> = () => {
+      onPlayStateChange(false);
+    };
+
+    player.addEventListener("frameupdate", onFrameUpdate);
+    player.addEventListener("play", onPlay);
+    player.addEventListener("pause", onPause);
+    player.addEventListener("ended", onEnded);
+
+    return () => {
+      player.removeEventListener("frameupdate", onFrameUpdate);
+      player.removeEventListener("play", onPlay);
+      player.removeEventListener("pause", onPause);
+      player.removeEventListener("ended", onEnded);
+    };
+  }, [fps, onPlayStateChange, onTimeChange]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player)
+      return;
+
+    if (isPlaying && !player.isPlaying()) {
+      player.play();
+    }
+    else if (!isPlaying && player.isPlaying()) {
+      player.pause();
+    }
+  }, [isPlaying]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player)
+      return;
+
+    if (isPlaying)
+      return;
+
+    const targetFrame = Math.max(0, Math.round(currentTime * fps));
+    const currentFrame = lastSyncedFrameRef.current ?? player.getCurrentFrame();
+    if (Math.abs(targetFrame - currentFrame) > 1) {
+      lastSyncedFrameRef.current = targetFrame;
+      player.seekTo(targetFrame);
+    }
+  }, [currentTime, fps, isPlaying]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -101,44 +189,31 @@ export const PreviewPlayer = memo(({
         </div>
 
         <div
-          ref={previewContainerRef}
           className="relative flex aspect-video max-h-full w-full items-center justify-center overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
           style={{ transform: `scale(${playerZoom})` }}
         >
+          {/* Remotion Player */}
+          <Player
+            ref={playerRef}
+            component={MainComposition}
+            inputProps={playerInputProps}
+            compositionWidth={compositionWidth}
+            compositionHeight={compositionHeight}
+            durationInFrames={Math.max(1, durationInFrames)}
+            fps={fps}
+            style={{ width: "100%", height: "100%" }}
+            controls
+            clickToPlay
+            loop
+            acknowledgeRemotionLicense
+          />
+
+          {/* Empty state overlay */}
           {!hasClips && (
-            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center text-(--text-tertiary)">
+            <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center text-(--text-tertiary)">
               <VideoIcon className="mb-4 size-16 opacity-20" />
-              <p className="text-sm font-medium text-(--text-secondary)">TODO: ここにRemotionのPreviewを組み込む</p>
+              <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
             </div>
-          )}
-
-          {hasClips && (
-            <>
-              {/* Remotion preview mounts here or is passed as children */}
-              <button
-                type="button"
-                className="absolute inset-0 flex size-full cursor-default items-center justify-center bg-black"
-                onClick={onTogglePlay}
-                aria-label={isPlaying ? "一時停止" : "再生"}
-              >
-                {/* Placeholder until Remotion preview is integrated */}
-              </button>
-
-              {!isPlaying && (
-                <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-                  <div
-                    className="pointer-events-auto flex size-14 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 backdrop-blur-sm transition-all hover:scale-105 hover:bg-white/15"
-                    onClick={onPlay}
-                    onKeyDown={e => e.key === "Enter" && onPlay()}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Play"
-                  >
-                    <PlayIcon className="ml-0.5 size-5 text-white" />
-                  </div>
-                </div>
-              )}
-            </>
           )}
         </div>
       </div>

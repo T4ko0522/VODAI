@@ -1,0 +1,71 @@
+import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../types";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence } from "remotion";
+
+type ClipSequenceProps = {
+  clip: TimelineClip
+  track: Track
+  mediaMap: Record<string, MediaItem>
+  fps: number
+};
+
+function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: `${overlay.position.x}%`,
+        top: `${overlay.position.y}%`,
+        transform: "translate(-50%, -50%)",
+        fontSize: overlay.fontSize,
+        fontFamily: overlay.fontFamily,
+        fontWeight: overlay.fontWeight,
+        color: overlay.color,
+        backgroundColor: overlay.backgroundOpacity > 0
+          ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
+          : "transparent",
+        textAlign: overlay.textAlign,
+        padding: "0.25em 0.5em",
+        whiteSpace: "pre-wrap",
+      }}
+    >
+      {overlay.text}
+    </div>
+  );
+}
+
+export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMap, fps }) => {
+  const fromFrame = Math.round(clip.start * fps);
+  const durationFrames = Math.max(1, Math.round(clip.duration * fps));
+  const offsetFrame = Math.max(0, Math.round(clip.offset * fps));
+  const media = mediaMap[clip.mediaId];
+
+  return (
+    <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">
+      {track.type === "video" && media?.type === "video" && (
+        <AbsoluteFill>
+          <OffthreadVideo
+            src={media.url}
+            startFrom={offsetFrame}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        </AbsoluteFill>
+      )}
+      {track.type === "video" && media?.type === "image" && (
+        <AbsoluteFill>
+          <Img
+            src={media.url}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        </AbsoluteFill>
+      )}
+      {track.type === "audio" && media && (
+        <Audio src={media.url} startFrom={offsetFrame} volume={clip.volume ?? 1} />
+      )}
+      {clip.textOverlay && (
+        <AbsoluteFill>
+          <TextOverlayRenderer overlay={clip.textOverlay} />
+        </AbsoluteFill>
+      )}
+    </Sequence>
+  );
+};

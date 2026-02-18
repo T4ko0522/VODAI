@@ -1,5 +1,9 @@
 export { useDebouncedCallback, useRafCallback } from "./use-debounced-callback";
-export { EDITOR_PROJECT_TITLE_MAX_LENGTH, useEditorProject } from "./use-editor-project";
+export {
+  EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  useEditorProjectTitle,
+  useRenameEditorProject,
+} from "./use-editor-project";
 
 export { useTimelineDrag } from "./use-timeline-drag";
 export { useTimelineKeyboard } from "./use-timeline-keyboard";

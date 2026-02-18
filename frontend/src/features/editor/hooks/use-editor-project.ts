@@ -11,36 +11,41 @@ type UseEditorProjectOptions = {
   maxTitleLength?: number
 };
 
-// Shared editor project access: resolves projectId, fetches project, and centralizes title updates.
-export function useEditorProject(options?: UseEditorProjectOptions) {
+function useEditorProjectId() {
   const params = useParams();
-  const projectId = typeof params?.projectId === "string" ? params.projectId : undefined;
-  const { data, isLoading, error } = useGetProjectQuery(projectId ?? skipToken);
-  const [updateProject] = useUpdateProjectMutation();
+  return typeof params?.projectId === "string" ? params.projectId : undefined;
+}
 
-  const title = data?.project?.title ?? options?.fallbackTitle ?? DEFAULT_PROJECT_TITLE;
+export function useEditorProjectTitle(options?: Pick<UseEditorProjectOptions, "fallbackTitle">) {
+  const projectId = useEditorProjectId();
+  const fallbackTitle = options?.fallbackTitle ?? DEFAULT_PROJECT_TITLE;
+  const { title } = useGetProjectQuery(projectId ?? skipToken, {
+    selectFromResult: ({ data }) => ({
+      title: data?.project?.title ?? fallbackTitle,
+    }),
+  });
+
+  return title;
+}
+
+export function useRenameEditorProject(options?: Pick<UseEditorProjectOptions, "maxTitleLength">) {
+  const projectId = useEditorProjectId();
+  const [updateProject] = useUpdateProjectMutation();
   const maxTitleLength = options?.maxTitleLength ?? EDITOR_PROJECT_TITLE_MAX_LENGTH;
 
   const renameProject = useCallback(
-    (nextTitle: string) => {
+    (nextTitle: string, currentTitle?: string) => {
       if (!projectId) {
         return;
       }
       const trimmed = nextTitle.trim().slice(0, maxTitleLength);
-      if (!trimmed || trimmed === (data?.project?.title ?? "")) {
+      if (!trimmed || (typeof currentTitle === "string" && trimmed === currentTitle)) {
         return;
       }
       updateProject({ projectId, body: { title: trimmed } });
     },
-    [projectId, maxTitleLength, data?.project?.title, updateProject],
+    [projectId, maxTitleLength, updateProject],
   );
 
-  return {
-    projectId,
-    project: data?.project,
-    title,
-    isLoading,
-    error,
-    renameProject,
-  };
+  return renameProject;
 }

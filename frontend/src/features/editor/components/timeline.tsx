@@ -11,7 +11,6 @@ import { FilmIcon } from "./icons";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineContextMenu } from "./timeline-context-menu";
 import { TimelineMarkers } from "./timeline-markers";
-import { TimelineRuler } from "./timeline-ruler";
 import { TimelineToolbar } from "./timeline-toolbar";
 import { TimelineTrackHeaders } from "./timeline-track-headers";
 

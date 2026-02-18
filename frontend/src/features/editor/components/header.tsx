@@ -15,7 +15,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { clearAuth } from "@/features/auth/authSlice";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { EDITOR_PROJECT_TITLE_MAX_LENGTH, useEditorProject } from "../hooks/use-editor-project";
+import {
+  EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  useEditorProjectTitle,
+  useRenameEditorProject,
+} from "../hooks/use-editor-project";
 
 function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
   if (!url)
@@ -50,10 +54,10 @@ export const EditorHeader = memo(({
     = displayName.length > DISPLAY_NAME_MAX_LENGTH
       ? `${displayName.slice(0, DISPLAY_NAME_MAX_LENGTH)}...`
       : displayName;
-  const { title: projectTitle, renameProject } = useEditorProject({
+  const projectTitle = useEditorProjectTitle({
     fallbackTitle: "Editor",
-    maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH,
   });
+  const renameProject = useRenameEditorProject({ maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH });
 
   const handleSignOut = useCallback(async () => {
     try {
@@ -85,9 +89,9 @@ export const EditorHeader = memo(({
   }, [projectTitle]);
 
   const saveTitle = useCallback(() => {
-    renameProject(draftTitle);
+    renameProject(draftTitle, projectTitle);
     setIsEditing(false);
-  }, [draftTitle, renameProject]);
+  }, [draftTitle, projectTitle, renameProject]);
 
   const cancelEditing = useCallback(() => {
     setDraftTitle(projectTitle);

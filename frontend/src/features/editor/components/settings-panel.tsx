@@ -2,7 +2,11 @@
 
 import { memo, useCallback, useState } from "react";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
-import { EDITOR_PROJECT_TITLE_MAX_LENGTH, useEditorProject } from "../hooks/use-editor-project";
+import {
+  EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  useEditorProjectTitle,
+  useRenameEditorProject,
+} from "../hooks/use-editor-project";
 import { SettingsIcon } from "./icons";
 import {
   PanelContainer,
@@ -37,10 +41,10 @@ export const SettingsPanel = memo(({
   projectSettings,
   onSettingsChange,
 }: SettingsPanelProps) => {
-  const { title: projectTitle, renameProject } = useEditorProject({
+  const projectTitle = useEditorProjectTitle({
     fallbackTitle: "新規プロジェクト",
-    maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH,
   });
+  const renameProject = useRenameEditorProject({ maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH });
 
   const [localProjectNameEdit, setLocalProjectNameEdit] = useState<string | null>(null);
   const displayProjectName = localProjectNameEdit ?? projectTitle;
@@ -59,7 +63,7 @@ export const SettingsPanel = memo(({
 
   const saveProjectName = useCallback(() => {
     const value = localProjectNameEdit ?? projectTitle;
-    renameProject(value);
+    renameProject(value, projectTitle);
     setLocalProjectNameEdit(null);
   }, [localProjectNameEdit, projectTitle, renameProject]);
 

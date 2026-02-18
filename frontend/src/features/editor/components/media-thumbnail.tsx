@@ -1,5 +1,6 @@
 "use client";
 import type { MediaItem } from "../types";
+import Image from "next/image";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { MusicIcon } from "./icons";
 
@@ -130,7 +131,7 @@ export const MediaThumbnail = memo(({
                         )
                       : item.type === "image"
                         ? (
-                            <img
+                            <Image
                               src={item.url || "/placeholder.svg"}
                               alt={item.prompt || "Media"}
                               className={`size-full object-cover transition-opacity duration-200 ${

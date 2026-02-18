@@ -401,7 +401,7 @@ export const Timeline = memo(({
                       <FilmIcon className="size-6" />
                     </div>
                     <div className="text-center">
-                      <p className="text-sm font-medium text-(--text-secondary)">TODO: ここにRemotionを組み込む</p>
+                      <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
                     </div>
                   </div>
                 </div>

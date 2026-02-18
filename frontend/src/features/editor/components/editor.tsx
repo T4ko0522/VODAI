@@ -10,7 +10,6 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { UI_CONSTANTS } from "../constants";
 
 import { useRafCallback } from "../hooks/use-debounced-callback";
-import { useEditorProject } from "../hooks/use-editor-project";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -194,8 +193,6 @@ export const Editor: React.FC = () => {
     );
   }, []);
 
-  const { title: projectName } = useEditorProject();
-
   return (
     <SidebarProvider
       defaultOpen={true}
@@ -286,15 +283,6 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Settings Error">
                           <SettingsPanel
                             onClose={() => setIsPanelOpen(false)}
-                            onClearTimeline={() => {
-                              setSelectedClipIds([]);
-                            }}
-                            onClearLibrary={noop}
-                            onClearAll={() => {
-                              setSelectedClipIds([]);
-                              setCurrentTime(0);
-                              setIsPlaying(false);
-                            }}
                             defaultDuration={defaultDuration}
                             onDurationChange={setDefaultDuration}
                           />
@@ -426,7 +414,6 @@ export const Editor: React.FC = () => {
         </div>
 
         <StatusBar
-          projectName={projectName}
           totalDuration={timelineDuration}
           clipCount={timelineClips.length}
           trackCount={tracks.length}

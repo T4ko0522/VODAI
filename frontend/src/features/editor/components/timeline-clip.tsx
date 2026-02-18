@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../types";
+import Image from "next/image";
 import { memo } from "react";
 import { LockIcon } from "./icons";
 
@@ -175,23 +176,27 @@ export const TimelineClipItem = memo(
             && media?.status === "ready"
             && (media.type === "video"
               ? (
-                  clip.duration * zoomLevel > 60 && (
-                    <div className="pointer-events-none absolute inset-0 flex opacity-20">
-                      {[...Array.from({ length: Math.floor((clip.duration * zoomLevel) / 60) })].map((_, i) => (
-                        <div
-                          key={i}
-                          className="relative h-full w-[60px] overflow-hidden border-r border-(--border-subtle)"
-                        >
-                          <video src={media.url} className="size-full object-cover" />
-                        </div>
-                      ))}
-                    </div>
-                  )
+                  clip.duration * zoomLevel > 60 && (() => {
+                    const segmentCount = Math.floor((clip.duration * zoomLevel) / 60);
+                    const segmentOffsets = Array.from({ length: segmentCount }, (_, i) => i * 60);
+                    return (
+                      <div className="pointer-events-none absolute inset-0 flex opacity-20">
+                        {segmentOffsets.map(offset => (
+                          <div
+                            key={`${clip.id}-${offset}`}
+                            className="relative h-full w-[60px] overflow-hidden border-r border-(--border-subtle)"
+                          >
+                            <video src={media.url} className="size-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()
                 )
               : media.type === "image"
                 ? (
                     <div className="pointer-events-none absolute inset-0 opacity-30">
-                      <img src={media.url || "/placeholder.svg"} className="size-full object-cover" alt="" />
+                      <Image src={media.url || "/placeholder.svg"} fill className="object-cover" alt="" sizes="(max-width: 60px) 60px" />
                     </div>
                   )
                 : null)}

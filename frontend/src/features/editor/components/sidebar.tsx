@@ -1,7 +1,8 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { FolderClosed, Info, Music, Settings, Star, Type } from "lucide-react";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { FolderClosed, FolderTree, Info, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -16,7 +17,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type SidebarView
@@ -24,6 +25,7 @@ export type SidebarView
     | "text"
     | "audio"
     | "favorites"
+    | "explorer"
     | "settings"
     | "inspector";
 
@@ -45,12 +47,13 @@ type NavItemConfig = {
 };
 
 const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
-  { id: "media", icon: FolderClosed, label: "メディア", shortcut: "1" },
-  { id: "text", icon: Type, label: "テキスト", shortcut: "2" },
-  { id: "audio", icon: Music, label: "オーディオ", shortcut: "3" },
-  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "4" },
-  { id: "settings", icon: Settings, label: "設定", shortcut: "5" },
-  { id: "inspector", icon: Info, label: "詳細", shortcut: "6" },
+  { id: "explorer", icon: FolderTree, label: "エクスプローラー", shortcut: "1" },
+  { id: "media", icon: FolderClosed, label: "メディア", shortcut: "2" },
+  { id: "text", icon: Type, label: "テキスト", shortcut: "3" },
+  { id: "audio", icon: Music, label: "オーディオ", shortcut: "4" },
+  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "5" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "6" },
+  { id: "inspector", icon: Info, label: "詳細", shortcut: "7" },
 ];
 
 // --- Presentational: 1 nav item (no state, click via onSelect) ---
@@ -74,7 +77,7 @@ function SidebarNavItem({
 }: SidebarNavItemProps) {
   return (
     <SidebarMenuItem>
-      <Tooltip>
+      <TooltipPrimitive.Root>
         <TooltipTrigger asChild>
           <SidebarMenuButton
             type="button"
@@ -114,7 +117,7 @@ function SidebarNavItem({
             )}
           </p>
         </TooltipContent>
-      </Tooltip>
+      </TooltipPrimitive.Root>
     </SidebarMenuItem>
   );
 }

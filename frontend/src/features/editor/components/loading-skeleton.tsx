@@ -3,6 +3,10 @@
 import { memo } from "react";
 import { cn } from "@/lib/utils";
 
+const RULER_SKELETON_IDS = Array.from({ length: 10 }, (_, i) => `ruler-${i}`);
+const LIBRARY_SKELETON_IDS = Array.from({ length: 6 }, (_, i) => `lib-${i}`);
+const STORYBOARD_SKELETON_IDS = Array.from({ length: 3 }, (_, i) => `story-${i}`);
+
 type SkeletonProps = {
   className?: string
 };
@@ -39,8 +43,8 @@ export const TimelineSkeleton = memo(() => {
         <div className="flex-1 overflow-hidden">
           {/* Ruler */}
           <div className="flex h-6 items-center gap-8 border-b border-(--border-default) px-4">
-            {Array.from({ length: 10 }).map((_, i) => (
-              <Skeleton key={i} className="h-3 w-8" />
+            {RULER_SKELETON_IDS.map(id => (
+              <Skeleton key={id} className="h-3 w-8" />
             ))}
           </div>
 
@@ -91,8 +95,8 @@ export const LibrarySkeleton = memo(() => {
         <Skeleton className="h-8 flex-1" />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-1">
+        {LIBRARY_SKELETON_IDS.map(id => (
+          <div key={id} className="flex flex-col gap-1">
             <Skeleton className="aspect-video w-full rounded-sm" />
             <Skeleton className="h-3 w-3/4" />
           </div>
@@ -115,8 +119,8 @@ export const StoryboardSkeleton = memo(() => {
       </div>
 
       {/* Panels */}
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-(--border-default) p-3">
+      {STORYBOARD_SKELETON_IDS.map(id => (
+        <div key={id} className="flex flex-col gap-2 rounded-lg border border-(--border-default) p-3">
           <div className="flex items-center gap-2">
             <Skeleton className="h-5 w-16" />
             <Skeleton className="h-5 flex-1" />

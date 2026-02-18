@@ -178,12 +178,12 @@ export const TimelineClipItem = memo(
               ? (
                   clip.duration * zoomLevel > 60 && (() => {
                     const segmentCount = Math.floor((clip.duration * zoomLevel) / 60);
-                    const segmentOffsets = Array.from({ length: segmentCount }, (_, i) => i * 60);
+                    const segments = Array.from({ length: segmentCount }, (_, i) => ({ id: `${clip.id}-seg-${i}`, offset: i * 60 }));
                     return (
                       <div className="pointer-events-none absolute inset-0 flex opacity-20">
-                        {segmentOffsets.map(offset => (
+                        {segments.map(seg => (
                           <div
-                            key={`${clip.id}-${offset}`}
+                            key={seg.id}
                             className="relative h-full w-[60px] overflow-hidden border-r border-(--border-subtle)"
                           >
                             <video src={media.url} className="size-full object-cover" />

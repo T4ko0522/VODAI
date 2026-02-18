@@ -27,7 +27,7 @@ const Kbd = memo(({ children }: { children: string }) => {
 });
 
 const ShortcutRow = memo(({ shortcut }: { shortcut: { key: string, desc: string } }) => {
-  const keys = shortcut.key.split(" ");
+  const keyParts = shortcut.key.split(" ").map((k, i) => ({ id: `${k}-${i}`, label: k }));
 
   return (
     <div className="group flex items-center justify-between rounded-lg px-3 py-2 transition-colors hover:bg-(--hover-overlay)">
@@ -35,8 +35,8 @@ const ShortcutRow = memo(({ shortcut }: { shortcut: { key: string, desc: string 
         {shortcut.desc}
       </span>
       <span className="flex items-center gap-0.5">
-        {keys.map((k, idx) => (
-          <Kbd key={idx}>{k}</Kbd>
+        {keyParts.map(part => (
+          <Kbd key={part.id}>{part.label}</Kbd>
         ))}
       </span>
     </div>
@@ -301,8 +301,8 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
                           <div className="h-px flex-1 bg-(--border-subtle)" />
                         </div>
                         <div className="grid grid-cols-2 gap-x-4">
-                          {category.shortcuts.map((shortcut, idx) => (
-                            <ShortcutRow key={idx} shortcut={shortcut} />
+                          {category.shortcuts.map(shortcut => (
+                            <ShortcutRow key={shortcut.desc} shortcut={shortcut} />
                           ))}
                         </div>
                       </div>

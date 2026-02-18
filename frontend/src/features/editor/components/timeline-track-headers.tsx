@@ -6,6 +6,8 @@ import type { Track } from "../types";
 import { memo, useCallback, useState } from "react";
 import { GripVerticalIcon, LockIcon, MusicIcon, MuteIcon, PlusIcon, TypeIcon, UnlockIcon, VolumeIcon } from "./icons";
 
+const TRACK_BAR_IDS = Array.from({ length: 10 }, (_, i) => `bar-${i}`);
+
 type TimelineTrackHeadersProps = {
   tracks: Track[]
   hasClips: boolean
@@ -201,9 +203,9 @@ export const TimelineTrackHeaders = memo(({
                     )
                   : (
                       <div className={`flex h-3 items-end gap-0.5 ${track.isMuted ? "opacity-10" : "opacity-20"}`}>
-                        {[...Array.from({ length: 10 })].map((_, i) => (
+                        {TRACK_BAR_IDS.map(id => (
                           <div
-                            key={i}
+                            key={id}
                             className="w-1 bg-(--text-secondary)"
                             style={{ height: `${Math.random() * 100}%` }}
                           />

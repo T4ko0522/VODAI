@@ -276,7 +276,7 @@ export function useTimelineDrag({
       }
       newStart = Math.max(0, newStart);
       const newDuration = state.duration - validDelta;
-      const newOffset = state.offset + validDelta;
+      const newOffset = Math.max(0, state.offset + validDelta);
       onClipUpdateRef.current(id, { start: newStart, duration: newDuration, offset: newOffset });
     }
     else if (ds.mode === "trim-end") {

@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getZoomConfig } from "../utils/timeline-scale";
 
 type TimelineRulerProps = {
@@ -11,18 +11,18 @@ type TimelineRulerProps = {
   onClick?: (time: number) => void
 };
 
+const formatTime = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  const f = Math.floor((seconds % 1) * 30); // Approx 30fps frames
+  return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}:${f.toString().padStart(2, "0")}`;
+};
+
 export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLevel, scrollContainerRef, onClick }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
 
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    const f = Math.floor((seconds % 1) * 30); // Approx 30fps frames
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}:${f.toString().padStart(2, "0")}`;
-  };
-
-  const draw = (ctx: CanvasRenderingContext2D, scrollLeft: number, canvasWidth: number) => {
+  const draw = useCallback((ctx: CanvasRenderingContext2D, scrollLeft: number, canvasWidth: number) => {
     const height = 32; // Match h-8
 
     // Clear
@@ -97,24 +97,21 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
     }
 
     ctx.stroke();
-  };
+  }, [zoomLevel]);
 
   useEffect(() => {
-    const updateWidth = () => {
-      if (scrollContainerRef.current) {
-        setWidth(scrollContainerRef.current.clientWidth);
+    const container = scrollContainerRef.current;
+    if (!container)
+      return;
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setWidth(entry.contentRect.width);
       }
-    };
+    });
+    resizeObserver.observe(container);
 
-    window.addEventListener("resize", updateWidth);
-    // Check immediately and periodically to ensure sync with parent resize
-    updateWidth();
-    const interval = setInterval(updateWidth, 500);
-
-    return () => {
-      window.removeEventListener("resize", updateWidth);
-      clearInterval(interval);
-    };
+    return () => resizeObserver.disconnect();
   }, [scrollContainerRef]);
 
   // Render Loop
@@ -149,7 +146,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
     render();
 
     return () => cancelAnimationFrame(animationFrameId);
-  }, [width, zoomLevel, duration, scrollContainerRef]);
+  }, [width, zoomLevel, duration, scrollContainerRef, draw]);
 
   const handleCanvasClick = (e: React.MouseEvent) => {
     if (!onClick || !scrollContainerRef.current)

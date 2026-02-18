@@ -88,9 +88,8 @@ export function useScrollPosition(scrollContainerRef: React.RefObject<HTMLElemen
     if (!el)
       return;
 
-    // Initial measurement
-    setScrollLeft(el.scrollLeft);
-    setViewportWidth(el.clientWidth);
+    // Trigger initial measurement via rAF
+    handleScroll();
 
     el.addEventListener("scroll", handleScroll, { passive: true });
 

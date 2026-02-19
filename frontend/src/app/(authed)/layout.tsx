@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { forbidden, unauthorized } from "next/navigation";
 
 import { AuthedShell } from "@/components/AuthedShell";
 import supabaseServer from "@/lib/supabase/server";
@@ -13,14 +13,14 @@ export default async function AuthedLayout({
   const accessToken = cookieStore.get("vodai_at")?.value;
 
   if (!accessToken) {
-    redirect("/signin");
+    unauthorized();
   }
 
   const supabase = supabaseServer();
   const { error } = await supabase.auth.getUser(accessToken);
 
   if (error) {
-    redirect("/");
+    forbidden();
   }
 
   return (

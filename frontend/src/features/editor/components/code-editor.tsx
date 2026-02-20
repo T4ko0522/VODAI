@@ -3,7 +3,8 @@
 import type { Monaco } from "@monaco-editor/react";
 // dynamic import されるので、ここで直接 @monaco-editor/react を使ってよい
 import Editor from "@monaco-editor/react";
-import { memo, useCallback } from "react";
+import { Lock } from "lucide-react";
+import { memo, useCallback, useMemo } from "react";
 
 import { useWorkspaceStore } from "../stores/workspace-store";
 
@@ -47,11 +48,19 @@ declare global {
 export {};
 `;
 
+const CSS_MODULES_DTS = `
+declare module "*.module.css" {
+  const classes: { readonly [key: string]: string };
+  export default classes;
+}
+`;
+
 function CodeEditorInner() {
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
   const files = useWorkspaceStore(s => s.files);
 
   const file = activeFilePath ? files.get(activeFilePath) : undefined;
+  const isReadOnly = file?.readOnly ?? false;
 
   const handleChange = useCallback(
     (value: string | undefined) => {
@@ -61,6 +70,19 @@ function CodeEditorInner() {
     },
     [activeFilePath],
   );
+
+  const editorOptions = useMemo(() => ({
+    minimap: { enabled: false },
+    fontSize: 13,
+    lineNumbers: "on" as const,
+    scrollBeyondLastLine: false,
+    wordWrap: "on" as const,
+    tabSize: 2,
+    automaticLayout: true,
+    padding: { top: 8 },
+    readOnly: isReadOnly,
+    domReadOnly: isReadOnly,
+  }), [isReadOnly]);
 
   const handleBeforeMount = useCallback((monaco: Monaco) => {
     if (monacoTypesInitialized) {
@@ -96,6 +118,10 @@ function CodeEditorInner() {
       JSX_GLOBAL_DTS,
       "file:///node_modules/@types/jsx-global.d.ts",
     );
+    monaco.languages.typescript.typescriptDefaults.addExtraLib(
+      CSS_MODULES_DTS,
+      "file:///node_modules/@types/css-modules.d.ts",
+    );
 
     monacoTypesInitialized = true;
   }, []);
@@ -110,10 +136,16 @@ function CodeEditorInner() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-(--surface-1)">
-      <div className="flex h-8 shrink-0 items-center border-b border-neutral-800 px-3">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-neutral-800 px-3">
         <span className="truncate text-[11px] text-(--text-secondary)">
           {file.path}
         </span>
+        {isReadOnly && (
+          <span className="flex shrink-0 items-center gap-1 rounded bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+            <Lock className="size-3" />
+            読み取り専用
+          </span>
+        )}
       </div>
       <div className="min-h-0 flex-1">
         <Editor
@@ -123,16 +155,7 @@ function CodeEditorInner() {
           theme="vs-dark"
           beforeMount={handleBeforeMount}
           onChange={handleChange}
-          options={{
-            minimap: { enabled: false },
-            fontSize: 13,
-            lineNumbers: "on",
-            scrollBeyondLastLine: false,
-            wordWrap: "on",
-            tabSize: 2,
-            automaticLayout: true,
-            padding: { top: 8 },
-          }}
+          options={editorOptions}
         />
       </div>
     </div>

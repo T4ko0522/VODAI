@@ -104,10 +104,10 @@ jobs:
           working-directory: backend
 
   # ============================================================
-  # Worker Lint
+  # Worker Quality Check
   # ============================================================
   lint_worker:
-    name: Lint Worker
+    name: Worker Quality Check
     needs: detect_changes
     if: needs.detect_changes.outputs.worker == 'true'
     runs-on: ubuntu-latest
@@ -122,12 +122,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version-file: worker/.python-version
-          cache: pip
-          cache-dependency-path: worker/requirements.txt
+      
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
 
-      - name: Install flake8
-        run: pip install flake8
+      - name: Install dependencies
+        run: uv sync --all-groups
 
-      - name: Run flake8
-        run: flake8 .
+      - name: Run ruff
+        run: uv run ruff check src/ tests/
 
+      - name: Run ty
+        run: uv run ty check

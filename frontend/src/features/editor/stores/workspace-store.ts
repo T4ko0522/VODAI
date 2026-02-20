@@ -5,6 +5,7 @@ export type WorkspaceFile = {
   path: string
   content: string
   language: string
+  readOnly?: boolean
 };
 
 type WorkspaceState = {
@@ -99,19 +100,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   initFromTemplate: () => {
     const files = new Map<string, WorkspaceFile>();
     for (const tmpl of DEFAULT_TEMPLATE_FILES) {
-      files.set(tmpl.path, {
+      const file: WorkspaceFile = {
         path: tmpl.path,
         content: tmpl.content,
         language: tmpl.language,
-      });
+      };
+      if (tmpl.readOnly) {
+        file.readOnly = true;
+      }
+      files.set(tmpl.path, file);
     }
-    set({ files, directories: rebuildDirectorySet(files), activeFilePath: null });
+    // テンプレートでも表示したい空フォルダ（中身がなくても維持する）
+    const initialEmptyDirs = new Set<string>(["public"]);
+    set({ files, directories: rebuildDirectorySet(files, initialEmptyDirs), activeFilePath: null });
   },
 
   createFile: (path, content) => {
     set((state) => {
       const normalizedPath = normalizePath(path);
       if (!normalizedPath)
+        return state;
+      const existing = state.files.get(normalizedPath);
+      if (existing?.readOnly)
         return state;
       const next = new Map(state.files);
       next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
@@ -122,7 +132,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   updateFile: (path, content) => {
     set((state) => {
       const existing = state.files.get(path);
-      if (!existing)
+      if (!existing || existing.readOnly)
         return state;
       const next = new Map(state.files);
       next.set(path, { ...existing, content });
@@ -133,6 +143,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   deleteFile: (path) => {
     set((state) => {
       const normalizedPath = normalizePath(path);
+      const existing = state.files.get(normalizedPath);
+      if (existing?.readOnly)
+        return state;
       const next = new Map(state.files);
       next.delete(normalizedPath);
       const activeFilePath = state.activeFilePath === normalizedPath ? null : state.activeFilePath;
@@ -147,7 +160,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (!normalizedOldPath || !normalizedNewPath)
         return state;
       const existing = state.files.get(normalizedOldPath);
-      if (!existing)
+      if (!existing || existing.readOnly)
         return state;
       const next = new Map(state.files);
       next.delete(normalizedOldPath);
@@ -175,6 +188,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const normalizedPath = normalizePath(path);
       if (!normalizedPath)
         return state;
+      for (const [filePath, file] of state.files) {
+        if ((filePath === normalizedPath || filePath.startsWith(`${normalizedPath}/`)) && file.readOnly)
+          return state;
+      }
       const nextFiles = new Map<string, WorkspaceFile>();
       for (const [filePath, file] of state.files) {
         if (filePath !== normalizedPath && !filePath.startsWith(`${normalizedPath}/`)) {
@@ -194,6 +211,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const normalizedNewPath = normalizePath(newPath);
       if (!normalizedOldPath || !normalizedNewPath || normalizedOldPath === normalizedNewPath)
         return state;
+      for (const [filePath, file] of state.files) {
+        if ((filePath === normalizedOldPath || filePath.startsWith(`${normalizedOldPath}/`)) && file.readOnly)
+          return state;
+      }
 
       const nextFiles = new Map<string, WorkspaceFile>();
       for (const [filePath, file] of state.files) {

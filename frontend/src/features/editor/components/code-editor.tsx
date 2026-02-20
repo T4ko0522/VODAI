@@ -141,7 +141,7 @@ function CodeEditorInner() {
           {file.path}
         </span>
         {isReadOnly && (
-          <span className="flex shrink-0 items-center gap-1 rounded bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+          <span className="flex shrink-0 items-center gap-1 rounded-sm bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
             <Lock className="size-3" />
             読み取り専用
           </span>

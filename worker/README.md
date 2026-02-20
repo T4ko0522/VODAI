@@ -23,11 +23,18 @@ uv sync
 ## Lint
 
 ```bash
-# flake8 の実行
-uv run flake8 src/
+# ruff の実行
+uv run ruff check src/ tests/
 
-# 特定ファイルのみ
-uv run flake8 src/cli.py
+# 自動修正可能な項目を修正
+uv run ruff check src/ tests/ --fix
+```
+
+## Type Check
+
+```bash
+# ty の実行
+uv run ty check
 ```
 
 ## テスト
@@ -92,7 +99,6 @@ worker/
 ├── pyproject.toml       # 依存関係・ビルド設定
 ├── uv.lock              # ロックファイル
 ├── .python-version      # Python バージョン指定
-├── .flake8              # flake8 設定
 ├── README.md            # このファイル
 ├── CLAUDE.md            # Claude Code 用ルール
 ├── src/

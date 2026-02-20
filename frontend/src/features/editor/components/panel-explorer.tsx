@@ -8,7 +8,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  MoveHorizontal,
+  Lock,
   Pencil,
   Trash2,
   Upload,
@@ -46,6 +46,7 @@ type ExplorerRowProps = {
   isOpen?: boolean
   depth: number
   isSelected: boolean
+  readOnly?: boolean
   onToggle?: () => void
   onSelect?: () => void
   draggable?: boolean
@@ -61,6 +62,7 @@ type WorkspaceNode = {
   path: string
   name: string
   language?: string
+  readOnly?: boolean
   children?: WorkspaceNode[]
 };
 
@@ -97,7 +99,11 @@ type EntryDirectory = {
 
 type WebkitEntry = FileSystemEntry & Partial<EntryFile> & Partial<EntryDirectory>;
 
-type InputDialogMode = "create-dir" | "create-file" | "rename" | "move";
+type InputDialogMode = "move";
+
+type InlineCreateState = { type: "file" | "dir", parentPath: string };
+
+type InlineRenameState = { path: string, type: "file" | "dir" };
 
 const ExplorerRow = memo(({
   id: _id,
@@ -108,6 +114,7 @@ const ExplorerRow = memo(({
   isOpen,
   depth,
   isSelected,
+  readOnly = false,
   onToggle,
   onSelect,
   draggable = false,
@@ -141,6 +148,7 @@ const ExplorerRow = memo(({
         isSelected && "bg-(--active-overlay) text-(--text-primary)",
         !isSelected && "text-(--text-secondary)",
         isDropTarget && "bg-(--accent-primary)/15 ring-1 ring-(--accent-primary)",
+        readOnly && !isSelected && "opacity-75",
       )}
       style={{ paddingLeft: 8 + depth * 14 }}
       onClick={handleClick}
@@ -186,6 +194,9 @@ const ExplorerRow = memo(({
       <span className="min-w-0 flex-1 truncate text-[12px] font-medium" title={label}>
         {label}
       </span>
+      {readOnly && (
+        <Lock className="size-3 shrink-0 text-(--text-muted)" />
+      )}
       {secondary != null && (
         <span className="shrink-0 truncate text-[10px] text-(--text-muted)" title={secondary}>
           {secondary}
@@ -196,6 +207,140 @@ const ExplorerRow = memo(({
 });
 
 ExplorerRow.displayName = "ExplorerRow";
+
+type InlineCreateRowProps = {
+  type: "file" | "dir"
+  depth: number
+  defaultName: string
+  onCommit: (name: string) => void
+  onCancel: () => void
+};
+
+const InlineCreateRow = memo(({ type, depth, defaultName, onCommit, onCancel }: InlineCreateRowProps) => {
+  const [value, setValue] = useState(defaultName);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const normalized = normalizePath(value);
+        if (normalized)
+          onCommit(normalized);
+      }
+      else if (e.key === "Escape") {
+        e.preventDefault();
+        onCancel();
+      }
+    },
+    [onCancel, onCommit, value],
+  );
+
+  const handleBlur = useCallback(() => {
+    const normalized = normalizePath(value);
+    if (normalized)
+      onCommit(normalized);
+    else onCancel();
+  }, [onCancel, onCommit, value]);
+
+  const Icon = type === "dir" ? Folder : FileCode2;
+  return (
+    <div
+      className="flex items-center gap-2 rounded-sm py-1 pr-2 text-[12px]"
+      style={{ paddingLeft: 8 + depth * 14 }}
+    >
+      <span className="flex size-4 shrink-0" aria-hidden />
+      <span className="flex shrink-0 items-center text-(--text-muted)">
+        <Icon className="size-4" />
+      </span>
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onKeyDown={handleKeyDown}
+        onBlur={handleBlur}
+        className="min-w-0 flex-1 rounded-sm border border-(--accent-primary) bg-(--surface-2) px-1.5 py-0.5 text-[12px] font-medium outline-none"
+        placeholder={type === "dir" ? "フォルダ名" : "ファイル名"}
+      />
+    </div>
+  );
+});
+InlineCreateRow.displayName = "InlineCreateRow";
+
+type InlineRenameRowProps = {
+  type: "file" | "dir"
+  depth: number
+  initialName: string
+  onCommit: (newName: string) => void
+  onCancel: () => void
+};
+
+const InlineRenameRow = memo(({ type, depth, initialName, onCommit, onCancel }: InlineRenameRowProps) => {
+  const [value, setValue] = useState(initialName);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const normalized = normalizePath(value);
+        if (normalized) {
+          onCommit(normalized);
+        }
+      }
+      else if (e.key === "Escape") {
+        e.preventDefault();
+        onCancel();
+      }
+    },
+    [onCancel, onCommit, value],
+  );
+
+  const handleBlur = useCallback(() => {
+    const normalized = normalizePath(value);
+    if (normalized) {
+      onCommit(normalized);
+    }
+    else {
+      onCancel();
+    }
+  }, [onCancel, onCommit, value]);
+
+  const Icon = type === "dir" ? Folder : FileCode2;
+  return (
+    <div
+      className="flex items-center gap-2 rounded-sm py-1 pr-2 text-[12px]"
+      style={{ paddingLeft: 8 + depth * 14 }}
+    >
+      <span className="flex size-4 shrink-0" aria-hidden />
+      <span className="flex shrink-0 items-center text-(--text-muted)">
+        <Icon className="size-4" />
+      </span>
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        onKeyDown={handleKeyDown}
+        onBlur={handleBlur}
+        className="min-w-0 flex-1 rounded-sm border border-(--accent-primary) bg-(--surface-2) px-1.5 py-0.5 text-[12px] font-medium outline-none"
+        placeholder={type === "dir" ? "フォルダ名" : "ファイル名"}
+      />
+    </div>
+  );
+});
+InlineRenameRow.displayName = "InlineRenameRow";
 
 function PanelExplorerInner({
   tracks: _tracks,
@@ -235,12 +380,24 @@ function PanelExplorerInner({
   const [draggingWorkspacePath, setDraggingWorkspacePath] = useState<string | null>(null);
   const [draggingWorkspaceType, setDraggingWorkspaceType] = useState<"file" | "dir" | null>(null);
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
+  const [inlineCreate, setInlineCreate] = useState<InlineCreateState | null>(null);
+  const [inlineRename, setInlineRename] = useState<InlineRenameState | null>(null);
   const [inputDialogMode, setInputDialogMode] = useState<InputDialogMode | null>(null);
   const [inputDialogTitle, setInputDialogTitle] = useState("");
   const [inputDialogValue, setInputDialogValue] = useState("");
   const [inputDialogSourcePath, setInputDialogSourcePath] = useState<string | null>(null);
   const [inputDialogSourceType, setInputDialogSourceType] = useState<"file" | "dir" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ path: string, type: "file" | "dir" } | null>(null);
+
+  const effectiveSelectedPath = activeFilePath ?? selectedWorkspacePath;
+  const effectiveSelectedType = activeFilePath ? "file" as const : selectedWorkspaceType;
+
+  const selectedFileIsReadOnly = useMemo(() => {
+    if (!effectiveSelectedPath || effectiveSelectedType !== "file")
+      return false;
+    const file = files.get(effectiveSelectedPath);
+    return file?.readOnly ?? false;
+  }, [files, effectiveSelectedPath, effectiveSelectedType]);
 
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(["root"]),
@@ -254,13 +411,6 @@ function PanelExplorerInner({
     el.webkitdirectory = true;
     el.directory = true;
   }, []);
-
-  useEffect(() => {
-    if (activeFilePath) {
-      setSelectedWorkspacePath(activeFilePath);
-      setSelectedWorkspaceType("file");
-    }
-  }, [activeFilePath]);
 
   const toggle = useCallback((id: string) => {
     setExpanded((prev) => {
@@ -291,12 +441,14 @@ function PanelExplorerInner({
   }, []);
 
   const getBaseDirectory = useCallback(() => {
+    if (activeFilePath)
+      return dirname(activeFilePath);
     if (!selectedWorkspacePath || !selectedWorkspaceType)
       return "";
     if (selectedWorkspaceType === "dir")
       return selectedWorkspacePath;
     return dirname(selectedWorkspacePath);
-  }, [selectedWorkspacePath, selectedWorkspaceType]);
+  }, [activeFilePath, selectedWorkspacePath, selectedWorkspaceType]);
 
   const importFileEntries = useCallback(
     (entries: Array<{ file: File, relativePath?: string }>, targetDir?: string) => {
@@ -406,29 +558,6 @@ function PanelExplorerInner({
     importFileEntries(nested.flat(), targetDir);
   }, [collectEntryFiles, importFileEntries]);
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragOver(false);
-      setDropTargetDir(null);
-      if (e.dataTransfer.types.includes("application/x-vodai-workspace-path")) {
-        return;
-      }
-      if (e.dataTransfer.files.length > 0) {
-        void importFromDataTransfer(e.dataTransfer);
-      }
-    },
-    [importFromDataTransfer],
-  );
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes("application/x-vodai-workspace-path")) {
-      return;
-    }
-    e.preventDefault();
-    setIsDragOver(true);
-  }, []);
-
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as Node))
       return;
@@ -506,6 +635,45 @@ function PanelExplorerInner({
     setDropTargetDir(null);
   }, []);
 
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragOver(false);
+      setDropTargetDir(null);
+      if (e.dataTransfer.types.includes("application/x-vodai-workspace-path")) {
+        const sourcePath = e.dataTransfer.getData("application/x-vodai-workspace-path") || draggingWorkspacePath;
+        const sourceType = (e.dataTransfer.getData("application/x-vodai-workspace-type") as "file" | "dir") || draggingWorkspaceType;
+        if (sourcePath && sourceType) {
+          if (sourceType === "file") {
+            const sourceFile = files.get(sourcePath);
+            if (!sourceFile?.readOnly) {
+              moveIntoDirectory(sourcePath, sourceType, "");
+            }
+          }
+          else {
+            moveIntoDirectory(sourcePath, sourceType, "");
+          }
+        }
+        clearWorkspaceDragState();
+        return;
+      }
+      if (e.dataTransfer.files.length > 0) {
+        void importFromDataTransfer(e.dataTransfer, "");
+      }
+    },
+    [clearWorkspaceDragState, draggingWorkspacePath, draggingWorkspaceType, files, importFromDataTransfer, moveIntoDirectory],
+  );
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("application/x-vodai-workspace-path")) {
+      e.preventDefault();
+      setDropTargetDir("");
+      return;
+    }
+    e.preventDefault();
+    setIsDragOver(true);
+  }, []);
+
   const handleWorkspaceDragOverDir = useCallback((e: React.DragEvent, dirPath: string) => {
     const isInternal = e.dataTransfer.types.includes("application/x-vodai-workspace-path");
     const hasExternalFiles = e.dataTransfer.types.includes("Files") || (e.dataTransfer.files && e.dataTransfer.files.length > 0);
@@ -535,9 +703,16 @@ function PanelExplorerInner({
       clearWorkspaceDragState();
       return;
     }
+    if (sourceType === "file") {
+      const sourceFile = files.get(sourcePath);
+      if (sourceFile?.readOnly) {
+        clearWorkspaceDragState();
+        return;
+      }
+    }
     moveIntoDirectory(sourcePath, sourceType, dirPath);
     clearWorkspaceDragState();
-  }, [clearWorkspaceDragState, draggingWorkspacePath, draggingWorkspaceType, importFromDataTransfer, moveIntoDirectory]);
+  }, [clearWorkspaceDragState, draggingWorkspacePath, draggingWorkspaceType, files, importFromDataTransfer, moveIntoDirectory]);
 
   const workspaceTree = useMemo(() => {
     const dirSet = new Set<string>(directories);
@@ -583,12 +758,16 @@ function PanelExplorerInner({
     for (const [filePath, file] of files.entries()) {
       const normalized = normalizePath(filePath);
       const parent = ensureDir(dirname(normalized));
-      parent.children!.push({
+      const node: WorkspaceNode = {
         kind: "file",
         path: normalized,
         name: basename(normalized),
         language: file.language,
-      });
+      };
+      if (file.readOnly) {
+        node.readOnly = true;
+      }
+      parent.children!.push(node);
     }
 
     const sortNodes = (nodes: WorkspaceNode[]) => {
@@ -626,49 +805,7 @@ function PanelExplorerInner({
       return;
     }
 
-    if (inputDialogMode === "create-dir") {
-      createDirectory(normalizedInput);
-      setSelectedWorkspacePath(normalizedInput);
-      setSelectedWorkspaceType("dir");
-      expandPathAncestors(normalizedInput);
-      closeInputDialog();
-      return;
-    }
-
-    if (inputDialogMode === "create-file") {
-      createFile(normalizedInput, "");
-      setActiveFile(normalizedInput);
-      setSelectedWorkspacePath(normalizedInput);
-      setSelectedWorkspaceType("file");
-      expandPathAncestors(normalizedInput);
-      closeInputDialog();
-      return;
-    }
-
     if (!inputDialogSourcePath || !inputDialogSourceType) {
-      closeInputDialog();
-      return;
-    }
-
-    if (inputDialogMode === "rename") {
-      const target = normalizedInput.includes("/")
-        ? normalizedInput
-        : `${dirname(inputDialogSourcePath) ? `${dirname(inputDialogSourcePath)}/` : ""}${normalizedInput}`;
-      if (target === inputDialogSourcePath) {
-        closeInputDialog();
-        return;
-      }
-      if (inputDialogSourceType === "file") {
-        renameFile(inputDialogSourcePath, target);
-        setActiveFile(target);
-        setSelectedWorkspaceType("file");
-      }
-      else {
-        renameDirectory(inputDialogSourcePath, target);
-        setSelectedWorkspaceType("dir");
-      }
-      setSelectedWorkspacePath(target);
-      expandPathAncestors(target);
       closeInputDialog();
       return;
     }
@@ -686,65 +823,105 @@ function PanelExplorerInner({
     closeInputDialog();
   }, [
     closeInputDialog,
-    createDirectory,
-    createFile,
     expandPathAncestors,
     inputDialogMode,
     inputDialogSourcePath,
     inputDialogSourceType,
     inputDialogValue,
     movePath,
-    renameDirectory,
-    renameFile,
     setActiveFile,
   ]);
 
   const handleCreateDirectory = useCallback(() => {
-    const baseDir = getBaseDirectory();
-    const suggested = baseDir ? `${baseDir}/new-folder` : "src/new-folder";
-    setInputDialogMode("create-dir");
-    setInputDialogTitle("新しいディレクトリのパス");
-    setInputDialogValue(suggested);
-    setInputDialogSourcePath(null);
-    setInputDialogSourceType(null);
-  }, [getBaseDirectory]);
+    const parentPath = getBaseDirectory();
+    setInlineCreate({ type: "dir", parentPath });
+    if (parentPath)
+      expandPathAncestors(parentPath);
+    else setExpanded(prev => new Set(prev).add("root"));
+  }, [expandPathAncestors, getBaseDirectory]);
 
   const handleCreateFile = useCallback(() => {
-    const baseDir = getBaseDirectory();
-    const suggested = baseDir ? `${baseDir}/new-file.tsx` : "src/new-file.tsx";
-    setInputDialogMode("create-file");
-    setInputDialogTitle("新しいファイルのパス");
-    setInputDialogValue(suggested);
-    setInputDialogSourcePath(null);
-    setInputDialogSourceType(null);
-  }, [getBaseDirectory]);
+    const parentPath = getBaseDirectory();
+    setInlineCreate({ type: "file", parentPath });
+    if (parentPath)
+      expandPathAncestors(parentPath);
+    else setExpanded(prev => new Set(prev).add("root"));
+  }, [expandPathAncestors, getBaseDirectory]);
+
+  const handleInlineCreateCommit = useCallback(
+    (name: string) => {
+      if (!inlineCreate)
+        return;
+      const path = inlineCreate.parentPath ? `${inlineCreate.parentPath}/${name}` : name;
+      const normalized = normalizePath(path);
+      if (!normalized) {
+        setInlineCreate(null);
+        return;
+      }
+      if (inlineCreate.type === "dir") {
+        createDirectory(normalized);
+        setSelectedWorkspacePath(normalized);
+        setSelectedWorkspaceType("dir");
+      }
+      else {
+        createFile(normalized, "");
+        setActiveFile(normalized);
+        setSelectedWorkspacePath(normalized);
+        setSelectedWorkspaceType("file");
+      }
+      expandPathAncestors(normalized);
+      setInlineCreate(null);
+    },
+    [createDirectory, createFile, expandPathAncestors, inlineCreate, setActiveFile],
+  );
+
+  const handleInlineCreateCancel = useCallback(() => {
+    setInlineCreate(null);
+  }, []);
 
   const handleRename = useCallback(() => {
-    if (!selectedWorkspacePath || !selectedWorkspaceType)
+    if (!effectiveSelectedPath || !effectiveSelectedType)
       return;
-    const currentName = basename(selectedWorkspacePath);
-    setInputDialogMode("rename");
-    setInputDialogTitle("新しい名前");
-    setInputDialogValue(currentName);
-    setInputDialogSourcePath(selectedWorkspacePath);
-    setInputDialogSourceType(selectedWorkspaceType);
-  }, [selectedWorkspacePath, selectedWorkspaceType]);
+    setInlineRename({ path: effectiveSelectedPath, type: effectiveSelectedType });
+  }, [effectiveSelectedPath, effectiveSelectedType]);
 
-  const handleMove = useCallback(() => {
-    if (!selectedWorkspacePath || !selectedWorkspaceType)
-      return;
-    setInputDialogMode("move");
-    setInputDialogTitle("移動先のパス");
-    setInputDialogValue(selectedWorkspacePath);
-    setInputDialogSourcePath(selectedWorkspacePath);
-    setInputDialogSourceType(selectedWorkspaceType);
-  }, [selectedWorkspacePath, selectedWorkspaceType]);
+  const handleInlineRenameCommit = useCallback(
+    (newName: string) => {
+      if (!inlineRename) {
+        return;
+      }
+      const parent = dirname(inlineRename.path);
+      const target = parent ? `${parent}/${newName}` : newName;
+      const normalizedTarget = normalizePath(target);
+      if (!normalizedTarget || normalizedTarget === inlineRename.path) {
+        setInlineRename(null);
+        return;
+      }
+      if (inlineRename.type === "file") {
+        renameFile(inlineRename.path, normalizedTarget);
+        setActiveFile(normalizedTarget);
+        setSelectedWorkspaceType("file");
+      }
+      else {
+        renameDirectory(inlineRename.path, normalizedTarget);
+        setSelectedWorkspaceType("dir");
+      }
+      setSelectedWorkspacePath(normalizedTarget);
+      expandPathAncestors(normalizedTarget);
+      setInlineRename(null);
+    },
+    [expandPathAncestors, inlineRename, renameDirectory, renameFile, setActiveFile],
+  );
+
+  const handleInlineRenameCancel = useCallback(() => {
+    setInlineRename(null);
+  }, []);
 
   const handleDelete = useCallback(() => {
-    if (!selectedWorkspacePath || !selectedWorkspaceType)
+    if (!effectiveSelectedPath || !effectiveSelectedType)
       return;
-    setDeleteTarget({ path: selectedWorkspacePath, type: selectedWorkspaceType });
-  }, [selectedWorkspacePath, selectedWorkspaceType]);
+    setDeleteTarget({ path: effectiveSelectedPath, type: effectiveSelectedType });
+  }, [effectiveSelectedPath, effectiveSelectedType]);
 
   const confirmDelete = useCallback(() => {
     if (!deleteTarget)
@@ -771,39 +948,79 @@ function PanelExplorerInner({
       if (node.kind === "dir") {
         const expandId = `dir:${node.path}`;
         const isOpen = expanded.has(expandId);
-        const isSelected = selectedWorkspaceType === "dir" && selectedWorkspacePath === node.path;
+        const isSelected = effectiveSelectedType === "dir" && effectiveSelectedPath === node.path;
         const isDropTarget = dropTargetDir === node.path;
+        const isRenaming = inlineRename?.path === node.path;
         return (
           <div key={`dir:${node.path}`}>
-            <ExplorerRow
-              id={`dir:${node.path}`}
-              label={node.name}
-              secondary={node.children ? `${node.children.length}` : "0"}
-              icon={Folder}
-              isFolder={true}
-              isOpen={isOpen}
-              depth={depth}
-              isSelected={isSelected}
-              isDropTarget={isDropTarget}
-              onToggle={() => toggle(expandId)}
-              onSelect={() => {
-                setSelectedWorkspacePath(node.path);
-                setSelectedWorkspaceType("dir");
-              }}
-              draggable={true}
-              onDragStart={e => handleWorkspaceDragStart(e, node.path, "dir")}
-              onDragEnd={clearWorkspaceDragState}
-              onDragOver={e => handleWorkspaceDragOverDir(e, node.path)}
-              onDrop={e => handleWorkspaceDropOnDir(e, node.path)}
-            />
-            {isOpen && node.children && renderWorkspaceNodes(node.children, depth + 1)}
+            {isRenaming
+              ? (
+                  <InlineRenameRow
+                    type="dir"
+                    depth={depth}
+                    initialName={node.name}
+                    onCommit={handleInlineRenameCommit}
+                    onCancel={handleInlineRenameCancel}
+                  />
+                )
+              : (
+                  <ExplorerRow
+                    id={`dir:${node.path}`}
+                    label={node.name}
+                    secondary={node.children ? `${node.children.length}` : "0"}
+                    icon={Folder}
+                    isFolder={true}
+                    isOpen={isOpen}
+                    depth={depth}
+                    isSelected={isSelected}
+                    isDropTarget={isDropTarget}
+                    onToggle={() => toggle(expandId)}
+                    onSelect={() => {
+                      setSelectedWorkspacePath(node.path);
+                      setSelectedWorkspaceType("dir");
+                    }}
+                    draggable={true}
+                    onDragStart={e => handleWorkspaceDragStart(e, node.path, "dir")}
+                    onDragEnd={clearWorkspaceDragState}
+                    onDragOver={e => handleWorkspaceDragOverDir(e, node.path)}
+                    onDrop={e => handleWorkspaceDropOnDir(e, node.path)}
+                  />
+                )}
+            {isOpen && node.children && (
+              <>
+                {renderWorkspaceNodes(node.children, depth + 1)}
+                {inlineCreate?.parentPath === node.path && (
+                  <InlineCreateRow
+                    type={inlineCreate.type}
+                    depth={depth + 1}
+                    defaultName={inlineCreate.type === "dir" ? "new-folder" : "new-file.tsx"}
+                    onCommit={handleInlineCreateCommit}
+                    onCancel={handleInlineCreateCancel}
+                  />
+                )}
+              </>
+            )}
           </div>
         );
       }
 
-      const isSelected = selectedWorkspaceType === "file" && selectedWorkspacePath === node.path;
+      const isSelected = effectiveSelectedType === "file" && effectiveSelectedPath === node.path;
       const fileDropDir = dirname(node.path);
       const isFileDropTarget = dropTargetDir === fileDropDir;
+      const isNodeReadOnly = node.readOnly === true;
+      const isRenaming = inlineRename?.path === node.path;
+      if (isRenaming) {
+        return (
+          <InlineRenameRow
+            key={`file:${node.path}`}
+            type="file"
+            depth={depth}
+            initialName={node.name}
+            onCommit={handleInlineRenameCommit}
+            onCancel={handleInlineRenameCancel}
+          />
+        );
+      }
       return (
         <ExplorerRow
           key={`file:${node.path}`}
@@ -814,21 +1031,22 @@ function PanelExplorerInner({
           isFolder={false}
           depth={depth}
           isSelected={isSelected || activeFilePath === node.path}
+          readOnly={isNodeReadOnly}
           isDropTarget={isFileDropTarget}
-          draggable={true}
+          draggable={!isNodeReadOnly}
           onSelect={() => {
             setActiveFile(node.path);
             setSelectedWorkspacePath(node.path);
             setSelectedWorkspaceType("file");
           }}
-          onDragStart={e => handleWorkspaceDragStart(e, node.path, "file")}
+          onDragStart={isNodeReadOnly ? undefined : e => handleWorkspaceDragStart(e, node.path, "file")}
           onDragEnd={clearWorkspaceDragState}
           onDragOver={e => handleWorkspaceDragOverDir(e, fileDropDir)}
           onDrop={e => handleWorkspaceDropOnDir(e, fileDropDir)}
         />
       );
     });
-  }, [activeFilePath, clearWorkspaceDragState, dropTargetDir, expanded, handleWorkspaceDragOverDir, handleWorkspaceDragStart, handleWorkspaceDropOnDir, selectedWorkspacePath, selectedWorkspaceType, setActiveFile, toggle]);
+  }, [activeFilePath, clearWorkspaceDragState, dropTargetDir, effectiveSelectedPath, effectiveSelectedType, expanded, handleInlineCreateCancel, handleInlineCreateCommit, handleInlineRenameCancel, handleInlineRenameCommit, handleWorkspaceDragOverDir, handleWorkspaceDragStart, handleWorkspaceDropOnDir, inlineCreate, inlineRename, setActiveFile, toggle]);
 
   return (
     <div
@@ -902,26 +1120,17 @@ function PanelExplorerInner({
           type="button"
           className="rounded-sm p-1 text-(--text-secondary) hover:bg-(--hover-overlay) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-50"
           onClick={handleRename}
-          disabled={!selectedWorkspacePath}
-          title="リネーム"
+          disabled={!effectiveSelectedPath || selectedFileIsReadOnly}
+          title={selectedFileIsReadOnly ? "読み取り専用ファイルはリネームできません" : "リネーム"}
         >
           <Pencil className="size-4" />
         </button>
         <button
           type="button"
-          className="rounded-sm p-1 text-(--text-secondary) hover:bg-(--hover-overlay) hover:text-(--text-primary) disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={handleMove}
-          disabled={!selectedWorkspacePath}
-          title="移動"
-        >
-          <MoveHorizontal className="size-4" />
-        </button>
-        <button
-          type="button"
           className="rounded-sm p-1 text-(--text-secondary) hover:bg-(--hover-overlay) hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
           onClick={handleDelete}
-          disabled={!selectedWorkspacePath}
-          title="削除"
+          disabled={!effectiveSelectedPath || selectedFileIsReadOnly}
+          title={selectedFileIsReadOnly ? "読み取り専用ファイルは削除できません" : "削除"}
         >
           <Trash2 className="size-4" />
         </button>
@@ -935,7 +1144,7 @@ function PanelExplorerInner({
           isFolder={true}
           isOpen={isRootOpen}
           depth={0}
-          isSelected={selectedWorkspaceType === "dir" && selectedWorkspacePath === ""}
+          isSelected={effectiveSelectedType === "dir" && effectiveSelectedPath === ""}
           isDropTarget={dropTargetDir === ""}
           onToggle={() => toggle("root")}
           onSelect={() => {
@@ -949,6 +1158,15 @@ function PanelExplorerInner({
         {isRootOpen && (
           <>
             {renderWorkspaceNodes(workspaceTree, 1)}
+            {inlineCreate?.parentPath === "" && (
+              <InlineCreateRow
+                type={inlineCreate.type}
+                depth={1}
+                defaultName={inlineCreate.type === "dir" ? "new-folder" : "new-file.tsx"}
+                onCommit={handleInlineCreateCommit}
+                onCancel={handleInlineCreateCancel}
+              />
+            )}
           </>
         )}
       </div>

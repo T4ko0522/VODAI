@@ -2,7 +2,7 @@
 
 import type { ComponentType } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { FolderClosed, FolderTree, Info, Music, Settings, Star, Type } from "lucide-react";
+import { FileCode, FolderClosed, Info, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -47,7 +47,7 @@ type NavItemConfig = {
 };
 
 const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
-  { id: "explorer", icon: FolderTree, label: "エクスプローラー", shortcut: "1" },
+  { id: "explorer", icon: FileCode, label: "Explorer", shortcut: "1" },
   { id: "media", icon: FolderClosed, label: "メディア", shortcut: "2" },
   { id: "text", icon: Type, label: "テキスト", shortcut: "3" },
   { id: "audio", icon: Music, label: "オーディオ", shortcut: "4" },

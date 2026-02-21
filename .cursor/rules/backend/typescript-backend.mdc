@@ -1,5 +1,5 @@
 ---
-globs: **/api/**/*.ts
+globs: .ts
 alwaysApply: false
 ---
 

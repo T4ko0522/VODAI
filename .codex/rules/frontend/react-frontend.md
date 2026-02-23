@@ -1,8 +1,3 @@
----
-globs: .tsx,.jsx
-alwaysApply: false
----
-
 - **原則**
     frontend/eslint.config.mjs に準拠したコードのみ生成する。
     **描画・入力・状態管理（UI都合）**に集中する
@@ -83,7 +78,7 @@ alwaysApply: false
     components/ui/* はベンダーとして扱う
     挙動変更したい場合は Wrapper コンポーネントを作る
 
--**Tailwind の書き方**
+- **Tailwind の書き方**
     className は意味のまとまりで整理する（レイアウト/余白/文字/色）
     同じ className の塊を 3 回以上書くなら共通化を検討（早すぎる共通化はNG）
     Variant の統一

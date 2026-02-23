@@ -1,7 +1,3 @@
----
-alwaysApply: true
----
-
 - **このプロジェクトの前提**
     本プロダクトは Remotion × React × LLM による動画編集 SaaS
 

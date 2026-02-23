@@ -1,8 +1,3 @@
----
-globs: .go
-alwaysApply: false
----
-
 - **原則**
     backend/.golangci.yaml に準拠したコードのみ生成する。
     迷ったら「linterが何を怒るか」を優先して設計する。

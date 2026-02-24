@@ -5,7 +5,7 @@ import type * as React from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Ripple } from "@/components/motion/ripple";
 import { OAuthButtons } from "@/components/OAuthButtons";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ function useRedirectTo(): string {
   return r;
 }
 
-export default function SignupPage() {
+function SignupPageContent() {
   const router = useRouter();
   const redirectTo = useRedirectTo();
   const dispatch = useAppDispatch();
@@ -626,5 +626,13 @@ export default function SignupPage() {
             )}
       </div>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupPageContent />
+    </Suspense>
   );
 }

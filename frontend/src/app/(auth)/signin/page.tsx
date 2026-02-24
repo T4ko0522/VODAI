@@ -5,7 +5,7 @@ import type * as React from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Ripple } from "@/components/motion/ripple";
 import { OAuthButtons } from "@/components/OAuthButtons";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { setAuth } from "@/features/auth/authSlice";
 import { useAppDispatch } from "@/store/hooks";
 
-export default function SigninPage() {
+function SigninPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const dispatch = useAppDispatch();
@@ -275,5 +275,13 @@ export default function SigninPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function SigninPage() {
+  return (
+    <Suspense fallback={null}>
+      <SigninPageContent />
+    </Suspense>
   );
 }

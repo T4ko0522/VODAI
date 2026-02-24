@@ -120,11 +120,7 @@ function resolveModulePath(
 // ---------------------------------------------------------------------------
 
 const STYLE_TAG_ATTR = "data-vodai-ws";
-const TAILWIND_SCRIPT_ID = "vodai-tailwind-cdn";
-const TAILWIND_CDN_URLS: Record<number, string> = {
-  3: "https://cdn.tailwindcss.com",
-  4: "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4",
-};
+const PREVIEW_SCOPE_SELECTOR = "[data-vodai-preview-root=\"workspace\"]";
 
 function shortHash(str: string): string {
   let hash = 0;
@@ -141,34 +137,6 @@ function cleanupStyles(): void {
   tags.forEach(tag => tag.remove());
 }
 
-function cleanupTailwindCdn(): void {
-  if (typeof document === "undefined")
-    return;
-  const script = document.getElementById(TAILWIND_SCRIPT_ID);
-  if (script)
-    script.remove();
-  // Tailwind CDN が生成する style タグもクリーンアップ
-  const twStyles = document.querySelectorAll("style[data-tailwind]");
-  twStyles.forEach(tag => tag.remove());
-}
-
-function ensureTailwindCdn(majorVersion: number): void {
-  if (typeof document === "undefined")
-    return;
-  const cdnUrl = TAILWIND_CDN_URLS[majorVersion] ?? TAILWIND_CDN_URLS[4];
-  const existing = document.getElementById(TAILWIND_SCRIPT_ID) as HTMLScriptElement | null;
-  // 既に同じ URL のスクリプトがあればスキップ
-  if (existing && existing.src === cdnUrl)
-    return;
-  // バージョンが変わった場合は差し替え
-  if (existing)
-    existing.remove();
-  const script = document.createElement("script");
-  script.id = TAILWIND_SCRIPT_ID;
-  script.src = cdnUrl;
-  document.head.appendChild(script);
-}
-
 function injectStyle(path: string, css: string): void {
   if (typeof document === "undefined")
     return;
@@ -176,6 +144,189 @@ function injectStyle(path: string, css: string): void {
   style.setAttribute(STYLE_TAG_ATTR, path);
   style.textContent = css;
   document.head.appendChild(style);
+}
+
+function findMatchingBrace(input: string, openIndex: number): number {
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inComment = false;
+
+  for (let i = openIndex; i < input.length; i++) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    if (inComment) {
+      if (ch === "*" && next === "/") {
+        inComment = false;
+        i++;
+      }
+      continue;
+    }
+
+    if (!inSingle && !inDouble && ch === "/" && next === "*") {
+      inComment = true;
+      i++;
+      continue;
+    }
+
+    if (!inDouble && ch === "'") {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (!inSingle && ch === "\"") {
+      inDouble = !inDouble;
+      continue;
+    }
+
+    if (inSingle || inDouble)
+      continue;
+
+    if (ch === "{")
+      depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0)
+        return i;
+    }
+  }
+
+  return -1;
+}
+
+function findNextTopLevelToken(input: string, start: number): { index: number, token: string } | null {
+  let inSingle = false;
+  let inDouble = false;
+  let inComment = false;
+  let parenDepth = 0;
+
+  for (let i = start; i < input.length; i++) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    if (inComment) {
+      if (ch === "*" && next === "/") {
+        inComment = false;
+        i++;
+      }
+      continue;
+    }
+
+    if (!inSingle && !inDouble && ch === "/" && next === "*") {
+      inComment = true;
+      i++;
+      continue;
+    }
+
+    if (!inDouble && ch === "'") {
+      inSingle = !inSingle;
+      continue;
+    }
+    if (!inSingle && ch === "\"") {
+      inDouble = !inDouble;
+      continue;
+    }
+
+    if (inSingle || inDouble)
+      continue;
+
+    if (ch === "(") {
+      parenDepth++;
+      continue;
+    }
+    if (ch === ")" && parenDepth > 0) {
+      parenDepth--;
+      continue;
+    }
+    if (parenDepth > 0)
+      continue;
+
+    if (ch === "{" || ch === ";" || ch === "}") {
+      return { index: i, token: ch };
+    }
+  }
+
+  return null;
+}
+
+function scopeSelector(selector: string): string {
+  const trimmed = selector.trim();
+  if (!trimmed)
+    return trimmed;
+
+  if (/^(:root|html|body|#root)\b/.test(trimmed)) {
+    return trimmed.replace(/^(:root|html|body|#root)\b/, PREVIEW_SCOPE_SELECTOR);
+  }
+
+  if (trimmed.startsWith(PREVIEW_SCOPE_SELECTOR))
+    return trimmed;
+
+  return `${PREVIEW_SCOPE_SELECTOR} ${trimmed}`;
+}
+
+function scopeSelectors(selectorText: string): string {
+  return selectorText
+    .split(",")
+    .map(scopeSelector)
+    .join(", ");
+}
+
+function scopeGlobalCss(css: string): string {
+  let out = "";
+  let i = 0;
+
+  while (i < css.length) {
+    const nextToken = findNextTopLevelToken(css, i);
+    if (!nextToken) {
+      out += css.slice(i);
+      break;
+    }
+
+    if (nextToken.token === ";") {
+      const statement = css.slice(i, nextToken.index + 1);
+      // tailwind の @import は全体へ影響するため無視し、Tailwind CDN 側に任せる
+      if (!/@import/i.test(statement) || !/tailwindcss/i.test(statement)) {
+        out += statement;
+      }
+      i = nextToken.index + 1;
+      continue;
+    }
+
+    if (nextToken.token === "}") {
+      out += "}";
+      i = nextToken.index + 1;
+      continue;
+    }
+
+    const open = nextToken.index;
+    const prelude = css.slice(i, open);
+    const close = findMatchingBrace(css, open);
+    if (close === -1) {
+      out += css.slice(i);
+      break;
+    }
+    const block = css.slice(open + 1, close);
+    const trimmedPrelude = prelude.trimStart();
+
+    if (
+      trimmedPrelude.startsWith("@media")
+      || trimmedPrelude.startsWith("@supports")
+      || trimmedPrelude.startsWith("@container")
+      || trimmedPrelude.startsWith("@layer")
+    ) {
+      out += `${prelude}{${scopeGlobalCss(block)}}`;
+    }
+    else if (trimmedPrelude.startsWith("@")) {
+      out += `${prelude}{${block}}`;
+    }
+    else {
+      out += `${scopeSelectors(prelude)}{${block}}`;
+    }
+
+    i = close + 1;
+  }
+
+  return out;
 }
 
 type CssModuleResult = {
@@ -252,11 +403,11 @@ function executeModules(
       let exports: Record<string, unknown>;
       if (resolved.includes(".module.")) {
         const { scopedCss, classMap } = processCssModules(file.content, resolved);
-        injectStyle(resolved, scopedCss);
+        injectStyle(resolved, scopeGlobalCss(scopedCss));
         exports = { default: classMap, __esModule: true };
       }
       else {
-        injectStyle(resolved, file.content);
+        injectStyle(resolved, scopeGlobalCss(file.content));
         exports = { default: {}, __esModule: true };
       }
       moduleCache.set(resolved, exports);
@@ -294,29 +445,6 @@ function executeModules(
 }
 
 // ---------------------------------------------------------------------------
-// Tailwind version detection
-// ---------------------------------------------------------------------------
-
-/** package.json の tailwindcss バージョンからメジャーバージョンを返す (null = 未使用) */
-function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | null {
-  const pkg = files.get("package.json");
-  if (!pkg)
-    return null;
-  try {
-    const parsed = JSON.parse(pkg.content) as Record<string, unknown>;
-    const deps = parsed.dependencies as Record<string, string> | undefined;
-    if (!deps || !deps.tailwindcss)
-      return null;
-    const clean = deps.tailwindcss.replace(/[\^~>=<\s]/g, "");
-    const major = Number.parseInt(clean.split(".")[0], 10);
-    return Number.isNaN(major) ? null : major;
-  }
-  catch {
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -334,10 +462,8 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
     };
   }
 
-  const twMajor = getTailwindMajorVersion(files);
   const cleanup = () => {
     cleanupStyles();
-    cleanupTailwindCdn();
   };
 
   const externalModules = { ...STATIC_MODULES, ...getInstalledModules() };
@@ -345,14 +471,6 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
   try {
     // Clean up previous styles
     cleanupStyles();
-
-    // Tailwind: バージョンに応じた CDN スクリプトを注入
-    if (twMajor !== null) {
-      ensureTailwindCdn(twMajor);
-    }
-    else {
-      cleanupTailwindCdn();
-    }
 
     // Execute module graph starting from entry point
     const exports = executeModules(ENTRY_POINT, files, externalModules);

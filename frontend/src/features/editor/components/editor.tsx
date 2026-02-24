@@ -2,7 +2,9 @@
 
 import type * as React from "react";
 import type { Marker, MediaItem } from "../types";
+import type { BuildResult } from "../utils/workspace-bundler";
 import type { ChatMessage } from "./editor-chat";
+
 import type { SidebarView } from "./sidebar";
 
 import dynamic from "next/dynamic";
@@ -13,6 +15,7 @@ import { useRafCallback } from "../hooks/use-debounced-callback";
 import { useTimelineState } from "../hooks/use-timeline-state";
 import { useWorkspaceStore } from "../stores/workspace-store";
 import { parseRemotionCodeToTimeline } from "../utils";
+import { buildWorkspace } from "../utils/workspace-bundler";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -137,17 +140,17 @@ export const Editor: React.FC = () => {
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
   const workspaceFiles = useWorkspaceStore(s => s.files);
   const [editorTab, setEditorTab] = useState<"code" | "preview">("preview");
+  const prevActiveFilePathRef = useRef(activeFilePath);
   const lastAppliedRemotionSignatureRef = useRef<string | null>(null);
 
-  // Auto-switch tab when activeFilePath changes
-  useEffect(() => {
-    if (activeFilePath) {
-      setEditorTab("code");
+  // Auto-switch tab when activeFilePath changes (without useEffect + setState)
+  if (prevActiveFilePathRef.current !== activeFilePath) {
+    prevActiveFilePathRef.current = activeFilePath;
+    const nextTab = activeFilePath ? "code" : "preview";
+    if (editorTab !== nextTab) {
+      setEditorTab(nextTab);
     }
-    else {
-      setEditorTab("preview");
-    }
-  }, [activeFilePath]);
+  }
 
   useEffect(() => {
     const fileCandidates: string[] = [];
@@ -191,6 +194,30 @@ export const Editor: React.FC = () => {
       return;
     }
   }, [activeFilePath, fps, setMedia, setTimelineClips, setTracks, workspaceFiles]);
+
+  // In-browser bundler: build workspace code into a live component
+  const [userComponent, setUserComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
+  const cleanupRef = useRef<BuildResult["cleanup"] | null>(null);
+
+  useEffect(() => {
+    if (workspaceFiles.size === 0)
+      return;
+    const timeoutId = setTimeout(() => {
+      cleanupRef.current?.();
+      const result = buildWorkspace(workspaceFiles);
+      cleanupRef.current = result.cleanup;
+      if (result.Component) {
+        setUserComponent(() => result.Component);
+        setBuildError(null);
+      }
+      else {
+        setBuildError(result.error);
+        // Keep last successful component on error
+      }
+    }, 500);
+    return () => clearTimeout(timeoutId);
+  }, [workspaceFiles]);
 
   // UI State
   const [activeView, setActiveView] = useState<SidebarView>("media");
@@ -529,6 +556,8 @@ export const Editor: React.FC = () => {
                       compositionHeight={compositionHeight}
                       fps={fps}
                       durationInFrames={durationInFrames}
+                      userComponent={userComponent}
+                      buildError={buildError}
                     />
                   </PanelErrorBoundary>
                 )}

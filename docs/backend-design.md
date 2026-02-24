@@ -82,7 +82,7 @@
 
 | 現在               | 次にできる状態                               |
 | ---------------- | ------------------------------------- |
-| queued           | running / cancelled                   |
+| queued           | running / cancel_requested            |
 | running          | uploading / failed / dlq / cancel_requested |
 | uploading        | done / failed / dlq                   |
 | cancel_requested | cancelled / failed                    |

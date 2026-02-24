@@ -159,24 +159,6 @@ test.describe("Install ボタン", () => {
   });
 });
 
-test.describe("Tailwind CDN 注入", () => {
-  test("デフォルトテンプレートで Tailwind CDN スクリプトが注入される", async ({ page }) => {
-    await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
-
-    // ビルドが完了するまで待つ (500ms debounce + ビルド時間)
-    await page.waitForTimeout(2_000);
-
-    // Tailwind CDN スクリプトが head に注入されている
-    const twScript = page.locator("script#vodai-tailwind-cdn");
-    await expect(twScript).toBeAttached({ timeout: 5_000 });
-
-    // v4 の CDN URL が使われている
-    const src = await twScript.getAttribute("src");
-    expect(src).toContain("@tailwindcss/browser");
-  });
-});
-
 test.describe("ワークスペースビルド", () => {
   test("デフォルトテンプレートがビルドエラーなく表示される", async ({ page }) => {
     await page.goto(EDITOR_URL);

@@ -33,6 +33,8 @@ export type PreviewPlayerProps = {
   onZoomReset: () => void
   onToggleSafeGuides: () => void
   onToggleCinemaMode: () => void
+  userComponent?: React.ComponentType<Record<string, unknown>> | null
+  buildError?: string | null
 };
 
 /**
@@ -58,6 +60,8 @@ export const PreviewPlayer = memo(({
   onZoomReset,
   onToggleSafeGuides,
   onToggleCinemaMode,
+  userComponent,
+  buildError,
 }: PreviewPlayerProps) => {
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
@@ -193,29 +197,58 @@ export const PreviewPlayer = memo(({
           style={{ transform: `scale(${playerZoom})` }}
         >
           {/* Remotion Player */}
-          <Player
-            ref={playerRef}
-            component={MainComposition}
-            inputProps={playerInputProps}
-            compositionWidth={compositionWidth}
-            compositionHeight={compositionHeight}
-            durationInFrames={Math.max(1, durationInFrames)}
-            fps={fps}
-            style={{ width: "100%", height: "100%" }}
-            controls
-            clickToPlay
-            loop
-            acknowledgeRemotionLicense
-          />
+          {userComponent
+            ? (
+                <Player
+                  ref={playerRef}
+                  component={userComponent}
+                  inputProps={{}}
+                  compositionWidth={compositionWidth}
+                  compositionHeight={compositionHeight}
+                  durationInFrames={Math.max(1, durationInFrames)}
+                  fps={fps}
+                  style={{ width: "100%", height: "100%" }}
+                  controls
+                  clickToPlay
+                  loop
+                  acknowledgeRemotionLicense
+                />
+              )
+            : (
+                <Player
+                  ref={playerRef}
+                  component={MainComposition}
+                  inputProps={playerInputProps}
+                  compositionWidth={compositionWidth}
+                  compositionHeight={compositionHeight}
+                  durationInFrames={Math.max(1, durationInFrames)}
+                  fps={fps}
+                  style={{ width: "100%", height: "100%" }}
+                  controls
+                  clickToPlay
+                  loop
+                  acknowledgeRemotionLicense
+                />
+              )}
 
           {/* Empty state overlay */}
-          {!hasClips && (
+          {!hasClips && !userComponent && (
             <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center text-(--text-tertiary)">
               <VideoIcon className="mb-4 size-16 opacity-20" />
               <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
             </div>
           )}
         </div>
+
+        {/* Build error overlay */}
+        {buildError && (
+          <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">
+            <div className="pointer-events-auto max-h-40 w-full max-w-2xl overflow-auto rounded-lg border border-red-500/30 bg-red-950/90 p-4 backdrop-blur-sm">
+              <p className="mb-1 text-xs font-medium text-red-400">Build Error</p>
+              <pre className="font-mono text-xs whitespace-pre-wrap text-red-300">{buildError}</pre>
+            </div>
+          </div>
+        )}
       </div>
     </TooltipProvider>
   );

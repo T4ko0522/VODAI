@@ -195,7 +195,7 @@ export const PreviewPlayer = memo(({
         <div
           className="relative flex aspect-video max-h-full w-full items-center justify-center overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
           data-vodai-preview-root="workspace"
-          style={{ transform: `scale(${playerZoom})` }}
+          style={{ transform: `scale(${playerZoom})`, background: "#000" }}
         >
           {/* Remotion Player */}
           {userComponent

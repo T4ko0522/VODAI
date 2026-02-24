@@ -1,9 +1,0 @@
-openapi: 3.0.3
-info:
-  title: VODAI API
-  description: 認証は Supabase Auth で行う。この API はアプリ用ユーザーデータ（Prisma 管理）の取得・更新を提供する。
-  version: 1.0.0
-servers:
-  - url: http://localhost:3000/api
-  - url: https://api.example.com/v1
-paths: {}

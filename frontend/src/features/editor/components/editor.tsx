@@ -1,21 +1,23 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker, MediaItem } from "../types";
-import type { BuildResult } from "../utils/workspace-bundler";
-import type { ChatMessage } from "./editor-chat";
+import type { MediaItem } from "../types";
 
-import type { SidebarView } from "./sidebar";
-
+import { Download, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { ASPECT_RATIOS, PLAYBACK_CONSTANTS, UI_CONSTANTS } from "../constants";
-import { useRafCallback } from "../hooks/use-debounced-callback";
-import { useTimelineState } from "../hooks/use-timeline-state";
+import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
+import {
+  useEditorPlayback,
+  useEditorResize,
+  useEditorRuntime,
+  useEditorTab,
+  useEditorUiState,
+  useTimelineState,
+  useWorkspaceRemotionSync,
+} from "../hooks";
 import { useWorkspaceStore } from "../stores/workspace-store";
-import { parseRemotionCodeToTimeline } from "../utils";
-import { buildWorkspace } from "../utils/workspace-bundler";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -41,8 +43,6 @@ const CodeEditor = dynamic(
 
 export const Editor: React.FC = () => {
   const [defaultDuration, setDefaultDuration] = useState(5);
-
-  // Timeline composition state via useTimelineState hook
   const timeline = useTimelineState({});
   const {
     media,
@@ -76,23 +76,62 @@ export const Editor: React.FC = () => {
     handleOverwriteClips,
   } = timeline;
 
-  // Remotion composition config
+  const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
+  const workspaceFiles = useWorkspaceStore(s => s.files);
+  const { editorTab, setEditorTab } = useEditorTab(activeFilePath);
   const fps = PLAYBACK_CONSTANTS.DEFAULT_FPS;
-  const aspectRatio = ASPECT_RATIOS[0]; // 16:9 default
+  const effectiveDuration = Math.max(timelineDuration, defaultDuration);
+  const { currentTime, isPlaying, setCurrentTime, setIsPlaying, handleSeek } = useEditorPlayback(effectiveDuration);
+
+  const {
+    activeView,
+    isPanelOpen,
+    setIsPanelOpen,
+    playerZoom,
+    setPlayerZoom,
+    isCinemaMode,
+    setIsCinemaMode,
+    isShortcutsOpen,
+    setIsShortcutsOpen,
+    isSafeGuidesVisible,
+    setIsSafeGuidesVisible,
+    isLooping,
+    setIsLooping,
+    selectedTextPresetId,
+    setSelectedTextPresetId,
+    chatMessages,
+    markers,
+    showAddMarkerDialog,
+    setShowAddMarkerDialog,
+    handleViewChange,
+    handleTogglePanel,
+    handleSendChatMessage,
+    handleAddMarker,
+    handleMarkerClick,
+    handleMarkerDelete,
+    handleMarkerUpdate,
+  } = useEditorUiState({ onSeek: handleSeek });
+  const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
+  const { userComponent, buildError, isInstalling, handleInstallDeps } = useEditorRuntime(workspaceFiles);
+
+  const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
   const compositionHeight = aspectRatio.height;
-  const effectiveDuration = Math.max(timelineDuration, defaultDuration);
   const durationInFrames = Math.max(1, Math.round(effectiveDuration * fps));
+  const resetCurrentTime = useCallback(() => {
+    setCurrentTime(0);
+  }, [setCurrentTime]);
 
-  // Simple playback state (no actual playback engine)
-  const [currentTime, setCurrentTime] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  useWorkspaceRemotionSync({
+    activeFilePath,
+    workspaceFiles,
+    fps,
+    setMedia,
+    setTracks,
+    setTimelineClips,
+    resetCurrentTime,
+  });
 
-  const handleSeek = useCallback((time: number) => {
-    setCurrentTime(Math.max(0, Math.min(time, effectiveDuration)));
-  }, [effectiveDuration]);
-
-  // File import handler for PanelMedia
   const handleImportFile = useCallback((file: File) => {
     const url = URL.createObjectURL(file);
     const type: MediaItem["type"] = file.type.startsWith("video/")
@@ -136,236 +175,9 @@ export const Editor: React.FC = () => {
     }
   }, [setMedia]);
 
-  // Workspace / Code Editor tab state
-  const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
-  const workspaceFiles = useWorkspaceStore(s => s.files);
-  const [editorTab, setEditorTab] = useState<"code" | "preview">("preview");
-  const prevActiveFilePathRef = useRef(activeFilePath);
-  const lastAppliedRemotionSignatureRef = useRef<string | null>(null);
-
-  // Auto-switch tab when activeFilePath changes (without useEffect + setState)
-  if (prevActiveFilePathRef.current !== activeFilePath) {
-    prevActiveFilePathRef.current = activeFilePath;
-    const nextTab = activeFilePath ? "code" : "preview";
-    if (editorTab !== nextTab) {
-      setEditorTab(nextTab);
-    }
-  }
-
-  useEffect(() => {
-    const fileCandidates: string[] = [];
-    if (activeFilePath) {
-      fileCandidates.push(activeFilePath);
-    }
-    fileCandidates.push("src/Composition.tsx");
-    for (const path of workspaceFiles.keys()) {
-      if (path.startsWith("src/") && (path.endsWith(".tsx") || path.endsWith(".jsx"))) {
-        if (!fileCandidates.includes(path)) {
-          fileCandidates.push(path);
-        }
-      }
-    }
-
-    for (const path of fileCandidates) {
-      const file = workspaceFiles.get(path);
-      if (!file?.content)
-        continue;
-      if (!file.content.includes("remotion"))
-        continue;
-
-      const parsed = parseRemotionCodeToTimeline(file.content, fps);
-      if (!parsed)
-        continue;
-
-      const signature = JSON.stringify({
-        file: path,
-        media: parsed.media.map(m => `${m.type}:${m.url}:${m.duration}`),
-        clips: parsed.clips.map(c => `${c.trackId}:${c.start}:${c.duration}:${c.offset}:${c.mediaId}`),
-      });
-      if (lastAppliedRemotionSignatureRef.current === signature) {
-        return;
-      }
-
-      lastAppliedRemotionSignatureRef.current = signature;
-      setMedia(parsed.media);
-      setTracks(parsed.tracks);
-      setTimelineClips(parsed.clips);
-      setCurrentTime(0);
-      return;
-    }
-  }, [activeFilePath, fps, setMedia, setTimelineClips, setTracks, workspaceFiles]);
-
-  // In-browser bundler: build workspace code into a live component
-  const [userComponent, setUserComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
-  const [buildError, setBuildError] = useState<string | null>(null);
-  const cleanupRef = useRef<BuildResult["cleanup"] | null>(null);
-
-  useEffect(() => {
-    if (workspaceFiles.size === 0)
-      return;
-    const timeoutId = setTimeout(() => {
-      cleanupRef.current?.();
-      const result = buildWorkspace(workspaceFiles);
-      cleanupRef.current = result.cleanup;
-      if (result.Component) {
-        setUserComponent(() => result.Component);
-        setBuildError(null);
-      }
-      else {
-        setBuildError(result.error);
-        // Keep last successful component on error
-      }
-    }, 500);
-    return () => clearTimeout(timeoutId);
-  }, [workspaceFiles]);
-
-  // UI State
-  const [activeView, setActiveView] = useState<SidebarView>("media");
-  const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const [playerZoom, setPlayerZoom] = useState(1);
-  const [isCinemaMode, setIsCinemaMode] = useState(false);
-  const [timelineHeight, setTimelineHeight] = useState<number>(UI_CONSTANTS.TIMELINE_DEFAULT_HEIGHT);
-  const [isResizingTimeline, setIsResizingTimeline] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState<number>(UI_CONSTANTS.SIDEBAR_DEFAULT_WIDTH);
-  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [isSafeGuidesVisible, setIsSafeGuidesVisible] = useState(false);
-  const [isLooping, setIsLooping] = useState(false);
-  const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatPanelWidth, setChatPanelWidth] = useState<number>(UI_CONSTANTS.CHAT_PANEL_DEFAULT_WIDTH);
-  const [isResizingChat, setIsResizingChat] = useState(false);
-
-  // Markers state
-  const [markers, setMarkers] = useState<Marker[]>([]);
-  const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
-
-  const resizeRef = useRef<{ startY: number, startHeight: number } | null>(null);
-  const sidebarResizeRef = useRef<{ startX: number, startWidth: number } | null>(null);
-  const chatResizeRef = useRef<{ startX: number, startWidth: number } | null>(null);
-
-  const handleSendChatMessage = useCallback((content: string) => {
-    setChatMessages(prev => [
-      ...prev,
-      { id: `user-${Date.now()}`, role: "user", content },
-    ]);
-    // TODO: ここで LLM API を呼び、応答を assistant として追加する
-  }, []);
-
-  const handleTimelineResize = useRafCallback((e: MouseEvent) => {
-    if (resizeRef.current) {
-      const deltaY = resizeRef.current.startY - e.clientY;
-      const maxH = typeof window !== "undefined" ? window.innerHeight - 300 : UI_CONSTANTS.TIMELINE_MAX_HEIGHT;
-      const newHeight = Math.max(
-        UI_CONSTANTS.TIMELINE_MIN_HEIGHT,
-        Math.min(maxH, resizeRef.current.startHeight + deltaY),
-      );
-      setTimelineHeight(newHeight);
-    }
-  });
-
-  const handleSidebarResize = useRafCallback((e: MouseEvent) => {
-    if (sidebarResizeRef.current) {
-      const deltaX = e.clientX - sidebarResizeRef.current.startX;
-      const proposedWidth = sidebarResizeRef.current.startWidth + deltaX;
-      if (proposedWidth < 150) {
-        setIsPanelOpen(false);
-        setIsResizingSidebar(false);
-      }
-      else {
-        const newWidth = Math.max(
-          UI_CONSTANTS.SIDEBAR_MIN_WIDTH,
-          Math.min(UI_CONSTANTS.SIDEBAR_MAX_WIDTH, proposedWidth),
-        );
-        setSidebarWidth(newWidth);
-      }
-    }
-  });
-
-  const handleChatResize = useRafCallback((e: MouseEvent) => {
-    if (chatResizeRef.current) {
-      const deltaX = chatResizeRef.current.startX - e.clientX;
-      const proposedWidth = chatResizeRef.current.startWidth + deltaX;
-      const newWidth = Math.max(
-        UI_CONSTANTS.CHAT_PANEL_MIN_WIDTH,
-        Math.min(UI_CONSTANTS.CHAT_PANEL_MAX_WIDTH, proposedWidth),
-      );
-      setChatPanelWidth(newWidth);
-    }
-  });
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (isResizingTimeline) {
-        handleTimelineResize(e);
-      }
-      if (isResizingSidebar) {
-        handleSidebarResize(e);
-      }
-      if (isResizingChat) {
-        handleChatResize(e);
-      }
-    };
-    const handleMouseUp = () => {
-      setIsResizingTimeline(false);
-      setIsResizingSidebar(false);
-      setIsResizingChat(false);
-      resizeRef.current = null;
-      sidebarResizeRef.current = null;
-      chatResizeRef.current = null;
-      document.body.style.cursor = "default";
-    };
-
-    if (isResizingTimeline || isResizingSidebar || isResizingChat) {
-      document.body.style.cursor = isResizingTimeline ? "ns-resize" : "ew-resize";
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      return () => {
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-        document.body.style.cursor = "default";
-      };
-    }
-  }, [isResizingTimeline, isResizingSidebar, isResizingChat, handleTimelineResize, handleSidebarResize, handleChatResize]);
-
   const handleZoomToFit = useCallback(() => {
     setZoomLevel(40);
   }, [setZoomLevel]);
-
-  // View change handler
-  const handleViewChange = useCallback((view: SidebarView) => {
-    setActiveView(view);
-    setIsPanelOpen(true);
-  }, []);
-
-  const handleTogglePanel = useCallback(() => {
-    setIsPanelOpen(p => !p);
-  }, []);
-
-  const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {
-    const newMarker: Marker = {
-      ...marker,
-      id: `marker-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-    };
-    setMarkers(prev => [...prev, newMarker].sort((a, b) => a.time - b.time));
-  }, []);
-
-  const handleMarkerClick = useCallback(
-    (marker: Marker) => {
-      handleSeek(marker.time);
-    },
-    [handleSeek],
-  );
-
-  const handleMarkerDelete = useCallback((markerId: string) => {
-    setMarkers(prev => prev.filter(m => m.id !== markerId));
-  }, []);
-
-  const handleMarkerUpdate = useCallback((markerId: string, changes: Partial<Marker>) => {
-    setMarkers(prev =>
-      prev.map(m => (m.id === markerId ? { ...m, ...changes } : m)).sort((a, b) => a.time - b.time),
-    );
-  }, []);
 
   return (
     <SidebarProvider
@@ -403,10 +215,7 @@ export const Editor: React.FC = () => {
                 isPanelOpen={isPanelOpen}
                 isCinemaMode={isCinemaMode}
                 sidebarWidth={sidebarWidth}
-                onResizeStart={(e) => {
-                  setIsResizingSidebar(true);
-                  sidebarResizeRef.current = { startX: e.clientX, startWidth: sidebarWidth };
-                }}
+                onResizeStart={e => startSidebarResize(e.clientX)}
               >
                 {/* Sidebar panel */}
                 {isPanelOpen && !isCinemaMode && (
@@ -524,6 +333,19 @@ export const Editor: React.FC = () => {
                     >
                       プレビュー
                     </button>
+                    <div className="ml-auto flex items-center pr-2">
+                      <button
+                        type="button"
+                        onClick={handleInstallDeps}
+                        disabled={isInstalling}
+                        className="flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[11px] font-medium text-(--text-secondary) transition-colors hover:bg-neutral-800 hover:text-(--text-primary) disabled:opacity-50"
+                      >
+                        {isInstalling
+                          ? <Loader2 className="size-3.5 animate-spin" />
+                          : <Download className="size-3.5" />}
+                        {isInstalling ? "Installing..." : "Install"}
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -572,10 +394,7 @@ export const Editor: React.FC = () => {
                       {/* Resize handle */}
                       <div
                         className="group absolute inset-x-0 top-0 z-20 h-1.5 cursor-n-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
-                        onMouseDown={(e) => {
-                          setIsResizingTimeline(true);
-                          resizeRef.current = { startY: e.clientY, startHeight: timelineHeight };
-                        }}
+                        onMouseDown={e => startTimelineResize(e.clientY)}
 
                       >
                         <div className="absolute inset-x-0 top-0 h-px group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
@@ -634,10 +453,7 @@ export const Editor: React.FC = () => {
                     aria-orientation="vertical"
                     aria-label="チャットパネル幅を変更"
                     className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
-                    onMouseDown={(e) => {
-                      setIsResizingChat(true);
-                      chatResizeRef.current = { startX: e.clientX, startWidth: chatPanelWidth };
-                    }}
+                    onMouseDown={e => startChatResize(e.clientX)}
                   >
                     <div className="absolute inset-y-0 left-0 w-px bg-(--border-default) group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
                   </div>

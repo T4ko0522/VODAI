@@ -2,6 +2,8 @@
 
 database-design.md / product-design.md / backend-design.md に基づく推奨実装順序。依存関係を考慮し、段階的に機能を構築する。
 
+**最終同期**: 2026-02-24（コードベース現状に合わせてチェックリストを更新）
+
 ---
 
 ## Phase 1: 基盤インフラ
@@ -94,8 +96,8 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 ## Phase 4: Remotion統合（クライアント）
 
 ### 4.1 Remotion セットアップ
-- [ ] Remotion パッケージ導入
-- [ ] 基本 Composition 作成
+- [x] Remotion パッケージ導入（`remotion`, `@remotion/player`）
+- [x] 基本 Composition 作成（MainComposition、ワークスペーステンプレートの Composition）
 
 ### 4.2 DBスキーマ（編集関連）
 - [x] code_artifacts テーブル作成（Phase 1.5で完了）
@@ -104,8 +106,9 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 
 ### 4.3 プレビュー機能
 - [x] 編集画面 UI レイアウト（エディタ全体: サイドバー、パネル、プレビュー、タイムライン、ステータスバー、チャット）
-- [ ] Remotion Player 統合（プレビューコンテナは準備済み、Remotion未接続）
-- [ ] 素材読み込み・表示（MinIO署名URL経由）
+- [x] Remotion Player 統合（PreviewPlayer で Player 使用、userComponent または MainComposition を描画）
+- [x] ワークスペースコードのインブラウザバンドル（`workspace-bundler.ts`：Sucrase + カスタムモジュール、buildWorkspace → userComponent、デバウンスビルド・エラー表示）
+- [x] 素材読み込み・表示（MainComposition → ClipSequence で mediaMap 経由、MinIO 署名URL想定）
 
 ### 4.4 プリセット機能
 - [x] テキストプリセット定義（タイトル/キャプション/字幕/クレジット + Google Fonts 17書体）
@@ -271,9 +274,9 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 ## Phase 10: コードエディタ
 
 ### 10.1 エディタ統合
-- [ ] Monaco Editor 等の統合
-- [ ] シンタックスハイライト（TSX対応）
-- [ ] 手動編集 → 即時プレビュー反映
+- [x] Monaco Editor 統合（`@monaco-editor/react`、code-editor.tsx）
+- [x] シンタックスハイライト（TSX 対応）
+- [x] 手動編集 → 即時プレビュー反映（workspace-bundler によるライブビルド、500ms デバウンス）
 
 ### 10.2 差分表示・適用
 - [ ] AI生成コードの差分表示（parent_id 参照）
@@ -281,10 +284,10 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 - [ ] code_artifacts への保存（kind: manual）
 
 ### 10.3 バンドル管理
-- [ ] object_key_bundle へのアップロード（MinIO）
+- [ ] object_key_bundle へのアップロード（MinIO）※ 現状はインブラウザバンドルのみ
 - [ ] sha256/etag によるバージョン管理
 
-**成果物**: Reactコードを直接編集できるエディタ
+**成果物**: Reactコードを直接編集できるエディタ（編集・ライブプレビューは実装済み）
 
 ---
 
@@ -343,6 +346,8 @@ Phase 3 (CRUD) ←──────────────────┐
     ↓                              │
 Phase 4 (Remotion) ───→ Phase 10 (エディタ)
     │   └─ code_artifacts, edit_plans テーブル（完了）
+    │   └─ Remotion Player・インブラウザバンドル・ライブプレビュー（完了）
+    │   └─ Monaco・即時プレビュー反映（完了）
     ↓
 Phase 5 (Go 制御面) ※詳細は go-implementation-order.md
     │   └─ render_jobs, render_outputs テーブル（完了）

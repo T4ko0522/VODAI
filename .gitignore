@@ -33,6 +33,9 @@ frontend/.next/
 *.tsbuildinfo
 next-env.d.ts
 frontend/src/generated/
+frontend/e2e/.auth/
+frontend/playwright-report/
+frontend/test-results/
 
 # worker
 worker/.venv/

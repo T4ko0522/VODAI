@@ -1,11 +1,19 @@
 import type { WorkspaceFile } from "../stores/workspace-store";
 
+import * as RemotionCaptions from "@remotion/captions";
+import * as RemotionGoogleFonts from "@remotion/google-fonts";
+import * as RemotionMediaUtils from "@remotion/media-utils";
+import * as RemotionMotionBlur from "@remotion/motion-blur";
 import * as RemotionPlayer from "@remotion/player";
+import * as RemotionThree from "@remotion/three";
+import * as RemotionTransitions from "@remotion/transitions";
 import * as React from "react";
 import * as jsxDevRuntime from "react/jsx-dev-runtime";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as Remotion from "remotion";
 import { transform } from "sucrase";
+
+import { getInstalledModules } from "./cdn-module-loader";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -21,12 +29,19 @@ export type BuildResult = {
 // External module registry
 // ---------------------------------------------------------------------------
 
-const EXTERNAL_MODULES: Record<string, Record<string, unknown>> = {
+const STATIC_MODULES: Record<string, Record<string, unknown>> = {
   "react": React as unknown as Record<string, unknown>,
   "react/jsx-runtime": jsxRuntime as unknown as Record<string, unknown>,
   "react/jsx-dev-runtime": jsxDevRuntime as unknown as Record<string, unknown>,
   "remotion": Remotion as unknown as Record<string, unknown>,
   "@remotion/player": RemotionPlayer as unknown as Record<string, unknown>,
+  "@remotion/three": RemotionThree as unknown as Record<string, unknown>,
+  "@remotion/motion-blur": RemotionMotionBlur as unknown as Record<string, unknown>,
+  "@remotion/transitions": RemotionTransitions as unknown as Record<string, unknown>,
+  "@remotion/captions": RemotionCaptions as unknown as Record<string, unknown>,
+  "@remotion/media-utils": RemotionMediaUtils as unknown as Record<string, unknown>,
+  "@remotion/google-fonts": RemotionGoogleFonts as unknown as Record<string, unknown>,
+  "tailwindcss": {} as Record<string, unknown>,
 };
 
 // ---------------------------------------------------------------------------
@@ -68,10 +83,11 @@ function resolveModulePath(
   specifier: string,
   importerPath: string,
   files: Map<string, WorkspaceFile>,
+  externalModules: Record<string, Record<string, unknown>>,
 ): string | null {
   // Bare specifier → external modules
   if (!specifier.startsWith(".") && !specifier.startsWith("/")) {
-    return EXTERNAL_MODULES[specifier] ? specifier : null;
+    return externalModules[specifier] ? specifier : null;
   }
 
   // Relative path resolution
@@ -104,6 +120,11 @@ function resolveModulePath(
 // ---------------------------------------------------------------------------
 
 const STYLE_TAG_ATTR = "data-vodai-ws";
+const TAILWIND_SCRIPT_ID = "vodai-tailwind-cdn";
+const TAILWIND_CDN_URLS: Record<number, string> = {
+  3: "https://cdn.tailwindcss.com",
+  4: "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4",
+};
 
 function shortHash(str: string): string {
   let hash = 0;
@@ -118,6 +139,34 @@ function cleanupStyles(): void {
     return;
   const tags = document.querySelectorAll(`style[${STYLE_TAG_ATTR}]`);
   tags.forEach(tag => tag.remove());
+}
+
+function cleanupTailwindCdn(): void {
+  if (typeof document === "undefined")
+    return;
+  const script = document.getElementById(TAILWIND_SCRIPT_ID);
+  if (script)
+    script.remove();
+  // Tailwind CDN が生成する style タグもクリーンアップ
+  const twStyles = document.querySelectorAll("style[data-tailwind]");
+  twStyles.forEach(tag => tag.remove());
+}
+
+function ensureTailwindCdn(majorVersion: number): void {
+  if (typeof document === "undefined")
+    return;
+  const cdnUrl = TAILWIND_CDN_URLS[majorVersion] ?? TAILWIND_CDN_URLS[4];
+  const existing = document.getElementById(TAILWIND_SCRIPT_ID) as HTMLScriptElement | null;
+  // 既に同じ URL のスクリプトがあればスキップ
+  if (existing && existing.src === cdnUrl)
+    return;
+  // バージョンが変わった場合は差し替え
+  if (existing)
+    existing.remove();
+  const script = document.createElement("script");
+  script.id = TAILWIND_SCRIPT_ID;
+  script.src = cdnUrl;
+  document.head.appendChild(script);
 }
 
 function injectStyle(path: string, css: string): void {
@@ -168,23 +217,24 @@ function transpileModule(code: string, filePath: string): string {
 function executeModules(
   entryPath: string,
   files: Map<string, WorkspaceFile>,
+  externalModules: Record<string, Record<string, unknown>>,
 ): Record<string, unknown> {
   const moduleCache = new Map<string, Record<string, unknown>>();
 
   function localRequire(specifier: string, importerPath: string): Record<string, unknown> {
     // External module
-    if (EXTERNAL_MODULES[specifier]) {
-      return EXTERNAL_MODULES[specifier];
+    if (externalModules[specifier]) {
+      return externalModules[specifier];
     }
 
-    const resolved = resolveModulePath(specifier, importerPath, files);
+    const resolved = resolveModulePath(specifier, importerPath, files, externalModules);
     if (!resolved) {
       throw new Error(`Module not found: "${specifier}" (imported from ${importerPath})`);
     }
 
     // External module (resolved via path)
-    if (EXTERNAL_MODULES[resolved]) {
-      return EXTERNAL_MODULES[resolved];
+    if (externalModules[resolved]) {
+      return externalModules[resolved];
     }
 
     // Check cache
@@ -244,6 +294,29 @@ function executeModules(
 }
 
 // ---------------------------------------------------------------------------
+// Tailwind version detection
+// ---------------------------------------------------------------------------
+
+/** package.json の tailwindcss バージョンからメジャーバージョンを返す (null = 未使用) */
+function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | null {
+  const pkg = files.get("package.json");
+  if (!pkg)
+    return null;
+  try {
+    const parsed = JSON.parse(pkg.content) as Record<string, unknown>;
+    const deps = parsed.dependencies as Record<string, string> | undefined;
+    if (!deps || !deps.tailwindcss)
+      return null;
+    const clean = deps.tailwindcss.replace(/[\^~>=<\s]/g, "");
+    const major = Number.parseInt(clean.split(".")[0], 10);
+    return Number.isNaN(major) ? null : major;
+  }
+  catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -261,12 +334,28 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
     };
   }
 
+  const twMajor = getTailwindMajorVersion(files);
+  const cleanup = () => {
+    cleanupStyles();
+    cleanupTailwindCdn();
+  };
+
+  const externalModules = { ...STATIC_MODULES, ...getInstalledModules() };
+
   try {
     // Clean up previous styles
     cleanupStyles();
 
+    // Tailwind: バージョンに応じた CDN スクリプトを注入
+    if (twMajor !== null) {
+      ensureTailwindCdn(twMajor);
+    }
+    else {
+      cleanupTailwindCdn();
+    }
+
     // Execute module graph starting from entry point
-    const exports = executeModules(ENTRY_POINT, files);
+    const exports = executeModules(ENTRY_POINT, files, externalModules);
 
     // Find the component: named export "Composition" or default export
     const Component = (
@@ -278,21 +367,21 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
       return {
         Component: null,
         error: `No "Composition" or default export found in ${ENTRY_POINT}`,
-        cleanup: cleanupStyles,
+        cleanup,
       };
     }
 
     return {
       Component,
       error: null,
-      cleanup: cleanupStyles,
+      cleanup,
     };
   }
   catch (err) {
     return {
       Component: null,
       error: err instanceof Error ? err.message : String(err),
-      cleanup: cleanupStyles,
+      cleanup,
     };
   }
 }

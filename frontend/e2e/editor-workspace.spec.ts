@@ -9,7 +9,7 @@ import { expect, test } from "@playwright/test";
  * - projectId は任意のダミー値で OK（エディタ UI はクライアント側で完結）
  */
 
-const EDITOR_URL = "/editor/test-project";
+const EDITOR_URL = "/editor/aed8dd7a-6147-4364-a85e-d872f26fcad4";
 
 test.describe("エディタ画面の表示", () => {
   test("エディタが正常にロードされる", async ({ page }) => {

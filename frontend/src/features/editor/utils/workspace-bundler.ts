@@ -137,6 +137,133 @@ function cleanupStyles(): void {
   tags.forEach(tag => tag.remove());
 }
 
+// ---------------------------------------------------------------------------
+// Tailwind Browser (@tailwindcss/browser) integration
+// ---------------------------------------------------------------------------
+
+let twCleanup: (() => void) | null = null;
+let twActiveVersion: number | null = null;
+
+function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | null {
+  const pkgFile = files.get("package.json");
+  if (!pkgFile) return null;
+
+  try {
+    const pkg = JSON.parse(pkgFile.content) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    };
+    const version = pkg.dependencies?.tailwindcss ?? pkg.devDependencies?.tailwindcss;
+    if (!version) return null;
+
+    const match = version.match(/(\d+)/);
+    return match ? parseInt(match[1], 10) : null;
+  }
+  catch {
+    return null;
+  }
+}
+
+function setupTailwindBrowser(majorVersion: number): void {
+  if (typeof document === "undefined") return;
+
+  // Idempotent: same version already active
+  if (twActiveVersion === majorVersion && twCleanup) return;
+
+  // Version changed — clean up old setup first
+  if (twCleanup) {
+    cleanupTailwindBrowser();
+  }
+
+  // 1. Create scoped output <style>
+  const scopedStyle = document.createElement("style");
+  scopedStyle.setAttribute(STYLE_TAG_ATTR, "tailwind");
+  document.head.appendChild(scopedStyle);
+
+  // 2. Create input <style type="text/tailwindcss">
+  const inputStyle = document.createElement("style");
+  inputStyle.setAttribute("type", "text/tailwindcss");
+  inputStyle.setAttribute(STYLE_TAG_ATTR, "tailwind-input");
+  inputStyle.textContent = '@import "tailwindcss";';
+  document.head.appendChild(inputStyle);
+
+  // 3. Set up MutationObserver to intercept @tailwindcss/browser output
+  const observer = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (
+          node instanceof HTMLStyleElement
+          && !node.hasAttribute(STYLE_TAG_ATTR)
+          && node.sheet
+        ) {
+          // Check if this is a @tailwindcss/browser output (has Tailwind-like rules)
+          const content = node.textContent ?? "";
+          if (content.includes("--tw-") || content.includes("@layer")) {
+            // Hide original output
+            node.media = "not all";
+            // Scope and apply
+            scopedStyle.textContent = scopeGlobalCss(content);
+          }
+        }
+      }
+
+      // Also handle characterData changes on existing style tags
+      if (
+        mutation.type === "characterData"
+        && mutation.target.parentElement instanceof HTMLStyleElement
+      ) {
+        const styleEl = mutation.target.parentElement;
+        if (
+          !styleEl.hasAttribute(STYLE_TAG_ATTR)
+          && (styleEl.textContent?.includes("--tw-") || styleEl.textContent?.includes("@layer"))
+        ) {
+          styleEl.media = "not all";
+          scopedStyle.textContent = scopeGlobalCss(styleEl.textContent ?? "");
+        }
+      }
+    }
+  });
+
+  observer.observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+
+  // 4. Inject @tailwindcss/browser CDN script
+  const script = document.createElement("script");
+  script.setAttribute(STYLE_TAG_ATTR, "tailwind-script");
+  script.src = `https://esm.sh/@tailwindcss/browser@${majorVersion}`;
+  script.type = "module";
+  document.head.appendChild(script);
+
+  // Store cleanup function
+  twActiveVersion = majorVersion;
+  twCleanup = () => {
+    observer.disconnect();
+    scopedStyle.remove();
+    inputStyle.remove();
+    script.remove();
+    // Remove any @tailwindcss/browser output style tags that were hidden
+    document.querySelectorAll("style[media=\"not all\"]").forEach((el) => {
+      if (
+        !el.hasAttribute(STYLE_TAG_ATTR)
+        && (el.textContent?.includes("--tw-") || el.textContent?.includes("@layer"))
+      ) {
+        el.remove();
+      }
+    });
+    twActiveVersion = null;
+    twCleanup = null;
+  };
+}
+
+function cleanupTailwindBrowser(): void {
+  if (twCleanup) {
+    twCleanup();
+  }
+}
+
 function injectStyle(path: string, css: string): void {
   if (typeof document === "undefined")
     return;
@@ -254,8 +381,8 @@ function scopeSelector(selector: string): string {
   if (!trimmed)
     return trimmed;
 
-  if (/^(:root|html|body|#root)\b/.test(trimmed)) {
-    return trimmed.replace(/^(:root|html|body|#root)\b/, PREVIEW_SCOPE_SELECTOR);
+  if (/^(:root|:host|html|body|#root)\b/.test(trimmed)) {
+    return trimmed.replace(/^(:root|:host|html|body|#root)\b/, PREVIEW_SCOPE_SELECTOR);
   }
 
   if (trimmed.startsWith(PREVIEW_SCOPE_SELECTOR))
@@ -271,7 +398,7 @@ function scopeSelectors(selectorText: string): string {
     .join(", ");
 }
 
-function scopeGlobalCss(css: string): string {
+export function scopeGlobalCss(css: string): string {
   let out = "";
   let i = 0;
 
@@ -284,7 +411,7 @@ function scopeGlobalCss(css: string): string {
 
     if (nextToken.token === ";") {
       const statement = css.slice(i, nextToken.index + 1);
-      // tailwind の @import は全体へ影響するため無視し、Tailwind CDN 側に任せる
+      // tailwind の @import は @tailwindcss/browser 側で処理するため無視する
       if (!/@import/i.test(statement) || !/tailwindcss/i.test(statement)) {
         out += statement;
       }
@@ -464,9 +591,19 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
 
   const cleanup = () => {
     cleanupStyles();
+    cleanupTailwindBrowser();
   };
 
   const externalModules = { ...STATIC_MODULES, ...getInstalledModules() };
+
+  // Set up or clean up @tailwindcss/browser based on package.json
+  const twMajor = getTailwindMajorVersion(files);
+  if (twMajor) {
+    setupTailwindBrowser(twMajor);
+  }
+  else {
+    cleanupTailwindBrowser();
+  }
 
   try {
     // Clean up previous styles

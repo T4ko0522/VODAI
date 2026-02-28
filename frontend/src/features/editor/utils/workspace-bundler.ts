@@ -220,11 +220,11 @@ export function stripTailwindDirectives(css: string): string {
   }
 
   for (let i = ranges.length - 1; i >= 0; i--) {
-    result = result.slice(0, ranges[i].start) + `:root {${ranges[i].innerContent}}` + result.slice(ranges[i].end);
+    result = `${result.slice(0, ranges[i].start)}:root {${ranges[i].innerContent}}${result.slice(ranges[i].end)}`;
   }
 
   // Remove @import "tailwindcss" lines
-  result = result.replace(/^@import\s+["']tailwindcss["']\s*;?\s*$/gm, "");
+  result = result.replace(/^@import\s+["']tailwindcss["']\s*(?:;\s*)?$/gm, "");
 
   return result;
 }
@@ -294,7 +294,7 @@ function setupTailwindBrowser(themeCSS: string): void {
         const styleEl = mutation.target.parentElement;
         if (
           !styleEl.hasAttribute(STYLE_TAG_ATTR)
-          && (styleEl.textContent?.includes("--tw-") || styleEl.textContent?.includes("@layer"))
+          && (styleEl.textContent?.includes("--tw-") || styleEl.textContent?.includes("@layer") || styleEl.textContent?.includes("*,::before,::after"))
         ) {
           styleEl.media = "not all";
           scopedStyle.textContent = scopeGlobalCss(styleEl.textContent ?? "");
@@ -320,7 +320,7 @@ function setupTailwindBrowser(themeCSS: string): void {
     document.querySelectorAll("style[media=\"not all\"]").forEach((el) => {
       if (
         !el.hasAttribute(STYLE_TAG_ATTR)
-        && (el.textContent?.includes("--tw-") || el.textContent?.includes("@layer"))
+        && (el.textContent?.includes("--tw-") || el.textContent?.includes("@layer") || el.textContent?.includes("*,::before,::after"))
       ) {
         el.remove();
       }

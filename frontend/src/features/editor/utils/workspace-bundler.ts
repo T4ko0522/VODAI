@@ -19,10 +19,22 @@ import { getInstalledModules } from "./cdn-module-loader";
 // Types
 // ---------------------------------------------------------------------------
 
+export type CollectedStyle = {
+  path: string
+  css: string
+};
+
+export type TailwindConfig = {
+  enabled: boolean
+  themeCSS: string
+  cdnUrl: string
+};
+
 export type BuildResult = {
   Component: React.ComponentType<Record<string, unknown>> | null
   error: string | null
-  cleanup: () => void
+  collectedStyles: CollectedStyle[]
+  tailwindConfig: TailwindConfig
 };
 
 // ---------------------------------------------------------------------------
@@ -119,8 +131,12 @@ function resolveModulePath(
 // CSS processing
 // ---------------------------------------------------------------------------
 
-const STYLE_TAG_ATTR = "data-vodai-ws";
-const PREVIEW_SCOPE_SELECTOR = "[data-vodai-preview-root=\"workspace\"]";
+// Module-level style collector — reset on each build
+let styleCollector: CollectedStyle[] = [];
+
+function collectStyle(path: string, css: string): void {
+  styleCollector.push({ path, css });
+}
 
 function shortHash(str: string): string {
   let hash = 0;
@@ -130,26 +146,9 @@ function shortHash(str: string): string {
   return Math.abs(hash).toString(36).slice(0, 6);
 }
 
-const TAILWIND_MANAGED_VALUES = new Set(["tailwind", "tailwind-input"]);
-
-function cleanupStyles(): void {
-  if (typeof document === "undefined")
-    return;
-  const tags = document.querySelectorAll(`style[${STYLE_TAG_ATTR}]`);
-  tags.forEach((tag) => {
-    const attrValue = tag.getAttribute(STYLE_TAG_ATTR);
-    if (attrValue && TAILWIND_MANAGED_VALUES.has(attrValue))
-      return;
-    tag.remove();
-  });
-}
-
 // ---------------------------------------------------------------------------
-// Tailwind Browser (@tailwindcss/browser) integration
+// Tailwind helpers
 // ---------------------------------------------------------------------------
-
-let twCleanup: (() => void) | null = null;
-let twActiveVersion: number | null = null;
 
 function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | null {
   const pkgFile = files.get("package.json");
@@ -231,122 +230,6 @@ export function stripTailwindDirectives(css: string): string {
   return result;
 }
 
-function setupTailwindBrowser(themeCSS: string): void {
-  if (typeof document === "undefined")
-    return;
-
-  // Idempotent: already active — just update the input style content
-  if (twActiveVersion !== null && twCleanup) {
-    const existing = document.head.querySelector(`style[${STYLE_TAG_ATTR}="tailwind-input"]`);
-    if (existing) {
-      existing.textContent = `@import "tailwindcss";\n${themeCSS}`;
-    }
-    return;
-  }
-
-  // Clean up old setup if any
-  if (twCleanup) {
-    cleanupTailwindBrowser();
-  }
-
-  // 1. Create scoped output <style>
-  const scopedStyle = document.createElement("style");
-  scopedStyle.setAttribute(STYLE_TAG_ATTR, "tailwind");
-  document.head.appendChild(scopedStyle);
-
-  // 2. Create input <style type="text/tailwindcss"> with @import + @theme
-  const inputStyle = document.createElement("style");
-  inputStyle.setAttribute("type", "text/tailwindcss");
-  inputStyle.setAttribute(STYLE_TAG_ATTR, "tailwind-input");
-  inputStyle.textContent = `@import "tailwindcss";\n${themeCSS}`;
-  document.head.appendChild(inputStyle);
-
-  // 3. Inject @tailwindcss/browser CDN script
-  const script = document.createElement("script");
-  script.setAttribute(STYLE_TAG_ATTR, "tailwind-script");
-  script.src = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
-  script.type = "module";
-  document.head.appendChild(script);
-
-  // 4. Set up MutationObserver to intercept Tailwind output
-  const observer = new MutationObserver((mutations) => {
-    for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
-        if (
-          node instanceof HTMLStyleElement
-          && !node.hasAttribute(STYLE_TAG_ATTR)
-          && node.sheet
-        ) {
-          const content = node.textContent ?? "";
-          // Detect Tailwind output
-          if (content.includes("--tw-") || content.includes("@layer") || content.includes("*,::before,::after")) {
-            // Hide original output
-            node.media = "not all";
-            // Scope and apply
-            scopedStyle.textContent = scopeGlobalCss(content);
-          }
-        }
-      }
-
-      // Also handle characterData changes
-      if (
-        mutation.type === "characterData"
-        && mutation.target.parentElement instanceof HTMLStyleElement
-      ) {
-        const styleEl = mutation.target.parentElement;
-        if (
-          !styleEl.hasAttribute(STYLE_TAG_ATTR)
-          && (styleEl.textContent?.includes("--tw-") || styleEl.textContent?.includes("@layer") || styleEl.textContent?.includes("*,::before,::after"))
-        ) {
-          styleEl.media = "not all";
-          scopedStyle.textContent = scopeGlobalCss(styleEl.textContent ?? "");
-        }
-      }
-    }
-  });
-
-  observer.observe(document.head, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
-
-  // Store cleanup function
-  twActiveVersion = 4;
-  twCleanup = () => {
-    observer.disconnect();
-    scopedStyle.remove();
-    inputStyle.remove();
-    script.remove();
-    // Remove any Tailwind output style tags that were hidden
-    document.querySelectorAll("style[media=\"not all\"]").forEach((el) => {
-      if (
-        !el.hasAttribute(STYLE_TAG_ATTR)
-        && (el.textContent?.includes("--tw-") || el.textContent?.includes("@layer") || el.textContent?.includes("*,::before,::after"))
-      ) {
-        el.remove();
-      }
-    });
-    twActiveVersion = null;
-    twCleanup = null;
-  };
-}
-
-function cleanupTailwindBrowser(): void {
-  if (twCleanup) {
-    twCleanup();
-  }
-}
-
-function injectStyle(path: string, css: string): void {
-  if (typeof document === "undefined")
-    return;
-  const style = document.createElement("style");
-  style.setAttribute(STYLE_TAG_ATTR, path);
-  style.textContent = css;
-  document.head.appendChild(style);
-}
-
 function findMatchingBrace(input: string, openIndex: number): number {
   let depth = 0;
   let inSingle = false;
@@ -394,137 +277,6 @@ function findMatchingBrace(input: string, openIndex: number): number {
   }
 
   return -1;
-}
-
-function findNextTopLevelToken(input: string, start: number): { index: number, token: string } | null {
-  let inSingle = false;
-  let inDouble = false;
-  let inComment = false;
-  let parenDepth = 0;
-
-  for (let i = start; i < input.length; i++) {
-    const ch = input[i];
-    const next = input[i + 1];
-
-    if (inComment) {
-      if (ch === "*" && next === "/") {
-        inComment = false;
-        i++;
-      }
-      continue;
-    }
-
-    if (!inSingle && !inDouble && ch === "/" && next === "*") {
-      inComment = true;
-      i++;
-      continue;
-    }
-
-    if (!inDouble && ch === "'") {
-      inSingle = !inSingle;
-      continue;
-    }
-    if (!inSingle && ch === "\"") {
-      inDouble = !inDouble;
-      continue;
-    }
-
-    if (inSingle || inDouble)
-      continue;
-
-    if (ch === "(") {
-      parenDepth++;
-      continue;
-    }
-    if (ch === ")" && parenDepth > 0) {
-      parenDepth--;
-      continue;
-    }
-    if (parenDepth > 0)
-      continue;
-
-    if (ch === "{" || ch === ";" || ch === "}") {
-      return { index: i, token: ch };
-    }
-  }
-
-  return null;
-}
-
-function scopeSelector(selector: string): string {
-  const trimmed = selector.trim();
-  if (!trimmed)
-    return trimmed;
-
-  if (/^(?::root|:host|html|body|#root)\b/.test(trimmed)) {
-    return trimmed.replace(/^(:root|:host|html|body|#root)\b/, PREVIEW_SCOPE_SELECTOR);
-  }
-
-  if (trimmed.startsWith(PREVIEW_SCOPE_SELECTOR))
-    return trimmed;
-
-  return `${PREVIEW_SCOPE_SELECTOR} ${trimmed}`;
-}
-
-function scopeSelectors(selectorText: string): string {
-  return selectorText
-    .split(",")
-    .map(scopeSelector)
-    .join(", ");
-}
-
-export function scopeGlobalCss(css: string): string {
-  let out = "";
-  let i = 0;
-
-  while (i < css.length) {
-    const nextToken = findNextTopLevelToken(css, i);
-    if (!nextToken) {
-      out += css.slice(i);
-      break;
-    }
-
-    if (nextToken.token === ";") {
-      out += css.slice(i, nextToken.index + 1);
-      i = nextToken.index + 1;
-      continue;
-    }
-
-    if (nextToken.token === "}") {
-      out += "}";
-      i = nextToken.index + 1;
-      continue;
-    }
-
-    const open = nextToken.index;
-    const prelude = css.slice(i, open);
-    const close = findMatchingBrace(css, open);
-    if (close === -1) {
-      out += css.slice(i);
-      break;
-    }
-    const block = css.slice(open + 1, close);
-    const trimmedPrelude = prelude.trimStart();
-
-    if (
-      trimmedPrelude.startsWith("@media")
-      || trimmedPrelude.startsWith("@supports")
-      || trimmedPrelude.startsWith("@container")
-      || trimmedPrelude.startsWith("@layer")
-    ) {
-      out += `${prelude}{${scopeGlobalCss(block)}}`;
-    }
-    else if (trimmedPrelude.startsWith("@")) {
-      out += `${prelude}{${block}}`;
-    }
-    else {
-      out += `${scopeSelectors(prelude)}{${block}}`;
-    }
-
-    i = close + 1;
-  }
-
-  return out;
 }
 
 type CssModuleResult = {
@@ -596,18 +348,18 @@ function executeModules(
       throw new Error(`File not found: "${resolved}" (imported from ${importerPath})`);
     }
 
-    // CSS file
+    // CSS file — collect styles instead of injecting into host document
     if (resolved.endsWith(".css")) {
       // Strip @theme / @import "tailwindcss" — handled by Play CDN
       const strippedCss = stripTailwindDirectives(file.content);
       let exports: Record<string, unknown>;
       if (resolved.includes(".module.")) {
         const { scopedCss, classMap } = processCssModules(strippedCss, resolved);
-        injectStyle(resolved, scopeGlobalCss(scopedCss));
+        collectStyle(resolved, scopedCss);
         exports = { default: classMap, __esModule: true };
       }
       else {
-        injectStyle(resolved, scopeGlobalCss(strippedCss));
+        collectStyle(resolved, strippedCss);
         exports = { default: {}, __esModule: true };
       }
       moduleCache.set(resolved, exports);
@@ -649,30 +401,31 @@ function executeModules(
 // ---------------------------------------------------------------------------
 
 const ENTRY_POINT = "src/Composition.tsx";
+const TAILWIND_CDN_URL = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
+
+const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
+  enabled: false,
+  themeCSS: "",
+  cdnUrl: TAILWIND_CDN_URL,
+};
 
 export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
-  const noop = () => {};
-
   // Check entry point exists
   if (!files.has(ENTRY_POINT)) {
     return {
       Component: null,
       error: `Entry point not found: ${ENTRY_POINT}`,
-      cleanup: noop,
+      collectedStyles: [],
+      tailwindConfig: EMPTY_TAILWIND_CONFIG,
     };
   }
 
-  const cleanup = () => {
-    cleanupStyles();
-    cleanupTailwindBrowser();
-  };
-
   const externalModules = { ...STATIC_MODULES, ...getInstalledModules() };
 
-  // Set up or clean up Tailwind CDN based on package.json
+  // Build TailwindConfig based on package.json
+  let tailwindConfig: TailwindConfig = EMPTY_TAILWIND_CONFIG;
   const twMajor = getTailwindMajorVersion(files);
   if (twMajor) {
-    // Collect @theme blocks from all CSS files
     const themeBlocks: string[] = [];
     for (const [path, file] of files) {
       if (path.endsWith(".css")) {
@@ -682,18 +435,23 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
         }
       }
     }
-    setupTailwindBrowser(themeBlocks.join("\n"));
-  }
-  else {
-    cleanupTailwindBrowser();
+    tailwindConfig = {
+      enabled: true,
+      themeCSS: themeBlocks.join("\n"),
+      cdnUrl: TAILWIND_CDN_URL,
+    };
   }
 
   try {
-    // Clean up previous styles
-    cleanupStyles();
+    // Reset style collector for this build
+    styleCollector = [];
 
     // Execute module graph starting from entry point
     const exports = executeModules(ENTRY_POINT, files, externalModules);
+
+    // Capture collected styles
+    const collectedStyles = [...styleCollector];
+    styleCollector = [];
 
     // Find the component: named export "Composition" or default export
     const Component = (
@@ -705,21 +463,28 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
       return {
         Component: null,
         error: `No "Composition" or default export found in ${ENTRY_POINT}`,
-        cleanup,
+        collectedStyles,
+        tailwindConfig,
       };
     }
 
     return {
       Component,
       error: null,
-      cleanup,
+      collectedStyles,
+      tailwindConfig,
     };
   }
   catch (err) {
+    // Capture any styles collected before the error
+    const collectedStyles = [...styleCollector];
+    styleCollector = [];
+
     return {
       Component: null,
       error: err instanceof Error ? err.message : String(err),
-      cleanup,
+      collectedStyles,
+      tailwindConfig,
     };
   }
 }

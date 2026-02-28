@@ -2,9 +2,9 @@
 
 import type * as React from "react";
 import type { WorkspaceFile } from "../stores/workspace-store";
-import type { BuildResult } from "../utils/workspace-bundler";
+import type { CollectedStyle, TailwindConfig } from "../utils/workspace-bundler";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { installDependencies } from "../utils/cdn-module-loader";
 import { buildWorkspace } from "../utils/workspace-bundler";
 
@@ -12,24 +12,23 @@ type UseEditorRuntimeResult = {
   userComponent: React.ComponentType<Record<string, unknown>> | null
   buildError: string | null
   isInstalling: boolean
+  collectedStyles: CollectedStyle[]
+  tailwindConfig: TailwindConfig
   handleInstallDeps: () => Promise<void>
+};
+
+const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
+  enabled: false,
+  themeCSS: "",
+  cdnUrl: "",
 };
 
 export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): UseEditorRuntimeResult {
   const [userComponent, setUserComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [isInstalling, setIsInstalling] = useState(false);
-  const cleanupRef = useRef<BuildResult["cleanup"] | null>(null);
-
-  const applyBuildResult = useCallback((result: BuildResult) => {
-    cleanupRef.current = result.cleanup;
-    if (result.Component) {
-      setUserComponent(() => result.Component);
-      setBuildError(null);
-      return;
-    }
-    setBuildError(result.error);
-  }, []);
+  const [collectedStyles, setCollectedStyles] = useState<CollectedStyle[]>([]);
+  const [tailwindConfig, setTailwindConfig] = useState<TailwindConfig>(EMPTY_TAILWIND_CONFIG);
 
   useEffect(() => {
     if (workspaceFiles.size === 0)
@@ -37,24 +36,26 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
 
     let cancelled = false;
     const timeoutId = setTimeout(() => {
-      cleanupRef.current?.();
       const result = buildWorkspace(workspaceFiles);
       if (cancelled)
         return;
-      applyBuildResult(result);
+
+      setCollectedStyles(result.collectedStyles);
+      setTailwindConfig(result.tailwindConfig);
+
+      if (result.Component) {
+        setUserComponent(() => result.Component);
+        setBuildError(null);
+        return;
+      }
+      setBuildError(result.error);
     }, 500);
 
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [applyBuildResult, workspaceFiles]);
-
-  useEffect(() => {
-    return () => {
-      cleanupRef.current?.();
-    };
-  }, []);
+  }, [workspaceFiles]);
 
   const handleInstallDeps = useCallback(async () => {
     const pkgFile = workspaceFiles.get("package.json");
@@ -66,28 +67,28 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
 
     try {
       const result = await installDependencies(pkgFile.content);
+      const errors: string[] = [];
+
       if (result.fetchErrors.length > 0) {
         const warnings = result.fetchErrors
           .map(e => `${e.name}@${e.version}: ${e.error}`)
           .join("\n");
-        setBuildError(`[Install errors]\n${warnings}`);
+        errors.push(`[Install errors]\n${warnings}`);
       }
 
-      cleanupRef.current?.();
       const buildResult = buildWorkspace(workspaceFiles);
-      cleanupRef.current = buildResult.cleanup;
+
+      setCollectedStyles(buildResult.collectedStyles);
+      setTailwindConfig(buildResult.tailwindConfig);
 
       if (buildResult.Component) {
         setUserComponent(() => buildResult.Component);
-        if (!buildResult.error) {
-          setBuildError(prev => prev ?? null);
-        }
       }
-      else if (buildResult.error) {
-        setBuildError(prev =>
-          prev ? `${prev}\n\n${buildResult.error}` : buildResult.error,
-        );
+      if (buildResult.error) {
+        errors.push(buildResult.error);
       }
+
+      setBuildError(errors.length > 0 ? errors.join("\n\n") : null);
     }
     finally {
       setIsInstalling(false);
@@ -98,6 +99,8 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
     userComponent,
     buildError,
     isInstalling,
+    collectedStyles,
+    tailwindConfig,
     handleInstallDeps,
   };
 }

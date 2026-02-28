@@ -6,6 +6,8 @@ import type { MediaItem } from "../types";
 import { Download, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
 import {
@@ -75,6 +77,7 @@ export const Editor: React.FC = () => {
     handleSelectClips,
     handleZoomChange,
     handleAddToTimeline,
+    isMediaUsedInTimeline,
     handleRemoveMedia,
     handleSplitClip,
     handleDetachAudio,
@@ -187,6 +190,26 @@ export const Editor: React.FC = () => {
     setZoomLevel(40);
   }, [setZoomLevel]);
 
+  const [removeMediaTarget, setRemoveMediaTarget] = useState<MediaItem | null>(null);
+
+  const handleRemoveMediaRequest = useCallback(
+    (item: MediaItem) => {
+      if (isMediaUsedInTimeline(item.id)) {
+        setRemoveMediaTarget(item);
+        return;
+      }
+      handleRemoveMedia(item);
+    },
+    [isMediaUsedInTimeline, handleRemoveMedia],
+  );
+
+  const confirmRemoveMedia = useCallback(() => {
+    if (!removeMediaTarget)
+      return;
+    handleRemoveMedia(removeMediaTarget);
+    setRemoveMediaTarget(null);
+  }, [removeMediaTarget, handleRemoveMedia]);
+
   return (
     <SidebarProvider
       defaultOpen={true}
@@ -237,7 +260,7 @@ export const Editor: React.FC = () => {
                             onSelect={() => {}}
                             onAddToTimeline={handleAddToTimeline}
                             onImport={handleImportFile}
-                            onRemove={handleRemoveMedia}
+                            onRemove={handleRemoveMediaRequest}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -491,6 +514,26 @@ export const Editor: React.FC = () => {
           onAdd={handleAddMarker}
           time={currentTime}
         />
+
+        {/* Remove media confirmation dialog */}
+        <Dialog open={removeMediaTarget != null} onOpenChange={open => !open && setRemoveMediaTarget(null)}>
+          <DialogContent className="border-(--border-default) bg-(--surface-1) sm:max-w-[460px]">
+            <DialogHeader>
+              <DialogTitle>メディアの削除</DialogTitle>
+            </DialogHeader>
+            <p className="py-2 text-sm text-(--text-secondary)">
+              このメディアはタイムラインで使用されています。削除すると関連するクリップも削除されます。続行しますか？
+            </p>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setRemoveMediaTarget(null)}>
+                キャンセル
+              </Button>
+              <Button variant="destructive" onClick={confirmRemoveMedia}>
+                削除
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </SidebarProvider>
   );

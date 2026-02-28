@@ -153,6 +153,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   resetWorkspace: () => {
     const { projectId } = get();
     get().initFromTemplate();
+    set({ hydrationState: "ready" });
     if (projectId) {
       void clearWorkspace(projectId);
     }

@@ -1,3 +1,4 @@
+// Package postgres provides Postgres connection and repository implementations.
 package postgres
 
 import (

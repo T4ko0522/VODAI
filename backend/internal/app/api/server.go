@@ -1,3 +1,4 @@
+// Package api provides HTTP handlers for backend job control endpoints.
 package api
 
 import (

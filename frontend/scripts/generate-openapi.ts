@@ -1,0 +1,770 @@
+/**
+ * OpenAPI 3.1 仕様書生成スクリプト
+ *
+ * Zod スキーマを正本として OpenAPI YAML を自動生成する。
+ * 実行: pnpm generate:openapi (tsx scripts/generate-openapi.ts)
+ */
+
+import { execSync } from "node:child_process";
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  OpenApiGeneratorV31,
+  OpenAPIRegistry,
+} from "@asteasolutions/zod-to-openapi";
+
+import yaml from "js-yaml";
+import z from "zod";
+import { ForgotPasswordRequestSchema, ForgotPasswordResponseSchema } from "../src/app/api/v1/auth/password/forgot/schema";
+
+import { ResetPasswordRequestSchema, ResetPasswordResponseSchema } from "../src/app/api/v1/auth/password/reset/schema";
+import { ResendRequestSchema, ResendResponseSchema } from "../src/app/api/v1/auth/resend/schema";
+import { SessionResponseSchema } from "../src/app/api/v1/auth/session/schema";
+import { SigninRequestSchema, SigninResponseSchema } from "../src/app/api/v1/auth/signin/schema";
+import { SignoutResponseSchema } from "../src/app/api/v1/auth/signout/schema";
+// --- スキーマ import ---
+import { SignupRequestSchema, SignupResponseSchema } from "../src/app/api/v1/auth/signup/schema";
+import { VerifyRequestSchema, VerifyResponseSchema } from "../src/app/api/v1/auth/verify/schema";
+import {
+  PatchProfileRequestSchema,
+  ProfileResponseSchema,
+} from "../src/app/api/v1/profile/schema";
+import {
+  PatchProjectRequestSchema,
+  PostProjectRequestSchema,
+  ProjectResponseSchema,
+  ProjectSchema,
+  ProjectsListQuerySchema,
+  ProjectsListResponseSchema,
+} from "../src/app/api/v1/projects/schema";
+import {
+  SignedUrlRequestSchema,
+  SignedUrlResponseSchema,
+} from "../src/app/api/v1/storage/schema";
+// Zod v4 はファクトリパターンで各スキーマにメソッドをコピーするため、
+// extendZodWithOpenApi はスキーマ生成前に実行する必要がある。
+// 副作用 import を最初に配置して、他の schema import より先に評価させる。
+import "./extend-zod";
+
+// --- ErrorResponse (手動定義: z.custom() + .transform() は自動変換不可) ---
+const ErrorResponseSchema = z.object({
+  code: z.number().int(),
+  status: z.string(),
+  message: z.string(),
+});
+
+// --- Registry ---
+const registry = new OpenAPIRegistry();
+
+// --- セキュリティスキーム ---
+const bearerAuth = registry.registerComponent("securitySchemes", "BearerAuth", {
+  type: "http",
+  scheme: "bearer",
+  bearerFormat: "JWT",
+  description: "Supabase JWT access token",
+});
+
+// --- スキーマ登録 ---
+registry.register("ErrorResponse", ErrorResponseSchema);
+registry.register("SignupRequest", SignupRequestSchema);
+registry.register("SignupResponse", SignupResponseSchema);
+registry.register("SigninRequest", SigninRequestSchema);
+registry.register("SigninResponse", SigninResponseSchema);
+registry.register("VerifyRequest", VerifyRequestSchema);
+registry.register("VerifyResponse", VerifyResponseSchema);
+registry.register("ResendRequest", ResendRequestSchema);
+registry.register("ResendResponse", ResendResponseSchema);
+registry.register("SignoutResponse", SignoutResponseSchema);
+registry.register("SessionResponse", SessionResponseSchema);
+registry.register("ForgotPasswordRequest", ForgotPasswordRequestSchema);
+registry.register("ForgotPasswordResponse", ForgotPasswordResponseSchema);
+registry.register("ResetPasswordRequest", ResetPasswordRequestSchema);
+registry.register("ResetPasswordResponse", ResetPasswordResponseSchema);
+registry.register("Project", ProjectSchema);
+registry.register("ProjectResponse", ProjectResponseSchema);
+registry.register("ProjectsListResponse", ProjectsListResponseSchema);
+registry.register("PostProjectRequest", PostProjectRequestSchema);
+registry.register("PatchProjectRequest", PatchProjectRequestSchema);
+registry.register("ProfileResponse", ProfileResponseSchema);
+registry.register("PatchProfileRequest", PatchProfileRequestSchema);
+registry.register("SignedUrlRequest", SignedUrlRequestSchema);
+registry.register("SignedUrlResponse", SignedUrlResponseSchema);
+
+// --- ヘルパー ---
+function errorResponse(description: string) {
+  return {
+    description,
+    content: {
+      "application/json": {
+        schema: ErrorResponseSchema,
+      },
+    },
+  };
+}
+
+// --- パス登録 ---
+
+// Auth: Signup
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/signup",
+  tags: ["Auth"],
+  summary: "ユーザー登録",
+  description: "メールアドレスとパスワードで新規ユーザーを登録し、OTP をメール送信する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: SignupRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "登録成功（OTP メール送信済み）",
+      content: {
+        "application/json": {
+          schema: SignupResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    409: errorResponse("メールアドレス重複"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Signin
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/signin",
+  tags: ["Auth"],
+  summary: "ログイン",
+  description: "メールアドレスとパスワードで認証し、セッションを発行する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: SigninRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "認証成功",
+      content: {
+        "application/json": {
+          schema: SigninResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("認証失敗"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Verify
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/verify",
+  tags: ["Auth"],
+  summary: "OTP 検証",
+  description: "メール送信された 6 桁 OTP を検証し、ユーザーを確認する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: VerifyRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "検証成功",
+      content: {
+        "application/json": {
+          schema: VerifyResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("OTP が無効"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Resend
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/resend",
+  tags: ["Auth"],
+  summary: "OTP 再送信",
+  description: "メールアドレスに OTP を再送信する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: ResendRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "再送信成功",
+      content: {
+        "application/json": {
+          schema: ResendResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Signout
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/signout",
+  tags: ["Auth"],
+  summary: "ログアウト",
+  description: "認証 Cookie をクリアしてログアウトする",
+  responses: {
+    200: {
+      description: "ログアウト成功",
+      content: {
+        "application/json": {
+          schema: SignoutResponseSchema,
+        },
+      },
+    },
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Session
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/auth/session",
+  tags: ["Auth"],
+  summary: "セッション取得",
+  description: "Cookie のトークンからセッション情報を取得する。access_token が無効な場合は refresh_token でリフレッシュを試行する",
+  responses: {
+    200: {
+      description: "セッション有効",
+      content: {
+        "application/json": {
+          schema: SessionResponseSchema,
+        },
+      },
+    },
+    401: errorResponse("未認証またはセッション期限切れ"),
+  },
+});
+
+// Auth: Password Forgot
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/password/forgot",
+  tags: ["Auth"],
+  summary: "パスワードリセットメール送信",
+  description: "パスワードリセット用のリンクをメールで送信する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: ForgotPasswordRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "メール送信成功",
+      content: {
+        "application/json": {
+          schema: ForgotPasswordResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: Password Reset
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/auth/password/reset",
+  tags: ["Auth"],
+  summary: "パスワードリセット",
+  description: "リセットトークンを使用してパスワードを変更する",
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: ResetPasswordRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "リセット成功",
+      content: {
+        "application/json": {
+          schema: ResetPasswordResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("トークン無効"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: OAuth Google
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/auth/oauth/google",
+  tags: ["Auth - OAuth"],
+  summary: "Google OAuth 開始",
+  description: "Google 認可画面へリダイレクトする（PKCE 対応）",
+  request: {
+    query: z.object({
+      redirect: z.string().optional(),
+    }),
+  },
+  responses: {
+    302: {
+      description: "Google 認可画面へリダイレクト",
+    },
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: OAuth Google Callback
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/auth/oauth/google/callback",
+  tags: ["Auth - OAuth"],
+  summary: "Google OAuth コールバック",
+  description: "Google からの認可コードを受け取り、ユーザー認証を完了する",
+  request: {
+    query: z.object({
+      code: z.string().optional(),
+      state: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
+  responses: {
+    302: {
+      description: "認証完了後にアプリへリダイレクト",
+    },
+    400: errorResponse("State 不一致または認可エラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: OAuth GitHub
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/auth/oauth/github",
+  tags: ["Auth - OAuth"],
+  summary: "GitHub OAuth 開始",
+  description: "GitHub 認可画面へリダイレクトする",
+  request: {
+    query: z.object({
+      redirect: z.string().optional(),
+    }),
+  },
+  responses: {
+    302: {
+      description: "GitHub 認可画面へリダイレクト",
+    },
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Auth: OAuth GitHub Callback
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/auth/oauth/github/callback",
+  tags: ["Auth - OAuth"],
+  summary: "GitHub OAuth コールバック",
+  description: "GitHub からの認可コードを受け取り、ユーザー認証を完了する",
+  request: {
+    query: z.object({
+      code: z.string().optional(),
+      state: z.string().optional(),
+      error: z.string().optional(),
+    }),
+  },
+  responses: {
+    302: {
+      description: "認証完了後にアプリへリダイレクト",
+    },
+    400: errorResponse("State 不一致または認可エラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: List
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/projects",
+  tags: ["Projects"],
+  summary: "プロジェクト一覧取得",
+  description: "カーソルベースのページネーションでプロジェクト一覧を取得する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    query: ProjectsListQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "プロジェクト一覧",
+      content: {
+        "application/json": {
+          schema: ProjectsListResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: Create
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/projects",
+  tags: ["Projects"],
+  summary: "プロジェクト作成",
+  description: "新規プロジェクトを作成する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: PostProjectRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "作成成功",
+      content: {
+        "application/json": {
+          schema: ProjectResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: Get
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/projects/{projectId}",
+  tags: ["Projects"],
+  summary: "プロジェクト詳細取得",
+  description: "プロジェクトの詳細情報を取得する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "プロジェクト詳細",
+      content: {
+        "application/json": {
+          schema: ProjectResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: Update
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/projects/{projectId}",
+  tags: ["Projects"],
+  summary: "プロジェクト更新",
+  description: "プロジェクトの情報を部分更新する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: PatchProjectRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "更新成功",
+      content: {
+        "application/json": {
+          schema: ProjectResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: Delete
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/projects/{projectId}",
+  tags: ["Projects"],
+  summary: "プロジェクト削除",
+  description: "プロジェクトを物理削除する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "削除成功",
+      content: {
+        "application/json": {
+          schema: ProjectResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Projects: Thumbnail Upload
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/projects/{projectId}/thumbnail",
+  tags: ["Projects"],
+  summary: "サムネイルアップロード",
+  description: "プロジェクトのサムネイル画像をアップロードする（JPEG/PNG/WebP/GIF、最大 5MB）",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+    body: {
+      content: {
+        "multipart/form-data": {
+          schema: z.object({
+            thumbnail: z.string().openapi({ type: "string", format: "binary" }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "アップロード成功",
+      content: {
+        "application/json": {
+          schema: ProjectResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("ファイル不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Profile: Update
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/profile",
+  tags: ["Profile"],
+  summary: "プロフィール更新",
+  description: "ユーザー名・表示名を更新する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: PatchProfileRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "更新成功",
+      content: {
+        "application/json": {
+          schema: z.object({ profile: ProfileResponseSchema }),
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Profile: Avatar Upload
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/profile/avatar",
+  tags: ["Profile"],
+  summary: "アバターアップロード",
+  description: "プロフィールアバター画像をアップロードする（JPEG/PNG/WebP、最大 5MB）",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "multipart/form-data": {
+          schema: z.object({
+            avatar: z.string().openapi({ type: "string", format: "binary" }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "アップロード成功",
+      content: {
+        "application/json": {
+          schema: z.object({ profile: ProfileResponseSchema }),
+        },
+      },
+    },
+    400: errorResponse("ファイル不正"),
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Storage: Signed URL
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/storage/signed-url",
+  tags: ["Storage"],
+  summary: "署名付き URL 発行",
+  description: "MinIO の署名付き URL を発行する（GET: ダウンロード、PUT: アップロード）",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: SignedUrlRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "署名付き URL 発行成功",
+      content: {
+        "application/json": {
+          schema: SignedUrlResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    403: errorResponse("アクセス禁止"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// --- ドキュメント生成 ---
+const generator = new OpenApiGeneratorV31(registry.definitions);
+const document = generator.generateDocument({
+  openapi: "3.1.0",
+  info: {
+    title: "VODAI Public API",
+    version: "1.0.0",
+    description: "VODAI 公開 API（Next.js /api/v1）",
+  },
+  servers: [
+    {
+      url: "{baseUrl}",
+      description: "API サーバー",
+      variables: {
+        baseUrl: {
+          default: "http://localhost:3000",
+          description: "API ベース URL",
+        },
+      },
+    },
+  ],
+  tags: [
+    { name: "Auth", description: "認証・セッション管理" },
+    { name: "Auth - OAuth", description: "OAuth プロバイダ連携" },
+    { name: "Projects", description: "プロジェクト CRUD" },
+    { name: "Profile", description: "ユーザープロフィール" },
+    { name: "Storage", description: "ストレージ（署名付き URL）" },
+  ],
+});
+
+// --- 出力 ---
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, "..", "..");
+const OUTPUT_DIR = path.join(ROOT_DIR, "openapi", "public", "v1");
+
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+const yamlStr = yaml.dump(document, {
+  indent: 2,
+  lineWidth: 120,
+  noRefs: true,
+  sortKeys: false,
+});
+const outputPath = path.join(OUTPUT_DIR, "openapi.yaml");
+fs.writeFileSync(outputPath, yamlStr, "utf-8");
+console.log(`Generated: ${outputPath}`);
+
+// --- @redocly/cli split で分割 ---
+try {
+  const splitOutputDir = OUTPUT_DIR;
+  execSync(
+    `npx @redocly/cli split "${outputPath}" --outDir "${splitOutputDir}"`,
+    { cwd: path.join(ROOT_DIR, "frontend"), stdio: "inherit" },
+  );
+  console.log(`Split output: ${splitOutputDir}`);
+}
+catch (error) {
+  console.warn("Warning: @redocly/cli split failed. The single openapi.yaml file is still valid.");
+  console.warn(error instanceof Error ? error.message : String(error));
+}
+
+console.log("OpenAPI generation complete.");

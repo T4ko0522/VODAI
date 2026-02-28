@@ -146,7 +146,8 @@ let twActiveVersion: number | null = null;
 
 function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | null {
   const pkgFile = files.get("package.json");
-  if (!pkgFile) return null;
+  if (!pkgFile)
+    return null;
 
   try {
     const pkg = JSON.parse(pkgFile.content) as {
@@ -154,10 +155,11 @@ function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | nu
       devDependencies?: Record<string, string>
     };
     const version = pkg.dependencies?.tailwindcss ?? pkg.devDependencies?.tailwindcss;
-    if (!version) return null;
+    if (!version)
+      return null;
 
     const match = version.match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : null;
+    return match ? Number.parseInt(match[1], 10) : null;
   }
   catch {
     return null;
@@ -165,10 +167,12 @@ function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | nu
 }
 
 function setupTailwindBrowser(majorVersion: number): void {
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined")
+    return;
 
   // Idempotent: same version already active
-  if (twActiveVersion === majorVersion && twCleanup) return;
+  if (twActiveVersion === majorVersion && twCleanup)
+    return;
 
   // Version changed — clean up old setup first
   if (twCleanup) {
@@ -184,7 +188,7 @@ function setupTailwindBrowser(majorVersion: number): void {
   const inputStyle = document.createElement("style");
   inputStyle.setAttribute("type", "text/tailwindcss");
   inputStyle.setAttribute(STYLE_TAG_ATTR, "tailwind-input");
-  inputStyle.textContent = '@import "tailwindcss";';
+  inputStyle.textContent = "@import \"tailwindcss\";";
   document.head.appendChild(inputStyle);
 
   // 3. Set up MutationObserver to intercept @tailwindcss/browser output
@@ -309,8 +313,9 @@ function findMatchingBrace(input: string, openIndex: number): number {
     if (inSingle || inDouble)
       continue;
 
-    if (ch === "{")
+    if (ch === "{") {
       depth++;
+    }
     else if (ch === "}") {
       depth--;
       if (depth === 0)
@@ -381,7 +386,7 @@ function scopeSelector(selector: string): string {
   if (!trimmed)
     return trimmed;
 
-  if (/^(:root|:host|html|body|#root)\b/.test(trimmed)) {
+  if (/^(?::root|:host|html|body|#root)\b/.test(trimmed)) {
     return trimmed.replace(/^(:root|:host|html|body|#root)\b/, PREVIEW_SCOPE_SELECTOR);
   }
 

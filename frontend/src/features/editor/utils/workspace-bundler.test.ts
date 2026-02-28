@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { scopeGlobalCss } from "./workspace-bundler";
 
-const SCOPE = '[data-vodai-preview-root="workspace"]';
+const SCOPE = "[data-vodai-preview-root=\"workspace\"]";
 
 describe("scopeGlobalCss", () => {
   it("@layer theme 内の :root, :host をスコープセレクタに置換する", () => {
-    const input = `@layer theme { :root, :host { --color-white: #fff; --spacing-1: 0.25rem; } }`;
+    const input = "@layer theme { :root, :host { --color-white: #fff; --spacing-1: 0.25rem; } }";
     const result = scopeGlobalCss(input);
 
     expect(result).toContain(`${SCOPE}`);
@@ -16,7 +16,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it("@layer base 内のグローバルセレクタをスコーピングする", () => {
-    const input = `@layer base { *, ::before, ::after { box-sizing: border-box; } }`;
+    const input = "@layer base { *, ::before, ::after { box-sizing: border-box; } }";
     const result = scopeGlobalCss(input);
 
     expect(result).toContain(`${SCOPE} *`);
@@ -24,7 +24,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it("@layer utilities 内のユーティリティクラスをスコーピングする", () => {
-    const input = `@layer utilities { .flex { display: flex; } .text-white { color: white; } }`;
+    const input = "@layer utilities { .flex { display: flex; } .text-white { color: white; } }";
     const result = scopeGlobalCss(input);
 
     expect(result).toContain(`${SCOPE} .flex`);
@@ -34,7 +34,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it(":root 単体セレクタをスコープセレクタに置換する", () => {
-    const input = `:root { --bg: #000; }`;
+    const input = ":root { --bg: #000; }";
     const result = scopeGlobalCss(input);
 
     expect(result).toMatch(/\[data-vodai-preview-root="workspace"\]\s*\{\s*--bg:\s*#000\s*;/);
@@ -42,7 +42,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it(":host 単体セレクタをスコープセレクタに置換する", () => {
-    const input = `:host { --fg: #fff; }`;
+    const input = ":host { --fg: #fff; }";
     const result = scopeGlobalCss(input);
 
     expect(result).toContain(`${SCOPE}`);
@@ -51,7 +51,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it("@import tailwindcss をフィルタする", () => {
-    const input = `@import "tailwindcss";\n.foo { color: red; }`;
+    const input = "@import \"tailwindcss\";\n.foo { color: red; }";
     const result = scopeGlobalCss(input);
 
     expect(result).not.toContain("@import");
@@ -60,9 +60,9 @@ describe("scopeGlobalCss", () => {
 
   it("Tailwind v4 の典型的出力を正しくスコーピングする", () => {
     const input = [
-      `@layer theme { :root, :host { --color-white: #fff; --color-black: #000; } }`,
-      `@layer base { *, ::before, ::after { box-sizing: border-box; border: 0 solid; } }`,
-      `@layer utilities { .flex { display: flex; } .items-center { align-items: center; } .text-white { color: var(--color-white); } }`,
+      "@layer theme { :root, :host { --color-white: #fff; --color-black: #000; } }",
+      "@layer base { *, ::before, ::after { box-sizing: border-box; border: 0 solid; } }",
+      "@layer utilities { .flex { display: flex; } .items-center { align-items: center; } .text-white { color: var(--color-white); } }",
     ].join("\n");
 
     const result = scopeGlobalCss(input);
@@ -81,7 +81,7 @@ describe("scopeGlobalCss", () => {
   });
 
   it("@media 内のルールもスコーピングする", () => {
-    const input = `@media (min-width: 768px) { .md\\:flex { display: flex; } }`;
+    const input = "@media (min-width: 768px) { .md\\:flex { display: flex; } }";
     const result = scopeGlobalCss(input);
 
     expect(result).toContain(`${SCOPE} .md\\:flex`);

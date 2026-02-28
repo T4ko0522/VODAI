@@ -1,0 +1,18 @@
+type: object
+properties:
+  object_key:
+    type: string
+  method:
+    type: string
+    enum:
+      - GET
+      - PUT
+  expires_in:
+    type: integer
+  url:
+    type: string
+required:
+  - object_key
+  - method
+  - expires_in
+  - url

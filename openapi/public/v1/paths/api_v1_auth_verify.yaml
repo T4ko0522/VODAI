@@ -1,0 +1,93 @@
+post:
+  tags:
+    - Auth
+  summary: OTP 検証
+  description: メール送信された 6 桁 OTP を検証し、ユーザーを確認する
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+            token:
+              type: string
+              minLength: 6
+              maxLength: 6
+          required:
+            - email
+            - token
+  responses:
+    '200':
+      description: 検証成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              user:
+                type: object
+                additionalProperties: {}
+              session:
+                type:
+                  - object
+                  - 'null'
+                additionalProperties: {}
+              message:
+                type: string
+            required:
+              - user
+              - session
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: OTP が無効
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

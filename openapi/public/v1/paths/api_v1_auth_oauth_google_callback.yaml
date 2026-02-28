@@ -1,0 +1,58 @@
+get:
+  tags:
+    - Auth - OAuth
+  summary: Google OAuth コールバック
+  description: Google からの認可コードを受け取り、ユーザー認証を完了する
+  parameters:
+    - schema:
+        type: string
+      required: false
+      name: code
+      in: query
+    - schema:
+        type: string
+      required: false
+      name: state
+      in: query
+    - schema:
+        type: string
+      required: false
+      name: error
+      in: query
+  responses:
+    '302':
+      description: 認証完了後にアプリへリダイレクト
+    '400':
+      description: State 不一致または認可エラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

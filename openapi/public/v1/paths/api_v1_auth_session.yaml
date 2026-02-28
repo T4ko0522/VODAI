@@ -1,0 +1,45 @@
+get:
+  tags:
+    - Auth
+  summary: セッション取得
+  description: Cookie のトークンからセッション情報を取得する。access_token が無効な場合は refresh_token でリフレッシュを試行する
+  responses:
+    '200':
+      description: セッション有効
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token:
+                type: string
+              user:
+                type: object
+                additionalProperties: {}
+              profile:
+                type:
+                  - object
+                  - 'null'
+                additionalProperties: {}
+              refreshed:
+                type: boolean
+            required:
+              - token
+              - user
+    '401':
+      description: 未認証またはセッション期限切れ
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

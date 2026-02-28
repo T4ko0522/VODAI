@@ -1,0 +1,33 @@
+type: object
+properties:
+  user_name:
+    type:
+      - string
+      - 'null'
+  display_name:
+    type:
+      - string
+      - 'null'
+  avatar_url:
+    type:
+      - string
+      - 'null'
+  plan:
+    type:
+      - string
+      - 'null'
+    enum:
+      - Free
+      - Pro
+      - Enterprise
+      - null
+  updated_at:
+    type:
+      - string
+      - 'null'
+required:
+  - user_name
+  - display_name
+  - avatar_url
+  - plan
+  - updated_at

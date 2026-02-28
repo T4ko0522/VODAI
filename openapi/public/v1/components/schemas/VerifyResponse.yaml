@@ -1,0 +1,15 @@
+type: object
+properties:
+  user:
+    type: object
+    additionalProperties: {}
+  session:
+    type:
+      - object
+      - 'null'
+    additionalProperties: {}
+  message:
+    type: string
+required:
+  - user
+  - session

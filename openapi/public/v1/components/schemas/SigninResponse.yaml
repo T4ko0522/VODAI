@@ -1,0 +1,16 @@
+type: object
+properties:
+  user:
+    type: object
+    additionalProperties: {}
+  session:
+    type: object
+    additionalProperties: {}
+  profile:
+    type:
+      - object
+      - 'null'
+    additionalProperties: {}
+required:
+  - user
+  - session

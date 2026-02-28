@@ -1,0 +1,22 @@
+type: object
+properties:
+  object_key:
+    type: string
+    minLength: 1
+    maxLength: 1024
+  method:
+    type: string
+    enum:
+      - GET
+      - PUT
+  expires_in:
+    type: integer
+    minimum: 60
+    maximum: 3600
+  content_type:
+    type: string
+    minLength: 1
+    maxLength: 255
+required:
+  - object_key
+  - method

@@ -1,0 +1,48 @@
+type: object
+properties:
+  id:
+    type: string
+    format: uuid
+  title:
+    type: string
+  description:
+    type:
+      - string
+      - 'null'
+  status:
+    type: string
+    enum:
+      - active
+      - archived
+  source_asset_id:
+    type:
+      - string
+      - 'null'
+    format: uuid
+  thumbnail_object_key:
+    type:
+      - string
+      - 'null'
+  thumbnail_url:
+    type:
+      - string
+      - 'null'
+  created_at:
+    type: string
+  updated_at:
+    type: string
+  deleted_at:
+    type:
+      - string
+      - 'null'
+required:
+  - id
+  - title
+  - description
+  - status
+  - source_asset_id
+  - thumbnail_object_key
+  - thumbnail_url
+  - created_at
+  - updated_at
+  - deleted_at

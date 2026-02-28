@@ -1,0 +1,12 @@
+type: object
+properties:
+  user_name:
+    type: string
+    minLength: 3
+    maxLength: 20
+    pattern: ^[\w-]+$
+  display_name:
+    type:
+      - string
+      - 'null'
+    maxLength: 256

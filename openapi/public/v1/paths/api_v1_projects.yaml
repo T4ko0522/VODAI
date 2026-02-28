@@ -1,0 +1,303 @@
+get:
+  tags:
+    - Projects
+  summary: プロジェクト一覧取得
+  description: カーソルベースのページネーションでプロジェクト一覧を取得する
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+        enum:
+          - active
+          - archived
+          - all
+      required: false
+      name: status
+      in: query
+    - schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+      required: false
+      name: q
+      in: query
+    - schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+      required: false
+      name: limit
+      in: query
+    - schema:
+        type: string
+        minLength: 1
+      required: false
+      name: cursor
+      in: query
+    - schema:
+        type: string
+        enum:
+          - created_at_desc
+          - created_at_asc
+          - updated_at_desc
+          - updated_at_asc
+      required: false
+      name: order
+      in: query
+  responses:
+    '200':
+      description: プロジェクト一覧
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    title:
+                      type: string
+                    description:
+                      type:
+                        - string
+                        - 'null'
+                    status:
+                      type: string
+                      enum:
+                        - active
+                        - archived
+                    source_asset_id:
+                      type:
+                        - string
+                        - 'null'
+                      format: uuid
+                    thumbnail_object_key:
+                      type:
+                        - string
+                        - 'null'
+                    thumbnail_url:
+                      type:
+                        - string
+                        - 'null'
+                    created_at:
+                      type: string
+                    updated_at:
+                      type: string
+                    deleted_at:
+                      type:
+                        - string
+                        - 'null'
+                  required:
+                    - id
+                    - title
+                    - description
+                    - status
+                    - source_asset_id
+                    - thumbnail_object_key
+                    - thumbnail_url
+                    - created_at
+                    - updated_at
+                    - deleted_at
+              nextCursor:
+                type:
+                  - string
+                  - 'null'
+            required:
+              - items
+              - nextCursor
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+post:
+  tags:
+    - Projects
+  summary: プロジェクト作成
+  description: 新規プロジェクトを作成する
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            title:
+              type: string
+              minLength: 1
+              maxLength: 120
+            description:
+              type:
+                - string
+                - 'null'
+              maxLength: 2000
+            source_asset_id:
+              type:
+                - string
+                - 'null'
+              format: uuid
+          required:
+            - title
+  responses:
+    '201':
+      description: 作成成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              project:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - 'null'
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - archived
+                  source_asset_id:
+                    type:
+                      - string
+                      - 'null'
+                    format: uuid
+                  thumbnail_object_key:
+                    type:
+                      - string
+                      - 'null'
+                  thumbnail_url:
+                    type:
+                      - string
+                      - 'null'
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  deleted_at:
+                    type:
+                      - string
+                      - 'null'
+                required:
+                  - id
+                  - title
+                  - description
+                  - status
+                  - source_asset_id
+                  - thumbnail_object_key
+                  - thumbnail_url
+                  - created_at
+                  - updated_at
+                  - deleted_at
+            required:
+              - project
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

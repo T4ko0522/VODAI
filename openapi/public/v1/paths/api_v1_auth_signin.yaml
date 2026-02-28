@@ -1,0 +1,93 @@
+post:
+  tags:
+    - Auth
+  summary: ログイン
+  description: メールアドレスとパスワードで認証し、セッションを発行する
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+            password:
+              type: string
+              minLength: 1
+          required:
+            - email
+            - password
+  responses:
+    '200':
+      description: 認証成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              user:
+                type: object
+                additionalProperties: {}
+              session:
+                type: object
+                additionalProperties: {}
+              profile:
+                type:
+                  - object
+                  - 'null'
+                additionalProperties: {}
+            required:
+              - user
+              - session
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 認証失敗
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

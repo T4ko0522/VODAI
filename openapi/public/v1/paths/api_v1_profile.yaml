@@ -1,0 +1,118 @@
+patch:
+  tags:
+    - Profile
+  summary: プロフィール更新
+  description: ユーザー名・表示名を更新する
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            user_name:
+              type: string
+              minLength: 3
+              maxLength: 20
+              pattern: ^[\w-]+$
+            display_name:
+              type:
+                - string
+                - 'null'
+              maxLength: 256
+  responses:
+    '200':
+      description: 更新成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              profile:
+                type: object
+                properties:
+                  user_name:
+                    type:
+                      - string
+                      - 'null'
+                  display_name:
+                    type:
+                      - string
+                      - 'null'
+                  avatar_url:
+                    type:
+                      - string
+                      - 'null'
+                  plan:
+                    type:
+                      - string
+                      - 'null'
+                    enum:
+                      - Free
+                      - Pro
+                      - Enterprise
+                      - null
+                  updated_at:
+                    type:
+                      - string
+                      - 'null'
+                required:
+                  - user_name
+                  - display_name
+                  - avatar_url
+                  - plan
+                  - updated_at
+            required:
+              - profile
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

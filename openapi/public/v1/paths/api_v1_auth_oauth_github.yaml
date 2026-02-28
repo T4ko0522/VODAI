@@ -1,0 +1,31 @@
+get:
+  tags:
+    - Auth - OAuth
+  summary: GitHub OAuth 開始
+  description: GitHub 認可画面へリダイレクトする
+  parameters:
+    - schema:
+        type: string
+      required: false
+      name: redirect
+      in: query
+  responses:
+    '302':
+      description: GitHub 認可画面へリダイレクト
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

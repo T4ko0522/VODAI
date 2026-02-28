@@ -1,0 +1,152 @@
+post:
+  tags:
+    - Projects
+  summary: サムネイルアップロード
+  description: プロジェクトのサムネイル画像をアップロードする（JPEG/PNG/WebP/GIF、最大 5MB）
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+        format: uuid
+      required: true
+      name: projectId
+      in: path
+  requestBody:
+    content:
+      multipart/form-data:
+        schema:
+          type: object
+          properties:
+            thumbnail:
+              type: string
+              format: binary
+          required:
+            - thumbnail
+  responses:
+    '200':
+      description: アップロード成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              project:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+                  description:
+                    type:
+                      - string
+                      - 'null'
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - archived
+                  source_asset_id:
+                    type:
+                      - string
+                      - 'null'
+                    format: uuid
+                  thumbnail_object_key:
+                    type:
+                      - string
+                      - 'null'
+                  thumbnail_url:
+                    type:
+                      - string
+                      - 'null'
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  deleted_at:
+                    type:
+                      - string
+                      - 'null'
+                required:
+                  - id
+                  - title
+                  - description
+                  - status
+                  - source_asset_id
+                  - thumbnail_object_key
+                  - thumbnail_url
+                  - created_at
+                  - updated_at
+                  - deleted_at
+            required:
+              - project
+    '400':
+      description: ファイル不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: プロジェクト未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

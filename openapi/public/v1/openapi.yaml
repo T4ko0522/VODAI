@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: VODAI Public API
+  version: 1.0.0
+  description: VODAI 公開 API（Next.js /api/v1）
+servers:
+  - url: '{baseUrl}'
+    description: API サーバー
+    variables:
+      baseUrl:
+        default: http://localhost:3000
+        description: API ベース URL
+tags:
+  - name: Auth
+    description: 認証・セッション管理
+  - name: Auth - OAuth
+    description: OAuth プロバイダ連携
+  - name: Projects
+    description: プロジェクト CRUD
+  - name: Profile
+    description: ユーザープロフィール
+  - name: Storage
+    description: ストレージ（署名付き URL）
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase JWT access token
+paths:
+  /api/v1/auth/signup:
+    $ref: paths/api_v1_auth_signup.yaml
+  /api/v1/auth/signin:
+    $ref: paths/api_v1_auth_signin.yaml
+  /api/v1/auth/verify:
+    $ref: paths/api_v1_auth_verify.yaml
+  /api/v1/auth/resend:
+    $ref: paths/api_v1_auth_resend.yaml
+  /api/v1/auth/signout:
+    $ref: paths/api_v1_auth_signout.yaml
+  /api/v1/auth/session:
+    $ref: paths/api_v1_auth_session.yaml
+  /api/v1/auth/password/forgot:
+    $ref: paths/api_v1_auth_password_forgot.yaml
+  /api/v1/auth/password/reset:
+    $ref: paths/api_v1_auth_password_reset.yaml
+  /api/v1/auth/oauth/google:
+    $ref: paths/api_v1_auth_oauth_google.yaml
+  /api/v1/auth/oauth/google/callback:
+    $ref: paths/api_v1_auth_oauth_google_callback.yaml
+  /api/v1/auth/oauth/github:
+    $ref: paths/api_v1_auth_oauth_github.yaml
+  /api/v1/auth/oauth/github/callback:
+    $ref: paths/api_v1_auth_oauth_github_callback.yaml
+  /api/v1/projects:
+    $ref: paths/api_v1_projects.yaml
+  /api/v1/projects/{projectId}:
+    $ref: paths/api_v1_projects_{projectId}.yaml
+  /api/v1/projects/{projectId}/thumbnail:
+    $ref: paths/api_v1_projects_{projectId}_thumbnail.yaml
+  /api/v1/profile:
+    $ref: paths/api_v1_profile.yaml
+  /api/v1/profile/avatar:
+    $ref: paths/api_v1_profile_avatar.yaml
+  /api/v1/storage/signed-url:
+    $ref: paths/api_v1_storage_signed-url.yaml
+webhooks: {}

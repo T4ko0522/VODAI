@@ -1,0 +1,31 @@
+get:
+  tags:
+    - Auth - OAuth
+  summary: Google OAuth 開始
+  description: Google 認可画面へリダイレクトする（PKCE 対応）
+  parameters:
+    - schema:
+        type: string
+      required: false
+      name: redirect
+      in: query
+  responses:
+    '302':
+      description: Google 認可画面へリダイレクト
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

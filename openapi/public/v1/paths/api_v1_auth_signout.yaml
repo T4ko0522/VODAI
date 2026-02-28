@@ -1,0 +1,36 @@
+post:
+  tags:
+    - Auth
+  summary: ログアウト
+  description: 認証 Cookie をクリアしてログアウトする
+  responses:
+    '200':
+      description: ログアウト成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ok:
+                type: boolean
+                enum:
+                  - true
+            required:
+              - ok
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

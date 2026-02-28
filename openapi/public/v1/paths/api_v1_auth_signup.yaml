@@ -1,0 +1,92 @@
+post:
+  tags:
+    - Auth
+  summary: ユーザー登録
+  description: メールアドレスとパスワードで新規ユーザーを登録し、OTP をメール送信する
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            email:
+              type: string
+              format: email
+            password:
+              type: string
+              minLength: 8
+            username:
+              type: string
+              minLength: 3
+              maxLength: 20
+          required:
+            - email
+            - password
+            - username
+  responses:
+    '200':
+      description: 登録成功（OTP メール送信済み）
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+              email:
+                type: string
+                format: email
+            required:
+              - message
+              - email
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '409':
+      description: メールアドレス重複
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

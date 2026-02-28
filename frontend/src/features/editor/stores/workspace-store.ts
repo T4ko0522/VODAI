@@ -36,12 +36,19 @@ type WorkspaceState = {
 };
 
 function normalizePath(path: string): string {
-  return path
+  const replaced = path
     .replace(/\\/g, "/")
     .replace(/^\.?\//, "")
     .replace(/\/+/g, "/")
     .replace(/\/$/, "")
     .trim();
+  const parts = replaced.split("/");
+  const safe: string[] = [];
+  for (const part of parts) {
+    if (part === ".." || part === ".") continue;
+    if (part) safe.push(part);
+  }
+  return safe.join("/");
 }
 
 function dirname(path: string): string {
@@ -146,7 +153,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (hydrateVersion !== currentHydrateVersion)
         return;
       get().initFromTemplate();
-      set({ hydrationState: "error" });
+      set({ hydrationState: "ready" });
     }
   },
 
@@ -352,15 +359,15 @@ let pendingSaveSnapshot: {
 } | null = null;
 
 useWorkspaceStore.subscribe((state) => {
-  if (state.hydrationState !== "ready" || !state.projectId)
-    return;
+  const { projectId, files, directories, activeFilePath, hydrationState } = state;
 
-  const { projectId, files, directories, activeFilePath } = state;
-
-  // Project switched while a save was pending: flush the previous project immediately so edits aren't lost.
-  if (saveTimer && pendingSaveSnapshot && pendingSaveSnapshot.projectId !== projectId) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
+  // Always flush pending save for the previous project when projectId changes,
+  // even during loading or when navigating away (projectId === null).
+  if (pendingSaveSnapshot && pendingSaveSnapshot.projectId !== projectId) {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
     void saveWorkspace(
       pendingSaveSnapshot.projectId,
       pendingSaveSnapshot.files,
@@ -369,8 +376,13 @@ useWorkspaceStore.subscribe((state) => {
     );
     pendingSaveSnapshot = null;
   }
+
+  // Only schedule new saves when hydration is complete and projectId is set.
+  if (hydrationState !== "ready" || !projectId)
+    return;
+
   // Same project: cancel previous debounce so we reschedule with latest state.
-  else if (saveTimer && pendingSaveSnapshot?.projectId === projectId) {
+  if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }

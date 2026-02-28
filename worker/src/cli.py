@@ -16,7 +16,11 @@ def parse_args() -> argparse.Namespace:
     # Run command
     run_parser = subparsers.add_parser("run", help="Run the analysis pipeline")
     run_parser.add_argument("--input", required=True, help="Path to input video file")
-    run_parser.add_argument("--out", required=False, help="Output directory (default: runs/<run_id>)")
+    run_parser.add_argument(
+        "--out",
+        required=False,
+        help="Output directory (default: runs/<run_id>)",
+    )
 
     # ASR options
     run_parser.add_argument(

@@ -1,3 +1,4 @@
+// Package logger provides slog logger initialization for backend services.
 package logger
 
 import (

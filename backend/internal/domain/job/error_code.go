@@ -1,3 +1,4 @@
+// Package job defines job domain models, transitions, and retry/error semantics.
 package job
 
 import "strings"

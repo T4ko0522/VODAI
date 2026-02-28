@@ -123,7 +123,7 @@ export const Timeline = memo(({
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
-  const [_isScrubbing, _setIsScrubbing] = useState(false); // FIXME: unused (isScrubbing, setIsScrubbing)
+
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, clipId: string } | null>(null);
 

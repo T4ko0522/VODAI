@@ -5,6 +5,8 @@ import type * as React from "react";
 import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../types";
 import { useCallback, useMemo, useState } from "react";
 
+const MAX_HISTORY_SIZE = 100;
+
 const INITIAL_TRACKS: Track[] = [
   { id: "v1", name: "Video 1", type: "video", volume: 1 },
   { id: "a1", name: "Audio 1", type: "audio", volume: 1 },
@@ -133,7 +135,10 @@ export function useTimelineState({
 
   // History actions
   const pushToHistory = useCallback(() => {
-    setHistory(prev => [...prev, timelineClips]);
+    setHistory((prev) => {
+      const next = [...prev, timelineClips];
+      return next.length > MAX_HISTORY_SIZE ? next.slice(-MAX_HISTORY_SIZE) : next;
+    });
     setFuture([]);
   }, [timelineClips]);
 
@@ -242,8 +247,7 @@ export function useTimelineState({
     (item: MediaItem) => {
       const isUsed = timelineClips.some(c => c.mediaId === item.id);
       if (isUsed) {
-        // if (!window.confirm("This media is used in the timeline. Removing it will delete associated clips. Continue?"))
-        if (false)
+        if (!window.confirm("This media is used in the timeline. Removing it will delete associated clips. Continue?"))
           return;
       }
       pushToHistory();

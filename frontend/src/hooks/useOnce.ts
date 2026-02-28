@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 
 export const useOnce: typeof useEffect = (effect) => {
-  const didRun = useRef(false);
+  const didRunRef = useRef(false);
 
   useEffect(() => {
-    if (didRun.current === false) {
-      didRun.current = !didRun.current;
+    if (didRunRef.current === false) {
+      didRunRef.current = !didRunRef.current;
       return effect();
     }
   }, [effect]);

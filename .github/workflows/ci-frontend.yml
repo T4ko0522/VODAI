@@ -3,10 +3,8 @@ name: CI (Frontend)
 on:
   push:
     branches: [master, main, develop]
-    paths: ['frontend/**']
   pull_request:
     branches: [master, main, develop]
-    paths: ['frontend/**']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

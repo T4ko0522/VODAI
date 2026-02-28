@@ -3,10 +3,8 @@ name: CI (Worker)
 on:
   push:
     branches: [master, main, develop]
-    paths: ['worker/**']
   pull_request:
     branches: [master, main, develop]
-    paths: ['worker/**']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

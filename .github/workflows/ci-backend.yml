@@ -3,10 +3,8 @@ name: CI (Backend)
 on:
   push:
     branches: [master, main, develop]
-    paths: ['backend/**']
   pull_request:
     branches: [master, main, develop]
-    paths: ['backend/**']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,7 +30,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v6
         with:
-          version: v2
+          version: v2.10.1
           working-directory: backend
           args: --fix
 

@@ -3,6 +3,7 @@ export { useEditorPlayback } from "./use-editor-playback";
 
 export {
   EDITOR_PROJECT_TITLE_MAX_LENGTH,
+  useEditorProjectId,
   useEditorProjectTitle,
   useRenameEditorProject,
 } from "./use-editor-project";

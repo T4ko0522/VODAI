@@ -3,6 +3,7 @@
 import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../types";
+import type { CollectedStyle, TailwindConfig } from "../utils/workspace-bundler";
 import { Player } from "@remotion/player";
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/tooltip";
 import { MainComposition } from "../remotion/main-composition";
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "./icons";
+import { PreviewIFrame } from "./preview-iframe";
 
 export type PreviewPlayerProps = {
   isPlaying: boolean
@@ -35,6 +37,8 @@ export type PreviewPlayerProps = {
   onToggleCinemaMode: () => void
   userComponent?: React.ComponentType<Record<string, unknown>> | null
   buildError?: string | null
+  collectedStyles?: CollectedStyle[]
+  tailwindConfig?: TailwindConfig
 };
 
 /**
@@ -62,6 +66,8 @@ export const PreviewPlayer = memo(({
   onToggleCinemaMode,
   userComponent,
   buildError,
+  collectedStyles,
+  tailwindConfig,
 }: PreviewPlayerProps) => {
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
@@ -194,26 +200,30 @@ export const PreviewPlayer = memo(({
 
         <div
           className="relative flex aspect-video max-h-full w-full items-center justify-center overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
-          data-vodai-preview-root="workspace"
           style={{ transform: `scale(${playerZoom})`, background: "#000" }}
         >
           {/* Remotion Player */}
           {userComponent
             ? (
-                <Player
-                  ref={playerRef}
-                  component={userComponent}
-                  inputProps={{}}
-                  compositionWidth={compositionWidth}
-                  compositionHeight={compositionHeight}
-                  durationInFrames={Math.max(1, durationInFrames)}
-                  fps={fps}
-                  style={{ width: "100%", height: "100%" }}
-                  controls
-                  clickToPlay
-                  loop
-                  acknowledgeRemotionLicense
-                />
+                <PreviewIFrame
+                  collectedStyles={collectedStyles ?? []}
+                  tailwindConfig={tailwindConfig ?? { enabled: false, themeCSS: "", cdnUrl: "" }}
+                >
+                  <Player
+                    ref={playerRef}
+                    component={userComponent}
+                    inputProps={{}}
+                    compositionWidth={compositionWidth}
+                    compositionHeight={compositionHeight}
+                    durationInFrames={Math.max(1, durationInFrames)}
+                    fps={fps}
+                    style={{ width: "100%", height: "100%" }}
+                    controls
+                    clickToPlay
+                    loop
+                    acknowledgeRemotionLicense
+                  />
+                </PreviewIFrame>
               )
             : (
                 <Player

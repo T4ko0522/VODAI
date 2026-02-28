@@ -8,6 +8,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  Loader2,
   Lock,
   Pencil,
   Trash2,
@@ -355,7 +356,7 @@ function PanelExplorerInner({
     files,
     directories,
     activeFilePath,
-    initFromTemplate,
+    hydrationState,
     setActiveFile,
     createFile,
     deleteFile,
@@ -365,12 +366,6 @@ function PanelExplorerInner({
     renameDirectory,
     movePath,
   } = useWorkspaceStore();
-
-  useEffect(() => {
-    if (files.size === 0) {
-      initFromTemplate();
-    }
-  }, [files.size, initFromTemplate]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1047,6 +1042,17 @@ function PanelExplorerInner({
       );
     });
   }, [activeFilePath, clearWorkspaceDragState, dropTargetDir, effectiveSelectedPath, effectiveSelectedType, expanded, handleInlineCreateCancel, handleInlineCreateCommit, handleInlineRenameCancel, handleInlineRenameCommit, handleWorkspaceDragOverDir, handleWorkspaceDragStart, handleWorkspaceDropOnDir, inlineCreate, inlineRename, setActiveFile, toggle]);
+
+  if (hydrationState === "idle" || hydrationState === "loading") {
+    return (
+      <div className="flex h-full flex-col bg-(--surface-0)">
+        <PanelHeader title="エクスプローラー" onClose={onClose} />
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="size-5 animate-spin text-(--text-muted)" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

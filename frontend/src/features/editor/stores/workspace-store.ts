@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
 export type WorkspaceFile = {
@@ -8,13 +9,19 @@ export type WorkspaceFile = {
   readOnly?: boolean
 };
 
+export type HydrationState = "idle" | "loading" | "ready" | "error";
+
 type WorkspaceState = {
   files: Map<string, WorkspaceFile>
   directories: Set<string>
   activeFilePath: string | null
+  hydrationState: HydrationState
+  projectId: string | null
 
   // Actions
   initFromTemplate: () => void
+  hydrateWorkspace: (projectId: string) => Promise<void>
+  resetWorkspace: () => void
   createFile: (path: string, content: string) => void
   updateFile: (path: string, content: string) => void
   deleteFile: (path: string) => void
@@ -92,10 +99,65 @@ function inferLanguage(path: string): string {
   }
 }
 
+let currentHydrateVersion = 0;
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   files: new Map(),
   directories: new Set(),
   activeFilePath: null,
+  hydrationState: "idle" as HydrationState,
+  projectId: null,
+
+  hydrateWorkspace: async (projectId: string) => {
+    const hydrateVersion = ++currentHydrateVersion;
+    set({ hydrationState: "loading", projectId });
+    try {
+      const persisted = await loadWorkspace(projectId);
+      // Guard: another hydration was triggered while we were loading
+      if (hydrateVersion !== currentHydrateVersion)
+        return;
+      if (persisted) {
+        const files = new Map<string, WorkspaceFile>();
+        for (const f of persisted.files) {
+          const file: WorkspaceFile = {
+            path: f.path,
+            content: f.content,
+            language: f.language,
+          };
+          if (f.readOnly) {
+            file.readOnly = true;
+          }
+          files.set(f.path, file);
+        }
+        const directories = new Set(persisted.directories);
+        set({
+          files,
+          directories: rebuildDirectorySet(files, directories),
+          activeFilePath: persisted.activeFilePath,
+          hydrationState: "ready",
+        });
+      }
+      else {
+        get().initFromTemplate();
+        set({ hydrationState: "ready" });
+      }
+    }
+    catch {
+      if (hydrateVersion !== currentHydrateVersion)
+        return;
+      get().initFromTemplate();
+      set({ hydrationState: "error" });
+    }
+  },
+
+  resetWorkspace: () => {
+    const { projectId } = get();
+    get().initFromTemplate();
+    set({ hydrationState: "ready" });
+    if (projectId) {
+      void clearWorkspace(projectId);
+    }
+  },
 
   initFromTemplate: () => {
     const files = new Map<string, WorkspaceFile>();
@@ -273,3 +335,57 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     return result;
   },
 }));
+
+// ---------------------------------------------------------------------------
+// Auto-save subscription (debounced)
+// ---------------------------------------------------------------------------
+
+const DEBOUNCE_MS = 1000;
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Snapshot for the pending save; used to flush on project switch so we don't lose the previous project's edits. */
+let pendingSaveSnapshot: {
+  projectId: string
+  files: Map<string, WorkspaceFile>
+  directories: Set<string>
+  activeFilePath: string | null
+} | null = null;
+
+useWorkspaceStore.subscribe((state) => {
+  if (state.hydrationState !== "ready" || !state.projectId)
+    return;
+
+  const { projectId, files, directories, activeFilePath } = state;
+
+  // Project switched while a save was pending: flush the previous project immediately so edits aren't lost.
+  if (saveTimer && pendingSaveSnapshot && pendingSaveSnapshot.projectId !== projectId) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    void saveWorkspace(
+      pendingSaveSnapshot.projectId,
+      pendingSaveSnapshot.files,
+      pendingSaveSnapshot.directories,
+      pendingSaveSnapshot.activeFilePath,
+    );
+    pendingSaveSnapshot = null;
+  }
+  // Same project: cancel previous debounce so we reschedule with latest state.
+  else if (saveTimer && pendingSaveSnapshot?.projectId === projectId) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+
+  pendingSaveSnapshot = { projectId, files, directories, activeFilePath };
+  saveTimer = setTimeout(() => {
+    if (!pendingSaveSnapshot)
+      return;
+    void saveWorkspace(
+      pendingSaveSnapshot.projectId,
+      pendingSaveSnapshot.files,
+      pendingSaveSnapshot.directories,
+      pendingSaveSnapshot.activeFilePath,
+    );
+    saveTimer = null;
+    pendingSaveSnapshot = null;
+  }, DEBOUNCE_MS);
+});

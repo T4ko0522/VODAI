@@ -289,6 +289,20 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 
 **成果物**: Reactコードを直接編集できるエディタ（編集・ライブプレビューは実装済み）
 
+### Remotion + Monaco Editor 統合（実装順序の記録）
+- [x] Step 1: Remotion Player 表示確認
+- [x] Step 2: useTimelineState 復活 + MainComposition クリップ描画
+- [x] Step 3: テンプレートアップロード削除 + Workspace 基盤
+- [x] Step 4: Monaco エディタ統合 + ファイルアップロード
+- [x] Step 5: VS Code ライクなワークスペースFS改善
+- [x] Step 6: package.json 編集可能化 + CDN モジュール動的ロード（esm.sh）
+- [x] Step 7: Preview 下部（timeline 領域・境界・リサイズ帯）を黒固定して accent 色を無効化
+- [x] Step 8: Preview の実フレーム外（1920x1080 外）背景を黒マット固定
+- [x] Step 9: Workspace Tailwind 独立化に向けた `scopeGlobalCss` テスト拡充と Vitest 実行時の `e2e/**` 除外設定
+- [x] Step 10: Workspace Tailwind 独立化 — `@tailwindcss/browser` CDN 統合 + scopeGlobalCss 拡張（`:host` 対応、Tailwind Browser セットアップ/クリーンアップ）
+- [x] Step 11: Workspace IndexedDB 永続化 + Tailwind v3 CDN 移行 + tailwind.config.js 編集可能化
+- [x] Step 12: Tailwind v3 CDN → v4 `@tailwindcss/browser` 移行（`tailwind.config.js` 廃止、`@theme` ディレクティブ対応、Play CDN 統合）
+
 ---
 
 ## Phase 11: LP・その他ページ

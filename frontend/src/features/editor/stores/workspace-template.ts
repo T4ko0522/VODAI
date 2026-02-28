@@ -57,8 +57,8 @@ import "./styles/global.css";
 
 export const Composition = () => {
   return (
-    <AbsoluteFill className="composition-root flex justify-center items-center">
-      <h1 className="text-white text-6xl font-bold">Hello, Remotion!</h1>
+    <AbsoluteFill className="flex justify-center items-center bg-bg">
+      <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
     </AbsoluteFill>
   );
 };
@@ -75,15 +75,15 @@ export const Composition = () => {
     path: "src/styles/global.css",
     content: `@import "tailwindcss";
 
-:root {
-  --bg: #0b1020;
-  --bg-soft: #121a31;
-  --surface: #182342;
-  --text: #e8ecf8;
-  --text-muted: #9ea8c7;
-  --accent: #5ab8ff;
-  --accent-2: #7cf7d4;
-  --border: #253157;
+@theme {
+  --color-bg: #0b1020;
+  --color-bg-soft: #121a31;
+  --color-surface: #182342;
+  --color-text: #e8ecf8;
+  --color-text-muted: #9ea8c7;
+  --color-accent: #5ab8ff;
+  --color-accent-2: #7cf7d4;
+  --color-border: #253157;
 }
 
 * {
@@ -102,8 +102,8 @@ body {
   background:
     radial-gradient(1200px 600px at 10% 0%, #1a2850 0%, transparent 60%),
     radial-gradient(900px 500px at 90% 10%, #102d47 0%, transparent 55%),
-    var(--bg);
-  color: var(--text);
+    var(--color-bg);
+  color: var(--color-text);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -111,7 +111,7 @@ body {
 }
 
 a {
-  color: var(--accent);
+  color: var(--color-accent);
   text-decoration: none;
 }
 
@@ -120,22 +120,25 @@ a:hover {
 }
 
 .panel {
-  border: 1px solid var(--border);
+  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: linear-gradient(180deg, var(--surface), var(--bg-soft));
+  background: linear-gradient(180deg, var(--color-surface), var(--color-bg-soft));
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--color-text-muted);
 }
 
 .accent {
-  color: var(--accent-2);
+  color: var(--color-accent-2);
 }
 
-.composition-root {
-  background: var(--bg);
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 `,
     language: "css",

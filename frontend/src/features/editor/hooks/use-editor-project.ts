@@ -11,7 +11,7 @@ type UseEditorProjectOptions = {
   maxTitleLength?: number
 };
 
-function useEditorProjectId() {
+export function useEditorProjectId() {
   const params = useParams();
   return typeof params?.projectId === "string" ? params.projectId : undefined;
 }

@@ -5,11 +5,12 @@ import type { MediaItem } from "../types";
 
 import { Download, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
 import {
   useEditorPlayback,
+  useEditorProjectId,
   useEditorResize,
   useEditorRuntime,
   useEditorTab,
@@ -42,6 +43,13 @@ const CodeEditor = dynamic(
 );
 
 export const Editor: React.FC = () => {
+  const projectId = useEditorProjectId();
+  const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
+
+  useEffect(() => {
+    void hydrateWorkspace(projectId ?? "__scratch__");
+  }, [projectId, hydrateWorkspace]);
+
   const [defaultDuration, setDefaultDuration] = useState(5);
   const timeline = useTimelineState({});
   const {

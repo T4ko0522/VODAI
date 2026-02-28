@@ -1,4 +1,5 @@
 import type { MediaItem, TimelineClip, Track } from "../types";
+import { useMemo } from "react";
 import { AbsoluteFill, useVideoConfig } from "remotion";
 import { ClipSequence } from "./clip-sequence";
 
@@ -18,14 +19,20 @@ export const MainComposition: React.FC<MainCompositionProps> = ({ clips, tracks,
     (a, b) => (TRACK_TYPE_ORDER[a.type] ?? 1) - (TRACK_TYPE_ORDER[b.type] ?? 1),
   );
 
+  const clipsByTrackId = useMemo(() => {
+    const map: Record<string, TimelineClip[]> = {};
+    for (const clip of clips) {
+      (map[clip.trackId] ??= []).push(clip);
+    }
+    return map;
+  }, [clips]);
+
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       {sortedTracks.map(track =>
-        clips
-          .filter(clip => clip.trackId === track.id)
-          .map(clip => (
-            <ClipSequence key={clip.id} clip={clip} track={track} mediaMap={mediaMap} fps={fps} />
-          )),
+        (clipsByTrackId[track.id] ?? []).map(clip => (
+          <ClipSequence key={clip.id} clip={clip} track={track} mediaMap={mediaMap} fps={fps} />
+        )),
       )}
     </AbsoluteFill>
   );

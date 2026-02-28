@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
 export type WorkspaceFile = {
@@ -8,13 +9,19 @@ export type WorkspaceFile = {
   readOnly?: boolean
 };
 
+export type HydrationState = "idle" | "loading" | "ready" | "error";
+
 type WorkspaceState = {
   files: Map<string, WorkspaceFile>
   directories: Set<string>
   activeFilePath: string | null
+  hydrationState: HydrationState
+  projectId: string | null
 
   // Actions
   initFromTemplate: () => void
+  hydrateWorkspace: (projectId: string) => Promise<void>
+  resetWorkspace: () => void
   createFile: (path: string, content: string) => void
   updateFile: (path: string, content: string) => void
   deleteFile: (path: string) => void
@@ -92,10 +99,64 @@ function inferLanguage(path: string): string {
   }
 }
 
+let currentHydrateVersion = 0;
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   files: new Map(),
   directories: new Set(),
   activeFilePath: null,
+  hydrationState: "idle" as HydrationState,
+  projectId: null,
+
+  hydrateWorkspace: async (projectId: string) => {
+    const hydrateVersion = ++currentHydrateVersion;
+    set({ hydrationState: "loading", projectId });
+    try {
+      const persisted = await loadWorkspace(projectId);
+      // Guard: another hydration was triggered while we were loading
+      if (hydrateVersion !== currentHydrateVersion)
+        return;
+      if (persisted) {
+        const files = new Map<string, WorkspaceFile>();
+        for (const f of persisted.files) {
+          const file: WorkspaceFile = {
+            path: f.path,
+            content: f.content,
+            language: f.language,
+          };
+          if (f.readOnly) {
+            file.readOnly = true;
+          }
+          files.set(f.path, file);
+        }
+        const directories = new Set(persisted.directories);
+        set({
+          files,
+          directories: rebuildDirectorySet(files, directories),
+          activeFilePath: persisted.activeFilePath,
+          hydrationState: "ready",
+        });
+      }
+      else {
+        get().initFromTemplate();
+        set({ hydrationState: "ready" });
+      }
+    }
+    catch {
+      if (hydrateVersion !== currentHydrateVersion)
+        return;
+      get().initFromTemplate();
+      set({ hydrationState: "error" });
+    }
+  },
+
+  resetWorkspace: () => {
+    const { projectId } = get();
+    get().initFromTemplate();
+    if (projectId) {
+      void clearWorkspace(projectId);
+    }
+  },
 
   initFromTemplate: () => {
     const files = new Map<string, WorkspaceFile>();
@@ -273,3 +334,23 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     return result;
   },
 }));
+
+// ---------------------------------------------------------------------------
+// Auto-save subscription (debounced)
+// ---------------------------------------------------------------------------
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+useWorkspaceStore.subscribe((state) => {
+  if (state.hydrationState !== "ready" || !state.projectId)
+    return;
+
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+  }
+
+  const { projectId, files, directories, activeFilePath } = state;
+  saveTimer = setTimeout(() => {
+    void saveWorkspace(projectId, files, directories, activeFilePath);
+  }, 1000);
+});

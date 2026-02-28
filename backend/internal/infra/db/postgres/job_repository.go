@@ -1,0 +1,396 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+)
+
+var ErrNotFound = errors.New("job not found")
+
+type JobRepository struct {
+	db *sql.DB
+}
+
+type CreateJobParams struct {
+	UserID      string
+	ProjectID   string
+	Type        job.Type
+	Status      job.Status
+	Priority    int
+	MaxAttempts int
+	Input       json.RawMessage
+	NextRunAt   time.Time
+}
+
+type RetryJobResult struct {
+	Job       job.Job
+	NextRunAt time.Time
+}
+
+func NewJobRepository(db *sql.DB) *JobRepository {
+	return &JobRepository{db: db}
+}
+
+func (r *JobRepository) CreateJob(ctx context.Context, p CreateJobParams) (job.Job, error) {
+	const q = `
+INSERT INTO render_jobs (
+  user_id, project_id, type, status, priority, max_attempts, input, next_run_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(
+		ctx,
+		q,
+		p.UserID,
+		p.ProjectID,
+		p.Type,
+		p.Status,
+		p.Priority,
+		p.MaxAttempts,
+		p.Input,
+		p.NextRunAt,
+	))
+	if err != nil {
+		return job.Job{}, fmt.Errorf("create job: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) GetJob(ctx context.Context, id string) (job.Job, error) {
+	const q = `
+SELECT
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+FROM render_jobs
+WHERE id = $1
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("get job: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) UpdateStatus(
+	ctx context.Context,
+	id string,
+	from job.Status,
+	to job.Status,
+	errorCode *string,
+	errorMessage *string,
+) (job.Job, error) {
+	if err := job.ValidateTransition(from, to); err != nil {
+		return job.Job{}, err
+	}
+
+	const q = `
+UPDATE render_jobs
+SET status = $3, error_code = $4, error = $5, updated_at = now()
+WHERE id = $1 AND status = $2
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, from, to, errorCode, errorMessage))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("update status: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) RetryJob(
+	ctx context.Context,
+	id string,
+	now time.Time,
+	errorCode *string,
+	errorMessage *string,
+) (RetryJobResult, error) {
+	current, err := r.GetJob(ctx, id)
+	if err != nil {
+		return RetryJobResult{}, err
+	}
+	if !job.CanTransition(current.Status, job.StatusQueued) {
+		return RetryJobResult{}, fmt.Errorf("job is not retryable from status=%s", current.Status)
+	}
+
+	next := job.ComputeNextRunAt(now, current.Attempt)
+	newAttempt := current.Attempt + 1
+	if newAttempt > current.MaxAttempts {
+		return RetryJobResult{}, fmt.Errorf("retry limit exceeded: attempt=%d max_attempts=%d", newAttempt, current.MaxAttempts)
+	}
+
+	const q = `
+UPDATE render_jobs
+SET status = $2, attempt = $3, next_run_at = $4, error_code = $5, error = $6, updated_at = now()
+WHERE id = $1 AND status = $7
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(
+		ctx,
+		q,
+		id,
+		job.StatusQueued,
+		newAttempt,
+		next,
+		errorCode,
+		errorMessage,
+		current.Status,
+	))
+	if err != nil {
+		return RetryJobResult{}, fmt.Errorf("retry job: %w", err)
+	}
+
+	return RetryJobResult{
+		Job:       out,
+		NextRunAt: next,
+	}, nil
+}
+
+func (r *JobRepository) CancelJob(ctx context.Context, id string) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = $2, updated_at = now()
+WHERE id = $1 AND status IN ('queued', 'running')
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, job.StatusCancelRequested))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("cancel job: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) FindStaleRunningJobs(
+	ctx context.Context,
+	ttl time.Duration,
+	limit int,
+) ([]job.Job, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+
+	const q = `
+SELECT
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+FROM render_jobs
+WHERE status = 'running' AND locked_at IS NOT NULL AND locked_at < (now() - ($1 * interval '1 second'))
+ORDER BY locked_at ASC
+LIMIT $2
+`
+	rows, err := r.db.QueryContext(ctx, q, int64(ttl.Seconds()), limit)
+	if err != nil {
+		return nil, fmt.Errorf("find stale running jobs: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]job.Job, 0)
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan stale running jobs: %w", err)
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate stale running jobs: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) ResolveStaleJob(
+	ctx context.Context,
+	id string,
+	now time.Time,
+	errorCode string,
+	errorMessage string,
+) (job.Job, error) {
+	current, err := r.GetJob(ctx, id)
+	if err != nil {
+		return job.Job{}, err
+	}
+	if current.Status != job.StatusRunning {
+		return job.Job{}, fmt.Errorf("stale recovery requires running status, got=%s", current.Status)
+	}
+
+	newAttempt := current.Attempt + 1
+	nextStatus := job.StatusFailed
+	if newAttempt >= current.MaxAttempts {
+		nextStatus = job.StatusDLQ
+	}
+
+	var nextRunAt time.Time
+	if nextStatus == job.StatusFailed {
+		nextRunAt = job.ComputeNextRunAt(now, current.Attempt)
+	} else {
+		nextRunAt = now
+	}
+
+	const q = `
+UPDATE render_jobs
+SET status = $2, attempt = $3, error_code = $4, error = $5, next_run_at = $6, updated_at = now()
+WHERE id = $1 AND status = 'running'
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(
+		ctx,
+		q,
+		id,
+		nextStatus,
+		newAttempt,
+		errorCode,
+		errorMessage,
+		nextRunAt,
+	))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("resolve stale job: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) QueueDepthByType(ctx context.Context) (map[job.Type]int64, error) {
+	const q = `
+SELECT type, COUNT(*)
+FROM render_jobs
+WHERE status = 'queued'
+GROUP BY type
+`
+	rows, err := r.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("queue depth by type: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[job.Type]int64)
+	for rows.Next() {
+		var t job.Type
+		var c int64
+		if err := rows.Scan(&t, &c); err != nil {
+			return nil, fmt.Errorf("scan queue depth by type: %w", err)
+		}
+		out[t] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate queue depth by type: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) DLQCountByType(ctx context.Context) (map[job.Type]int64, error) {
+	const q = `
+SELECT type, COUNT(*)
+FROM render_jobs
+WHERE status = 'dlq'
+GROUP BY type
+`
+	rows, err := r.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("dlq count by type: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[job.Type]int64)
+	for rows.Next() {
+		var t job.Type
+		var c int64
+		if err := rows.Scan(&t, &c); err != nil {
+			return nil, fmt.Errorf("scan dlq count by type: %w", err)
+		}
+		out[t] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate dlq count by type: %w", err)
+	}
+	return out, nil
+}
+
+func (r *JobRepository) RecentFailureRate(
+	ctx context.Context,
+	since time.Duration,
+) (float64, error) {
+	const q = `
+SELECT
+  COUNT(*) FILTER (WHERE status = 'failed')::float8 AS failed_count,
+  COUNT(*)::float8 AS total_count
+FROM render_jobs
+WHERE updated_at >= (now() - ($1 * interval '1 second'))
+`
+	var failedCount float64
+	var totalCount float64
+	if err := r.db.QueryRowContext(ctx, q, int64(since.Seconds())).Scan(&failedCount, &totalCount); err != nil {
+		return 0, fmt.Errorf("recent failure rate: %w", err)
+	}
+	if totalCount == 0 {
+		return 0, nil
+	}
+	return failedCount / totalCount, nil
+}
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanJob(s scanner) (job.Job, error) {
+	var out job.Job
+	var jobType string
+	var status string
+	if err := s.Scan(
+		&out.ID,
+		&out.UserID,
+		&out.ProjectID,
+		&jobType,
+		&status,
+		&out.Priority,
+		&out.Attempt,
+		&out.MaxAttempts,
+		&out.Input,
+		&out.LockedBy,
+		&out.LockedAt,
+		&out.StartedAt,
+		&out.FinishedAt,
+		&out.Error,
+		&out.ErrorCode,
+		&out.NextRunAt,
+		&out.CreatedAt,
+		&out.UpdatedAt,
+	); err != nil {
+		return job.Job{}, err
+	}
+	out.Type = job.Type(jobType)
+	out.Status = job.Status(status)
+	return out, nil
+}

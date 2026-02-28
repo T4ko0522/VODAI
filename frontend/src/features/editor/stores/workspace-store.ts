@@ -45,8 +45,10 @@ function normalizePath(path: string): string {
   const parts = replaced.split("/");
   const safe: string[] = [];
   for (const part of parts) {
-    if (part === ".." || part === ".") continue;
-    if (part) safe.push(part);
+    if (part === ".." || part === ".")
+      continue;
+    if (part)
+      safe.push(part);
   }
   return safe.join("/");
 }

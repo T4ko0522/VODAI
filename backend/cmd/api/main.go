@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	appapi "github.com/T4ko0522/VODAI/backend/internal/app/api"
+	"github.com/T4ko0522/VODAI/backend/internal/config"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+)
+
+func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log := logger.New("development", "error", "go-api")
+		log.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	log := logger.New(cfg.Env, cfg.LogLevel, "go-api")
+	log.Info("config loaded", "config", cfg.LogSafe())
+	db, err := postgres.Open(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		log.Error("failed to open database", "error", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	mux := http.NewServeMux()
+	var shuttingDown atomic.Bool
+
+	mux.HandleFunc("/health/live", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+	mux.HandleFunc("/health/ready", appapi.ReadyHandler(
+		func() bool { return shuttingDown.Load() },
+		func(ctx context.Context) error { return db.PingContext(ctx) },
+	))
+
+	jobs := postgres.NewJobRepository(db)
+	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens)
+	apiServer.Register(mux)
+
+	server := &http.Server{
+		Addr:              ":" + cfg.APIPort,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		log.Info("api server started", "port", cfg.APIPort, "env", cfg.Env)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("api server crashed", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	shuttingDown.Store(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(cfg.ShutdownTimeoutSeconds)*time.Second)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		log.Error("api shutdown failed", "error", err)
+		os.Exit(1)
+	}
+	log.Info("api server stopped")
+}

@@ -214,3 +214,4 @@
 - [x] Step 8: Preview の実フレーム外（1920x1080 外）背景を黒マット固定
 - [x] Step 9: Workspace Tailwind 独立化に向けた `scopeGlobalCss` テスト拡充と Vitest 実行時の `e2e/**` 除外設定
 - [x] Step 10: Workspace Tailwind 独立化 — `@tailwindcss/browser` CDN 統合 + scopeGlobalCss 拡張（`:host` 対応、Tailwind Browser セットアップ/クリーンアップ）
+- [x] Step 11: Workspace IndexedDB 永続化 + Tailwind v3 CDN 移行 + tailwind.config.js 編集可能化

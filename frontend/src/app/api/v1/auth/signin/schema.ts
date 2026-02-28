@@ -7,7 +7,10 @@ export const SigninRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof SigninRequestSchema>;
 
-export type PostResponse = {
-  user: import("@supabase/supabase-js").User
-  session: import("@supabase/supabase-js").Session
-};
+export const SigninResponseSchema = z.object({
+  user: z.record(z.string(), z.unknown()),
+  session: z.record(z.string(), z.unknown()),
+  profile: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+
+export type PostResponse = z.infer<typeof SigninResponseSchema>;

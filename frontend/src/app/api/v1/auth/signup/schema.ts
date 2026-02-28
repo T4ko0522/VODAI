@@ -8,7 +8,9 @@ export const SignupRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof SignupRequestSchema>;
 
-export type PostResponse = {
-  message: string
-  email: string
-};
+export const SignupResponseSchema = z.object({
+  message: z.string(),
+  email: z.string().email(),
+});
+
+export type PostResponse = z.infer<typeof SignupResponseSchema>;

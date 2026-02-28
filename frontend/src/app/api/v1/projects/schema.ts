@@ -57,11 +57,15 @@ export const PatchProjectRequestSchema = z.object({
 
 export type PatchProjectRequest = z.infer<typeof PatchProjectRequestSchema>;
 
-export type ProjectsListResponse = {
-  items: Project[]
-  nextCursor: string | null
-};
+export const ProjectResponseSchema = z.object({
+  project: ProjectSchema,
+});
 
-export type ProjectResponse = {
-  project: Project
-};
+export type ProjectResponse = z.infer<typeof ProjectResponseSchema>;
+
+export const ProjectsListResponseSchema = z.object({
+  items: z.array(ProjectSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export type ProjectsListResponse = z.infer<typeof ProjectsListResponseSchema>;

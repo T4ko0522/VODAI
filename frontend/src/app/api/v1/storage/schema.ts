@@ -12,9 +12,11 @@ export const SignedUrlRequestSchema = z.object({
 
 export type SignedUrlRequest = z.infer<typeof SignedUrlRequestSchema>;
 
-export type SignedUrlResponse = {
-  object_key: string
-  method: SignedUrlMethod
-  expires_in: number
-  url: string
-};
+export const SignedUrlResponseSchema = z.object({
+  object_key: z.string(),
+  method: SignedUrlMethodSchema,
+  expires_in: z.number().int(),
+  url: z.string(),
+});
+
+export type SignedUrlResponse = z.infer<typeof SignedUrlResponseSchema>;

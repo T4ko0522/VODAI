@@ -34,10 +34,14 @@ export const PatchProfileRequestSchema = z.object({
 
 export type PatchProfileRequest = z.infer<typeof PatchProfileRequestSchema>;
 
-export type ProfileResponse = {
-  user_name: string | null
-  display_name: string | null
-  avatar_url: string | null
-  plan: FormattedPlan | null
-  updated_at: string | null
-};
+export const FormattedPlanSchema = z.enum(["Free", "Pro", "Enterprise"]);
+
+export const ProfileResponseSchema = z.object({
+  user_name: z.string().nullable(),
+  display_name: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  plan: FormattedPlanSchema.nullable(),
+  updated_at: z.string().nullable(),
+});
+
+export type ProfileResponse = z.infer<typeof ProfileResponseSchema>;

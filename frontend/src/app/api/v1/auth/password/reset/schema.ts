@@ -8,6 +8,11 @@ export const ResetPasswordRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof ResetPasswordRequestSchema>;
 
-export type PostResponse = {
-  message: string
-};
+export const ResetPasswordResponseSchema = z.object({
+  message: z.string(),
+  user: z.record(z.string(), z.unknown()).optional(),
+  session: z.record(z.string(), z.unknown()).optional(),
+  profile: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+
+export type PostResponse = z.infer<typeof ResetPasswordResponseSchema>;

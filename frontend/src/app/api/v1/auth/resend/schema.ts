@@ -6,6 +6,8 @@ export const ResendRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof ResendRequestSchema>;
 
-export type PostResponse = {
-  message: string
-};
+export const ResendResponseSchema = z.object({
+  message: z.string(),
+});
+
+export type PostResponse = z.infer<typeof ResendResponseSchema>;

@@ -6,6 +6,8 @@ export const ForgotPasswordRequestSchema = z.object({
 
 export type PostRequest = z.infer<typeof ForgotPasswordRequestSchema>;
 
-export type PostResponse = {
-  message: string
-};
+export const ForgotPasswordResponseSchema = z.object({
+  message: z.string(),
+});
+
+export type PostResponse = z.infer<typeof ForgotPasswordResponseSchema>;

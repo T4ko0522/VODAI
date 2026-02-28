@@ -31,7 +31,7 @@ const Ripple = React.forwardRef<HTMLDivElement, RippleProps>(
   ) => {
     const innerRef = React.useRef<HTMLDivElement>(null);
     const [ripples, setRipples] = React.useState<RippleItem[]>([]);
-    const nextId = React.useRef(0);
+    const nextIdRef = React.useRef(0);
 
     const setRef = React.useCallback(
       (el: HTMLDivElement | null) => {
@@ -55,7 +55,7 @@ const Ripple = React.forwardRef<HTMLDivElement, RippleProps>(
         const y = e.clientY - rect.top;
         const size
           = Math.max(rect.width, rect.height) * (rippleScale * Math.SQRT2);
-        const id = nextId.current++;
+        const id = nextIdRef.current++;
         setRipples(prev => [...prev, { id, x, y, size }]);
         setTimeout(() => {
           setRipples(prev => prev.filter(r => r.id !== id));

@@ -134,6 +134,13 @@
 
 ---
 
+## Step 6.5: OpenAPI 契約整備
+
+### 6.5.1 Public API 仕様書
+- [ ] Go Backend が `openapi/internal-control/v1` を参照する仕組み
+
+---
+
 ## Step 7: render-worker 連携
 
 ### 7.1 契約

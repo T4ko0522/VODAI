@@ -24,9 +24,9 @@ function makeWorkspaceFiles(overrides?: Partial<Record<string, string>>): Map<st
       content: JSON.stringify({
         name: "test-workspace",
         dependencies: {
-          "react": "^18.3.1",
-          "remotion": "^4.0.0",
-          "tailwindcss": "^4.0.0",
+          react: "^18.3.1",
+          remotion: "^4.0.0",
+          tailwindcss: "^4.0.0",
         },
       }),
       language: "json",
@@ -192,7 +192,7 @@ describe("buildWorkspace — CSS スタイルタグ注入", () => {
 
     // 2回目のビルド: --color-surface を変更
     const files2 = makeWorkspaceFiles({
-      "src/styles/global.css": `:root { --color-surface: #ff0000; }`,
+      "src/styles/global.css": ":root { --color-surface: #ff0000; }",
     });
     const result2 = build(files2);
     expect(result2.error).toBeNull();
@@ -308,7 +308,7 @@ describe("buildWorkspace — Tailwind スタイルタグ管理", () => {
     const filesWithoutTw = makeWorkspaceFiles({
       "package.json": JSON.stringify({
         name: "test-workspace",
-        dependencies: { "react": "^18.3.1", "remotion": "^4.0.0" },
+        dependencies: { react: "^18.3.1", remotion: "^4.0.0" },
       }),
     });
     lastCleanup = build(filesWithoutTw).cleanup;
@@ -388,7 +388,7 @@ describe("collectThemeBlocks — @theme 抽出", () => {
   });
 
   it("@theme ブロックがない場合は空文字を返す", () => {
-    const css = `:root { --color-bg: #0b1020; }`;
+    const css = ":root { --color-bg: #0b1020; }";
     const result = collectThemeBlocks(css);
     expect(result).toBe("");
   });
@@ -429,7 +429,7 @@ describe("stripTailwindDirectives — ディレクティブ変換", () => {
   });
 
   it("ディレクティブがない CSS はそのまま返す", () => {
-    const css = `:root { --bg: #000; } .foo { color: red; }`;
+    const css = ":root { --bg: #000; } .foo { color: red; }";
     const result = stripTailwindDirectives(css);
     expect(result).toBe(css);
   });

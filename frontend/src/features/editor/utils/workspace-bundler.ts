@@ -180,14 +180,15 @@ function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | nu
 export function collectThemeBlocks(css: string): string {
   const blocks: string[] = [];
   const re = /@theme\s*\{/g;
-  let match: RegExpExecArray | null;
+  let match = re.exec(css);
 
-  while ((match = re.exec(css)) !== null) {
+  while (match !== null) {
     const openIndex = match.index + match[0].length - 1; // index of '{'
     const closeIndex = findMatchingBrace(css, openIndex);
-    if (closeIndex === -1)
-      continue;
-    blocks.push(css.slice(match.index, closeIndex + 1));
+    if (closeIndex !== -1) {
+      blocks.push(css.slice(match.index, closeIndex + 1));
+    }
+    match = re.exec(css);
   }
 
   return blocks.join("\n");
@@ -206,17 +207,18 @@ export function stripTailwindDirectives(css: string): string {
   // Convert @theme { ... } → :root { ... }
   let result = css;
   const re = /@theme\s*\{/g;
-  let match: RegExpExecArray | null;
 
   // Process from end to start to keep indices stable
   const ranges: Array<{ start: number, end: number, innerContent: string }> = [];
-  while ((match = re.exec(result)) !== null) {
+  let match = re.exec(result);
+  while (match !== null) {
     const openIndex = match.index + match[0].length - 1;
     const closeIndex = findMatchingBrace(result, openIndex);
-    if (closeIndex === -1)
-      continue;
-    const innerContent = result.slice(openIndex + 1, closeIndex);
-    ranges.push({ start: match.index, end: closeIndex + 1, innerContent });
+    if (closeIndex !== -1) {
+      const innerContent = result.slice(openIndex + 1, closeIndex);
+      ranges.push({ start: match.index, end: closeIndex + 1, innerContent });
+    }
+    match = re.exec(result);
   }
 
   for (let i = ranges.length - 1; i >= 0; i--) {

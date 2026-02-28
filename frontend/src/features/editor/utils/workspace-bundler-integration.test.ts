@@ -1,18 +1,10 @@
 // @vitest-environment jsdom
 
 import type { WorkspaceFile } from "../stores/workspace-store";
-import type { BuildResult } from "./workspace-bundler";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { buildWorkspace, collectThemeBlocks, scopeGlobalCss, stripTailwindDirectives } from "./workspace-bundler";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const SCOPE = "[data-vodai-preview-root=\"workspace\"]";
-const STYLE_TAG_ATTR = "data-vodai-ws";
+import { buildWorkspace, collectThemeBlocks, stripTailwindDirectives } from "./workspace-bundler";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -65,227 +57,96 @@ export const Composition = () => (
   return files;
 }
 
-function getStyleTagByPath(path: string): HTMLStyleElement | null {
-  return document.head.querySelector(`style[${STYLE_TAG_ATTR}="${path}"]`);
-}
-
 // ---------------------------------------------------------------------------
-// State management — buildWorkspace の cleanup でモジュール状態をリセット
+// A. buildWorkspace — collectedStyles の検証
 // ---------------------------------------------------------------------------
 
-let lastCleanup: BuildResult["cleanup"] | null = null;
-
-afterEach(() => {
-  // buildWorkspace の cleanup を呼ぶことで
-  // twActiveVersion / twCleanup / MutationObserver をリセット
-  lastCleanup?.();
-  lastCleanup = null;
-  // 残留する style/script タグも除去
-  document.head.querySelectorAll("style").forEach(el => el.remove());
-  document.head.querySelectorAll("script").forEach(el => el.remove());
-});
-
-function build(files: Map<string, WorkspaceFile>): BuildResult {
-  const result = buildWorkspace(files);
-  lastCleanup = result.cleanup;
-  return result;
-}
-
-// ---------------------------------------------------------------------------
-// A. scopeGlobalCss — CSS 変数のスコーピング検証
-// ---------------------------------------------------------------------------
-
-describe("scopeGlobalCss — CSS 変数", () => {
-  it(":root の CSS 変数がスコープセレクタに変換される", () => {
-    const input = ":root { --color-bg: #0b1020; --color-text: #e8ecf8; }";
-    const result = scopeGlobalCss(input);
-
-    expect(result).toContain(SCOPE);
-    expect(result).not.toContain(":root");
-    expect(result).toContain("--color-bg: #0b1020");
-    expect(result).toContain("--color-text: #e8ecf8");
-  });
-
-  it("CSS 変数の値を変更すると出力も変わる", () => {
-    const original = ":root { --color-bg: #0b1020; }";
-    const modified = ":root { --color-bg: #ff0000; }";
-
-    const resultOriginal = scopeGlobalCss(original);
-    const resultModified = scopeGlobalCss(modified);
-
-    expect(resultOriginal).toContain("--color-bg: #0b1020");
-    expect(resultModified).toContain("--color-bg: #ff0000");
-    expect(resultOriginal).not.toEqual(resultModified);
-  });
-
-  it("複数の :root ブロックがあっても全てスコーピングされる", () => {
-    const input = ":root { --a: 1; } .foo { color: red; } :root { --b: 2; }";
-    const result = scopeGlobalCss(input);
-
-    expect(result).not.toContain(":root");
-    expect(result).toContain("--a: 1");
-    expect(result).toContain("--b: 2");
-    expect(result).toContain(`${SCOPE} .foo`);
-  });
-
-  it("CSS 変数を参照する var() はそのまま維持される", () => {
-    const input = ".panel { background: var(--color-bg); color: var(--color-text); }";
-    const result = scopeGlobalCss(input);
-
-    expect(result).toContain("var(--color-bg)");
-    expect(result).toContain("var(--color-text)");
-    expect(result).toContain(`${SCOPE} .panel`);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// B. buildWorkspace — CSS 注入の検証
-// ---------------------------------------------------------------------------
-
-describe("buildWorkspace — CSS スタイルタグ注入", () => {
-  it("ビルド後に global.css のスタイルタグが head に注入される", () => {
+describe("buildWorkspace — collectedStyles", () => {
+  it("ビルド後に global.css が collectedStyles に含まれる", () => {
     const files = makeWorkspaceFiles();
-    const result = build(files);
+    const result = buildWorkspace(files);
 
     expect(result.error).toBeNull();
     expect(result.Component).not.toBeNull();
 
-    const globalStyleTag = getStyleTagByPath("src/styles/global.css");
-    expect(globalStyleTag).not.toBeNull();
+    const globalStyle = result.collectedStyles.find(s => s.path === "src/styles/global.css");
+    expect(globalStyle).toBeDefined();
     // :root block (not inside @theme) should still be present
-    expect(globalStyleTag!.textContent).toContain("--color-surface: #182342");
+    expect(globalStyle!.css).toContain("--color-surface: #182342");
     // @theme variables are converted to :root and also present
-    expect(globalStyleTag!.textContent).toContain("--color-bg: #0b1020");
+    expect(globalStyle!.css).toContain("--color-bg: #0b1020");
   });
 
-  it("注入された CSS から @theme が :root に変換され、@import が除去されている", () => {
+  it("collectedStyles 内の CSS から @theme が :root に変換され、@import が除去されている", () => {
     const files = makeWorkspaceFiles();
-    build(files);
+    const result = buildWorkspace(files);
 
-    const globalStyleTag = getStyleTagByPath("src/styles/global.css");
-    expect(globalStyleTag).not.toBeNull();
-    expect(globalStyleTag!.textContent).not.toContain("@theme");
-    expect(globalStyleTag!.textContent).not.toContain("@import");
-    // @theme の変数は :root → スコープセレクタとして残る
-    expect(globalStyleTag!.textContent).toContain("--color-bg: #0b1020");
+    const globalStyle = result.collectedStyles.find(s => s.path === "src/styles/global.css");
+    expect(globalStyle).toBeDefined();
+    expect(globalStyle!.css).not.toContain("@theme");
+    expect(globalStyle!.css).not.toContain("@import");
+    expect(globalStyle!.css).toContain("--color-bg: #0b1020");
   });
 
-  it("注入された CSS 内の :root がスコープセレクタに変換されている", () => {
-    const files = makeWorkspaceFiles();
-    build(files);
-
-    const globalStyleTag = getStyleTagByPath("src/styles/global.css");
-    expect(globalStyleTag).not.toBeNull();
-    expect(globalStyleTag!.textContent).not.toContain(":root");
-    expect(globalStyleTag!.textContent).toContain(SCOPE);
-  });
-
-  it("CSS 変数の値を変更して再ビルドすると style タグの中身が更新される", () => {
-    // 1回目のビルド
+  it("CSS 変数の値を変更して再ビルドすると collectedStyles が更新される", () => {
     const files1 = makeWorkspaceFiles();
-    const result1 = build(files1);
+    const result1 = buildWorkspace(files1);
     expect(result1.error).toBeNull();
 
-    const tag1 = getStyleTagByPath("src/styles/global.css");
-    expect(tag1).not.toBeNull();
-    expect(tag1!.textContent).toContain("--color-surface: #182342");
+    const style1 = result1.collectedStyles.find(s => s.path === "src/styles/global.css");
+    expect(style1!.css).toContain("--color-surface: #182342");
 
     // 2回目のビルド: --color-surface を変更
     const files2 = makeWorkspaceFiles({
       "src/styles/global.css": ":root { --color-surface: #ff0000; }",
     });
-    const result2 = build(files2);
+    const result2 = buildWorkspace(files2);
     expect(result2.error).toBeNull();
 
-    const tag2 = getStyleTagByPath("src/styles/global.css");
-    expect(tag2).not.toBeNull();
-    expect(tag2!.textContent).toContain("--color-surface: #ff0000");
-    expect(tag2!.textContent).not.toContain("--color-surface: #182342");
+    const style2 = result2.collectedStyles.find(s => s.path === "src/styles/global.css");
+    expect(style2!.css).toContain("--color-surface: #ff0000");
+    expect(style2!.css).not.toContain("--color-surface: #182342");
   });
 
-  it("前回のスタイルタグがクリーンアップされ、重複しない", () => {
+  it("再ビルドしても collectedStyles に重複がない", () => {
     const files = makeWorkspaceFiles();
 
-    build(files);
-    build(files);
-    build(files);
+    const result1 = buildWorkspace(files);
+    const result2 = buildWorkspace(files);
 
-    const globalTags = document.head.querySelectorAll(
-      `style[${STYLE_TAG_ATTR}="src/styles/global.css"]`,
-    );
-    expect(globalTags.length).toBe(1);
+    const globalStyles1 = result1.collectedStyles.filter(s => s.path === "src/styles/global.css");
+    const globalStyles2 = result2.collectedStyles.filter(s => s.path === "src/styles/global.css");
+    expect(globalStyles1.length).toBe(1);
+    expect(globalStyles2.length).toBe(1);
   });
 });
 
 // ---------------------------------------------------------------------------
-// C. buildWorkspace — Tailwind scoped style タグのライフサイクル
+// B. buildWorkspace — tailwindConfig の検証
 // ---------------------------------------------------------------------------
 
-describe("buildWorkspace — Tailwind スタイルタグ管理", () => {
-  it("Tailwind の scoped style タグがビルド後に DOM に存在する", () => {
+describe("buildWorkspace — tailwindConfig", () => {
+  it("tailwindcss が package.json にある場合 enabled が true", () => {
     const files = makeWorkspaceFiles();
-    build(files);
+    const result = buildWorkspace(files);
 
-    const twTag = getStyleTagByPath("tailwind");
-    expect(twTag).not.toBeNull();
+    expect(result.tailwindConfig.enabled).toBe(true);
+    expect(result.tailwindConfig.cdnUrl).toContain("cdn.jsdelivr.net/npm/@tailwindcss/browser");
   });
 
-  it("Tailwind CDN script タグがビルド後に DOM に存在する", () => {
+  it("tailwindConfig.themeCSS に @theme ブロックが含まれる", () => {
     const files = makeWorkspaceFiles();
-    build(files);
+    const result = buildWorkspace(files);
 
-    const scriptTag = document.head.querySelector(
-      `script[${STYLE_TAG_ATTR}="tailwind-script"]`,
-    );
-    expect(scriptTag).not.toBeNull();
-    expect((scriptTag as HTMLScriptElement).src).toContain("cdn.jsdelivr.net/npm/@tailwindcss/browser");
+    expect(result.tailwindConfig.themeCSS).toContain("@theme");
+    expect(result.tailwindConfig.themeCSS).toContain("--color-bg: #0b1020");
   });
 
-  it("Tailwind input style タグに @import と @theme が含まれている", () => {
-    const files = makeWorkspaceFiles();
-    build(files);
-
-    const inputTag = getStyleTagByPath("tailwind-input");
-    expect(inputTag).not.toBeNull();
-    expect(inputTag!.textContent).toContain("@import \"tailwindcss\"");
-    expect(inputTag!.textContent).toContain("@theme");
-    expect(inputTag!.textContent).toContain("--color-bg: #0b1020");
-  });
-
-  it("再ビルドしても Tailwind scoped style タグは維持される", () => {
-    const files = makeWorkspaceFiles();
-
-    build(files);
-    const twTag1 = getStyleTagByPath("tailwind");
-    expect(twTag1).not.toBeNull();
-
-    // 再ビルド（cleanup を呼ばずに直接 buildWorkspace）
-    buildWorkspace(files);
-    const twTag2 = getStyleTagByPath("tailwind");
-    expect(twTag2).not.toBeNull();
-  });
-
-  it("Tailwind scoped style タグは再ビルドで重複しない", () => {
-    const files = makeWorkspaceFiles();
-
-    build(files);
-    buildWorkspace(files);
-    buildWorkspace(files);
-
-    const twTags = document.head.querySelectorAll(
-      `style[${STYLE_TAG_ATTR}="tailwind"]`,
-    );
-    expect(twTags.length).toBe(1);
-  });
-
-  it("@theme の内容を変更して再ビルドすると input style が更新される", () => {
+  it("@theme の内容を変更して再ビルドすると tailwindConfig.themeCSS が更新される", () => {
     const files1 = makeWorkspaceFiles();
-    build(files1);
+    const result1 = buildWorkspace(files1);
+    expect(result1.tailwindConfig.themeCSS).toContain("--color-bg: #0b1020");
 
-    const inputTag1 = getStyleTagByPath("tailwind-input");
-    expect(inputTag1!.textContent).toContain("--color-bg: #0b1020");
-
-    // @theme の色を変更
     const files2 = makeWorkspaceFiles({
       "src/styles/global.css": `@import "tailwindcss";
 
@@ -294,62 +155,26 @@ describe("buildWorkspace — Tailwind スタイルタグ管理", () => {
   --color-text: #e8ecf8;
 }`,
     });
-    buildWorkspace(files2);
-
-    const inputTag2 = getStyleTagByPath("tailwind-input");
-    expect(inputTag2!.textContent).toContain("--color-bg: #ff0000");
+    const result2 = buildWorkspace(files2);
+    expect(result2.tailwindConfig.themeCSS).toContain("--color-bg: #ff0000");
   });
 
-  it("package.json から tailwindcss を削除するとクリーンアップされる", () => {
-    const filesWithTw = makeWorkspaceFiles();
-    build(filesWithTw);
-
-    // tailwindcss を依存から削除
+  it("package.json から tailwindcss を削除すると enabled が false になる", () => {
     const filesWithoutTw = makeWorkspaceFiles({
       "package.json": JSON.stringify({
         name: "test-workspace",
         dependencies: { react: "^18.3.1", remotion: "^4.0.0" },
       }),
     });
-    lastCleanup = build(filesWithoutTw).cleanup;
+    const result = buildWorkspace(filesWithoutTw);
 
-    const twTag = getStyleTagByPath("tailwind");
-    const scriptTag = document.head.querySelector(
-      `script[${STYLE_TAG_ATTR}="tailwind-script"]`,
-    );
-    expect(twTag).toBeNull();
-    expect(scriptTag).toBeNull();
+    expect(result.tailwindConfig.enabled).toBe(false);
+    expect(result.tailwindConfig.themeCSS).toBe("");
   });
 });
 
 // ---------------------------------------------------------------------------
-// D. cleanupStyles vs setupTailwindBrowser の競合検証
-// ---------------------------------------------------------------------------
-
-describe("cleanupStyles — Tailwind 管理タグとの競合", () => {
-  it("cleanupStyles は Tailwind 管理タグを削除すべきでない", () => {
-    const files = makeWorkspaceFiles();
-    build(files);
-
-    const twTag = getStyleTagByPath("tailwind");
-    const cssTag = getStyleTagByPath("src/styles/global.css");
-
-    // global.css のタグは存在すべき
-    expect(cssTag).not.toBeNull();
-
-    // Tailwind の scoped output タグも存在すべき
-    expect(twTag).not.toBeNull();
-
-    // Tailwind の CDN script タグも存在すべき
-    const scriptTag = document.head.querySelector(
-      `script[${STYLE_TAG_ATTR}="tailwind-script"]`,
-    );
-    expect(scriptTag).not.toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// E. collectThemeBlocks — @theme 抽出テスト
+// C. collectThemeBlocks — @theme 抽出テスト
 // ---------------------------------------------------------------------------
 
 describe("collectThemeBlocks — @theme 抽出", () => {
@@ -395,7 +220,7 @@ describe("collectThemeBlocks — @theme 抽出", () => {
 });
 
 // ---------------------------------------------------------------------------
-// F. stripTailwindDirectives — ディレクティブ除去テスト
+// D. stripTailwindDirectives — ディレクティブ除去テスト
 // ---------------------------------------------------------------------------
 
 describe("stripTailwindDirectives — ディレクティブ変換", () => {
@@ -412,7 +237,6 @@ describe("stripTailwindDirectives — ディレクティブ変換", () => {
     const result = stripTailwindDirectives(css);
     expect(result).not.toContain("@theme");
     expect(result).not.toContain("@import");
-    // @theme の変数は :root に変換されて残る
     expect(result).toContain(":root");
     expect(result).toContain("--color-bg: #0b1020");
     expect(result).toContain("--color-surface: #182342");
@@ -436,7 +260,7 @@ describe("stripTailwindDirectives — ディレクティブ変換", () => {
 });
 
 // ---------------------------------------------------------------------------
-// G. CSS ファイルなしでのビルド検証
+// E. CSS ファイルなしでのビルド検証
 // ---------------------------------------------------------------------------
 
 describe("buildWorkspace — CSS ファイルなし", () => {
@@ -451,9 +275,10 @@ export const Composition = () => (
     });
     files.delete("src/styles/global.css");
 
-    const result = build(files);
+    const result = buildWorkspace(files);
 
     expect(result.error).toBeNull();
     expect(result.Component).not.toBeNull();
+    expect(result.collectedStyles).toHaveLength(0);
   });
 });

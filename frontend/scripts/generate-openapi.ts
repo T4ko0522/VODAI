@@ -17,14 +17,13 @@ import {
 
 import yaml from "js-yaml";
 import z from "zod";
+// --- スキーマ import ---
 import { ForgotPasswordRequestSchema, ForgotPasswordResponseSchema } from "../src/app/api/v1/auth/password/forgot/schema";
-
 import { ResetPasswordRequestSchema, ResetPasswordResponseSchema } from "../src/app/api/v1/auth/password/reset/schema";
 import { ResendRequestSchema, ResendResponseSchema } from "../src/app/api/v1/auth/resend/schema";
 import { SessionResponseSchema } from "../src/app/api/v1/auth/session/schema";
 import { SigninRequestSchema, SigninResponseSchema } from "../src/app/api/v1/auth/signin/schema";
 import { SignoutResponseSchema } from "../src/app/api/v1/auth/signout/schema";
-// --- スキーマ import ---
 import { SignupRequestSchema, SignupResponseSchema } from "../src/app/api/v1/auth/signup/schema";
 import { VerifyRequestSchema, VerifyResponseSchema } from "../src/app/api/v1/auth/verify/schema";
 import {

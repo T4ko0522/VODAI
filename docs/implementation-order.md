@@ -75,6 +75,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] API共通ライブラリ（auth, prisma, apiLogger）
 - [x] エラーレスポンススキーマ
 - [x] RTK Query 統合パターン
+- [x] OpenAPI 仕様書生成（Zod → `openapi/public/v1/openapi.yaml`、`@asteasolutions/zod-to-openapi` + `@redocly/cli split`）
 
 ### 3.1 プロジェクト管理
 - [x] プロジェクト CRUD API

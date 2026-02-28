@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
-def _transcribe_with_faster_whisper(config: "RunnerConfig") -> dict[str, str]:
+def _transcribe_with_faster_whisper(config: RunnerConfig) -> dict[str, str]:
     """Transcribe using faster-whisper backend."""
     try:
         from faster_whisper import WhisperModel
@@ -70,7 +70,7 @@ def _transcribe_with_faster_whisper(config: "RunnerConfig") -> dict[str, str]:
     return {"transcript": str(transcript_path)}
 
 
-def _transcribe_with_whisperx(config: "RunnerConfig") -> dict[str, str]:
+def _transcribe_with_whisperx(config: RunnerConfig) -> dict[str, str]:
     """Transcribe using whisperx backend with alignment."""
     try:
         import whisperx
@@ -152,7 +152,7 @@ def _transcribe_with_whisperx(config: "RunnerConfig") -> dict[str, str]:
     return {"transcript": str(transcript_path)}
 
 
-def transcribe_audio(config: "RunnerConfig") -> dict[str, str]:
+def transcribe_audio(config: RunnerConfig) -> dict[str, str]:
     """Transcribe audio using configured backend."""
     if config.asr_backend == "whisperx":
         try:

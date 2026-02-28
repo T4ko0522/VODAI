@@ -1,8 +1,8 @@
 """Utility modules."""
 
-from src.utils.io import read_json, write_json, ensure_dir
-from src.utils.time import utc_now, generate_run_id
 from src.utils.command import run_command
+from src.utils.io import ensure_dir, read_json, write_json
+from src.utils.time import generate_run_id, utc_now
 
 __all__ = [
     "read_json",

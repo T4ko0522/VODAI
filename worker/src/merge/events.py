@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
-def build_events(config: "RunnerConfig") -> dict[str, str]:
+def build_events(config: RunnerConfig) -> dict[str, str]:
     """Build edit events from transcript, shots, and silence data."""
     transcript = read_json(config.out_dir / "transcript.json")
     shots = read_json(config.out_dir / "shots.json")

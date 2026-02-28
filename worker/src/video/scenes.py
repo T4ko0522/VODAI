@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
-def detect_shots(config: "RunnerConfig", input_duration_ms: int | None) -> dict[str, str]:
+def detect_shots(config: RunnerConfig, input_duration_ms: int | None) -> dict[str, str]:
     """Detect scene cuts in video."""
     try:
         from scenedetect import SceneManager, open_video

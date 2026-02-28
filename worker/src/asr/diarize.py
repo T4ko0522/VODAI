@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
-def diarize_audio(config: "RunnerConfig") -> dict[str, Any]:
+def diarize_audio(config: RunnerConfig) -> dict[str, Any]:
     """Perform speaker diarization on audio.
 
     TODO: Implement using whisperx + pyannote.

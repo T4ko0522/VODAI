@@ -6,12 +6,13 @@ import shlex
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
+from src.asr.transcribe import transcribe_audio
 from src.audio.extract import detect_input_duration_ms, extract_audio
 from src.audio.silence import detect_silence
-from src.asr.transcribe import transcribe_audio
 from src.merge.events import build_events
 from src.merge.pattern import build_pattern
 from src.pipeline.types import MetaState, PhaseResult, RunnerConfig

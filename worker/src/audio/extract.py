@@ -39,7 +39,7 @@ def detect_input_duration_ms(input_file: Path, logs_dir: Path) -> int | None:
         return None
 
 
-def extract_audio(config: "RunnerConfig", logs_dir: Path) -> dict[str, str]:
+def extract_audio(config: RunnerConfig, logs_dir: Path) -> dict[str, str]:
     """Extract audio from video file as 16kHz mono WAV."""
     out_audio = config.out_dir / "audio.wav"
     ffmpeg_log = logs_dir / "ffmpeg_extract_audio.log"

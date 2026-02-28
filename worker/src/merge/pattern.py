@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
-def build_pattern(config: "RunnerConfig", duration_ms: int | None) -> dict[str, str]:
+def build_pattern(config: RunnerConfig, duration_ms: int | None) -> dict[str, str]:
     """Build pattern summary from all analysis results."""
     transcript = read_json(config.out_dir / "transcript.json")
     shots = read_json(config.out_dir / "shots.json")

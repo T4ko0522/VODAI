@@ -48,7 +48,7 @@ def parse_silence(
     return silences
 
 
-def detect_silence(config: "RunnerConfig", logs_dir: Path) -> dict[str, str]:
+def detect_silence(config: RunnerConfig, logs_dir: Path) -> dict[str, str]:
     """Detect silence periods in audio."""
     silence_log = logs_dir / "ffmpeg_silencedetect.log"
     db_text = f"{config.silence_db}dB"

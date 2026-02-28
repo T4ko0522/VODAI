@@ -65,6 +65,7 @@ export type UseTimelineStateResult = {
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
   handleAddToTimeline: (item: MediaItem) => void
+  isMediaUsedInTimeline: (mediaId: string) => boolean
   handleRemoveMedia: (item: MediaItem) => void
   handleSplitClip: (clipId: string, splitTime: number) => void
   handleDetachAudio: (clipId: string) => void
@@ -243,13 +244,13 @@ export function useTimelineState({
     [pushToHistory, timelineClips, markPreviewStale],
   );
 
+  const isMediaUsedInTimeline = useCallback(
+    (mediaId: string): boolean => timelineClips.some(c => c.mediaId === mediaId),
+    [timelineClips],
+  );
+
   const handleRemoveMedia = useCallback(
     (item: MediaItem) => {
-      const isUsed = timelineClips.some(c => c.mediaId === item.id);
-      if (isUsed) {
-        if (!window.confirm("This media is used in the timeline. Removing it will delete associated clips. Continue?"))
-          return;
-      }
       pushToHistory();
       setTimelineClips(prev => prev.filter(c => c.mediaId !== item.id));
       setMedia(prev => prev.filter(m => m.id !== item.id));
@@ -548,6 +549,7 @@ export function useTimelineState({
     handleSelectClips,
     handleZoomChange,
     handleAddToTimeline,
+    isMediaUsedInTimeline,
     handleRemoveMedia,
     handleSplitClip,
     handleDetachAudio,

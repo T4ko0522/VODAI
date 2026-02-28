@@ -16,101 +16,101 @@
 ## Step 1: プロジェクト骨格
 
 ### 1.1 ディレクトリ作成
-- [ ] `backend-go/cmd/api`
-- [ ] `backend-go/cmd/worker`（reconciler / control worker）
-- [ ] `backend-go/internal/domain/job`
-- [ ] `backend-go/internal/usecase/jobs`
-- [ ] `backend-go/internal/infra/db/postgres`
-- [ ] `backend-go/internal/infra/storage/s3`
-- [ ] `backend-go/internal/infra/external/renderworker`
-- [ ] `backend-go/internal/observability/{logger,metrics}`
+- [x] `backend/cmd/api`
+- [x] `backend/cmd/worker`（reconciler / control worker）
+- [x] `backend/internal/domain/job`
+- [x] `backend/internal/usecase/jobs`
+- [x] `backend/internal/infra/db/postgres`
+- [x] `backend/internal/infra/storage/s3`
+- [x] `backend/internal/infra/external/renderworker`
+- [x] `backend/internal/observability/{logger,metrics}`
 
 ### 1.2 依存導入
-- [ ] HTTP ルータ
-- [ ] Postgres ドライバ
-- [ ] 設定ローダ
-- [ ] ロガー（JSON）
+- [x] HTTP ルータ
+- [x] Postgres ドライバ
+- [x] 設定ローダ
+- [x] ロガー（JSON）
 - [ ] Prometheus exporter
 
 ### 1.3 起動確認
-- [ ] `go-api` が `/health/live`, `/health/ready` を返す
-- [ ] `go-worker` が空ループで起動できる
+- [x] `go-api` が `/health/live`, `/health/ready` を返す
+- [x] `go-worker` が空ループで起動できる
 
 ---
 
 ## Step 2: 設定と秘密情報
 
 ### 2.1 必須環境変数
-- [ ] `DATABASE_URL`
-- [ ] `MINIO_ENDPOINT`
-- [ ] `MINIO_ACCESS_KEY`
-- [ ] `MINIO_SECRET_KEY`
-- [ ] `MINIO_BUCKET`
-- [ ] `GO_SERVICE_TOKEN`（または `GO_SERVICE_TOKENS`）
+- [x] `DATABASE_URL`
+- [x] `MINIO_ENDPOINT`
+- [x] `MINIO_ACCESS_KEY`
+- [x] `MINIO_SECRET_KEY`
+- [x] `MINIO_BUCKET`
+- [x] `GO_SERVICE_TOKEN`（または `GO_SERVICE_TOKENS`）
 
 ### 2.2 任意環境変数
-- [ ] `ENV`, `LOG_LEVEL`, `API_PORT`
-- [ ] `CONCURRENCY`
-- [ ] `SHUTDOWN_TIMEOUT_SECONDS`
+- [x] `ENV`, `LOG_LEVEL`, `API_PORT`
+- [x] `CONCURRENCY`
+- [x] `SHUTDOWN_TIMEOUT_SECONDS`
 
 ### 2.3 バリデーション実装
-- [ ] 起動時に必須項目チェック
-- [ ] エラー時は fail-fast
-- [ ] ログ出力時に secret マスキング
+- [x] 起動時に必須項目チェック
+- [x] エラー時は fail-fast
+- [x] ログ出力時に secret マスキング
 
 ---
 
 ## Step 3: Domain（状態遷移）実装
 
 ### 3.1 状態遷移表をコード化
-- [ ] 許可遷移を 1 箇所に固定
-- [ ] `running/uploading -> dlq`（永久エラー）を許可
-- [ ] `failed -> queued`（再試行）を許可
+- [x] 許可遷移を 1 箇所に固定
+- [x] `running/uploading -> dlq`（永久エラー）を許可
+- [x] `failed -> queued`（再試行）を許可
 
 ### 3.2 エラー分類
-- [ ] `ERR_TRANSIENT_*`
-- [ ] `ERR_PERMANENT_*`
-- [ ] `ERR_RESOURCE_*`
+- [x] `ERR_TRANSIENT_*`
+- [x] `ERR_PERMANENT_*`
+- [x] `ERR_RESOURCE_*`
 
 ### 3.3 リトライ計算
-- [ ] 指数バックオフ + jitter
-- [ ] `next_run_at` を算出して保存
+- [x] 指数バックオフ + jitter
+- [x] `next_run_at` を算出して保存
 
 ---
 
 ## Step 4: Repository（Postgres）実装
 
 ### 4.1 Job Repository
-- [ ] `CreateJob`
-- [ ] `GetJob`
-- [ ] `UpdateStatus`（遷移ガード付き）
-- [ ] `RetryJob`（`attempt++`, `next_run_at` 更新）
-- [ ] `CancelJob`（`cancel_requested`）
+- [x] `CreateJob`
+- [x] `GetJob`
+- [x] `UpdateStatus`（遷移ガード付き）
+- [x] `RetryJob`（`attempt++`, `next_run_at` 更新）
+- [x] `CancelJob`（`cancel_requested`）
 
 ### 4.2 Reconciler 用クエリ
-- [ ] stale lock 検出（`running` + `locked_at < now()-TTL`）
-- [ ] TTL 超過時の `failed/dlq` 遷移
+- [x] stale lock 検出（`running` + `locked_at < now()-TTL`）
+- [x] TTL 超過時の `failed/dlq` 遷移
 
 ### 4.3 監視用クエリ
-- [ ] queue depth（`status=queued`）
-- [ ] DLQ 件数（`status=dlq`）
-- [ ] 直近失敗率
+- [x] queue depth（`status=queued`）
+- [x] DLQ 件数（`status=dlq`）
+- [x] 直近失敗率
 
 ---
 
 ## Step 5: Go API 実装（制御面）
 
 ### 5.1 エンドポイント
-- [ ] `POST /jobs/render`
-- [ ] `POST /jobs/plan`
-- [ ] `POST /jobs/codegen`
-- [ ] `GET /jobs/{jobId}`
-- [ ] `POST /jobs/{jobId}/cancel`
-- [ ] `POST /jobs/{jobId}/retry`
+- [x] `POST /jobs/render`
+- [x] `POST /jobs/plan`
+- [x] `POST /jobs/codegen`
+- [x] `GET /jobs/{jobId}`
+- [x] `POST /jobs/{jobId}/cancel`
+- [x] `POST /jobs/{jobId}/retry`
 
 ### 5.2 認証
-- [ ] `Authorization: Bearer {SERVICE_TOKEN}` を検証
-- [ ] 許可トークンのローテーション対応（`GO_SERVICE_TOKENS`）
+- [x] `Authorization: Bearer {SERVICE_TOKEN}` を検証
+- [x] 許可トークンのローテーション対応（`GO_SERVICE_TOKENS`）
 - [ ] 認証失敗を WARN ログ + メトリクス反映
 
 ### 5.3 入力検証
@@ -123,14 +123,14 @@
 ## Step 6: Go Worker 実装（reconciler / control）
 
 ### 6.1 Reconciler ループ
-- [ ] 30 秒間隔で stale lock 監視
-- [ ] 復旧時に `attempt` と `error_code` を更新
-- [ ] 再試行上限超過で `dlq`
+- [x] 30 秒間隔で stale lock 監視
+- [x] 復旧時に `attempt` と `error_code` を更新
+- [x] 再試行上限超過で `dlq`
 
 ### 6.2 運用タスク
 - [ ] DLQ 監視ログ
 - [ ] orphan job の調査ログ
-- [ ] graceful shutdown 時の新規処理停止
+- [x] graceful shutdown 時の新規処理停止
 
 ---
 
@@ -174,9 +174,9 @@
 ## Step 9: テスト戦略（Go）
 
 ### 9.1 Unit
-- [ ] 状態遷移（許可/禁止）
-- [ ] バックオフ計算（`next_run_at`）
-- [ ] エラー分類（transient/permanent/resource）
+- [x] 状態遷移（許可/禁止）
+- [x] バックオフ計算（`next_run_at`）
+- [x] エラー分類（transient/permanent/resource）
 
 ### 9.2 Integration
 - [ ] `FOR UPDATE SKIP LOCKED` 前提の競合ケース
@@ -198,3 +198,19 @@
 - [ ] `next_run_at` ベースの再試行が動く
 - [ ] DLQ が可視化される
 - [ ] 監視/ログで障害原因を追える
+
+---
+
+## Frontend Editor 進捗（Go 外だが実装順序の記録として）
+
+### Remotion + Monaco Editor 統合
+- [x] Step 1: Remotion Player 表示確認
+- [x] Step 2: useTimelineState 復活 + MainComposition クリップ描画
+- [x] Step 3: テンプレートアップロード削除 + Workspace 基盤
+- [x] Step 4: Monaco エディタ統合 + ファイルアップロード
+- [x] Step 5: VS Code ライクなワークスペースFS改善
+- [x] Step 6: package.json 編集可能化 + CDN モジュール動的ロード（esm.sh）
+- [x] Step 7: Preview 下部（timeline 領域・境界・リサイズ帯）を黒固定して accent 色を無効化
+- [x] Step 8: Preview の実フレーム外（1920x1080 外）背景を黒マット固定
+- [x] Step 9: Workspace Tailwind 独立化に向けた `scopeGlobalCss` テスト拡充と Vitest 実行時の `e2e/**` 除外設定
+- [x] Step 10: Workspace Tailwind 独立化 — `@tailwindcss/browser` CDN 統合 + scopeGlobalCss 拡張（`:host` 対応、Tailwind Browser セットアップ/クリーンアップ）

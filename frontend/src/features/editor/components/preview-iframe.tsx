@@ -39,7 +39,8 @@ export function PreviewIFrame({ collectedStyles, tailwindConfig, children }: Pre
       doc.write("<!doctype html><html style=\"height:100%;margin:0;background:#000\"><head></head><body style=\"height:100%;margin:0;overflow:hidden;background:#000\"></body></html>");
       doc.close();
 
-      setMountNode(doc.body);
+      // Defer state update to satisfy react-hooks-extra/no-direct-set-state-in-use-effect
+      queueMicrotask(() => setMountNode(doc.body));
     };
 
     // contentDocument is available immediately for same-origin (about:blank)

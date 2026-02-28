@@ -11,18 +11,23 @@ import { expect, test } from "@playwright/test";
  * 5. @theme ディレクティブ → プレビューに反映される
  */
 
-const EDITOR_URL = "/editor/workspace-persist-test-001";
+// UUID 形式が必須: layout.tsx の generateMetadata が getProjectById を呼び出し、
+// PostgreSQL の UUID 型カラムに非 UUID 文字列を渡すと 22P02 エラーになる
+const EDITOR_URL = "/editor/00000000-0000-4000-a000-000000000001";
 
 test.describe("Workspace 永続化: ファイル編集", () => {
   test("ファイルを編集して auto-save され、リロード後も復元される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
+    // src/ ディレクトリを展開して Composition.tsx を表示
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 5_000 });
 
     // Composition.tsx を開く
@@ -44,14 +49,16 @@ test.describe("Workspace 永続化: ファイル編集", () => {
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
 
-    // Composition.tsx を再度開く
+    // src/ を展開して Composition.tsx を再度開く
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await page.locator("text=Composition.tsx").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -62,7 +69,7 @@ test.describe("Workspace 永続化: ファイル編集", () => {
 
   test("global.css を編集してリロード後も復元される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
@@ -70,7 +77,10 @@ test.describe("Workspace 永続化: ファイル編集", () => {
       await explorerBtn.click();
     }
 
-    // global.css を開く
+    // src/ → styles/ の順に展開して global.css を開く
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
+    await page.locator("text=styles").first().click();
     await page.locator("text=global.css").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -86,14 +96,17 @@ test.describe("Workspace 永続化: ファイル編集", () => {
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
 
-    // global.css を再度開く
+    // src/ → styles/ を展開して global.css を再度開く
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
+    await page.locator("text=styles").first().click();
     await page.locator("text=global.css").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -106,13 +119,16 @@ test.describe("Workspace 永続化: ファイル編集", () => {
 test.describe("Workspace 永続化: ファイル作成・削除", () => {
   test("新規ファイルを作成してリロード後も復元される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
+    // src/ を展開して Composition.tsx が表示されることを確認
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 5_000 });
 
     // ファイル作成ボタン (FilePlus2 アイコン) をクリック
@@ -140,7 +156,7 @@ test.describe("Workspace 永続化: ファイル作成・削除", () => {
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
@@ -153,13 +169,14 @@ test.describe("Workspace 永続化: ファイル作成・削除", () => {
 
   test("ファイルを削除してリロード後も削除が反映される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
 
     // 新規ファイルを作成
     const toolbar = page.locator("div:has(button[title='ディレクトリ作成'])");
@@ -194,7 +211,7 @@ test.describe("Workspace 永続化: ファイル作成・削除", () => {
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
@@ -209,13 +226,14 @@ test.describe("Workspace 永続化: ファイル作成・削除", () => {
 test.describe("Workspace 永続化: ディレクトリ作成", () => {
   test("新規ディレクトリを作成してリロード後も復元される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
 
     // ディレクトリ作成ボタン (FolderPlus アイコン) をクリック
     const toolbar = page.locator("div:has(button[title='ディレクトリ作成'])");
@@ -240,7 +258,7 @@ test.describe("Workspace 永続化: ディレクトリ作成", () => {
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
@@ -255,7 +273,7 @@ test.describe("Workspace 永続化: ディレクトリ作成", () => {
 test.describe("Workspace 永続化: @theme ディレクティブ", () => {
   test("@theme を編集してプレビューに反映される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
@@ -263,7 +281,10 @@ test.describe("Workspace 永続化: @theme ディレクティブ", () => {
       await explorerBtn.click();
     }
 
-    // global.css を開く
+    // src/ → styles/ を展開して global.css を開く
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
+    await page.locator("text=styles").first().click();
     await page.locator("text=global.css").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -297,9 +318,39 @@ test.describe("Workspace 永続化: @theme ディレクティブ", () => {
 
 test.describe("Workspace 永続化: hydration 状態", () => {
   test("初回マウント時に hydration スピナーが表示される", async ({ page }) => {
-    // IndexedDB をクリアするために新しいコンテキストを使用
-    await page.context().clearCookies();
+    // 認証済みでページに移動し、サイドバーが表示されるまで待つ
     await page.goto(EDITOR_URL);
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
+
+    // IndexedDB の該当エントリのみ削除する（認証は維持）
+    const projectId = EDITOR_URL.split("/").pop()!;
+    await page.evaluate((key) => {
+      return new Promise<void>((resolve) => {
+        const req = indexedDB.open("keyval-store");
+        req.onsuccess = (e) => {
+          const db = (e.target as IDBOpenDBRequest).result;
+          if (!db.objectStoreNames.contains("keyval")) {
+            db.close();
+            resolve();
+            return;
+          }
+          const tx = db.transaction("keyval", "readwrite");
+          tx.objectStore("keyval").delete(key);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            resolve();
+          };
+        };
+        req.onerror = () => resolve();
+      });
+    }, `workspace:${projectId}`);
+
+    // リロードして初回 hydration を再現する
+    await page.reload();
 
     // エクスプローラーを開く
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
@@ -307,50 +358,58 @@ test.describe("Workspace 永続化: hydration 状態", () => {
       await explorerBtn.click();
     }
 
-    // hydration 中はスピナーが表示される (一瞬なので確実に捕捉できないが、エラーがないことを確認)
-    // hydration 完了後はファイル一覧が表示される
-    await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 10_000 });
+    // hydration 完了後はデフォルトテンプレートが表示される（src/ を展開）
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 10_000 });
+    await page.locator("text=src").first().click();
+    await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 5_000 });
   });
 
   test("リロード後は IndexedDB から即座に復元される", async ({ page }) => {
     await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開いてファイルがあることを確認
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
+    // src/ を展開して Composition.tsx の存在を確認
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 5_000 });
 
     // リロード
     await page.reload();
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // エクスプローラーを開く
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
 
-    // IndexedDB から即座に復元されるため、スピナーはほぼ表示されない
+    // IndexedDB から復元後、src/ を展開して確認
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await expect(page.locator("text=Composition.tsx")).toBeVisible({ timeout: 3_000 });
   });
 });
 
 test.describe("Workspace 永続化: 複数プロジェクト", () => {
   test("異なるプロジェクトIDで独立したワークスペースが保持される", async ({ page }) => {
-    const projectId1 = "project-persist-001";
-    const projectId2 = "project-persist-002";
+    // UUID 形式が必須（非 UUID は PostgreSQL の UUID 型カラムでエラーになる）
+    const projectId1 = "00000000-0000-4000-a000-000000000002";
+    const projectId2 = "00000000-0000-4000-a000-000000000003";
 
     // プロジェクト1 でファイル編集
     await page.goto(`/editor/${projectId1}`);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     const explorerBtn = page.getByRole("button", { name: /explorer|エクスプローラー/i });
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
-
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await page.locator("text=Composition.tsx").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -363,12 +422,13 @@ test.describe("Workspace 永続化: 複数プロジェクト", () => {
 
     // プロジェクト2 でファイル編集
     await page.goto(`/editor/${projectId2}`);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
-
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await page.locator("text=Composition.tsx").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
@@ -381,12 +441,13 @@ test.describe("Workspace 永続化: 複数プロジェクト", () => {
 
     // プロジェクト1 に戻る
     await page.goto(`/editor/${projectId1}`);
-    await expect(page.locator("[data-sidebar]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     if (await explorerBtn.count() > 0) {
       await explorerBtn.click();
     }
-
+    await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
+    await page.locator("text=src").first().click();
     await page.locator("text=Composition.tsx").first().click();
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });

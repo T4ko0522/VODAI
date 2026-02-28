@@ -339,18 +339,52 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 // Auto-save subscription (debounced)
 // ---------------------------------------------------------------------------
 
+const DEBOUNCE_MS = 1000;
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Snapshot for the pending save; used to flush on project switch so we don't lose the previous project's edits. */
+let pendingSaveSnapshot: {
+  projectId: string
+  files: Map<string, WorkspaceFile>
+  directories: Set<string>
+  activeFilePath: string | null
+} | null = null;
 
 useWorkspaceStore.subscribe((state) => {
   if (state.hydrationState !== "ready" || !state.projectId)
     return;
 
-  if (saveTimer) {
+  const { projectId, files, directories, activeFilePath } = state;
+
+  // Project switched while a save was pending: flush the previous project immediately so edits aren't lost.
+  if (saveTimer && pendingSaveSnapshot && pendingSaveSnapshot.projectId !== projectId) {
     clearTimeout(saveTimer);
+    saveTimer = null;
+    void saveWorkspace(
+      pendingSaveSnapshot.projectId,
+      pendingSaveSnapshot.files,
+      pendingSaveSnapshot.directories,
+      pendingSaveSnapshot.activeFilePath,
+    );
+    pendingSaveSnapshot = null;
+  }
+  // Same project: cancel previous debounce so we reschedule with latest state.
+  else if (saveTimer && pendingSaveSnapshot?.projectId === projectId) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   }
 
-  const { projectId, files, directories, activeFilePath } = state;
+  pendingSaveSnapshot = { projectId, files, directories, activeFilePath };
   saveTimer = setTimeout(() => {
-    void saveWorkspace(projectId, files, directories, activeFilePath);
-  }, 1000);
+    if (!pendingSaveSnapshot)
+      return;
+    void saveWorkspace(
+      pendingSaveSnapshot.projectId,
+      pendingSaveSnapshot.files,
+      pendingSaveSnapshot.directories,
+      pendingSaveSnapshot.activeFilePath,
+    );
+    saveTimer = null;
+    pendingSaveSnapshot = null;
+  }, DEBOUNCE_MS);
 });

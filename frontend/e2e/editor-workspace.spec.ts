@@ -28,7 +28,7 @@ test.describe("エディタ画面の表示", () => {
 
     // プレビュープレイヤーが存在する（タブが「プレビュー」のとき）
     // activeFilePath が null → プレビューが表示される
-    const previewArea = page.locator("text=Preview Error").or(page.locator("video, canvas").first());
+    const _previewArea = page.locator("text=Preview Error").or(page.locator("video, canvas").first());
     // エラーバウンダリかプレビューコンテンツのどちらかが存在する
     await expect(page.locator("body")).toBeVisible();
   });

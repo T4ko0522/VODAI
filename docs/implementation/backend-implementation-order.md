@@ -120,6 +120,28 @@
 
 ---
 
+## Step 5.5: Next.js ↔ Go ブリッジ実装
+
+### 5.5.1 Go クライアント（Next.js 側）
+- [x] `frontend/src/app/api/v1/(lib)/go-client.ts` 新規作成
+  - `goFetch(path, init?)`: `GO_BACKEND_URL` + `GO_SERVICE_TOKEN` で Go に転送
+  - `toKnownStatus(status)`: Go の HTTP ステータスを `KnownHttpStatusCodeType` に変換
+
+### 5.5.2 ジョブ投入エンドポイント
+- [x] `POST /api/v1/jobs/render` → `POST /jobs/render` へ転送
+- [x] `POST /api/v1/jobs/plan` → `POST /jobs/plan` へ転送
+- [x] `POST /api/v1/jobs/codegen` → `POST /jobs/codegen` へ転送
+
+### 5.5.3 ジョブ操作エンドポイント
+- [x] `GET /api/v1/jobs/[jobId]` → `GET /jobs/{jobId}` へ転送
+- [x] `POST /api/v1/jobs/[jobId]/cancel` → `POST /jobs/{jobId}/cancel` へ転送
+- [x] `POST /api/v1/jobs/[jobId]/retry` → `POST /jobs/{jobId}/retry` へ転送
+
+### 5.5.4 環境変数
+- [x] `frontend/.env.example` に `GO_BACKEND_URL`, `GO_SERVICE_TOKEN` を追加
+
+---
+
 ## Step 6: Go Worker 実装（reconciler / control）
 
 ### 6.1 Reconciler ループ
@@ -205,4 +227,13 @@
 - [ ] `next_run_at` ベースの再試行が動く
 - [ ] DLQ が可視化される
 - [ ] 監視/ログで障害原因を追える
+
+---
+
+## Documentation Sync
+
+- [x] Supabase migration 全件レビューに基づく現状DB設計サマリを作成（`docs/current-database-design-summary.md`）
+- [x] `code_artifacts` の files + manifest 保存方式を migration に反映（`supabase/migrations/00016_code_artifacts_files_storage.sql`）
+- [x] `code_artifacts` の未使用カラム削除を migration に反映（`supabase/migrations/00017_drop_unused_code_artifacts_columns.sql`）
+- [x] `code_artifacts` の `storage_mode` / `object_key_bundle` 削除を migration に反映（`supabase/migrations/00018_drop_bundle_mode_from_code_artifacts.sql`）
 

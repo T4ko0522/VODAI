@@ -1261,8 +1261,6 @@ MVPで混乱しやすいのは「誰が job status を更新するか」です�
   "artifact": {
     "code_artifact_id": "uuid",
     "kind": "generated",
-    "format": "tsx",
-    "storage_mode": "files",
     "object_key_manifest": "artifacts/{userId}/{projectId}/{newCodeId}/manifest.json",
     "object_key_prefix": "artifacts/{userId}/{projectId}/{newCodeId}/files/",
     "parent_id": "uuid",

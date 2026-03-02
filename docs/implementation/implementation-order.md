@@ -38,7 +38,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 
 ### 1.6 ENUM型定義
 - [x] asset_type, asset_status, job_type, job_status
-- [x] code_kind, artifact_format, platform
+- [x] code_kind, platform
 - [x] project_status, output_kind, transcript_format
 - [x] preference_scope, preference_source, actor_type, usage_type
 
@@ -237,7 +237,7 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 ### 8.3 Claude コーディングエージェント統合
 - [ ] Claude API 統合
 - [ ] Remotion React コード生成（kind: generated）
-- [ ] code_artifacts への保存（format: tsx/json/md/zip）
+- [ ] code_artifacts への保存（files + manifest 方式）
 - [ ] parent_id による差分管理
 - [ ] テンプレート API 規約定義
 - [ ] 静的検査（禁止API、安全境界）
@@ -285,7 +285,7 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 - [ ] code_artifacts への保存（kind: manual）
 
 ### 10.3 バンドル管理
-- [x] code_artifacts の files + manifest 保存スキーマ（`storage_mode`, `object_key_prefix`, `object_key_manifest`）を追加
+- [x] code_artifacts の files + manifest 保存スキーマ（`object_key_prefix`, `object_key_manifest`）を追加
 - [ ] code本体ファイル群の MinIO 保存（`files/`）と `manifest.json` 生成
 - [ ] sha256/etag によるバージョン管理
 

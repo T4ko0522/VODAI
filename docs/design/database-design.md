@@ -30,10 +30,9 @@
 CREATE TYPE asset_type AS ENUM ('video', 'audio', 'image');
 CREATE TYPE asset_status AS ENUM ('uploaded', 'processing', 'ready', 'failed');
 CREATE TYPE job_type AS ENUM ('render', 'transcribe', 'plan', 'codegen');
-CREATE TYPE job_status AS ENUM ('queued', 'running', 'uploading', 'done', 'failed', 'dlq', 'cancel_requested', 'cancelled');
--- dlq: Dead Letter Queue（リトライ上限到達 or 恒久的エラー）
+CREATE TYPE job_status AS ENUM ('queued', 'running', 'uploading', 'done', 'failed', 'cancel_requested', 'cancelled', 'dlq');
+-- dlq: Dead Letter Queue（リトライ上限到達 or 恒久的エラー）。00014 migration で ALTER TYPE ADD VALUE により末尾に追加。
 CREATE TYPE code_kind AS ENUM ('preset', 'generated', 'manual');
-CREATE TYPE artifact_format AS ENUM ('tsx', 'json', 'md', 'zip');
 CREATE TYPE platform AS ENUM ('web', 'api', 'worker');
 
 -- 追加
@@ -269,16 +268,10 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
 * `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
 * `kind code_kind not null`
-* `format artifact_format not null`
-* `storage_mode text not null default 'files'`（`files` / `bundle`）
-* `title text`
 * `object_key_prefix text null`（例: `artifacts/{userId}/{projectId}/{codeId}/files/`）
 * `object_key_manifest text null`（例: `artifacts/{userId}/{projectId}/{codeId}/manifest.json`）
-* `object_key_bundle text null`（レガシー互換用）
 * `bytes bigint not null default 0`
-* `etag text null`
 * `sha256 text null`
-* `source text null`（`llm:claude` / `manual`）
 * `parent_id uuid null` → `code_artifacts(id) ON DELETE SET NULL`（自己参照）
 * `created_at timestamptz not null default now()`
 * `updated_at timestamptz not null default now()`
@@ -286,9 +279,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 **constraints**
 
 * `bytes >= 0`
-* `storage_mode IN ('files', 'bundle')`
-* `storage_mode='files'` の場合は `object_key_prefix` と `object_key_manifest` を必須
-* `storage_mode='bundle'` の場合は `object_key_bundle` を必須（互換運用）
+* `object_key_prefix` と `object_key_manifest` は必須（files + manifest 運用に固定）
 
 **index**
 
@@ -336,7 +327,7 @@ Go主導の状態遷移をDBで追う。
 **index（重要）**
 
 * `(user_id)` — RLS用
-* `(status, priority DESC, next_run_at ASC) WHERE status = 'queued' AND next_run_at <= now()` — キュー取り出し最適化（部分インデックス）
+* `(status, priority DESC, next_run_at ASC) WHERE status = 'queued'` — キュー取り出し最適化（部分インデックス。`next_run_at <= now()` の時刻条件はクエリ側で評価）
 * `(project_id, created_at desc)`
 * `(user_id, status)`
 * `(locked_at) WHERE status = 'running' AND locked_at IS NOT NULL` — stale lock検出用

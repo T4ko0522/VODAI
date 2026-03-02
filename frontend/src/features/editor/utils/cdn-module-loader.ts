@@ -2,6 +2,8 @@
 // CDN Module Loader — esm.sh から外部パッケージを動的ロード
 // ---------------------------------------------------------------------------
 
+import { ALLOWED_PACKAGE_MAP } from "./allowed-packages";
+
 /** 組み込みモジュール（CDN フェッチ不要） */
 const BUILTIN_PACKAGES = new Set([
   "react",
@@ -78,7 +80,10 @@ async function prefetchCdnModules(
   const fetchErrors: CdnLoadResult["fetchErrors"] = [];
 
   const entries = Object.entries(deps).filter(
-    ([name]) => !BUILTIN_PACKAGES.has(name) && VALID_PKG_NAME.test(name),
+    ([name]) =>
+      !BUILTIN_PACKAGES.has(name)
+      && VALID_PKG_NAME.test(name)
+      && ALLOWED_PACKAGE_MAP.has(name),
   );
 
   if (entries.length === 0) {

@@ -3,7 +3,6 @@
 import type * as React from "react";
 import type { MediaItem } from "../types";
 
-import { Download, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +28,7 @@ import { InspectorPanel } from "./inspector-panel";
 import { PanelErrorBoundary } from "./panel-error-boundary";
 import { PanelExplorer } from "./panel-explorer";
 import { PanelMedia } from "./panel-media";
+import { PanelPackages } from "./panel-packages";
 import { PanelHeader } from "./panel-primitives";
 import { PanelText } from "./panel-text";
 import { PreviewPlayer } from "./preview-player";
@@ -296,8 +296,17 @@ export const Editor: React.FC = () => {
                           </div>
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "explorer" && (
-                        <PanelErrorBoundary fallbackTitle="Explorer Error">
+                      {activeView === "packages" && (
+                        <PanelErrorBoundary fallbackTitle="Packages Error">
+                          <PanelPackages
+                            onClose={() => setIsPanelOpen(false)}
+                            onInstall={handleInstallDeps}
+                            isInstalling={isInstalling}
+                          />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "files" && (
+                        <PanelErrorBoundary fallbackTitle="Files Error">
                           <PanelExplorer
                             tracks={tracks}
                             clips={timelineClips}
@@ -306,6 +315,8 @@ export const Editor: React.FC = () => {
                             selectedClipIds={selectedClipIds}
                             onClose={() => setIsPanelOpen(false)}
                             onSelectClips={handleSelectClips}
+                            onInstall={handleInstallDeps}
+                            isInstalling={isInstalling}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -364,19 +375,6 @@ export const Editor: React.FC = () => {
                     >
                       プレビュー
                     </button>
-                    <div className="ml-auto flex items-center pr-2">
-                      <button
-                        type="button"
-                        onClick={handleInstallDeps}
-                        disabled={isInstalling}
-                        className="flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-[11px] font-medium text-(--text-secondary) transition-colors hover:bg-neutral-800 hover:text-(--text-primary) disabled:opacity-50"
-                      >
-                        {isInstalling
-                          ? <Loader2 className="size-3.5 animate-spin" />
-                          : <Download className="size-3.5" />}
-                        {isInstalling ? "Installing..." : "Install"}
-                      </button>
-                    </div>
                   </div>
                 )}
 

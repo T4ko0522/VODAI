@@ -124,6 +124,12 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [ ] config（字幕ON/OFFなど）の状態管理
 - [ ] 編集履歴保持（クライアント側Undo/Redoは実装済み、DB保存は未実装）
 
+### 4.6 Workspace コード保存・ロード（MinIO + code_artifacts）
+- [x] `POST /api/v1/projects/[projectId]/workspace/save` — files 配列を受け取り MinIO に 1 ファイルごとに PUT、manifest.json 生成、code_artifacts(kind=manual) upsert
+- [x] `GET /api/v1/projects/[projectId]/workspace/load` — manifest 取得 → 各ファイルを並列 GET → files 配列を返す
+- [x] `readTextFromMinio()` を `(lib)/minio.ts` に追加（NoSuchKey → null、他は throw）
+- [ ] フロントエンドから save/load API を呼ぶ（workspace-store の hydrate / auto-save フックに統合）
+
 **成果物**: クライアントサイドで動画プレビューできる編集画面
 
 ---

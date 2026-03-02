@@ -4,7 +4,6 @@ Thumbs.db
 .temp/
 *.pem
 *.log
-docs/memo/
 .cursorrules
 .claude/settings.local.json
 

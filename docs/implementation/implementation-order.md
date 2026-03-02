@@ -11,7 +11,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 ### 1.1 外部サービスセットアップ
 - [x] Supabase プロジェクト作成（DB + Auth）
 - [x] MinIO バケット作成
-- [x] Redis インスタンス準備
+- [ ] Redis インスタンス準備（MVP は DB Queue 運用）
 
 ### 1.2 DBスキーマ設計・作成（コアテーブル）
 - [x] profiles テーブル（ユーザー拡張）
@@ -130,7 +130,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 
 ## Phase 5: Go Backend（制御面）
 
-Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
+Go の詳細な実装手順は `docs/implementation/backend-implementation-order.md` を参照。
 
 ### 5.1 連携準備（概要）
 - [ ] Next.js → Go API の呼び出し経路を確定
@@ -310,6 +310,7 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 ## Phase 11: LP・その他ページ
 
 ### 11.1 ランディングページ
+- [x] Landing ページ（`/landing`）
 - [ ] About / Features
 - [ ] Price
 - [ ] Contact
@@ -365,7 +366,7 @@ Phase 4 (Remotion) ───→ Phase 10 (エディタ)
     │   └─ Remotion Player・インブラウザバンドル・ライブプレビュー（完了）
     │   └─ Monaco・即時プレビュー反映（完了）
     ↓
-Phase 5 (Go 制御面) ※詳細は go-implementation-order.md
+Phase 5 (Go 制御面) ※詳細は docs/implementation/backend-implementation-order.md
     │   └─ render_jobs, render_outputs テーブル（完了）
     ↓
 Phase 6 (エクスポート)

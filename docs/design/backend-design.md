@@ -19,7 +19,7 @@
 
 ## 2. コンポーネント構成（プロセス）
 
-> `implementation-order.md` の Phase5/6 を「運用しやすい単位」に分けた形です。
+> `docs/implementation/implementation-order.md` の Phase5/6 を「運用しやすい単位」に分けた形です。
 
 ### 2.1 プロセス
 
@@ -54,7 +54,7 @@
 * `started_at / finished_at / error`
 
 > 注意（設計ギャップ）
-> `voice-recognition-system.md` は `video.analyze / asr.transcribe / asr.diarize / asr.merge` の粒度を推奨していますが、DBの `job_type` は現状 `transcribe` 1つです。
+> `docs/todos/voice-recognition-system.md` は `video.analyze / asr.transcribe / asr.diarize / asr.merge` の粒度を推奨していますが、DBの `job_type` は現状 `transcribe` 1つです。
 > **MVPでは `type=transcribe` の `input.pipeline_stage` で段階を表現**し、運用が見えたら `job_type` を拡張するのが現実的です。
 
 ### 3.2 `render_outputs`
@@ -172,7 +172,7 @@ jitter = 0〜1秒（ランダム）
 * `params`：language_mode/model/vad/min_speakers/max_speakers 等
 * `output_prefix`：`assets/{asset_id}/analysis/`
 
-> `voice-recognition-system.md` の「全体音声で diarization → sceneへ割当」を前提に、`pipeline_stage=all` を基本にするのが安全です（分割は後で）。
+> `docs/todos/voice-recognition-system.md` の「全体音声で diarization → sceneへ割当」を前提に、`pipeline_stage=all` を基本にするのが安全です（分割は後で）。
 
 ---
 
@@ -1088,7 +1088,7 @@ func (w *Worker) Shutdown(ctx context.Context) {
 ## 14. Go のディレクトリ（Go側設計に合わせた確定案）
 
 ```text
-backend-go/
+backend/
   cmd/
     api/
     worker/
@@ -1339,7 +1339,7 @@ render ジョブ（ユーザーがエクスポート時）
 
 ## 17. テスト戦略（P3: 実装と並行）
 
-`backend-todo.md` の **P3（テスト戦略）** を受け、MVP は「実装と並行して最小限から積み上げる」方針を採用する。
+`docs/implementation/backend-implementation-order.md` の **Step 9（テスト戦略）** を受け、MVP は「実装と並行して最小限から積み上げる」方針を採用する。
 
 ### 17.1 方針
 

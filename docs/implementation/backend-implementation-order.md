@@ -232,7 +232,7 @@
 
 ## Documentation Sync
 
-- [x] Supabase migration 全件レビューに基づく現状DB設計サマリを作成（`docs/current-database-design-summary.md`）
+- [x] Supabase migration 全件レビュー内容を `docs/design/database-design.md` に反映
 - [x] `code_artifacts` の files + manifest 保存方式を migration に反映（`supabase/migrations/00016_code_artifacts_files_storage.sql`）
 - [x] `code_artifacts` の未使用カラム削除を migration に反映（`supabase/migrations/00017_drop_unused_code_artifacts_columns.sql`）
 - [x] `code_artifacts` の `storage_mode` / `object_key_bundle` 削除を migration に反映（`supabase/migrations/00018_drop_bundle_mode_from_code_artifacts.sql`）

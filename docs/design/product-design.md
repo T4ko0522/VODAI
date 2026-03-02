@@ -46,7 +46,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ## 3.1 技術スタック
 
 * **Frontend**: Next.js, TypeScript, TailwindCSS, Radix UI (shadcn/ui)
-  * **状態管理/フェッチ**: Redux Toolkit + RTK Query
+  * **状態管理/フェッチ**: Redux Toolkit + RTK Query + Zustand（Editorローカル状態）
   * **バリデーション**: Zod
   * **アニメーション**: framer-motion, GSAP
 * **Backend**: Next.js（CRUD/API）, Go（ジョブ管理/並列/レンダ制御）
@@ -61,7 +61,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）
 * **DB**: Supabase Postgres（Auth + アプリDB）
 * **Storage**: MinIO（動画素材/生成物）, Supabase Storage（アバター画像）
-* **Queue**: Redis（ジョブキュー/イベント）
+* **Queue**: Postgres DB Queue（MVP）, Redis（将来オプション）
 
 ---
 
@@ -89,7 +89,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 #### Go Backend（Core）
 
 * ジョブ管理（状態遷移、リトライ、キャンセル）
-* Redis Queue制御（並列数、優先度、DLQ）
+* DB Queue制御（並列数、優先度、DLQ。必要時に Redis 併用）
 * Vast.ai上のレンダワーカー制御（エクスポート）
 * AIパイプライン制御（Python/Claude呼び出しを統合）
 * DBアクセス：**アカウント登録関連以外のアプリDBもアクセス可**
@@ -102,7 +102,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * **話者分離（Diarization）** → 話者ラベル付与（Speaker A/B…）
 * ユーザー嗜好メモリの抽出/更新（構造化）
 
-> 詳細は `docs/voice-recognition-system.md` を参照
+> 詳細は `docs/todos/voice-recognition-system.md` を参照
 
 #### AIコーディングエージェント
 
@@ -183,12 +183,12 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 8. Reactテンプレ（プリセット）に反映可能な形で保存
 
 > 話者分離は全体音声で一括実行推奨（区間分割すると話者クラスタが別人扱いになる）
-> 詳細は `docs/voice-recognition-system.md` を参照
+> 詳細は `docs/todos/voice-recognition-system.md` を参照
 
 ### 7.3 エクスポートフロー（Go主導）
 
 1. RenderJob作成（queued）
-2. Redisにジョブ投入
+2. DBキュー（`render_jobs`）を参照してジョブ実行
 3. Go workerが取得し、Vastレンダワーカーへ依頼
 4. Remotion SSRでレンダ → outputをMinIOに保存
 5. DB更新（done + outputURL）
@@ -253,11 +253,15 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ### 10.1 ページ一覧
 
-**現状のフロント実装（2026-02-03）**
+**現状のフロント実装（2026-03-02）**
 
-* `/`（With Header）: UIコンポーネントのデモ（ボタン/入力/タブ等）
-* `/signin`: メール+パスワードでログイン
-* `/signup`: メール認証コード入力を含むサインアップ
+* `/`: セッション有無で `/landing` または `/home` に rewrite
+* `/landing`: 公開トップ（現状の公開ページ）
+* `/signin`, `/signup`: 認証（メール+パスワード、OAuth、認証コード）
+* `/forgot-password`, `/reset-password`: パスワード再設定
+* `/home`: プロジェクトダッシュボード
+* `/editor/[projectId]`: エディタ画面
+* `/settings/*`: profile / appearance / billing / storage
 
 **今後の予定**
 
@@ -315,9 +319,9 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * **VPS（Docker）**：Next.js、Go、Python をコンテナで管理
   * Next.js：フロント/API
   * Go：常駐ワーカー・API
-  * Python：ワーカー（Goからジョブ起動/Redis購読）
+  * Python：ワーカー（Goからジョブ起動/DB polling）
 * Vast.ai：レンダ/AI処理用（必要時スケール）
-* Redis：マネージド
+* Redis：任意（高スループット化時に追加）
 * Supabase：DB/Auth
 * MinIO：素材/生成物
 

@@ -26,7 +26,7 @@ import { ErrorBoundary } from "./error-boundary";
 import { EditorHeader } from "./header";
 import { InspectorPanel } from "./inspector-panel";
 import { PanelErrorBoundary } from "./panel-error-boundary";
-import { PanelExplorer } from "./panel-explorer";
+import { PanelFiles } from "./panel-files";
 import { PanelMedia } from "./panel-media";
 import { PanelPackages } from "./panel-packages";
 import { PanelHeader } from "./panel-primitives";
@@ -307,7 +307,7 @@ export const Editor: React.FC = () => {
                       )}
                       {activeView === "files" && (
                         <PanelErrorBoundary fallbackTitle="Files Error">
-                          <PanelExplorer
+                          <PanelFiles
                             tracks={tracks}
                             clips={timelineClips}
                             media={media}

@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "../stores/workspace-store";
 import { PanelHeader } from "./panel-primitives";
 
-type ExplorerProps = {
+type PanelFilesProps = {
   tracks: Track[]
   clips: TimelineClip[]
   media: unknown[]
@@ -350,7 +350,7 @@ const InlineRenameRow = memo(({ type, depth, initialName, onCommit, onCancel }: 
 });
 InlineRenameRow.displayName = "InlineRenameRow";
 
-function PanelExplorerInner({
+function PanelFilesInner({
   tracks: _tracks,
   clips: _clips,
   media: _media,
@@ -360,7 +360,7 @@ function PanelExplorerInner({
   onSelectClips: _onSelectClips,
   onInstall,
   isInstalling,
-}: ExplorerProps) {
+}: PanelFilesProps) {
   const {
     files,
     directories,
@@ -1075,7 +1075,7 @@ function PanelExplorerInner({
   if (hydrationState === "idle" || hydrationState === "loading") {
     return (
       <div className="flex h-full flex-col bg-(--surface-0)">
-        <PanelHeader title="エクスプローラー" onClose={onClose} />
+        <PanelHeader title="ファイル" onClose={onClose} />
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="size-5 animate-spin text-(--text-muted)" />
         </div>
@@ -1090,7 +1090,7 @@ function PanelExplorerInner({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
     >
-      <PanelHeader title="エクスプローラー" onClose={onClose}>
+      <PanelHeader title="ファイル" onClose={onClose}>
         <button
           type="button"
           className="cursor-pointer rounded-sm p-1.5 text-(--text-secondary) transition-colors hover:bg-(--hover-overlay) hover:text-(--text-primary)"
@@ -1256,4 +1256,4 @@ function PanelExplorerInner({
   );
 }
 
-export const PanelExplorer = memo(PanelExplorerInner);
+export const PanelFiles = memo(PanelFilesInner);

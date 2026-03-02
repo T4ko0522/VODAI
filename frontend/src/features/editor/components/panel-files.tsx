@@ -403,10 +403,7 @@ function PanelFilesInner({
     return file?.readOnly ?? false;
   }, [files, effectiveSelectedPath, effectiveSelectedType]);
 
-  const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set(["root"]),
-  );
-  const isRootOpen = expanded.has("root");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const el = folderInputRef.current as (HTMLInputElement & { webkitdirectory?: boolean, directory?: boolean }) | null;
@@ -439,7 +436,6 @@ function PanelFilesInner({
         current = current ? `${current}/${parts[i]}` : parts[i];
         next.add(`dir:${current}`);
       }
-      next.add("root");
       return next;
     });
   }, []);
@@ -841,7 +837,6 @@ function PanelFilesInner({
     setInlineCreate({ type: "dir", parentPath });
     if (parentPath)
       expandPathAncestors(parentPath);
-    else setExpanded(prev => new Set(prev).add("root"));
   }, [expandPathAncestors, getBaseDirectory]);
 
   const handleCreateFile = useCallback(() => {
@@ -849,7 +844,6 @@ function PanelFilesInner({
     setInlineCreate({ type: "file", parentPath });
     if (parentPath)
       expandPathAncestors(parentPath);
-    else setExpanded(prev => new Set(prev).add("root"));
   }, [expandPathAncestors, getBaseDirectory]);
 
   const handleInlineCreateCommit = useCallback(
@@ -1172,37 +1166,15 @@ function PanelFilesInner({
       </div>
 
       <div className="flex flex-1 flex-col overflow-y-auto p-1">
-        <ExplorerRow
-          id="root"
-          label="プロジェクト"
-          icon={Folder}
-          isFolder={true}
-          isOpen={isRootOpen}
-          depth={0}
-          isSelected={effectiveSelectedType === "dir" && effectiveSelectedPath === ""}
-          isDropTarget={dropTargetDir === ""}
-          onToggle={() => toggle("root")}
-          onSelect={() => {
-            setSelectedWorkspacePath("");
-            setSelectedWorkspaceType("dir");
-          }}
-          onDragOver={e => handleWorkspaceDragOverDir(e, "")}
-          onDrop={e => handleWorkspaceDropOnDir(e, "")}
-        />
-
-        {isRootOpen && (
-          <>
-            {renderWorkspaceNodes(workspaceTree, 1)}
-            {inlineCreate?.parentPath === "" && (
-              <InlineCreateRow
-                type={inlineCreate.type}
-                depth={1}
-                defaultName={inlineCreate.type === "dir" ? "new-folder" : "new-file.tsx"}
-                onCommit={handleInlineCreateCommit}
-                onCancel={handleInlineCreateCancel}
-              />
-            )}
-          </>
+        {renderWorkspaceNodes(workspaceTree, 0)}
+        {inlineCreate?.parentPath === "" && (
+          <InlineCreateRow
+            type={inlineCreate.type}
+            depth={0}
+            defaultName={inlineCreate.type === "dir" ? "new-folder" : "new-file.tsx"}
+            onCommit={handleInlineCreateCommit}
+            onCancel={handleInlineCreateCancel}
+          />
         )}
       </div>
 

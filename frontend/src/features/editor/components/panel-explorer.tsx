@@ -3,6 +3,7 @@
 import type { TimelineClip, Track } from "../types";
 import {
   ChevronRight,
+  Download,
   FileCode2,
   FilePlus2,
   Folder,
@@ -36,6 +37,8 @@ type ExplorerProps = {
   selectedClipIds: string[]
   onClose: () => void
   onSelectClips: (ids: string[]) => void
+  onInstall: () => void
+  isInstalling: boolean
 };
 
 type ExplorerRowProps = {
@@ -56,6 +59,8 @@ type ExplorerRowProps = {
   onDragEnd?: () => void
   onDragOver?: (e: React.DragEvent) => void
   onDrop?: (e: React.DragEvent) => void
+  /** ファイル名の右隣に表示するアクション */
+  actionSlot?: React.ReactNode
 };
 
 type WorkspaceNode = {
@@ -124,6 +129,7 @@ const ExplorerRow = memo(({
   onDragEnd,
   onDragOver,
   onDrop,
+  actionSlot,
 }: ExplorerRowProps) => {
   const hasChildren = isFolder && onToggle != null;
   const handleClick = useCallback(() => {
@@ -144,7 +150,7 @@ const ExplorerRow = memo(({
       aria-expanded={isFolder ? isOpen : undefined}
       aria-selected={isSelected}
       className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-2 text-left transition-colors",
+        "group flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-2 text-left transition-colors",
         "hover:bg-(--hover-overlay)",
         isSelected && "bg-(--active-overlay) text-(--text-primary)",
         !isSelected && "text-(--text-secondary)",
@@ -195,6 +201,7 @@ const ExplorerRow = memo(({
       <span className="min-w-0 flex-1 truncate text-[12px] font-medium" title={label}>
         {label}
       </span>
+      {actionSlot}
       {readOnly && (
         <Lock className="size-3 shrink-0 text-(--text-muted)" />
       )}
@@ -351,6 +358,8 @@ function PanelExplorerInner({
   selectedClipIds: _selectedClipIds,
   onClose,
   onSelectClips: _onSelectClips,
+  onInstall,
+  isInstalling,
 }: ExplorerProps) {
   const {
     files,
@@ -1016,6 +1025,7 @@ function PanelExplorerInner({
           />
         );
       }
+      const isPackageJson = node.path === "package.json";
       return (
         <ExplorerRow
           key={`file:${node.path}`}
@@ -1038,6 +1048,22 @@ function PanelExplorerInner({
           onDragEnd={clearWorkspaceDragState}
           onDragOver={e => handleWorkspaceDragOverDir(e, fileDropDir)}
           onDrop={e => handleWorkspaceDropOnDir(e, fileDropDir)}
+          actionSlot={isPackageJson
+            ? (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); onInstall(); }}
+                  disabled={isInstalling}
+                  className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] font-medium text-(--text-secondary) opacity-0 transition-all group-hover:opacity-100 hover:bg-(--hover-overlay) hover:text-(--text-primary) disabled:opacity-40"
+                  aria-label="依存パッケージをインストール"
+                >
+                  {isInstalling
+                    ? <Loader2 className="size-3 animate-spin" />
+                    : <Download className="size-3" />}
+                  {isInstalling ? "..." : "Install"}
+                </button>
+              )
+            : undefined}
         />
       );
     });

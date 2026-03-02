@@ -8,6 +8,7 @@ export type WorkspaceTemplateFile = {
 export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
   {
     path: "package.json",
+    readOnly: true,
     content: `{
   "name": "vodai-workspace",
   "version": "1.0.0",
@@ -17,7 +18,6 @@ export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
     "react-dom": "^18.3.1",
     "remotion": "^4.0.0",
     "@remotion/player": "^4.0.0",
-    "@remotion/three": "^4.0.0",
     "@remotion/motion-blur": "^4.0.0",
     "@remotion/transitions": "^4.0.0",
     "@remotion/captions": "^4.0.0",

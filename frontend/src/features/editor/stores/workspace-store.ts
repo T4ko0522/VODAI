@@ -33,6 +33,11 @@ type WorkspaceState = {
   setActiveFile: (path: string | null) => void
   getFile: (path: string) => WorkspaceFile | undefined
   getFilesByDirectory: (dir: string) => WorkspaceFile[]
+  /**
+   * package.json の dependencies を更新する唯一の公式経路。
+   * readOnly ガードを bypass するため、PanelPackages 以外から呼ばない。
+   */
+  setPackageDependencies: (changes: Array<{ name: string, version: string | null }>) => void
 };
 
 function normalizePath(path: string): string {
@@ -342,6 +347,45 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
     }
     return result;
+  },
+
+  setPackageDependencies: (changes) => {
+    set((state) => {
+      const existing = state.files.get("package.json");
+      if (!existing)
+        return state;
+
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(existing.content);
+      }
+      catch {
+        return state;
+      }
+      if (typeof parsed !== "object" || parsed === null)
+        return state;
+
+      const obj = parsed as Record<string, unknown>;
+      const deps
+        = typeof obj.dependencies === "object" && obj.dependencies !== null
+          ? { ...(obj.dependencies as Record<string, string>) }
+          : {};
+
+      for (const { name, version } of changes) {
+        if (version === null) {
+          delete deps[name];
+        }
+        else {
+          deps[name] = version;
+        }
+      }
+
+      obj.dependencies = deps;
+      const newContent = `${JSON.stringify(obj, null, 2)}\n`;
+      const next = new Map(state.files);
+      next.set("package.json", { ...existing, content: newContent });
+      return { files: next };
+    });
   },
 }));
 

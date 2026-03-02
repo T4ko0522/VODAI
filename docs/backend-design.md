@@ -283,7 +283,7 @@ jitter = 0〜1秒（ランダム）
 
 2. prepare（準備）
    ├─ input から project_id, code_artifact_id 取得
-   ├─ MinIO から code bundle (TSX) をダウンロード
+   ├─ MinIO から code manifest + file 群をダウンロード
    ├─ MinIO から assets をダウンロード
    └─ 一時ディレクトリに展開
 
@@ -418,7 +418,8 @@ render-worker/
 │   └── merged.json                 # 統合結果
 │
 ├── artifacts/{userId}/{projectId}/{codeId}/
-│   └── bundle.zip                  # Remotion コードバンドル
+│   ├── manifest.json               # ファイル一覧（path, object_key, hash）
+│   └── files/...                   # Remotion コードファイル群
 │
 ├── renders/{userId}/{projectId}/{jobId}/
 │   ├── output.mp4                  # レンダリング結果
@@ -1240,7 +1241,8 @@ MVPで混乱しやすいのは「誰が job status を更新するか」です�
   "requirements": { /* plan の output.requirements */ },
   "base_artifact": {
     "code_artifact_id": "uuid",
-    "object_key_bundle": "artifacts/{userId}/{projectId}/{codeId}/bundle.zip"
+    "object_key_manifest": "artifacts/{userId}/{projectId}/{codeId}/manifest.json",
+    "object_key_prefix": "artifacts/{userId}/{projectId}/{codeId}/files/"
   },
   "generation_mode": "diff | full",
   "constraints": {
@@ -1260,7 +1262,9 @@ MVPで混乱しやすいのは「誰が job status を更新するか」です�
     "code_artifact_id": "uuid",
     "kind": "generated",
     "format": "tsx",
-    "object_key_bundle": "artifacts/{userId}/{projectId}/{newCodeId}/bundle.zip",
+    "storage_mode": "files",
+    "object_key_manifest": "artifacts/{userId}/{projectId}/{newCodeId}/manifest.json",
+    "object_key_prefix": "artifacts/{userId}/{projectId}/{newCodeId}/files/",
     "parent_id": "uuid",
     "diff_summary": "字幕コンポーネントのfontSize/fontFamily変更"
   },

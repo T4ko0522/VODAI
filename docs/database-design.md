@@ -263,15 +263,18 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ### 8 > code_artifacts（Remotion Reactコード/プリセット/差分）
 
-DBにTSX本文を入れるかは悩みどころですが、初期は入れて良いです（後でminioに移してもよい）。
+コード本体は MinIO にファイル単位で保存し、DB には manifest/prefix などのメタ情報を保持する。
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
 * `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
 * `kind code_kind not null`
 * `format artifact_format not null`
+* `storage_mode text not null default 'files'`（`files` / `bundle`）
 * `title text`
-* `object_key_bundle text null`（統一命名: bundle.zipなど）
+* `object_key_prefix text null`（例: `artifacts/{userId}/{projectId}/{codeId}/files/`）
+* `object_key_manifest text null`（例: `artifacts/{userId}/{projectId}/{codeId}/manifest.json`）
+* `object_key_bundle text null`（レガシー互換用）
 * `bytes bigint not null default 0`
 * `etag text null`
 * `sha256 text null`
@@ -283,6 +286,9 @@ DBにTSX本文を入れるかは悩みどころですが、初期は入れて良
 **constraints**
 
 * `bytes >= 0`
+* `storage_mode IN ('files', 'bundle')`
+* `storage_mode='files'` の場合は `object_key_prefix` と `object_key_manifest` を必須
+* `storage_mode='bundle'` の場合は `object_key_bundle` を必須（互換運用）
 
 **index**
 
@@ -290,6 +296,7 @@ DBにTSX本文を入れるかは悩みどころですが、初期は入れて良
 * `(project_id, created_at desc)`
 * `(project_id, kind)`
 * `(parent_id) WHERE parent_id IS NOT NULL` — 子要素検索用
+* `(object_key_manifest) WHERE object_key_manifest IS NOT NULL`
 
 ---
 

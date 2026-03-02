@@ -285,7 +285,8 @@ Go の詳細な実装手順は `docs/go-implementation-order.md` を参照。
 - [ ] code_artifacts への保存（kind: manual）
 
 ### 10.3 バンドル管理
-- [ ] object_key_bundle へのアップロード（MinIO）※ 現状はインブラウザバンドルのみ
+- [x] code_artifacts の files + manifest 保存スキーマ（`storage_mode`, `object_key_prefix`, `object_key_manifest`）を追加
+- [ ] code本体ファイル群の MinIO 保存（`files/`）と `manifest.json` 生成
 - [ ] sha256/etag によるバージョン管理
 
 **成果物**: Reactコードを直接編集できるエディタ（編集・ライブプレビューは実装済み）

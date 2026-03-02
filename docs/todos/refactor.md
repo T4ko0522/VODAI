@@ -73,7 +73,7 @@ L63: onTogglePlay: _onTogglePlay,
 - `editor.tsx` L412 で `onPlay={() => setIsPlaying(true)}` として渡されているが受け取り側で無視されている。
 - **対応案**: `PreviewPlayerProps` から削除し、`editor.tsx` の渡し側も削除する。
 
-### 2-6. `features/editor/components/panel-explorer.tsx`
+### 2-6. `features/editor/components/panel-files.tsx`
 
 ```
 L110: id: _id,  (ExplorerRow)
@@ -85,10 +85,10 @@ L351: selectedClipIds: _selectedClipIds,
 L353: onSelectClips: _onSelectClips,
 ```
 
-- `PanelExplorerInner` が受け取る props のほぼ全て（`tracks`, `clips`, `media`, `mediaMap`, `selectedClipIds`, `onSelectClips`）が未使用。Workspace ストアに移行したことで props 経由の渡しが不要になったと思われる。
+- `PanelFilesInner` が受け取る props のほぼ全て（`tracks`, `clips`, `media`, `mediaMap`, `selectedClipIds`, `onSelectClips`）が未使用。Workspace ストアに移行したことで props 経由の渡しが不要になったと思われる。
 - `ExplorerRow` の `id` (`_id`) も未使用。
 - **対応案**:
-  - `ExplorerProps` から不要な props を削除し、`editor.tsx` の `<PanelExplorer>` 呼び出しをシンプルにする。
+  - `PanelFilesProps` から不要な props を削除し、`editor.tsx` の `<PanelFiles>` 呼び出しをシンプルにする。
   - `ExplorerRow` の `id` prop が本当に不要なら型定義から除去する。
 
 ---
@@ -117,7 +117,7 @@ L353: onSelectClips: _onSelectClips,
 
 | 優先度 | 対応内容 | ファイル |
 |---|---|---|
-| **高** | `PanelExplorerInner` の未使用 props を全削除 | `panel-explorer.tsx`, `editor.tsx` |
+| **高** | `PanelFilesInner` の未使用 props を全削除 | `panel-files.tsx`, `editor.tsx` |
 | **高** | `PreviewPlayer` の `onPlay` / `onTogglePlay` を削除 | `preview-player.tsx`, `editor.tsx` |
 | **中** | `useTimelineKeyboard` から `zoomLevel` / `isPlaying` を削除 | `use-timeline-keyboard.ts`, `timeline.tsx` |
 | **中** | `useTimelineState` から `initialStoryboard` を削除 | `use-timeline-state.ts` |

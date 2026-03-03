@@ -14,6 +14,7 @@ import * as Remotion from "remotion";
 import { transform } from "sucrase";
 
 import { getInstalledModules } from "./cdn-module-loader";
+import { logEditorEvent } from "./editor-logger";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -37,6 +38,10 @@ export type BuildResult = {
   tailwindConfig: TailwindConfig
 };
 
+export type BuildWorkspaceOptions = {
+  projectId?: string | null
+};
+
 // ---------------------------------------------------------------------------
 // External module registry
 // ---------------------------------------------------------------------------
@@ -45,7 +50,11 @@ const STATIC_MODULES: Record<string, Record<string, unknown>> = {
   "react": React as unknown as Record<string, unknown>,
   "react/jsx-runtime": jsxRuntime as unknown as Record<string, unknown>,
   "react/jsx-dev-runtime": jsxDevRuntime as unknown as Record<string, unknown>,
-  "remotion": Remotion as unknown as Record<string, unknown>,
+  // In the editor runtime we render directly with <Player>, so registerRoot must not run.
+  "remotion": {
+    ...(Remotion as unknown as Record<string, unknown>),
+    registerRoot: () => {},
+  },
   "@remotion/player": RemotionPlayer as unknown as Record<string, unknown>,
   "@remotion/three": RemotionThree as unknown as Record<string, unknown>,
   "@remotion/motion-blur": RemotionMotionBlur as unknown as Record<string, unknown>,
@@ -319,7 +328,10 @@ function executeModules(
   entryPath: string,
   files: Map<string, WorkspaceFile>,
   externalModules: Record<string, Record<string, unknown>>,
-): Record<string, unknown> {
+): {
+  entryExports: Record<string, unknown>
+  moduleCache: Map<string, Record<string, unknown>>
+} {
   const moduleCache = new Map<string, Record<string, unknown>>();
 
   function localRequire(specifier: string, importerPath: string): Record<string, unknown> {
@@ -393,14 +405,26 @@ function executeModules(
     return moduleObj.exports;
   }
 
-  return localRequire(`./${entryPath}`, "");
+  const entryExports = localRequire(`./${entryPath}`, "");
+  return { entryExports, moduleCache };
+}
+
+function pickComponentFromExports(exports: Record<string, unknown>): React.ComponentType<Record<string, unknown>> | null {
+  const candidate = (
+    exports.MainComposition
+    ?? exports.Composition
+    ?? exports.default
+  ) as unknown;
+  return typeof candidate === "function"
+    ? candidate as React.ComponentType<Record<string, unknown>>
+    : null;
 }
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-const ENTRY_POINT = "src/Composition.tsx";
+const ENTRY_POINT = "src/index.tsx";
 const TAILWIND_CDN_URL = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
 
 const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
@@ -409,12 +433,20 @@ const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
   cdnUrl: TAILWIND_CDN_URL,
 };
 
-export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
+export function buildWorkspace(files: Map<string, WorkspaceFile>, options: BuildWorkspaceOptions = {}): BuildResult {
+  const startedAt = Date.now();
+  const projectId = options.projectId;
   // Check entry point exists
   if (!files.has(ENTRY_POINT)) {
+    const errorMessage = `Entry point not found: ${ENTRY_POINT}`;
+    logEditorEvent("warn", "editor.build.failed", {
+      projectId,
+      duration: Date.now() - startedAt,
+      errorMessage,
+    });
     return {
       Component: null,
-      error: `Entry point not found: ${ENTRY_POINT}`,
+      error: errorMessage,
       collectedStyles: [],
       tailwindConfig: EMPTY_TAILWIND_CONFIG,
     };
@@ -447,26 +479,42 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
     styleCollector = [];
 
     // Execute module graph starting from entry point
-    const exports = executeModules(ENTRY_POINT, files, externalModules);
+    const { entryExports, moduleCache } = executeModules(ENTRY_POINT, files, externalModules);
 
     // Capture collected styles
     const collectedStyles = [...styleCollector];
     styleCollector = [];
 
-    // Find the component: named export "Composition" or default export
-    const Component = (
-      (exports as Record<string, unknown>).Composition
-      ?? (exports as Record<string, unknown>).default
-    ) as React.ComponentType<Record<string, unknown>> | undefined;
+    // Prefer entry exports first; if index.tsx only calls registerRoot(), inspect loaded modules as fallback.
+    let Component = pickComponentFromExports(entryExports);
+    if (!Component) {
+      for (const exports of moduleCache.values()) {
+        Component = pickComponentFromExports(exports);
+        if (Component)
+          break;
+      }
+    }
 
-    if (!Component || typeof Component !== "function") {
+    if (!Component) {
+      const errorMessage = `No playable component export ("MainComposition" / "Composition" / default) found from ${ENTRY_POINT} module graph`;
+      logEditorEvent("warn", "editor.build.failed", {
+        projectId,
+        duration: Date.now() - startedAt,
+        errorMessage,
+      });
       return {
         Component: null,
-        error: `No "Composition" or default export found in ${ENTRY_POINT}`,
+        error: errorMessage,
         collectedStyles,
         tailwindConfig,
       };
     }
+
+    logEditorEvent("info", "editor.build.succeeded", {
+      projectId,
+      duration: Date.now() - startedAt,
+      errorMessage: null,
+    });
 
     return {
       Component,
@@ -479,10 +527,17 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>): BuildResult {
     // Capture any styles collected before the error
     const collectedStyles = [...styleCollector];
     styleCollector = [];
+    const errorMessage = err instanceof Error ? err.message : String(err);
+
+    logEditorEvent("error", "editor.build.failed", {
+      projectId,
+      duration: Date.now() - startedAt,
+      errorMessage,
+    });
 
     return {
       Component: null,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage,
       collectedStyles,
       tailwindConfig,
     };

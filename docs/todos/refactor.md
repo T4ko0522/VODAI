@@ -14,6 +14,8 @@
 | `features/projects/ThumbnailCropDialog.tsx` | 140 | `next/no-img-element` | 同上。 |
 | `hooks/use-mobile.ts` | 15 | `react-hooks-extra/no-direct-set-state-in-use-effect` | メディアクエリの初期値をマウント時に 1 回だけ設定するため意図的。 |
 | `hooks/useURL.ts` | 26 | `react-hooks/exhaustive-deps` | パス文字列を展開前に依存チェックが走る設計。意図的な省略。 |
+| `features/editor/components/code-editor.tsx` | 140 | `next/no-img-element` | `BinaryPreview` で dataUrl をプレビュー表示するため `<img>` を直接使用。リモート画像ではないため `next/image` 不要。 |
+| `features/editor/utils/workspace-bundler.ts` | 86 | `ts/no-use-before-define` | `STATIC_MODULES` 内の `staticFile` オーバーライドが `currentBuildFiles` を前方参照する必要があるため。宣言順の変更では解決不可。 |
 
 **対応方針**: すべて理由があり適切に配置済み。変更不要。ただし将来的に `AvatarCropDialog` / `ThumbnailCropDialog` を `next/image` 互換ライブラリに移行できれば削除できる。
 
@@ -73,7 +75,24 @@ L63: onTogglePlay: _onTogglePlay,
 - `editor.tsx` L412 で `onPlay={() => setIsPlaying(true)}` として渡されているが受け取り側で無視されている。
 - **対応案**: `PreviewPlayerProps` から削除し、`editor.tsx` の渡し側も削除する。
 
-### 2-6. `features/editor/components/panel-files.tsx`
+### 2-6. Step 26 Track.type 廃止に伴う未使用パラメータ
+
+Track.type 廃止（汎用トラック化）により、一部の props/パラメータが不要になったが、インターフェース上は維持しているもの。
+
+```
+features/editor/components/timeline-context-menu.tsx L30: tracks: _tracks
+features/editor/remotion/clip-sequence.tsx            L36: track: _track
+features/editor/components/timeline.tsx               L100: onAddTextClip: _onAddTextClip
+features/editor/stores/workspace-store.ts             L16: _reject (Promise callback)
+```
+
+- **timeline-context-menu.tsx**: `tracks` は Track.type 廃止後にメニュー内で参照不要になった。型定義上は props に残しているが使われていない。
+- **clip-sequence.tsx**: `track` は以前 `track.type` でレンダリング分岐していたが、`media.type` ベースに移行したため不要。`ClipSequenceProps` の型互換のため維持。
+- **timeline.tsx**: `onAddTextClip` は Track.type 廃止前にテキストトラックへの直接追加に使われていた。現在は `handleAddTextClip` を別経路で呼んでおり不要。
+- **workspace-store.ts**: `reject` は `FileReader` の Promise コールバックで `reader.onerror` 時に `resolve(null)` で処理するため未使用。
+- **対応案**: `tracks` / `track` / `onAddTextClip` は props 型定義から削除可能。`_reject` は Promise の標準シグネチャなので維持。
+
+### 2-7. `features/editor/components/panel-files.tsx`
 
 ```
 L110: id: _id,  (ExplorerRow)
@@ -122,5 +141,8 @@ L353: onSelectClips: _onSelectClips,
 | **中** | `useTimelineKeyboard` から `zoomLevel` / `isPlaying` を削除 | `use-timeline-keyboard.ts`, `timeline.tsx` |
 | **中** | `useTimelineState` から `initialStoryboard` を削除 | `use-timeline-state.ts` |
 | **中** | `TimelineMarkers` の `onMarkerDoubleClick` を整理 | `timeline-markers.tsx` |
+| **中** | `ClipSequenceProps` から `track` を削除 | `clip-sequence.tsx`, `main-composition.tsx` |
+| **中** | `TimelineContextMenuProps` から `tracks` を削除 | `timeline-context-menu.tsx`, `timeline.tsx` |
+| **中** | `Timeline` props から `onAddTextClip` を削除 | `timeline.tsx`, `editor.tsx` |
 | **低** | `timeline.tsx` の空 `onKeyDown` ハンドラ除去 | `timeline.tsx` |
 | **低** | LLM API TODO 実装 | `use-editor-ui-state.ts` |

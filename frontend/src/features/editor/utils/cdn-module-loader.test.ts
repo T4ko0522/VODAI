@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  __getModuleCacheKeysForTests,
   __resetCdnModuleLoaderForTests,
+  __setModuleCacheLimitForTests,
   __setModuleImporterForTests,
   __setRetrySleepForTests,
   installDependencies,
@@ -52,5 +54,70 @@ describe("installDependencies", () => {
     expect(result.modules.gsap).toBeUndefined();
     expect(result.fetchErrors).toHaveLength(1);
     expect(result.fetchErrors[0]?.name).toBe("gsap");
+  });
+
+  it("上限超過時は LRU で最古のキャッシュを追い出す", async () => {
+    __setModuleCacheLimitForTests(2);
+    __setModuleImporterForTests(async (url) => ({ default: url }));
+
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        gsap: "^3.12.0",
+      },
+    }));
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        anime: "^3.2.0",
+      },
+    }));
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        clsx: "^2.1.0",
+      },
+    }));
+
+    const keys = __getModuleCacheKeysForTests();
+    expect(keys).toHaveLength(2);
+    expect(keys).toContain("anime@3.2.0");
+    expect(keys).toContain("clsx@2.1.0");
+    expect(keys).not.toContain("gsap@3.12.0");
+  });
+
+  it("アクセスしたエントリは LRU 順序で更新される", async () => {
+    __setModuleCacheLimitForTests(2);
+    let attempts = 0;
+    __setModuleImporterForTests(async (url) => {
+      attempts += 1;
+      return { default: url };
+    });
+
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        gsap: "^3.12.0",
+      },
+    }));
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        anime: "^3.2.0",
+      },
+    }));
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        gsap: "^3.12.0",
+      },
+    }));
+    await installDependencies(JSON.stringify({
+      dependencies: {
+        clsx: "^2.1.0",
+      },
+    }));
+
+    const keys = __getModuleCacheKeysForTests();
+    expect(keys).toHaveLength(2);
+    expect(keys).toContain("gsap@3.12.0");
+    expect(keys).toContain("clsx@2.1.0");
+    expect(keys).not.toContain("anime@3.2.0");
+    // gsap, anime, clsx の3回のみ fetch。3回目の gsap は cache hit。
+    expect(attempts).toBe(3);
   });
 });

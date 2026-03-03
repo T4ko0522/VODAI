@@ -132,7 +132,15 @@ export const Editor: React.FC = () => {
     handleMarkerUpdate,
   } = useEditorUiState({ onSeek: handleSeek });
   const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
-  const { userComponent, buildError, isInstalling, collectedStyles, tailwindConfig, handleInstallDeps } = useEditorRuntime(workspaceFiles);
+  const {
+    userComponent,
+    buildError,
+    isInstalling,
+    installFetchErrors,
+    collectedStyles,
+    tailwindConfig,
+    handleInstallDeps,
+  } = useEditorRuntime(workspaceFiles);
 
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
@@ -311,6 +319,7 @@ export const Editor: React.FC = () => {
                             onClose={() => setIsPanelOpen(false)}
                             onInstall={handleInstallDeps}
                             isInstalling={isInstalling}
+                            fetchErrors={installFetchErrors}
                           />
                         </PanelErrorBoundary>
                       )}

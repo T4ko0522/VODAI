@@ -323,6 +323,7 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 23: CDN モジュールキャッシュを LRU 化し、上限 50 エントリで自動 eviction
 - [x] Step 24: CDN import のフォールバック導入（esm.sh → jsDelivr → unpkg）
 - [x] Step 25: `__scratch__` の扱いを明確化（UI 明示、IndexedDB キーのセッション分離、remote save/load 対象外）
+- [x] Step 26: Track.type 廃止 — トラックを汎用コンテナ化（クリップのレンダリングは MediaItem.type + textOverlay で判定、order フィールド必須化）
 
 ---
 

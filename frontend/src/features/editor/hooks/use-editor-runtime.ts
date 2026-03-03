@@ -8,10 +8,17 @@ import { useCallback, useEffect, useState } from "react";
 import { installDependencies } from "../utils/cdn-module-loader";
 import { buildWorkspace } from "../utils/workspace-bundler";
 
+export type CdnFetchError = {
+  name: string
+  version: string
+  error: string
+};
+
 type UseEditorRuntimeResult = {
   userComponent: React.ComponentType<Record<string, unknown>> | null
   buildError: string | null
   isInstalling: boolean
+  installFetchErrors: CdnFetchError[]
   collectedStyles: CollectedStyle[]
   tailwindConfig: TailwindConfig
   handleInstallDeps: () => Promise<void>
@@ -27,6 +34,7 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
   const [userComponent, setUserComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [isInstalling, setIsInstalling] = useState(false);
+  const [installFetchErrors, setInstallFetchErrors] = useState<CdnFetchError[]>([]);
   const [collectedStyles, setCollectedStyles] = useState<CollectedStyle[]>([]);
   const [tailwindConfig, setTailwindConfig] = useState<TailwindConfig>(EMPTY_TAILWIND_CONFIG);
 
@@ -64,9 +72,11 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
 
     setIsInstalling(true);
     setBuildError(null);
+    setInstallFetchErrors([]);
 
     try {
       const result = await installDependencies(pkgFile.content);
+      setInstallFetchErrors(result.fetchErrors);
       const errors: string[] = [];
 
       if (result.fetchErrors.length > 0) {
@@ -99,6 +109,7 @@ export function useEditorRuntime(workspaceFiles: Map<string, WorkspaceFile>): Us
     userComponent,
     buildError,
     isInstalling,
+    installFetchErrors,
     collectedStyles,
     tailwindConfig,
     handleInstallDeps,

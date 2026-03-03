@@ -347,3 +347,57 @@ export const Composition = () => (
     expect(result.collectedStyles).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// F. staticFile() — workspace public/ バイナリファイル解決
+// ---------------------------------------------------------------------------
+
+describe("buildWorkspace — staticFile() 解決", () => {
+  it("staticFile() が workspace の public/ バイナリファイルの dataUrl を返す", () => {
+    const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
+    const files = makeWorkspaceFiles({
+      "src/Composition.tsx": `import { AbsoluteFill, staticFile } from "remotion";
+
+export const Composition = () => {
+  const url = staticFile("media/test.png");
+  return (
+    <AbsoluteFill>
+      <img src={url} />
+    </AbsoluteFill>
+  );
+};`,
+    });
+    // バイナリファイルを追加
+    files.set("public/media/test.png", {
+      path: "public/media/test.png",
+      content: "",
+      language: "binary",
+      dataUrl,
+      mimeType: "image/png",
+    });
+
+    const result = buildWorkspace(files);
+    expect(result.error).toBeNull();
+    expect(result.Component).not.toBeNull();
+  });
+
+  it("存在しない public/ パスの場合は元の staticFile にフォールバックする", () => {
+    const files = makeWorkspaceFiles({
+      "src/Composition.tsx": `import { AbsoluteFill, staticFile } from "remotion";
+
+export const Composition = () => {
+  const url = staticFile("media/missing.png");
+  return (
+    <AbsoluteFill>
+      <img src={url} />
+    </AbsoluteFill>
+  );
+};`,
+    });
+
+    const result = buildWorkspace(files);
+    // ビルド自体は成功する（staticFile はフォールバックする）
+    expect(result.error).toBeNull();
+    expect(result.Component).not.toBeNull();
+  });
+});

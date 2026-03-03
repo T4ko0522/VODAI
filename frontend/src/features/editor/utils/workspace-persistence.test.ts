@@ -91,6 +91,55 @@ describe("saveWorkspace", () => {
   });
 });
 
+describe("saveWorkspace — バイナリファイル", () => {
+  it("dataUrl/mimeType を含めてシリアライズする", async () => {
+    const files = new Map<string, WorkspaceFile>([
+      ["public/media/img.png", {
+        path: "public/media/img.png",
+        content: "",
+        language: "binary",
+        dataUrl: "data:image/png;base64,abc",
+        mimeType: "image/png",
+      }],
+    ]);
+    const directories = new Set(["public", "public/media"]);
+
+    await saveWorkspace("proj-bin", files, directories, null);
+
+    const saved = mockStore.get("workspace:proj-bin") as {
+      files: Array<{ path: string, dataUrl?: string, mimeType?: string }>
+    };
+
+    expect(saved.files).toHaveLength(1);
+    expect(saved.files[0].dataUrl).toBe("data:image/png;base64,abc");
+    expect(saved.files[0].mimeType).toBe("image/png");
+  });
+});
+
+describe("loadWorkspace — バイナリファイル", () => {
+  it("dataUrl/mimeType を復元する", async () => {
+    const data = {
+      schemaVersion: 1 as const,
+      files: [{
+        path: "public/fonts/font.woff2",
+        content: "",
+        language: "binary",
+        dataUrl: "data:font/woff2;base64,xyz",
+        mimeType: "font/woff2",
+      }],
+      directories: ["public", "public/fonts"],
+      activeFilePath: null,
+      savedAt: Date.now(),
+    };
+    mockStore.set("workspace:proj-bin-load", data);
+
+    const result = await loadWorkspace("proj-bin-load");
+    expect(result).not.toBeNull();
+    expect(result!.files[0].dataUrl).toBe("data:font/woff2;base64,xyz");
+    expect(result!.files[0].mimeType).toBe("font/woff2");
+  });
+});
+
 describe("clearWorkspace", () => {
   it("指定 projectId のデータを削除する", async () => {
     mockStore.set("workspace:proj-del", { schemaVersion: 1 });

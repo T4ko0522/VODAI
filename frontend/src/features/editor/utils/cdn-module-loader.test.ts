@@ -50,15 +50,58 @@ describe("installDependencies", () => {
       },
     }));
 
-    expect(attempts).toBe(1);
+    // 各 CDN で 1 回ずつ試行される（恒久失敗のためプロバイダ内リトライはなし）
+    expect(attempts).toBe(3);
     expect(result.modules.gsap).toBeUndefined();
     expect(result.fetchErrors).toHaveLength(1);
     expect(result.fetchErrors[0]?.name).toBe("gsap");
   });
 
+  it("esm.sh が失敗しても jsdelivr フォールバックで成功する", async () => {
+    const urls: string[] = [];
+    __setRetrySleepForTests(async () => {});
+    __setModuleImporterForTests(async (url) => {
+      urls.push(url);
+      if (url.includes("esm.sh")) {
+        throw new Error("503 Service Unavailable");
+      }
+      return { default: "ok" };
+    });
+
+    const result = await installDependencies(JSON.stringify({
+      dependencies: {
+        gsap: "^3.12.0",
+      },
+    }));
+
+    expect(result.fetchErrors).toHaveLength(0);
+    expect(result.modules.gsap).toBeTruthy();
+    expect(urls.some(url => url.includes("esm.sh"))).toBe(true);
+    expect(urls.some(url => url.includes("cdn.jsdelivr.net"))).toBe(true);
+  });
+
+  it("全 CDN 失敗時は結合されたエラーを返す", async () => {
+    __setRetrySleepForTests(async () => {});
+    __setModuleImporterForTests(async (url) => {
+      throw new Error(`failed: ${url}`);
+    });
+
+    const result = await installDependencies(JSON.stringify({
+      dependencies: {
+        gsap: "^3.12.0",
+      },
+    }));
+
+    expect(result.modules.gsap).toBeUndefined();
+    expect(result.fetchErrors).toHaveLength(1);
+    expect(result.fetchErrors[0]?.error).toContain("esm.sh");
+    expect(result.fetchErrors[0]?.error).toContain("jsdelivr");
+    expect(result.fetchErrors[0]?.error).toContain("unpkg");
+  });
+
   it("上限超過時は LRU で最古のキャッシュを追い出す", async () => {
     __setModuleCacheLimitForTests(2);
-    __setModuleImporterForTests(async (url) => ({ default: url }));
+    __setModuleImporterForTests(async url => ({ default: url }));
 
     await installDependencies(JSON.stringify({
       dependencies: {

@@ -5,6 +5,7 @@ import type { MediaItem } from "../types";
 import { Frown, ImagePlus } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useWorkspaceStore } from "../stores/workspace-store";
 import { PlusIcon, TrashIcon } from "./icons";
 import { MediaThumbnail } from "./media-thumbnail";
 
@@ -215,6 +216,30 @@ function MediaEmptyState({ onImportClick }: { onImportClick: () => void }) {
   );
 }
 
+/**
+ * メディアインポート時にワークスペースの public/media/ にもバイナリファイルを配置する。
+ * タイムライン用の onImport はそのまま呼び出す。
+ */
+function useMediaWorkspaceSync(onImport: (file: File) => void) {
+  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
+  return useCallback(
+    (file: File) => {
+      onImport(file);
+      const subDir = file.type.startsWith("audio/") ? "audio" : "media";
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        createBinaryFile(`public/${subDir}/${file.name}`, dataUrl, file.type);
+      };
+      reader.onerror = () => {
+        console.error(`メディアファイルの読み込みに失敗しました: ${file.name}`, reader.error);
+      };
+      reader.readAsDataURL(file);
+    },
+    [onImport, createBinaryFile],
+  );
+}
+
 export const PanelMedia = memo(({
   media,
   onSelect,
@@ -223,8 +248,9 @@ export const PanelMedia = memo(({
   onImport,
   onRemove,
 }: PanelMediaProps) => {
-  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(onImport);
-  const { inputRef, handleChange, trigger } = useFileInput(onImport);
+  const syncedImport = useMediaWorkspaceSync(onImport);
+  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
+  const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
 
   return (
     <div

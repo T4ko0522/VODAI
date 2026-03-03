@@ -606,6 +606,7 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>, options: Build
       projectId,
       duration: Date.now() - startedAt,
       errorMessage: null,
+      ...lastBuildCacheStats,
     });
 
     return {
@@ -625,6 +626,7 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>, options: Build
       projectId,
       duration: Date.now() - startedAt,
       errorMessage,
+      ...lastBuildCacheStats,
     });
 
     return {

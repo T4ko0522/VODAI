@@ -4,7 +4,13 @@ import type { WorkspaceFile } from "../stores/workspace-store";
 
 import { describe, expect, it } from "vitest";
 
-import { buildWorkspace, collectThemeBlocks, stripTailwindDirectives } from "./workspace-bundler";
+import {
+  buildWorkspace,
+  collectThemeBlocks,
+  getWorkspaceBuildCacheStatsForTest,
+  resetWorkspaceBuildCacheForTest,
+  stripTailwindDirectives,
+} from "./workspace-bundler";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -141,6 +147,42 @@ describe("buildWorkspace — collectedStyles", () => {
     const globalStyles2 = result2.collectedStyles.filter(s => s.path === "src/styles/global.css");
     expect(globalStyles1.length).toBe(1);
     expect(globalStyles2.length).toBe(1);
+  });
+
+  it("同一入力で再ビルドした場合はトランスパイルキャッシュを利用する", () => {
+    resetWorkspaceBuildCacheForTest();
+    const files = makeWorkspaceFiles();
+
+    buildWorkspace(files);
+    const firstStats = getWorkspaceBuildCacheStatsForTest();
+    expect(firstStats.transpileCacheMisses).toBeGreaterThan(0);
+
+    buildWorkspace(files);
+    const secondStats = getWorkspaceBuildCacheStatsForTest();
+    expect(secondStats.transpileCacheHits).toBeGreaterThan(0);
+    expect(secondStats.transpileCacheMisses).toBe(0);
+  });
+
+  it("1ファイル変更時はそのファイルのみ再トランスパイルされる", () => {
+    resetWorkspaceBuildCacheForTest();
+    const files1 = makeWorkspaceFiles();
+    buildWorkspace(files1);
+
+    const files2 = makeWorkspaceFiles({
+      "src/Composition.tsx": `import { AbsoluteFill } from "remotion";
+import "./styles/global.css";
+
+export const Composition = () => (
+  <AbsoluteFill className="flex justify-center items-center bg-bg">
+    <h1 className="text-text text-6xl font-bold">Hello Cache</h1>
+  </AbsoluteFill>
+);`,
+    });
+    buildWorkspace(files2);
+    const stats = getWorkspaceBuildCacheStatsForTest();
+
+    expect(stats.transpileCacheMisses).toBe(1);
+    expect(stats.transpileCacheHits).toBeGreaterThan(0);
   });
 });
 

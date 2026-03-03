@@ -41,6 +41,7 @@ export type EditorHeaderProps = {
   isSaving: boolean
   savedAt: string | null
   saveError: string | null
+  isScratchMode: boolean
 };
 
 export const EditorHeader = memo(({
@@ -51,6 +52,7 @@ export const EditorHeader = memo(({
   isSaving,
   savedAt,
   saveError,
+  isScratchMode,
 }: EditorHeaderProps) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -64,7 +66,7 @@ export const EditorHeader = memo(({
       ? `${displayName.slice(0, DISPLAY_NAME_MAX_LENGTH)}...`
       : displayName;
   const projectTitle = useEditorProjectTitle({
-    fallbackTitle: "Editor",
+    fallbackTitle: "Scratch (local)",
   });
   const renameProject = useRenameEditorProject({ maxTitleLength: EDITOR_PROJECT_TITLE_MAX_LENGTH });
 
@@ -162,9 +164,9 @@ export const EditorHeader = memo(({
             : (
                 <button
                   type="button"
-                  onClick={startEditing}
+                  onClick={isScratchMode ? undefined : startEditing}
                   className="max-w-[280px] min-w-[120px] rounded-sm border border-(--border-emphasis) bg-transparent px-2 py-1 text-left text-sm font-semibold tracking-wide text-white transition-colors outline-none hover:border-(--border-strong) hover:bg-(--hover-overlay)"
-                  title="クリックして名前を変更"
+                  title={isScratchMode ? "Scratch モードではプロジェクト名を変更できません" : "クリックして名前を変更"}
                 >
                   {projectTitle}
                 </button>

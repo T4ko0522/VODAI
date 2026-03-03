@@ -2,6 +2,7 @@ import type { WorkspaceFile } from "../stores/workspace-store";
 
 import { del, get, set } from "idb-keyval";
 import { logEditorEvent, toErrorMessage } from "./editor-logger";
+import { toWorkspacePersistenceProjectId } from "./project-id";
 
 const SCHEMA_VERSION = 1;
 
@@ -14,7 +15,7 @@ export type PersistedWorkspace = {
 };
 
 function storageKey(projectId: string): string {
-  return `workspace:${projectId}`;
+  return `workspace:${toWorkspacePersistenceProjectId(projectId)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

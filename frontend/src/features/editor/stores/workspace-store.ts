@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isScratchProjectId } from "../utils/project-id";
 import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../utils/workspace-api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
@@ -268,7 +269,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       remoteSaveError: null,
     });
     try {
-      const canLoadRemote = projectId !== "__scratch__";
+      const canLoadRemote = !isScratchProjectId(projectId);
       if (canLoadRemote) {
         const remote = await loadWorkspaceFromApi(projectId);
         if (hydrateVersion !== currentHydrateVersion)
@@ -561,7 +562,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   saveWorkspaceToServer: async () => {
     const state = get();
     const { projectId, files, hasMultiTabConflict } = state;
-    if (!projectId || projectId === "__scratch__")
+    if (!projectId || isScratchProjectId(projectId))
       return false;
     if (hasMultiTabConflict) {
       set({

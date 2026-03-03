@@ -22,6 +22,7 @@ import {
 } from "../hooks";
 import { useEditorRuntime } from "../hooks/use-editor-runtime";
 import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "../stores/workspace-store";
+import { toEditorProjectId } from "../utils/project-id";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -49,7 +50,8 @@ const CodeEditor = dynamic(
 
 export const Editor: React.FC = () => {
   const projectId = useEditorProjectId();
-  const logProjectId = projectId ?? "__scratch__";
+  const logProjectId = toEditorProjectId(projectId);
+  const isScratchMode = !projectId;
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
   const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
   const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
@@ -59,13 +61,14 @@ export const Editor: React.FC = () => {
   const pendingImportObjectUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    void hydrateWorkspace(projectId ?? "__scratch__");
-  }, [projectId, hydrateWorkspace]);
+    void hydrateWorkspace(logProjectId);
+  }, [logProjectId, hydrateWorkspace]);
 
   useEffect(() => {
+    const pendingImportObjectUrls = pendingImportObjectUrlsRef.current;
     return () => {
-      pendingImportObjectUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
-      pendingImportObjectUrlsRef.current.clear();
+      pendingImportObjectUrls.forEach(url => URL.revokeObjectURL(url));
+      pendingImportObjectUrls.clear();
       flushPendingWorkspaceSave();
       releaseWorkspaceTabLock();
     };
@@ -291,6 +294,7 @@ export const Editor: React.FC = () => {
               isSaving={remoteSaveState === "saving"}
               savedAt={lastRemoteSavedAt}
               saveError={remoteSaveError}
+              isScratchMode={isScratchMode}
             />
 
             <div className="relative flex flex-1 overflow-hidden">

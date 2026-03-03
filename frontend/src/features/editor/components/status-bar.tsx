@@ -18,7 +18,7 @@ export const StatusBar = memo(({
   zoomLevel,
   fps = 30,
 }: StatusBarProps) => {
-  const projectName = useEditorProjectTitle();
+  const projectName = useEditorProjectTitle({ fallbackTitle: "Scratch (local)" });
 
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);

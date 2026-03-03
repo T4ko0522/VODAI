@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 const MAX_HISTORY_SIZE = 100;
 
 const INITIAL_TRACKS: Track[] = [
-  { id: "v1", name: "Video 1", type: "video", volume: 1 },
-  { id: "a1", name: "Audio 1", type: "audio", volume: 1 },
+  { id: "v1", name: "Track 1", volume: 1, order: 0 },
+  { id: "a1", name: "Track 2", volume: 1, order: 1 },
 ];
 
 export type UseTimelineStateOptions = {
@@ -60,7 +60,7 @@ export type UseTimelineStateResult = {
   // Handlers
   handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
   handleTrackUpdate: (id: string, chg: Partial<Track>) => void
-  handleAddTrack: (type: "video" | "audio" | "text") => void
+  handleAddTrack: () => void
   handleReorderTracks: (trackIds: string[]) => void
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
@@ -73,7 +73,6 @@ export type UseTimelineStateResult = {
   handleRippleDeleteClip: (clipIds: string[]) => void
   handleDuplicateClip: (clipIds: string[]) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
-  getOrCreateTextTrackId: () => string
   handleOverwriteClips: (movedClipIds: string[]) => void
   onToolChange: (newTool: "select" | "razor") => void
 };
@@ -312,40 +311,32 @@ export function useTimelineState({
     setTracks(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
   }, []);
 
-  const handleAddTrack = useCallback((type: "video" | "audio" | "text") => {
+  const handleAddTrack = useCallback(() => {
     setTracks((prev) => {
-      const count = prev.filter(t => t.type === type).length + 1;
-      const prefix = type === "video" ? "v" : type === "audio" ? "a" : "t";
-      const newId = `${prefix}${Date.now()}`;
-      const typeName = type === "video" ? "Video" : type === "audio" ? "Audio" : "Text";
+      const nextNum = prev.length + 1;
+      const newId = `t${Date.now()}`;
+      const maxOrder = prev.reduce((max, t) => Math.max(max, t.order), -1);
       return [
         ...prev,
         {
           id: newId,
-          name: `${typeName} ${count}`,
-          type,
+          name: `Track ${nextNum}`,
           volume: 1,
+          order: maxOrder + 1,
         },
       ];
     });
   }, []);
 
-  const getOrCreateTextTrackId = useCallback(() => {
-    const textTrack = tracks.find(t => t.type === "text");
-    if (textTrack)
-      return textTrack.id;
-    const newId = `t${Date.now()}`;
-    setTracks(prev => [
-      ...prev,
-      { id: newId, name: "Text 1", type: "text", volume: 1 },
-    ]);
-    return newId;
-  }, [tracks]);
-
   const handleReorderTracks = useCallback((trackIds: string[]) => {
     setTracks((prev) => {
       const trackMap = new Map(prev.map(t => [t.id, t]));
-      return trackIds.map(id => trackMap.get(id)!).filter(Boolean);
+      return trackIds
+        .map((id, index) => {
+          const t = trackMap.get(id);
+          return t ? { ...t, order: index } : undefined;
+        })
+        .filter((t): t is Track => !!t);
     });
   }, []);
 
@@ -359,7 +350,7 @@ export function useTimelineState({
 
   const handleAddToTimeline = useCallback(
     (item: MediaItem) => {
-      const trackId = item.type === "audio" ? "a1" : "v1";
+      const trackId = tracks[0]?.id ?? "v1";
       const clipsOnTrack = timelineClips.filter(c => c.trackId === trackId);
       const start = clipsOnTrack.length > 0 ? Math.max(...clipsOnTrack.map(c => c.start + c.duration)) : 0;
       const newClip: TimelineClip = {
@@ -376,7 +367,7 @@ export function useTimelineState({
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, markPreviewStale],
+    [commitTimelineChange, tracks, timelineClips, markPreviewStale],
   );
 
   const isMediaUsedInTimeline = useCallback(
@@ -684,7 +675,6 @@ export function useTimelineState({
     handleDuplicateClip,
     handleOverwriteClips,
     handleAddTextClip,
-    getOrCreateTextTrackId,
     onToolChange,
   };
 }

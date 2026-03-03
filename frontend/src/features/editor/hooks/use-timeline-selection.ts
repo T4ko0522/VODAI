@@ -113,7 +113,7 @@ export function useTimelineSelection({
       let currentTrackY = 32; // Ruler height
 
       tracksRef.current.forEach((track) => {
-        const trackHeight = track.type === "audio" ? 64 : 96;
+        const trackHeight = 80;
         const trackTop = currentTrackY;
         const trackBottom = trackTop + trackHeight;
 

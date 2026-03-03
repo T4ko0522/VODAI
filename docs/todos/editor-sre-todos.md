@@ -7,7 +7,7 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ## 🔴 Critical
 
-### [ ] beforeunload / visibilitychange でデバウンス未フラッシュ問題を修正
+### [x] beforeunload / visibilitychange でデバウンス未フラッシュ問題を修正
 
 - **場所**: `frontend/src/features/editor/stores/workspace-store.ts`
 - **問題**: オートセーブのデバウンス（1000ms）中にタブを閉じると編集内容が消える
@@ -36,12 +36,13 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
   - バージョンごとのマイグレーション関数を実装（例: `migrate_v1_to_v2(raw)`）
   - マイグレーション失敗時のみ `initFromTemplate()` にフォールバック
   - スキーマ変更時は必ずマイグレーション関数をセットで追加するルールを設ける
+  - 現状（開発段階）: 実行時マイグレーションは未適用。将来向けに移行フック（`MIGRATIONS`）のみ保持
 
 ---
 
 ## 🟠 High
 
-### [ ] CDN フェッチ失敗時のリトライ + UI 表示を追加
+### [x] CDN フェッチ失敗時のリトライ + UI 表示を追加
 
 - **場所**: `frontend/src/features/editor/utils/cdn-module-loader.ts`
 - **問題**: esm.sh のフェッチ失敗が `fetchErrors` に積まれるだけでユーザーに通知されず、ビルドエラーの原因が不明になる

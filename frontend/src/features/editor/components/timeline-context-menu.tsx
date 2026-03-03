@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../types";
 import { memo } from "react";
 import { CopyIcon, DownloadIcon, LayoutIcon, MusicIcon, SplitIcon, TrashIcon } from "./icons";
 
@@ -10,6 +10,7 @@ type TimelineContextMenuProps = {
   clipId: string
   clips: TimelineClip[]
   tracks: Track[]
+  mediaMap: Record<string, MediaItem>
   currentTime: number
   selectedClipIds: string[]
   onSplitClip: (clipId: string, time: number) => void
@@ -26,7 +27,8 @@ export const TimelineContextMenu = memo(({
   y,
   clipId,
   clips,
-  tracks,
+  tracks: _tracks,
+  mediaMap,
   currentTime,
   selectedClipIds,
   onSplitClip,
@@ -38,25 +40,24 @@ export const TimelineContextMenu = memo(({
   onClose,
 }: TimelineContextMenuProps) => {
   const clip = clips.find(c => c.id === clipId);
-  const track = clip ? tracks.find(t => t.id === clip.trackId) : null;
-  const canDetachAudio = clip && !clip.isAudioDetached && track?.type === "video";
-  const isAudioTrack = track?.type === "audio";
+  const media = clip ? mediaMap[clip.mediaId] : null;
+  const canDetachAudio = clip && !clip.isAudioDetached && media?.type === "video";
+  const isAudioClip = media?.type === "audio";
 
   const selectedAudioClipIds = selectedClipIds.filter((id) => {
     const c = clips.find(clip => clip.id === id);
     if (!c)
       return false;
-    const t = tracks.find(track => track.id === c.trackId);
-    return t?.type === "audio";
+    return mediaMap[c.mediaId]?.type === "audio";
   });
 
   // Include current clip if it's an audio clip and not already selected
   const audioClipsToExport
-    = isAudioTrack && !selectedAudioClipIds.includes(clipId)
+    = isAudioClip && !selectedAudioClipIds.includes(clipId)
       ? [...selectedAudioClipIds, clipId]
       : selectedAudioClipIds.length > 0
         ? selectedAudioClipIds
-        : isAudioTrack
+        : isAudioClip
           ? [clipId]
           : [];
 

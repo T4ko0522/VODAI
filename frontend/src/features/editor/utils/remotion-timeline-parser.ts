@@ -127,8 +127,8 @@ export function parseRemotionCodeToTimeline(code: string, fps: number): ParsedTi
   const clips: TimelineClip[] = [];
   const mediaByUrl = new Map<string, MediaItem>();
   const tracks: Track[] = [
-    { id: "v1", name: "Video 1", type: "video", volume: 1 },
-    { id: "a1", name: "Audio 1", type: "audio", volume: 1 },
+    { id: "v1", name: "Track 1", volume: 1, order: 0 },
+    { id: "a1", name: "Track 2", volume: 1, order: 1 },
   ];
   let hasTextClip = false;
 
@@ -220,7 +220,7 @@ export function parseRemotionCodeToTimeline(code: string, fps: number): ParsedTi
   }
 
   if (hasTextClip) {
-    tracks.push({ id: "t1", name: "Text 1", type: "text", volume: 1 });
+    tracks.push({ id: "t1", name: "Track 3", volume: 1, order: 2 });
   }
 
   return {

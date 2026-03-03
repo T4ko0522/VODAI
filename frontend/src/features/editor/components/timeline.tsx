@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { Marker, MediaItem, TimelineClip, Track } from "../types";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
@@ -41,7 +41,7 @@ type TimelineProps = {
   onDuplicateClip: (clipIds: string[]) => void
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
-  onAddTrack?: (type: "video" | "audio" | "text") => void
+  onAddTrack?: () => void
   onReorderTracks?: (trackIds: string[]) => void
   onAddTextClip?: (trackId: string, start: number) => void
   isRendering?: boolean
@@ -97,7 +97,7 @@ export const Timeline = memo(({
   onDragStart,
   onAddTrack,
   onReorderTracks,
-  onAddTextClip,
+  onAddTextClip: _onAddTextClip,
   isRendering = false,
   renderProgress = 0,
   renderedPreviewUrl = null,
@@ -193,23 +193,6 @@ export const Timeline = memo(({
       onToolChange,
       scrollContainerRef,
     });
-
-  const handleTrackDoubleClick = useCallback(
-    (e: React.MouseEvent, track: Track) => {
-      if (track.type !== "text" || !onAddTextClip)
-        return;
-      if (!scrollContainerRef.current)
-        return;
-
-      const rect = scrollContainerRef.current.getBoundingClientRect();
-      const scrollLeft = scrollContainerRef.current.scrollLeft;
-      const x = e.clientX - rect.left + scrollLeft;
-      const time = Math.max(0, x / zoomLevel);
-
-      onAddTextClip(track.id, time);
-    },
-    [zoomLevel, onAddTextClip],
-  );
 
   useEffect(() => {
     if (dragState.mode !== "none") {
@@ -486,15 +469,11 @@ export const Timeline = memo(({
                     {/* Track Rows */}
                     {tracks.map((track) => {
                       const trackClips = visibleClipsByTrack[track.id] || [];
-                      const isAudio = track.type === "audio";
-                      const isText = track.type === "text";
-                      const trackHeight = isAudio ? "h-16" : isText ? "h-12" : "h-24";
 
                       return (
                         <div
                           key={track.id}
-                          className={`${trackHeight} group/track relative border-b border-(--border-subtle) bg-(--surface-0)`}
-                          onDoubleClick={e => handleTrackDoubleClick(e, track)}
+                          className="group/track relative h-20 border-b border-(--border-subtle) bg-(--surface-0)"
                         >
                           <div
                             className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,var(--border-subtle)_100%)] opacity-10"
@@ -549,6 +528,7 @@ export const Timeline = memo(({
             clipId={contextMenu.clipId}
             clips={clips}
             tracks={tracks}
+            mediaMap={mediaMap}
             currentTime={currentTime}
             selectedClipIds={selectedClipIds}
             onSplitClip={onSplitClip}

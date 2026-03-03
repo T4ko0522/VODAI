@@ -32,8 +32,8 @@ export const TimelineClipItem = memo(
     onKeyDown,
     tabIndex = 0,
   }: TimelineClipItemProps) => {
-    const isAudio = track.type === "audio";
-    const isText = track.type === "text";
+    const isText = !!clip.textOverlay;
+    const isAudio = !isText && media?.type === "audio";
     const isLocked = clip.isLocked || track.isLocked;
 
     const handleClipMouseDown = (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => {
@@ -61,7 +61,7 @@ export const TimelineClipItem = memo(
     const lockedClass = isLocked ? "opacity-60 grayscale-[30%]" : "";
 
     const borderClass = "border";
-    const verticalPos = isText ? "top-1 bottom-1" : isAudio ? "top-1 bottom-1" : "top-0 bottom-0";
+    const verticalPos = "top-1 bottom-1";
 
     const formatTimeForSR = (seconds: number) => {
       const mins = Math.floor(seconds / 60);

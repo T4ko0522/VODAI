@@ -90,9 +90,10 @@ type PanelPackagesProps = {
   onClose: () => void
   onInstall: () => void
   isInstalling: boolean
+  fetchErrors: Array<{ name: string, version: string, error: string }>
 };
 
-function PanelPackagesInner({ onClose, onInstall, isInstalling }: PanelPackagesProps) {
+function PanelPackagesInner({ onClose, onInstall, isInstalling, fetchErrors }: PanelPackagesProps) {
   const files = useWorkspaceStore(s => s.files);
   const setPackageDependencies = useWorkspaceStore(s => s.setPackageDependencies);
 
@@ -194,6 +195,26 @@ function PanelPackagesInner({ onClose, onInstall, isInstalling }: PanelPackagesP
             })}
           </PanelSection>
         ))}
+
+        {fetchErrors.length > 0 && (
+          <PanelSection title="CDN フェッチ失敗" defaultOpen={true}>
+            <div className="space-y-2">
+              {fetchErrors.map(({ name, version, error }) => (
+                <div
+                  key={`${name}@${version}`}
+                  className="rounded-md border border-red-500/30 bg-red-500/10 p-2"
+                >
+                  <div className="font-mono text-[11px] text-red-300">
+                    {name}
+                    @
+                    {version}
+                  </div>
+                  <div className="mt-1 text-[11px] wrap-break-word text-red-200/90">{error}</div>
+                </div>
+              ))}
+            </div>
+          </PanelSection>
+        )}
       </PanelContent>
     </PanelContainer>
   );

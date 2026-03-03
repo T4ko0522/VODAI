@@ -51,11 +51,40 @@ export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
     readOnly: true,
   },
   {
+    path: "src/index.tsx",
+    content: `import { registerRoot } from "remotion";
+import { Root } from "./Root";
+
+registerRoot(Root);
+`,
+    language: "typescript",
+  },
+  {
+    path: "src/Root.tsx",
+    content: `import { Composition } from "remotion";
+import { MainComposition } from "./Composition";
+
+export const Root = () => {
+  return (
+    <Composition
+      id="Main"
+      component={MainComposition}
+      durationInFrames={150}
+      fps={30}
+      width={1920}
+      height={1080}
+    />
+  );
+};
+`,
+    language: "typescript",
+  },
+  {
     path: "src/Composition.tsx",
     content: `import { AbsoluteFill } from "remotion";
 import "./styles/global.css";
 
-export const Composition = () => {
+export const MainComposition = () => {
   return (
     <AbsoluteFill className="flex justify-center items-center bg-bg">
       <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>

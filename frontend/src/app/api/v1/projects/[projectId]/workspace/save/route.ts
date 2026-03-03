@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { WorkspaceManifest } from "../schema";
+import { Buffer } from "node:buffer";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
@@ -34,7 +35,10 @@ function getToken(request: NextRequest) {
   return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
 }
 
-function getContentType(language: string): string {
+function getContentType(language: string, mimeType?: string): string {
+  if (language === "binary" && mimeType) {
+    return mimeType;
+  }
   switch (language) {
     case "css":
       return "text/css; charset=utf-8";
@@ -132,10 +136,24 @@ export async function POST(
     }
 
     // --- 6. 合計サイズチェック ---
-    const encodedFiles = files.map(f => ({
-      ...f,
-      bytes: encoder.encode(f.content),
-    }));
+    const encodedFiles = files.map((f) => {
+      const isBinary = f.language === "binary" && !!f.data_url;
+      let uploadBytes: Uint8Array;
+      if (isBinary) {
+        // data URL → 生バイナリにデコードして保存（base64 テキスト経由の破損を防止）
+        const commaIndex = f.data_url!.indexOf(",");
+        const base64Data = commaIndex >= 0 ? f.data_url!.slice(commaIndex + 1) : f.data_url!;
+        uploadBytes = Buffer.from(base64Data, "base64");
+      }
+      else {
+        uploadBytes = encoder.encode(f.content);
+      }
+      return {
+        ...f,
+        bytes: uploadBytes,
+        isBinary,
+      };
+    });
     const totalBytes = encodedFiles.reduce((sum, f) => sum + f.bytes.byteLength, 0);
 
     if (totalBytes > MAX_TOTAL_BYTES) {
@@ -177,14 +195,21 @@ export async function POST(
         await uploadToMinio({
           objectKey,
           body: file.bytes,
-          contentType: getContentType(file.language),
+          contentType: getContentType(file.language, file.mime_type),
         });
-        manifestEntries.push({
+        const entry: WorkspaceManifest["files"][number] = {
           path: file.path,
           object_key: objectKey,
           language: file.language,
           bytes: file.bytes.byteLength,
-        });
+        };
+        if (file.mime_type) {
+          entry.mime_type = file.mime_type;
+        }
+        if (file.isBinary) {
+          entry.is_raw_binary = true;
+        }
+        manifestEntries.push(entry);
       }),
     );
 

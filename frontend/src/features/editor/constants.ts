@@ -7,7 +7,6 @@ export const TIMELINE_CONSTANTS = {
   DEFAULT_ZOOM: 1,
   SNAP_THRESHOLD: 10, // pixels
   TRACK_HEIGHT: 80,
-  AUDIO_TRACK_HEIGHT: 50,
   RULER_HEIGHT: 30,
   CLIP_MIN_WIDTH: 20,
   VIRTUALIZATION_BUFFER: 200, // pixels outside viewport to render
@@ -58,31 +57,8 @@ export const MEDIA_CONSTANTS = {
   THUMBNAIL_HEIGHT: 90,
 } as const;
 
-// Colors (semantic - static for visual distinction between track types)
+// Colors (semantic - static for visual distinction between clip types)
 export const EDITOR_COLORS = {
-  // Track backgrounds - subtle, professional tints
-  track: {
-    video: {
-      bg: "bg-sky-500/10",
-      border: "border-sky-500/20",
-      text: "text-sky-400",
-    },
-    audio: {
-      bg: "bg-emerald-500/10",
-      border: "border-emerald-500/20",
-      text: "text-emerald-400",
-    },
-    text: {
-      bg: "bg-amber-500/10",
-      border: "border-amber-500/20",
-      text: "text-amber-400",
-    },
-    effect: {
-      bg: "bg-violet-500/10",
-      border: "border-violet-500/20",
-      text: "text-violet-400",
-    },
-  },
   // Clip colors - more saturated for visibility on timeline
   clip: {
     video: {
@@ -160,11 +136,6 @@ export const EDITOR_COLORS = {
   },
 } as const;
 
-// Helper function to get track colors by type
-export function getTrackColors(type: "video" | "audio" | "text" | "effect") {
-  return EDITOR_COLORS.track[type];
-}
-
 // Helper function to get clip colors by type
 export function getClipColors(type: "video" | "image" | "audio" | "text" | "effect") {
   return EDITOR_COLORS.clip[type];
@@ -213,6 +184,6 @@ export const ASPECT_RATIOS = [
 
 // Initial tracks configuration
 export const INITIAL_TRACKS = [
-  { id: "v1", name: "Video 1", type: "video" as const, volume: 1 },
-  { id: "a1", name: "Audio 1", type: "audio" as const, volume: 1 },
+  { id: "v1", name: "Track 1", volume: 1, order: 0 },
+  { id: "a1", name: "Track 2", volume: 1, order: 1 },
 ] as const;

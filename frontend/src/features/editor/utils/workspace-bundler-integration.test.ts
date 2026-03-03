@@ -34,6 +34,21 @@ export const Composition = () => (
 );`,
       language: "typescript",
     },
+    "src/Root.tsx": {
+      content: `import { Composition } from "./Composition";
+
+export const Root = () => {
+  return <Composition />;
+};`,
+      language: "typescript",
+    },
+    "src/index.tsx": {
+      content: `import { registerRoot } from "remotion";
+import { Root } from "./Root";
+
+registerRoot(Root);`,
+      language: "typescript",
+    },
     "src/styles/global.css": {
       content: `@import "tailwindcss";
 
@@ -62,6 +77,14 @@ export const Composition = () => (
 // ---------------------------------------------------------------------------
 
 describe("buildWorkspace — collectedStyles", () => {
+  it("index.tsx が registerRoot() を呼んでもビルドが成功する", () => {
+    const files = makeWorkspaceFiles();
+    const result = buildWorkspace(files);
+
+    expect(result.error).toBeNull();
+    expect(result.Component).not.toBeNull();
+  });
+
   it("ビルド後に global.css が collectedStyles に含まれる", () => {
     const files = makeWorkspaceFiles();
     const result = buildWorkspace(files);

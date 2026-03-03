@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPendingWorkspaceSave, useWorkspaceStore } from "./workspace-store";
+import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "./workspace-store";
 
 const { saveWorkspaceMock } = vi.hoisted(() => ({
   saveWorkspaceMock: vi.fn(async () => {}),
@@ -38,8 +38,10 @@ beforeEach(() => {
 
 afterEach(() => {
   flushPendingWorkspaceSave();
+  releaseWorkspaceTabLock();
   vi.runOnlyPendingTimers();
   vi.useRealTimers();
+  window.localStorage.clear();
   resetStore();
 });
 
@@ -86,5 +88,38 @@ describe("workspace auto-save lifecycle flush", () => {
         Object.defineProperty(document, "hidden", origHidden);
       }
     }
+  });
+});
+
+describe("workspace multi-tab lock", () => {
+  it("他タブがロック中の場合は競合フラグを立てて autosave しない", async () => {
+    window.localStorage.setItem(
+      "vodai:workspace:lock:project-conflict",
+      JSON.stringify({ tabId: "another-tab", updatedAt: Date.now() }),
+    );
+
+    await useWorkspaceStore.getState().hydrateWorkspace("project-conflict");
+    expect(useWorkspaceStore.getState().hasMultiTabConflict).toBe(true);
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// changed");
+    vi.advanceTimersByTime(1000);
+
+    expect(saveWorkspaceMock).not.toHaveBeenCalled();
+  });
+
+  it("ロックを取得できる場合は autosave される", async () => {
+    await useWorkspaceStore.getState().hydrateWorkspace("project-single-tab");
+    expect(useWorkspaceStore.getState().hasMultiTabConflict).toBe(false);
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// changed");
+    vi.advanceTimersByTime(1000);
+
+    expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
+    expect(saveWorkspaceMock).toHaveBeenCalledWith(
+      "project-single-tab",
+      expect.any(Map),
+      expect.any(Set),
+      null,
+    );
   });
 });

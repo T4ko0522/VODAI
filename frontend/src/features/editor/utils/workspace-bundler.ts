@@ -42,6 +42,13 @@ export type BuildWorkspaceOptions = {
   projectId?: string | null
 };
 
+export type BuildCacheStats = {
+  transpileCacheHits: number
+  transpileCacheMisses: number
+  cssCacheHits: number
+  cssCacheMisses: number
+};
+
 // ---------------------------------------------------------------------------
 // External module registry
 // ---------------------------------------------------------------------------
@@ -153,6 +160,63 @@ function shortHash(str: string): string {
     hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
   }
   return Math.abs(hash).toString(36).slice(0, 6);
+}
+
+function contentHash(content: string): string {
+  return `${content.length}:${shortHash(content)}`;
+}
+
+type CachedTranspiledModule = {
+  hash: string
+  code: string
+};
+
+type CachedCssModule = {
+  hash: string
+  exports: Record<string, unknown>
+  collectedCss: string
+};
+
+const transpiledModuleCache = new Map<string, CachedTranspiledModule>();
+const cssModuleCache = new Map<string, CachedCssModule>();
+let lastBuildCacheStats: BuildCacheStats = {
+  transpileCacheHits: 0,
+  transpileCacheMisses: 0,
+  cssCacheHits: 0,
+  cssCacheMisses: 0,
+};
+
+function resetBuildCacheStats(): void {
+  lastBuildCacheStats = {
+    transpileCacheHits: 0,
+    transpileCacheMisses: 0,
+    cssCacheHits: 0,
+    cssCacheMisses: 0,
+  };
+}
+
+function pruneBuildCaches(files: Map<string, WorkspaceFile>): void {
+  const existingPaths = new Set(files.keys());
+  for (const key of transpiledModuleCache.keys()) {
+    if (!existingPaths.has(key)) {
+      transpiledModuleCache.delete(key);
+    }
+  }
+  for (const key of cssModuleCache.keys()) {
+    if (!existingPaths.has(key)) {
+      cssModuleCache.delete(key);
+    }
+  }
+}
+
+export function getWorkspaceBuildCacheStatsForTest(): BuildCacheStats {
+  return { ...lastBuildCacheStats };
+}
+
+export function resetWorkspaceBuildCacheForTest(): void {
+  transpiledModuleCache.clear();
+  cssModuleCache.clear();
+  resetBuildCacheStats();
 }
 
 // ---------------------------------------------------------------------------
@@ -312,11 +376,20 @@ function processCssModules(css: string, filePath: string): CssModuleResult {
 // ---------------------------------------------------------------------------
 
 function transpileModule(code: string, filePath: string): string {
+  const hash = contentHash(code);
+  const cached = transpiledModuleCache.get(filePath);
+  if (cached && cached.hash === hash) {
+    lastBuildCacheStats.transpileCacheHits++;
+    return cached.code;
+  }
+
+  lastBuildCacheStats.transpileCacheMisses++;
   const result = transform(code, {
     transforms: ["typescript", "jsx", "imports"],
     jsxRuntime: "automatic",
     filePath,
   });
+  transpiledModuleCache.set(filePath, { hash, code: result.code });
   return result.code;
 }
 
@@ -362,18 +435,35 @@ function executeModules(
 
     // CSS file — collect styles instead of injecting into host document
     if (resolved.endsWith(".css")) {
+      const hash = contentHash(file.content);
+      const cachedCss = cssModuleCache.get(resolved);
+      if (cachedCss && cachedCss.hash === hash) {
+        lastBuildCacheStats.cssCacheHits++;
+        collectStyle(resolved, cachedCss.collectedCss);
+        moduleCache.set(resolved, cachedCss.exports);
+        return cachedCss.exports;
+      }
+
+      lastBuildCacheStats.cssCacheMisses++;
       // Strip @theme / @import "tailwindcss" — handled by Play CDN
       const strippedCss = stripTailwindDirectives(file.content);
       let exports: Record<string, unknown>;
+      let collectedCss = strippedCss;
       if (resolved.includes(".module.")) {
-        const { scopedCss, classMap } = processCssModules(strippedCss, resolved);
-        collectStyle(resolved, scopedCss);
-        exports = { default: classMap, __esModule: true };
+        const cssModule = processCssModules(strippedCss, resolved);
+        collectedCss = cssModule.scopedCss;
+        exports = { default: cssModule.classMap, __esModule: true };
       }
       else {
-        collectStyle(resolved, strippedCss);
         exports = { default: {}, __esModule: true };
       }
+
+      collectStyle(resolved, collectedCss);
+      cssModuleCache.set(resolved, {
+        hash,
+        exports,
+        collectedCss,
+      });
       moduleCache.set(resolved, exports);
       return exports;
     }
@@ -436,6 +526,8 @@ const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
 export function buildWorkspace(files: Map<string, WorkspaceFile>, options: BuildWorkspaceOptions = {}): BuildResult {
   const startedAt = Date.now();
   const projectId = options.projectId;
+  resetBuildCacheStats();
+  pruneBuildCaches(files);
   // Check entry point exists
   if (!files.has(ENTRY_POINT)) {
     const errorMessage = `Entry point not found: ${ENTRY_POINT}`;

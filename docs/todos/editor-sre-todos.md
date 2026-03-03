@@ -18,17 +18,17 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ---
 
-### [ ] `new Function()` 実行にタイムアウト / サンドボックスを追加
+### [x] `new Function()` 実行にタイムアウト / サンドボックスを追加
 
 - **場所**: `frontend/src/features/editor/utils/workspace-bundler.ts`
 - **問題**: ユーザーコードに無限ループや重い処理があるとメインスレッドが完全にブロックされる
 - **対策**:
-  - 短期: ビルド中断ボタン（`isBuilding` フラグ + 緊急停止 UI）を追加
-  - 中期: Web Worker 内でトランスパイル・実行し、`postMessage` タイムアウト（例: 10秒）で強制終了
+  - [x] 短期: ビルド中断ボタン（`isBuilding` フラグ + 緊急停止 UI）を追加
+  - [x] 中期: Web Worker 内でトランスパイル・実行し、`postMessage` タイムアウト（例: 10秒）で強制終了
 
 ---
 
-### [ ] IndexedDB スキーマ変更時のマイグレーション関数を実装
+### [x] IndexedDB スキーマ変更時のマイグレーション関数を実装
 
 - **場所**: `frontend/src/features/editor/utils/workspace-persistence.ts`
 - **問題**: `SCHEMA_VERSION` が変わると旧データを `null` 扱いにしてテンプレートで上書きするため、全ユーザーの作業が無言で消える
@@ -53,7 +53,7 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ---
 
-### [ ] 構造化ログをエディタの主要処理に追加
+### [x] 構造化ログをエディタの主要処理に追加
 
 - **問題**: ビルドエラー・CDN フェッチ・IndexedDB の読み書きが計測・追跡できない
 - **対策**: 以下のイベントでログを出力する（`projectId` を必ず含める）
@@ -61,19 +61,31 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
   | イベント | 含める情報 |
   |---|---|
   | ビルド成功/失敗 | projectId, duration, errorMessage |
-  | CDN フェッチ | packageName, version, duration, cacheHit, error |
-  | IndexedDB save/load | projectId, fileCount, duration, error |
-  | Error Boundary 発火 | componentName, errorMessage, projectId |
+| CDN フェッチ | packageName, version, duration, cacheHit, error |
+| IndexedDB save/load | projectId, fileCount, duration, error |
+| Error Boundary 発火 | componentName, errorMessage, projectId |
+
+- 実装済み（2026-03-03）:
+  - `frontend/src/features/editor/utils/editor-logger.ts` を追加
+  - `workspace-bundler.ts` のビルド成功/失敗で構造化ログを出力
+  - `cdn-module-loader.ts` のフェッチ（cache hit/成功/失敗）で構造化ログを出力
+  - `workspace-persistence.ts` の save/load で構造化ログを出力
+  - `error-boundary.tsx` / `panel-error-boundary.tsx` の発火時に構造化ログを出力
 
 ---
 
-### [ ] 同一プロジェクトをマルチタブで開いた場合の競合を防止
+### [x] 同一プロジェクトをマルチタブで開いた場合の競合を防止
 
 - **場所**: `frontend/src/features/editor/stores/workspace-store.ts`
 - **問題**: 同じ `projectId` を2タブで開いて編集すると IndexedDB が last-writer-wins になり一方の変更が消える
 - **対策**:
   - `BroadcastChannel` でタブ間にファイル変更を伝搬する
   - または起動時に `localStorage` でタブ占有フラグを立て、競合を検知して警告ダイアログを表示する
+- 実装済み（2026-03-03）:
+  - `workspace-store.ts` に `localStorage` ベースのタブ占有ロック（heartbeat + stale 判定）を追加
+  - 競合タブでは `hasMultiTabConflict=true` とし、autosave を停止して上書き競合を防止
+  - `editor.tsx` で競合検知時の警告ダイアログを表示
+  - `workspace-store-autosave.test.ts` に競合時/非競合時の保存挙動テストを追加
 
 ---
 

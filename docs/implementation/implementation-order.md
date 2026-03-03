@@ -310,6 +310,12 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 10: Workspace Tailwind 独立化 — `@tailwindcss/browser` CDN 統合 + scopeGlobalCss 拡張（`:host` 対応、Tailwind Browser セットアップ/クリーンアップ）
 - [x] Step 11: Workspace IndexedDB 永続化 + Tailwind v3 CDN 移行 + tailwind.config.js 編集可能化
 - [x] Step 12: Tailwind v3 CDN → v4 `@tailwindcss/browser` 移行（`tailwind.config.js` 廃止、`@theme` ディレクティブ対応、Play CDN 統合）
+- [x] Step 13: Workspace autosave のライフサイクル flush 対応（`beforeunload` / `visibilitychange` / Editor アンマウント）
+- [x] Step 14: CDN モジュール取得のリトライ（指数バックオフ） + Packages パネルで fetch エラー可視化
+- [x] Step 15: `new Function()` 実行ハング対策（短期）としてビルド状態表示 + 緊急停止 UI を追加
+- [x] Step 16: `new Function()` 実行ハング対策（中期）として Web Worker 実行 + 10秒タイムアウト強制終了を追加
+- [x] Step 17: Workspace テンプレートを Remotion 標準寄り構成へ移行（`src/index.tsx` + `src/Root.tsx` + `src/Composition.tsx`）
+- [x] Step 18: 同一 project のマルチタブ競合防止（`localStorage` 占有ロック + 競合時 autosave 停止 + 警告ダイアログ）
 
 ---
 

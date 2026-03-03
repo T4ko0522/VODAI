@@ -4,7 +4,7 @@ import type * as React from "react";
 import type { MediaItem } from "../types";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -56,6 +56,7 @@ export const Editor: React.FC = () => {
   const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
   const remoteSaveError = useWorkspaceStore(s => s.remoteSaveError);
   const saveWorkspaceToServer = useWorkspaceStore(s => s.saveWorkspaceToServer);
+  const pendingImportObjectUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     void hydrateWorkspace(projectId ?? "__scratch__");
@@ -63,6 +64,8 @@ export const Editor: React.FC = () => {
 
   useEffect(() => {
     return () => {
+      pendingImportObjectUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+      pendingImportObjectUrlsRef.current.clear();
       flushPendingWorkspaceSave();
       releaseWorkspaceTabLock();
     };
@@ -177,6 +180,7 @@ export const Editor: React.FC = () => {
 
   const handleImportFile = useCallback((file: File) => {
     const url = URL.createObjectURL(file);
+    pendingImportObjectUrlsRef.current.add(url);
     const type: MediaItem["type"] = file.type.startsWith("video/")
       ? "video"
       : file.type.startsWith("audio/")
@@ -186,7 +190,13 @@ export const Editor: React.FC = () => {
     if (type === "video" || type === "audio") {
       const el = document.createElement(type);
       el.src = url;
+      const cleanup = () => {
+        el.onloadedmetadata = null;
+        el.onerror = null;
+      };
       el.onloadedmetadata = () => {
+        cleanup();
+        pendingImportObjectUrlsRef.current.delete(url);
         const newItem: MediaItem = {
           id: `media-${Date.now()}`,
           url,
@@ -203,8 +213,14 @@ export const Editor: React.FC = () => {
         };
         setMedia(prev => [...prev, newItem]);
       };
+      el.onerror = () => {
+        cleanup();
+        pendingImportObjectUrlsRef.current.delete(url);
+        URL.revokeObjectURL(url);
+      };
     }
     else {
+      pendingImportObjectUrlsRef.current.delete(url);
       const newItem: MediaItem = {
         id: `media-${Date.now()}`,
         url,

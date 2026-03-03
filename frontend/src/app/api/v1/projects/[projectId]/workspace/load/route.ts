@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
+import { Buffer } from "node:buffer";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
-import { readTextFromMinio } from "@v1/(lib)/minio";
+import { readBinaryFromMinio, readTextFromMinio } from "@v1/(lib)/minio";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { getProjectById } from "@v1/projects/data/projectsRepo";
 import { getWorkspaceArtifact } from "../data/workspaceRepo";
@@ -115,15 +116,48 @@ export async function GET(
     // --- 6. 各ファイルを MinIO から並列取得 ---
     const fileResults = await Promise.all(
       manifest.files.map(async (entry) => {
-        const content = await readTextFromMinio(entry.object_key);
-        if (content === null) {
-          throw new Error(`File not found in storage: ${entry.path}`);
-        }
-        return {
+        const isBinary = !!entry.mime_type && entry.language === "binary";
+        const result: {
+          path: string
+          content: string
+          language: string
+          data_url?: string
+          mime_type?: string
+        } = {
           path: entry.path,
-          content,
+          content: "",
           language: entry.language,
         };
+
+        if (isBinary && entry.is_raw_binary) {
+          // 新フォーマット: 生バイナリが MinIO に保存されている
+          const rawBytes = await readBinaryFromMinio(entry.object_key);
+          if (rawBytes === null) {
+            throw new Error(`File not found in storage: ${entry.path}`);
+          }
+          const base64 = Buffer.from(rawBytes).toString("base64");
+          result.data_url = `data:${entry.mime_type};base64,${base64}`;
+          result.mime_type = entry.mime_type;
+        }
+        else if (isBinary) {
+          // レガシーフォーマット: data URL テキストが MinIO に保存されている
+          const stored = await readTextFromMinio(entry.object_key);
+          if (stored === null) {
+            throw new Error(`File not found in storage: ${entry.path}`);
+          }
+          result.data_url = stored;
+          result.mime_type = entry.mime_type;
+        }
+        else {
+          // テキストファイル
+          const stored = await readTextFromMinio(entry.object_key);
+          if (stored === null) {
+            throw new Error(`File not found in storage: ${entry.path}`);
+          }
+          result.content = stored;
+        }
+
+        return result;
       }),
     );
 

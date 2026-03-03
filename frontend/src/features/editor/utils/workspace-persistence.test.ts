@@ -30,7 +30,7 @@ describe("loadWorkspace", () => {
 
   it("正常データを復元する", async () => {
     const data = {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       files: [{ path: "src/index.ts", content: "hello", language: "typescript" }],
       directories: ["src"],
       activeFilePath: "src/index.ts",
@@ -42,7 +42,7 @@ describe("loadWorkspace", () => {
     expect(result).toEqual(data);
   });
 
-  it("スキーマバージョン不一致の場合 null を返す", async () => {
+  it("未対応のスキーマバージョンの場合 null を返す", async () => {
     const data = {
       schemaVersion: 999,
       files: [],

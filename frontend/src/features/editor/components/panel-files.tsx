@@ -9,11 +9,15 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  Image,
   Loader2,
   Lock,
+  Music,
   Pencil,
   Trash2,
+  Type,
   Upload,
+  Video,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +73,7 @@ type WorkspaceNode = {
   name: string
   language?: string
   readOnly?: boolean
+  mimeType?: string
   children?: WorkspaceNode[]
 };
 
@@ -79,6 +84,66 @@ function normalizePath(path: string): string {
     .replace(/\/+/g, "/")
     .replace(/\/$/, "")
     .trim();
+}
+
+const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2", "eot"]);
+
+/**
+ * ファイルの MIME タイプと拡張子からアセットタイプを判定する。
+ * null の場合はテキストファイルとして従来通り処理する。
+ */
+function classifyAssetType(file: File): "media" | "audio" | "fonts" | null {
+  if (file.type.startsWith("image/") || file.type.startsWith("video/"))
+    return "media";
+  if (file.type.startsWith("audio/"))
+    return "audio";
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  if (ext && FONT_EXTENSIONS.has(ext))
+    return "fonts";
+  return null;
+}
+
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  avi: "video/x-msvideo",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
+  m4a: "audio/mp4",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  eot: "application/vnd.ms-fontobject",
+};
+
+function binaryFileIcon(mimeType?: string, filePath?: string): React.ComponentType<{ className?: string }> {
+  const mime = mimeType || (filePath ? EXTENSION_MIME_MAP[filePath.split(".").pop()?.toLowerCase() ?? ""] : undefined);
+  if (!mime)
+    return FileCode2;
+  if (mime.startsWith("image/"))
+    return Image;
+  if (mime.startsWith("video/"))
+    return Video;
+  if (mime.startsWith("audio/"))
+    return Music;
+  if (mime.startsWith("font/") || mime === "application/font-woff" || mime === "application/font-woff2" || mime === "application/vnd.ms-fontobject")
+    return Type;
+  return FileCode2;
 }
 
 function basename(path: string): string {
@@ -368,6 +433,7 @@ function PanelFilesInner({
     hydrationState,
     setActiveFile,
     createFile,
+    createBinaryFile,
     deleteFile,
     renameFile,
     createDirectory,
@@ -457,26 +523,53 @@ function PanelFilesInner({
       const baseDir = normalizePath(targetDir ?? getBaseDirectory());
 
       for (const { file, relativePath } of entries) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const content = reader.result as string;
-          const sourcePath = relativePath && relativePath.length > 0
-            ? normalizePath(relativePath)
-            : file.name;
-          const rawPath = baseDir ? `${baseDir}/${sourcePath}` : sourcePath;
-          const path = normalizePath(rawPath);
-          if (!path)
-            return;
-          createFile(path, content);
-          setActiveFile(path);
-          setSelectedWorkspacePath(path);
-          setSelectedWorkspaceType("file");
-          expandPathAncestors(path);
-        };
-        reader.readAsText(file);
+        const assetType = classifyAssetType(file);
+
+        if (assetType) {
+          // バイナリファイル → public/{type}/{filename} に自動配置
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result as string;
+            const path = normalizePath(`public/${assetType}/${file.name}`);
+            if (!path)
+              return;
+            createBinaryFile(path, dataUrl, file.type);
+            setActiveFile(path);
+            setSelectedWorkspacePath(path);
+            setSelectedWorkspaceType("file");
+            expandPathAncestors(path);
+          };
+          reader.onerror = () => {
+            console.error(`ファイルの読み込みに失敗しました: ${file.name}`, reader.error);
+          };
+          reader.readAsDataURL(file);
+        }
+        else {
+          // テキストファイル → 従来通り
+          const reader = new FileReader();
+          reader.onload = () => {
+            const content = reader.result as string;
+            const sourcePath = relativePath && relativePath.length > 0
+              ? normalizePath(relativePath)
+              : file.name;
+            const rawPath = baseDir ? `${baseDir}/${sourcePath}` : sourcePath;
+            const path = normalizePath(rawPath);
+            if (!path)
+              return;
+            createFile(path, content);
+            setActiveFile(path);
+            setSelectedWorkspacePath(path);
+            setSelectedWorkspaceType("file");
+            expandPathAncestors(path);
+          };
+          reader.onerror = () => {
+            console.error(`ファイルの読み込みに失敗しました: ${file.name}`, reader.error);
+          };
+          reader.readAsText(file);
+        }
       }
     },
-    [createFile, expandPathAncestors, getBaseDirectory, setActiveFile],
+    [createBinaryFile, createFile, expandPathAncestors, getBaseDirectory, setActiveFile],
   );
 
   const readDirectoryEntries = useCallback((entry: WebkitEntry): Promise<WebkitEntry[]> => {
@@ -767,6 +860,9 @@ function PanelFilesInner({
       if (file.readOnly) {
         node.readOnly = true;
       }
+      if (file.mimeType) {
+        node.mimeType = file.mimeType;
+      }
       parent.children!.push(node);
     }
 
@@ -1020,13 +1116,18 @@ function PanelFilesInner({
         );
       }
       const isPackageJson = node.path === "package.json";
+      const isBinary = node.language === "binary";
+      const fileIcon = isBinary ? binaryFileIcon(node.mimeType, node.path) : FileCode2;
+      const fileSecondary = isBinary
+        ? (node.name.split(".").pop()?.toUpperCase() ?? "BIN")
+        : node.language?.toUpperCase();
       return (
         <ExplorerRow
           key={`file:${node.path}`}
           id={`file:${node.path}`}
           label={node.name}
-          secondary={node.language?.toUpperCase()}
-          icon={FileCode2}
+          secondary={fileSecondary}
+          icon={fileIcon}
           isFolder={false}
           depth={depth}
           isSelected={isSelected || activeFilePath === node.path}

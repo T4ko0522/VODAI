@@ -135,10 +135,12 @@ export const Editor: React.FC = () => {
   const {
     userComponent,
     buildError,
+    isBuilding,
     isInstalling,
     installFetchErrors,
     collectedStyles,
     tailwindConfig,
+    stopBuild,
     handleInstallDeps,
   } = useEditorRuntime(workspaceFiles);
 
@@ -509,7 +511,7 @@ export const Editor: React.FC = () => {
                           />
                         </TabsContent>
                         <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">
-                          <PanelErrors buildError={buildError} />
+                          <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />
                         </TabsContent>
                       </Tabs>
                     </div>

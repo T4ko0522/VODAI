@@ -3,7 +3,7 @@
 import type * as React from "react";
 
 import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../types";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const MAX_HISTORY_SIZE = 100;
 
@@ -187,6 +187,16 @@ export function applyRedoTimelineClipsDiff(current: TimelineClip[], diff: Timeli
   return diff.nextOrderIds.map(id => byId.get(id)).filter((clip): clip is TimelineClip => !!clip);
 }
 
+export function countBlobObjectUrls(media: MediaItem[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of media) {
+    if (!item.url.startsWith("blob:"))
+      continue;
+    counts.set(item.url, (counts.get(item.url) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function useTimelineState({
   initialMedia,
   initialClips,
@@ -206,6 +216,7 @@ export function useTimelineState({
   const [zoomLevel, setZoomLevel] = useState(40);
   const [selectedClipIds, setSelectedClipIds] = useState<string[]>([]);
   const [tool, setTool] = useState<"select" | "razor">("select");
+  const blobUrlCountsRef = useRef<Map<string, number>>(countBlobObjectUrls(initialMedia || []));
 
   // Derived values
   const mediaMap = useMemo(() => {
@@ -229,6 +240,27 @@ export function useTimelineState({
   const markPreviewStale = useCallback(() => {
     onPreviewStale?.();
   }, [onPreviewStale]);
+
+  useEffect(() => {
+    const prevCounts = blobUrlCountsRef.current;
+    const nextCounts = countBlobObjectUrls(media);
+    for (const [url, prevCount] of prevCounts) {
+      const nextCount = nextCounts.get(url) ?? 0;
+      if (prevCount > 0 && nextCount === 0) {
+        URL.revokeObjectURL(url);
+      }
+    }
+    blobUrlCountsRef.current = nextCounts;
+  }, [media]);
+
+  useEffect(() => {
+    return () => {
+      for (const url of blobUrlCountsRef.current.keys()) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrlCountsRef.current.clear();
+    };
+  }, []);
 
   const commitTimelineChange = useCallback((updater: (prev: TimelineClip[]) => TimelineClip[]) => {
     setTimelineClips((prev) => {
@@ -356,8 +388,6 @@ export function useTimelineState({
     (item: MediaItem) => {
       commitTimelineChange(prev => prev.filter(c => c.mediaId !== item.id));
       setMedia(prev => prev.filter(m => m.id !== item.id));
-      if (item.url.startsWith("blob:"))
-        URL.revokeObjectURL(item.url);
       if (selectedClipIds.length > 0) {
         const stillExists = timelineClips.some(c => selectedClipIds.includes(c.id));
         if (!stillExists)

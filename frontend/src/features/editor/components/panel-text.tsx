@@ -4,6 +4,7 @@ import type * as React from "react";
 import type { TextOverlayStyle } from "../types";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useWorkspaceStore } from "../stores/workspace-store";
 import { PlusIcon } from "./icons";
 
 export type TextPreset = {
@@ -275,6 +276,7 @@ type FontImportSectionProps = {
 
 function FontImportSection({ onImport }: FontImportSectionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -283,9 +285,19 @@ function FontImportSection({ onImport }: FontImportSectionProps) {
         return;
       const option = customFontFromFile(file);
       onImport(option);
+      // ワークスペースの public/fonts/ にもバイナリファイルを配置
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        createBinaryFile(`public/fonts/${file.name}`, dataUrl, file.type || "font/ttf");
+      };
+      reader.onerror = () => {
+        console.error(`フォントファイルの読み込みに失敗しました: ${file.name}`, reader.error);
+      };
+      reader.readAsDataURL(file);
       e.target.value = "";
     },
-    [onImport],
+    [onImport, createBinaryFile],
   );
 
   const handleClick = useCallback(() => {

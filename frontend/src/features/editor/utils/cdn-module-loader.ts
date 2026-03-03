@@ -40,6 +40,73 @@ export type CdnLoadResult = {
   fetchErrors: Array<{ name: string, version: string, error: string }>
 };
 
+type ModuleImporter = (url: string) => Promise<Record<string, unknown>>;
+
+const MAX_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 300;
+
+const defaultModuleImporter: ModuleImporter = async (url) => {
+  return await import(/* webpackIgnore: true */ url) as Record<string, unknown>;
+};
+
+let moduleImporter: ModuleImporter = defaultModuleImporter;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+let sleepForRetry: (ms: number) => Promise<void> = sleep;
+
+function isTransientImportError(message: string): boolean {
+  const normalized = message.toLowerCase();
+
+  // 404 / not found 系は恒久失敗として扱う（リトライしない）
+  if (
+    normalized.includes(" 404")
+    || normalized.includes("status 404")
+    || normalized.includes("not found")
+    || normalized.includes("cannot find package")
+  ) {
+    return false;
+  }
+
+  // ネットワークや一時的失敗のみリトライ対象
+  return (
+    normalized.includes("failed to fetch")
+    || normalized.includes("fetch failed")
+    || normalized.includes("network")
+    || normalized.includes("timed out")
+    || normalized.includes("timeout")
+    || normalized.includes("econnreset")
+    || normalized.includes("eai_again")
+    || normalized.includes("enotfound")
+  );
+}
+
+async function importWithRetry(url: string): Promise<Record<string, unknown>> {
+  let attempt = 0;
+  let lastError: unknown = null;
+
+  while (attempt <= MAX_RETRIES) {
+    try {
+      return await moduleImporter(url);
+    }
+    catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      const canRetry = isTransientImportError(message);
+      if (!canRetry || attempt === MAX_RETRIES) {
+        throw error;
+      }
+      const delay = RETRY_BASE_DELAY_MS * (2 ** attempt);
+      await sleepForRetry(delay);
+    }
+    attempt += 1;
+  }
+
+  throw lastError;
+}
+
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
@@ -102,7 +169,7 @@ async function prefetchCdnModules(
 
     try {
       const url = `https://esm.sh/${name}@${cleanVersion}`;
-      const mod = await import(/* webpackIgnore: true */ url) as Record<string, unknown>;
+      const mod = await importWithRetry(url);
       moduleCache.set(cacheKey, mod);
       return { name, mod, error: null };
     }
@@ -153,4 +220,19 @@ export async function installDependencies(
  */
 export function getInstalledModules(): Record<string, Record<string, unknown>> {
   return installedModules;
+}
+
+export function __setModuleImporterForTests(importer: ModuleImporter | null): void {
+  moduleImporter = importer ?? defaultModuleImporter;
+}
+
+export function __setRetrySleepForTests(fn: ((ms: number) => Promise<void>) | null): void {
+  sleepForRetry = fn ?? sleep;
+}
+
+export function __resetCdnModuleLoaderForTests(): void {
+  moduleImporter = defaultModuleImporter;
+  sleepForRetry = sleep;
+  moduleCache.clear();
+  installedModules = {};
 }

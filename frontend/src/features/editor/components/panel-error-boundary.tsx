@@ -6,11 +6,14 @@ import type { ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Component } from "react";
 import { Button } from "@/components/ui/button";
+import { logEditorEvent } from "../utils/editor-logger";
 
 type Props = {
   children: ReactNode
   fallbackTitle?: string
   onReset?: () => void
+  componentName?: string
+  projectId?: string | null
 };
 
 type State = {
@@ -29,7 +32,12 @@ export class PanelErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error("Panel error:", error, errorInfo);
+    logEditorEvent("error", "editor.error_boundary.triggered", {
+      projectId: this.props.projectId,
+      componentName: this.props.componentName ?? this.props.fallbackTitle ?? "PanelErrorBoundary",
+      errorMessage: error.message,
+      componentStack: errorInfo.componentStack,
+    });
   }
 
   handleReset = () => {

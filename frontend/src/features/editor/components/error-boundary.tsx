@@ -5,11 +5,14 @@ import type { ReactNode } from "react";
 import { AlertTriangleIcon, RefreshCwIcon } from "lucide-react";
 import { Component } from "react";
 import { Button } from "@/components/ui/button";
+import { logEditorEvent } from "../utils/editor-logger";
 
 type Props = {
   children: ReactNode
   fallback?: ReactNode
   onReset?: () => void
+  componentName?: string
+  projectId?: string | null
 };
 
 type State = {
@@ -30,11 +33,12 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     this.setState({ errorInfo });
-    // Log to error reporting service in production
-    if (process.env.NODE_ENV === "production") {
-      // Could integrate with Sentry, LogRocket, etc.
-      console.error("Editor Error:", error, errorInfo);
-    }
+    logEditorEvent("error", "editor.error_boundary.triggered", {
+      projectId: this.props.projectId,
+      componentName: this.props.componentName ?? "ErrorBoundary",
+      errorMessage: error.message,
+      componentStack: errorInfo.componentStack,
+    });
   }
 
   handleReset = () => {

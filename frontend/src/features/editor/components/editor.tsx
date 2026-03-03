@@ -14,12 +14,13 @@ import {
   useEditorPlayback,
   useEditorProjectId,
   useEditorResize,
-  useEditorRuntime,
   useEditorTab,
   useEditorUiState,
+  useShortcuts,
   useTimelineState,
   useWorkspaceRemotionSync,
 } from "../hooks";
+import { useEditorRuntime } from "../hooks/use-editor-runtime";
 import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "../stores/workspace-store";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
@@ -51,6 +52,10 @@ export const Editor: React.FC = () => {
   const logProjectId = projectId ?? "__scratch__";
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
   const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
+  const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
+  const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
+  const remoteSaveError = useWorkspaceStore(s => s.remoteSaveError);
+  const saveWorkspaceToServer = useWorkspaceStore(s => s.saveWorkspaceToServer);
 
   useEffect(() => {
     void hydrateWorkspace(projectId ?? "__scratch__");
@@ -62,6 +67,11 @@ export const Editor: React.FC = () => {
       releaseWorkspaceTabLock();
     };
   }, []);
+  useShortcuts({
+    onSave: () => {
+      void saveWorkspaceToServer();
+    },
+  });
 
   const [defaultDuration, setDefaultDuration] = useState(5);
   const [bottomPanelTab, setBottomPanelTab] = useState<"timeline" | "errors">("timeline");
@@ -261,6 +271,10 @@ export const Editor: React.FC = () => {
               onShowShortcuts={() => setIsShortcutsOpen(true)}
               isPanelOpen={isPanelOpen}
               onTogglePanel={() => setIsPanelOpen(p => !p)}
+              onSave={() => void saveWorkspaceToServer()}
+              isSaving={remoteSaveState === "saving"}
+              savedAt={lastRemoteSavedAt}
+              saveError={remoteSaveError}
             />
 
             <div className="relative flex flex-1 overflow-hidden">

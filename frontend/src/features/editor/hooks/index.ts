@@ -9,11 +9,12 @@ export {
 } from "./use-editor-project";
 export { useEditorResize } from "./use-editor-resize";
 export { useEditorRuntime } from "./use-editor-runtime";
-
 export { useEditorTab } from "./use-editor-tab";
-export type { EditorTab } from "./use-editor-tab";
 
+export type { EditorTab } from "./use-editor-tab";
 export { useEditorUiState } from "./use-editor-ui-state";
+
+export { useShortcuts } from "./use-shortcuts";
 
 export { useTimelineDrag } from "./use-timeline-drag";
 export { useTimelineKeyboard } from "./use-timeline-keyboard";

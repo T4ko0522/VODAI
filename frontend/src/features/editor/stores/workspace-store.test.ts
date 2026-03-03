@@ -83,11 +83,93 @@ describe("normalizePath — パストラバーサル防止", () => {
 });
 
 describe("hydrationState フォールバック", () => {
-  it("initFromTemplate 後は files が空でないことを確認", () => {
+  it("initFromTemplate 後は files が空でないことを確認", async () => {
     const store = useWorkspaceStore.getState();
-    store.initFromTemplate();
+    await store.initFromTemplate();
 
     const files = useWorkspaceStore.getState().files;
     expect(files.size).toBeGreaterThan(0);
+  });
+});
+
+describe("createBinaryFile", () => {
+  it("バイナリファイルを dataUrl/mimeType 付きで作成する", () => {
+    const store = useWorkspaceStore.getState();
+    const dataUrl = "data:image/png;base64,iVBOR...";
+    store.createBinaryFile("public/media/test.png", dataUrl, "image/png");
+
+    const file = useWorkspaceStore.getState().files.get("public/media/test.png");
+    expect(file).toBeDefined();
+    expect(file!.content).toBe("");
+    expect(file!.language).toBe("binary");
+    expect(file!.dataUrl).toBe(dataUrl);
+    expect(file!.mimeType).toBe("image/png");
+  });
+
+  it("readOnly ファイルは上書きしない", () => {
+    const store = useWorkspaceStore.getState();
+    useWorkspaceStore.setState({
+      files: new Map([
+        ["public/media/locked.png", { path: "public/media/locked.png", content: "", language: "binary", readOnly: true }],
+      ]),
+    });
+
+    store.createBinaryFile("public/media/locked.png", "data:new", "image/png");
+    const file = useWorkspaceStore.getState().files.get("public/media/locked.png");
+    expect(file!.dataUrl).toBeUndefined();
+  });
+
+  it("ディレクトリが自動生成される", () => {
+    const store = useWorkspaceStore.getState();
+    store.createBinaryFile("public/fonts/myfont.woff2", "data:font/woff2;base64,...", "font/woff2");
+
+    const dirs = useWorkspaceStore.getState().directories;
+    expect(dirs.has("public")).toBe(true);
+    expect(dirs.has("public/fonts")).toBe(true);
+  });
+});
+
+describe("inferLanguage — バイナリ拡張子判定", () => {
+  it("画像拡張子で binary を返す", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("test.png", "");
+    expect(useWorkspaceStore.getState().files.get("test.png")!.language).toBe("binary");
+  });
+
+  it("動画拡張子で binary を返す", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("video.mp4", "");
+    expect(useWorkspaceStore.getState().files.get("video.mp4")!.language).toBe("binary");
+  });
+
+  it("音声拡張子で binary を返す", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("audio.mp3", "");
+    expect(useWorkspaceStore.getState().files.get("audio.mp3")!.language).toBe("binary");
+  });
+
+  it("フォント拡張子で binary を返す", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("font.woff2", "");
+    expect(useWorkspaceStore.getState().files.get("font.woff2")!.language).toBe("binary");
+  });
+
+  it("TypeScript 拡張子は typescript のまま", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("src/app.tsx", "export default () => null;");
+    expect(useWorkspaceStore.getState().files.get("src/app.tsx")!.language).toBe("typescript");
+  });
+});
+
+describe("initFromTemplate — 初期ディレクトリ", () => {
+  it("public/media, public/fonts, public/audio が含まれる", async () => {
+    const store = useWorkspaceStore.getState();
+    await store.initFromTemplate();
+
+    const dirs = useWorkspaceStore.getState().directories;
+    expect(dirs.has("public")).toBe(true);
+    expect(dirs.has("public/media")).toBe(true);
+    expect(dirs.has("public/fonts")).toBe(true);
+    expect(dirs.has("public/audio")).toBe(true);
   });
 });

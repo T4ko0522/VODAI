@@ -31,11 +31,11 @@ function resetStore() {
   });
 }
 
-function schedulePendingSave(projectId: string) {
+async function schedulePendingSave(projectId: string) {
   resetStore();
   useWorkspaceStore.setState({ projectId });
   const store = useWorkspaceStore.getState();
-  store.initFromTemplate();
+  await store.initFromTemplate();
   useWorkspaceStore.setState({ hydrationState: "ready" });
   store.updateFile("src/Root.tsx", `// ${Date.now()}`);
 }
@@ -55,8 +55,8 @@ afterEach(() => {
 });
 
 describe("workspace auto-save lifecycle flush", () => {
-  it("beforeunload で未保存スナップショットを即時保存する", () => {
-    schedulePendingSave("project-beforeunload");
+  it("beforeunload で未保存スナップショットを即時保存する", async () => {
+    await schedulePendingSave("project-beforeunload");
 
     window.dispatchEvent(new Event("beforeunload"));
 
@@ -72,8 +72,8 @@ describe("workspace auto-save lifecycle flush", () => {
     expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
   });
 
-  it("visibilitychange(hidden) で未保存スナップショットを即時保存する", () => {
-    schedulePendingSave("project-visibilitychange");
+  it("visibilitychange(hidden) で未保存スナップショットを即時保存する", async () => {
+    await schedulePendingSave("project-visibilitychange");
     const origHidden = Object.getOwnPropertyDescriptor(document, "hidden")
       ?? Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
     try {

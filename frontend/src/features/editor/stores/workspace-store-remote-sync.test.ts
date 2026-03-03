@@ -69,7 +69,7 @@ describe("workspace remote sync", () => {
 
   it("saveWorkspaceToServer は API 保存を実行して savedAt を更新する", async () => {
     const store = useWorkspaceStore.getState();
-    store.initFromTemplate();
+    await store.initFromTemplate();
     useWorkspaceStore.setState({
       projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
       hasMultiTabConflict: false,
@@ -85,7 +85,7 @@ describe("workspace remote sync", () => {
 
   it("保存成功後にファイル変更すると remote save 状態を未保存へ戻す", async () => {
     const store = useWorkspaceStore.getState();
-    store.initFromTemplate();
+    await store.initFromTemplate();
     useWorkspaceStore.setState({
       projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
       hasMultiTabConflict: false,

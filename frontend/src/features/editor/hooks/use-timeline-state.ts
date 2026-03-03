@@ -51,8 +51,8 @@ export type UseTimelineStateResult = {
   timelineDuration: number
 
   // History
-  history: TimelineClip[][]
-  future: TimelineClip[][]
+  history: TimelineClipsDiff[]
+  future: TimelineClipsDiff[]
   pushToHistory: () => void
   undo: () => void
   redo: () => void
@@ -91,6 +91,102 @@ const defaultTextOverlay: TextOverlayStyle = {
   animation: "fade-in",
 };
 
+export type TimelineClipsDiff = {
+  added: TimelineClip[]
+  removed: TimelineClip[]
+  updated: Array<{
+    id: string
+    before: TimelineClip
+    after: TimelineClip
+  }>
+  prevOrderIds: string[]
+  nextOrderIds: string[]
+};
+
+function cloneClip(clip: TimelineClip): TimelineClip {
+  if (typeof structuredClone === "function")
+    return structuredClone(clip);
+  return JSON.parse(JSON.stringify(clip)) as TimelineClip;
+}
+
+function isSameClip(a: TimelineClip, b: TimelineClip): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function buildTimelineClipsDiff(prev: TimelineClip[], next: TimelineClip[]): TimelineClipsDiff | null {
+  const prevMap = new Map(prev.map(clip => [clip.id, clip]));
+  const nextMap = new Map(next.map(clip => [clip.id, clip]));
+
+  const added: TimelineClip[] = [];
+  const removed: TimelineClip[] = [];
+  const updated: TimelineClipsDiff["updated"] = [];
+
+  for (const clip of next) {
+    if (!prevMap.has(clip.id)) {
+      added.push(cloneClip(clip));
+    }
+  }
+
+  for (const clip of prev) {
+    const nextClip = nextMap.get(clip.id);
+    if (!nextClip) {
+      removed.push(cloneClip(clip));
+      continue;
+    }
+    if (!isSameClip(clip, nextClip)) {
+      updated.push({
+        id: clip.id,
+        before: cloneClip(clip),
+        after: cloneClip(nextClip),
+      });
+    }
+  }
+
+  const prevOrderIds = prev.map(clip => clip.id);
+  const nextOrderIds = next.map(clip => clip.id);
+  const orderChanged = prevOrderIds.join("\u0000") !== nextOrderIds.join("\u0000");
+
+  if (added.length === 0 && removed.length === 0 && updated.length === 0 && !orderChanged) {
+    return null;
+  }
+
+  return {
+    added,
+    removed,
+    updated,
+    prevOrderIds,
+    nextOrderIds,
+  };
+}
+
+export function applyUndoTimelineClipsDiff(current: TimelineClip[], diff: TimelineClipsDiff): TimelineClip[] {
+  const byId = new Map(current.map(clip => [clip.id, cloneClip(clip)]));
+  for (const clip of diff.added) {
+    byId.delete(clip.id);
+  }
+  for (const changed of diff.updated) {
+    byId.set(changed.id, cloneClip(changed.before));
+  }
+  for (const clip of diff.removed) {
+    byId.set(clip.id, cloneClip(clip));
+  }
+  return diff.prevOrderIds.map(id => byId.get(id)).filter((clip): clip is TimelineClip => !!clip);
+}
+
+export function applyRedoTimelineClipsDiff(current: TimelineClip[], diff: TimelineClipsDiff): TimelineClip[] {
+  const byId = new Map(current.map(clip => [clip.id, cloneClip(clip)]));
+  for (const clip of diff.removed) {
+    byId.delete(clip.id);
+  }
+  for (const changed of diff.updated) {
+    byId.set(changed.id, cloneClip(changed.after));
+  }
+  for (const clip of diff.added) {
+    byId.set(clip.id, cloneClip(clip));
+  }
+  return diff.nextOrderIds.map(id => byId.get(id)).filter((clip): clip is TimelineClip => !!clip);
+}
+
 export function useTimelineState({
   initialMedia,
   initialClips,
@@ -103,8 +199,8 @@ export function useTimelineState({
   const [timelineClips, setTimelineClips] = useState<TimelineClip[]>(initialClips || []);
 
   // History for undo/redo
-  const [history, setHistory] = useState<TimelineClip[][]>([]);
-  const [future, setFuture] = useState<TimelineClip[][]>([]);
+  const [history, setHistory] = useState<TimelineClipsDiff[]>([]);
+  const [future, setFuture] = useState<TimelineClipsDiff[]>([]);
 
   // UI state
   const [zoomLevel, setZoomLevel] = useState(40);
@@ -134,34 +230,42 @@ export function useTimelineState({
     onPreviewStale?.();
   }, [onPreviewStale]);
 
-  // History actions
-  const pushToHistory = useCallback(() => {
-    setHistory((prev) => {
-      const next = [...prev, timelineClips];
-      return next.length > MAX_HISTORY_SIZE ? next.slice(-MAX_HISTORY_SIZE) : next;
+  const commitTimelineChange = useCallback((updater: (prev: TimelineClip[]) => TimelineClip[]) => {
+    setTimelineClips((prev) => {
+      const next = updater(prev);
+      const diff = buildTimelineClipsDiff(prev, next);
+      if (!diff) {
+        return prev;
+      }
+      setHistory((prevHistory) => {
+        const nextHistory = [...prevHistory, diff];
+        return nextHistory.length > MAX_HISTORY_SIZE ? nextHistory.slice(-MAX_HISTORY_SIZE) : nextHistory;
+      });
+      setFuture([]);
+      return next;
     });
-    setFuture([]);
-  }, [timelineClips]);
+  }, []);
+
+  // Backward-compatible API: this hook now records history from computed diffs during mutation.
+  const pushToHistory = useCallback(() => {}, []);
 
   const undo = useCallback(() => {
     if (history.length === 0)
       return;
-    const previousState = history[history.length - 1];
-    const newHistory = history.slice(0, -1);
-    setFuture(prev => [timelineClips, ...prev]);
-    setTimelineClips(previousState);
-    setHistory(newHistory);
-  }, [history, timelineClips]);
+    const diff = history[history.length - 1];
+    setTimelineClips(prev => applyUndoTimelineClipsDiff(prev, diff));
+    setHistory(prev => prev.slice(0, -1));
+    setFuture(prev => [diff, ...prev]);
+  }, [history]);
 
   const redo = useCallback(() => {
     if (future.length === 0)
       return;
-    const nextState = future[0];
-    const newFuture = future.slice(1);
-    setHistory(prev => [...prev, timelineClips]);
-    setTimelineClips(nextState);
-    setFuture(newFuture);
-  }, [future, timelineClips]);
+    const diff = future[0];
+    setTimelineClips(prev => applyRedoTimelineClipsDiff(prev, diff));
+    setFuture(prev => prev.slice(1));
+    setHistory(prev => [...prev, diff]);
+  }, [future]);
 
   // Clip/track handlers
   const handleClipUpdate = useCallback(
@@ -223,7 +327,6 @@ export function useTimelineState({
 
   const handleAddToTimeline = useCallback(
     (item: MediaItem) => {
-      pushToHistory();
       const trackId = item.type === "audio" ? "a1" : "v1";
       const clipsOnTrack = timelineClips.filter(c => c.trackId === trackId);
       const start = clipsOnTrack.length > 0 ? Math.max(...clipsOnTrack.map(c => c.start + c.duration)) : 0;
@@ -237,11 +340,11 @@ export function useTimelineState({
         offset: 0,
         volume: 1,
       };
-      setTimelineClips(prev => [...prev, newClip]);
+      commitTimelineChange(prev => [...prev, newClip]);
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [pushToHistory, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
   const isMediaUsedInTimeline = useCallback(
@@ -251,8 +354,7 @@ export function useTimelineState({
 
   const handleRemoveMedia = useCallback(
     (item: MediaItem) => {
-      pushToHistory();
-      setTimelineClips(prev => prev.filter(c => c.mediaId !== item.id));
+      commitTimelineChange(prev => prev.filter(c => c.mediaId !== item.id));
       setMedia(prev => prev.filter(m => m.id !== item.id));
       if (item.url.startsWith("blob:"))
         URL.revokeObjectURL(item.url);
@@ -262,7 +364,7 @@ export function useTimelineState({
           setSelectedClipIds([]);
       }
     },
-    [timelineClips, selectedClipIds, pushToHistory],
+    [timelineClips, selectedClipIds, commitTimelineChange],
   );
 
   const handleSplitClip = useCallback(
@@ -270,7 +372,6 @@ export function useTimelineState({
       const clip = timelineClips.find(c => c.id === clipId);
       if (!clip)
         return;
-      pushToHistory();
       const relativeSplit = splitTime - clip.start;
       const firstDuration = relativeSplit;
       const secondDuration = clip.duration - relativeSplit;
@@ -285,10 +386,10 @@ export function useTimelineState({
         offset: clip.offset + relativeSplit,
         volume: 1,
       };
-      setTimelineClips(prev => prev.map(c => (c.id === clipId ? clip1 : c)).concat(clip2));
+      commitTimelineChange(prev => prev.map(c => (c.id === clipId ? clip1 : c)).concat(clip2));
       markPreviewStale();
     },
-    [pushToHistory, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
   const handleDetachAudio = useCallback(
@@ -296,7 +397,6 @@ export function useTimelineState({
       const clip = timelineClips.find(c => c.id === clipId);
       if (!clip)
         return;
-      pushToHistory();
       const targetTrackId
         = ["a1", "a2"].find((tid) => {
           const collisions = timelineClips.filter(
@@ -314,33 +414,31 @@ export function useTimelineState({
         offset: clip.offset,
         volume: 1,
       };
-      setTimelineClips(prev => [
+      commitTimelineChange(prev => [
         ...prev.map(c => (c.id === clipId ? { ...c, isAudioDetached: true } : c)),
         audioClip,
       ]);
       markPreviewStale();
     },
-    [pushToHistory, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
   const handleDeleteClip = useCallback(
     (clipIds: string[]) => {
-      pushToHistory();
-      setTimelineClips(prev => prev.filter(c => !clipIds.includes(c.id)));
+      commitTimelineChange(prev => prev.filter(c => !clipIds.includes(c.id)));
       setSelectedClipIds([]);
       markPreviewStale();
     },
-    [pushToHistory, markPreviewStale],
+    [commitTimelineChange, markPreviewStale],
   );
 
   const handleRippleDeleteClip = useCallback(
     (clipIds: string[]) => {
       if (clipIds.length === 0)
         return;
-      pushToHistory();
       const clipsToDelete = timelineClips.filter(c => clipIds.includes(c.id));
       const tracksAffected = new Set(clipsToDelete.map(c => c.trackId));
-      setTimelineClips((prev) => {
+      commitTimelineChange((prev) => {
         let current = prev.filter(c => !clipIds.includes(c.id));
         tracksAffected.forEach((tid) => {
           const deletedOnTrack = clipsToDelete.filter(c => c.trackId === tid).sort((a, b) => b.start - a.start);
@@ -358,14 +456,13 @@ export function useTimelineState({
       setSelectedClipIds([]);
       markPreviewStale();
     },
-    [pushToHistory, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
   const handleDuplicateClip = useCallback(
     (clipIds: string[]) => {
       if (clipIds.length === 0)
         return;
-      pushToHistory();
       const newClips: TimelineClip[] = [];
       const clipsToDuplicate = timelineClips.filter(c => clipIds.includes(c.id));
       clipsToDuplicate.forEach((clip) => {
@@ -378,7 +475,7 @@ export function useTimelineState({
           volume: clip.volume ?? 1,
         });
       });
-      setTimelineClips((prev) => {
+      commitTimelineChange((prev) => {
         let updated = [...prev];
         newClips.forEach((newClip) => {
           updated = updated.map((c) => {
@@ -393,7 +490,7 @@ export function useTimelineState({
       });
       markPreviewStale();
     },
-    [pushToHistory, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
   const handleOverwriteClips = useCallback(
@@ -492,7 +589,6 @@ export function useTimelineState({
 
   const handleAddTextClip = useCallback(
     (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => {
-      pushToHistory();
       const textOverlay: TextOverlayStyle = {
         ...defaultTextOverlay,
         ...initialOverlay,
@@ -509,11 +605,11 @@ export function useTimelineState({
         volume: 1,
         textOverlay,
       };
-      setTimelineClips(prev => [...prev, newClip]);
+      commitTimelineChange(prev => [...prev, newClip]);
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [pushToHistory, markPreviewStale],
+    [commitTimelineChange, markPreviewStale],
   );
 
   const onToolChange = useCallback((newTool: "select" | "razor") => {

@@ -92,17 +92,22 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ## 🟡 Medium
 
-### [ ] 差分ビルドキャッシュを実装（全ファイル毎回再ビルドを解消）
+### [x] 差分ビルドキャッシュを実装（全ファイル毎回再ビルドを解消）
 
 - **場所**: `frontend/src/features/editor/utils/workspace-bundler.ts`
 - **問題**: 1文字の変更で全モジュールを再トランスパイル・再実行するため、ファイル数が増えるとビルドが遅くなる
 - **対策**:
   - 変更があったファイルのみ再コンパイルし、未変更ファイルはモジュールキャッシュを再利用する
   - ファイルの内容ハッシュをキーにしたキャッシュを持つ
+- 実装済み（2026-03-03）:
+  - `workspace-bundler.ts` に内容ハッシュベースの `transpiledModuleCache` / `cssModuleCache` を追加
+  - 差分なし再ビルド時はトランスパイルをスキップし、1ファイル変更時は変更ファイルのみ再トランスパイル
+  - `workspace-bundler-integration.test.ts` へキャッシュヒット/ミスと差分再コンパイルの回帰テストを追加
+  - `e2e/editor-build-cache.spec.ts` で連続編集時にビルド成功が継続し、失敗ログが出ないことを検証
 
 ---
 
-### [ ] undo/redo 履歴をフルコピーから差分方式に変更
+### [x] undo/redo 履歴をフルコピーから差分方式に変更
 
 - **場所**: `frontend/src/features/editor/hooks/use-timeline-state.ts`
 - **問題**: 最大100スナップショット × 全クリップ配列のフルコピーを保持するためメモリを圧迫する
@@ -111,7 +116,7 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ---
 
-### [ ] Object URL のリークを防止
+### [x] Object URL のリークを防止
 
 - **場所**: `frontend/src/features/editor/components/editor.tsx`（メディアインポート処理）
 - **問題**: エラー発生時に `URL.createObjectURL()` で生成した URL が `revokeObjectURL()` されずに残り続ける
@@ -121,25 +126,33 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ---
 
-### [ ] CDN モジュールキャッシュの上限を設ける
+### [x] CDN モジュールキャッシュの上限を設ける
 
 - **場所**: `frontend/src/features/editor/utils/cdn-module-loader.ts`
 - **問題**: `moduleCache`（Map）がセッション中に際限なく増え続ける
 - **対策**:
   - LRU キャッシュ（上限例: 50エントリ）に変更する
   - または明示的に「キャッシュクリア」ボタンを提供する
+- 実装済み（2026-03-03）:
+  - `cdn-module-loader.ts` の `moduleCache` を LRU 化し、上限 50 エントリを導入
+  - cache hit 時は LRU 順序を更新し、上限超過時は最古エントリを自動 eviction
+  - `cdn-module-loader.test.ts` に eviction と LRU 順序更新の回帰テストを追加
 
 ---
 
 ## 🔵 Low
 
-### [ ] esm.sh への単一依存を解消（フォールバック CDN）
+### [x] esm.sh への単一依存を解消（フォールバック CDN）
 
 - **場所**: `frontend/src/features/editor/utils/cdn-module-loader.ts`
 - **問題**: esm.sh がダウンすると新規パッケージインストールが全滅する
 - **対策**:
   - esm.sh 失敗時に `cdn.jsdelivr.net/esm` や `unpkg.com` へフォールバックする
   - または使用頻度の高いパッケージはバンドルに含める（`STATIC_MODULES` 化）
+- 実装済み（2026-03-03）:
+  - `cdn-module-loader.ts` に CDN フォールバック順序を実装（`esm.sh` → `cdn.jsdelivr.net` → `unpkg.com`）
+  - 各 CDN で import を試行し、失敗時は次プロバイダへ継続
+  - `cdn-module-loader.test.ts` にフォールバック成功/全失敗時の回帰テストを追加
 
 ---
 
@@ -152,10 +165,12 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
 
 ---
 
-### [ ] `__scratch__` プロジェクトの扱いを明確化
+### [x] `__scratch__` プロジェクトの扱いを明確化
 
 - **場所**: `frontend/src/features/editor/components/editor.tsx`
 - **問題**: `projectId` が取得できない場合に `"__scratch__"` キーで IndexedDB に保存されるが、意図しない混入が起きうる
 - **対策**:
-  - scratch モードであることを UI で明示する
+  - scratch モードは `Scratch (local)` として UI 表示する
+  - scratch の IndexedDB キーは `workspace:__scratch__:<session>` に分離する
+  - scratch は remote load/save 対象外にする
   - scratch データが正規プロジェクトに影響しないことをテストで保証する

@@ -50,6 +50,12 @@ export type BuildCacheStats = {
 };
 
 // ---------------------------------------------------------------------------
+// Module-level ref for current build files (used by staticFile override)
+// ---------------------------------------------------------------------------
+
+let currentBuildFiles: Map<string, WorkspaceFile> | null = null;
+
+// ---------------------------------------------------------------------------
 // External module registry
 // ---------------------------------------------------------------------------
 
@@ -58,9 +64,16 @@ const STATIC_MODULES: Record<string, Record<string, unknown>> = {
   "react/jsx-runtime": jsxRuntime as unknown as Record<string, unknown>,
   "react/jsx-dev-runtime": jsxDevRuntime as unknown as Record<string, unknown>,
   // In the editor runtime we render directly with <Player>, so registerRoot must not run.
+  // staticFile is overridden to resolve workspace public/ binary files via dataUrl.
   "remotion": {
     ...(Remotion as unknown as Record<string, unknown>),
     registerRoot: () => {},
+    staticFile: (relativePath: string) => {
+      const file = currentBuildFiles?.get(`public/${relativePath}`);
+      if (file?.dataUrl)
+        return file.dataUrl;
+      return Remotion.staticFile(relativePath);
+    },
   },
   "@remotion/player": RemotionPlayer as unknown as Record<string, unknown>,
   "@remotion/three": RemotionThree as unknown as Record<string, unknown>,
@@ -526,6 +539,7 @@ const EMPTY_TAILWIND_CONFIG: TailwindConfig = {
 export function buildWorkspace(files: Map<string, WorkspaceFile>, options: BuildWorkspaceOptions = {}): BuildResult {
   const startedAt = Date.now();
   const projectId = options.projectId;
+  currentBuildFiles = files;
   resetBuildCacheStats();
   pruneBuildCaches(files);
   // Check entry point exists

@@ -8,7 +8,7 @@ const SCHEMA_VERSION = 1;
 
 export type PersistedWorkspace = {
   schemaVersion: 1
-  files: Array<{ path: string, content: string, language: string, readOnly?: boolean }>
+  files: Array<{ path: string, content: string, language: string, readOnly?: boolean, dataUrl?: string, mimeType?: string }>
   directories: string[]
   activeFilePath: string | null
   savedAt: number
@@ -22,7 +22,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isWorkspaceFileRecord(value: unknown): value is { path: string, content: string, language: string, readOnly?: boolean } {
+function isWorkspaceFileRecord(value: unknown): value is { path: string, content: string, language: string, readOnly?: boolean, dataUrl?: string, mimeType?: string } {
   if (!isRecord(value))
     return false;
 
@@ -30,6 +30,12 @@ function isWorkspaceFileRecord(value: unknown): value is { path: string, content
     return false;
 
   if (value.readOnly !== undefined && typeof value.readOnly !== "boolean")
+    return false;
+
+  if (value.dataUrl !== undefined && typeof value.dataUrl !== "string")
+    return false;
+
+  if (value.mimeType !== undefined && typeof value.mimeType !== "string")
     return false;
 
   return true;
@@ -149,6 +155,10 @@ export async function saveWorkspace(
     if (f.readOnly) {
       entry.readOnly = true;
     }
+    if (f.dataUrl) {
+      entry.dataUrl = f.dataUrl;
+      entry.mimeType = f.mimeType;
+    }
     return entry;
   });
 
@@ -162,12 +172,6 @@ export async function saveWorkspace(
 
   try {
     await set(storageKey(projectId), data);
-    logEditorEvent("info", "editor.indexeddb.save", {
-      projectId,
-      fileCount: serializedFiles.length,
-      duration: Date.now() - startedAt,
-      error: null,
-    });
   }
   catch (error) {
     logEditorEvent("error", "editor.indexeddb.save", {

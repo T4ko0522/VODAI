@@ -5,6 +5,8 @@ type ApiWorkspaceFile = {
   path: string
   content: string
   language: string
+  data_url?: string
+  mime_type?: string
 };
 
 type LoadWorkspaceApiResponse = {
@@ -74,11 +76,18 @@ export async function loadWorkspaceFromApi(projectId: string): Promise<RemoteWor
 
 function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspaceFile[] {
   return Array.from(files.values())
-    .map(file => ({
-      path: file.path,
-      content: file.content,
-      language: file.language,
-    }))
+    .map((file) => {
+      const entry: ApiWorkspaceFile = {
+        path: file.path,
+        content: file.content,
+        language: file.language,
+      };
+      if (file.dataUrl) {
+        entry.data_url = file.dataUrl;
+        entry.mime_type = file.mimeType;
+      }
+      return entry;
+    })
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 

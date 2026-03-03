@@ -73,6 +73,26 @@ type ModuleImporter = (url: string) => Promise<Record<string, unknown>>;
 const MAX_RETRIES = 2;
 const RETRY_BASE_DELAY_MS = 300;
 
+type CdnProvider = {
+  name: "esm.sh" | "jsdelivr" | "unpkg"
+  buildUrl: (name: string, version: string) => string
+};
+
+const CDN_PROVIDERS: CdnProvider[] = [
+  {
+    name: "esm.sh",
+    buildUrl: (name, version) => `https://esm.sh/${name}@${version}`,
+  },
+  {
+    name: "jsdelivr",
+    buildUrl: (name, version) => `https://cdn.jsdelivr.net/npm/${name}@${version}/+esm`,
+  },
+  {
+    name: "unpkg",
+    buildUrl: (name, version) => `https://unpkg.com/${name}@${version}?module`,
+  },
+];
+
 const defaultModuleImporter: ModuleImporter = async (url) => {
   return await import(/* webpackIgnore: true */ url) as Record<string, unknown>;
 };
@@ -133,6 +153,27 @@ async function importWithRetry(url: string): Promise<Record<string, unknown>> {
   }
 
   throw lastError;
+}
+
+async function importWithFallback(name: string, version: string): Promise<{
+  mod: Record<string, unknown>
+  provider: CdnProvider["name"]
+}> {
+  const errors: string[] = [];
+
+  for (const provider of CDN_PROVIDERS) {
+    const url = provider.buildUrl(name, version);
+    try {
+      const mod = await importWithRetry(url);
+      return { mod, provider: provider.name };
+    }
+    catch (error) {
+      const message = toErrorMessage(error);
+      errors.push(`${provider.name}: ${message}`);
+    }
+  }
+
+  throw new Error(errors.join(" | "));
 }
 
 // ---------------------------------------------------------------------------
@@ -200,14 +241,14 @@ async function prefetchCdnModules(
         version: cleanVersion,
         duration: Date.now() - startedAt,
         cacheHit: true,
+        cdnProvider: "cache",
         error: null,
       });
       return { name, mod: cached, error: null };
     }
 
     try {
-      const url = `https://esm.sh/${name}@${cleanVersion}`;
-      const mod = await importWithRetry(url);
+      const { mod, provider } = await importWithFallback(name, cleanVersion);
       setCachedModule(cacheKey, mod);
       logEditorEvent("info", "editor.cdn.fetch", {
         projectId,
@@ -215,6 +256,7 @@ async function prefetchCdnModules(
         version: cleanVersion,
         duration: Date.now() - startedAt,
         cacheHit: false,
+        cdnProvider: provider,
         error: null,
       });
       return { name, mod, error: null };
@@ -227,6 +269,7 @@ async function prefetchCdnModules(
         version: cleanVersion,
         duration: Date.now() - startedAt,
         cacheHit: false,
+        cdnProvider: "all-failed",
         error: message,
       });
       return { name, mod: null, error: message, version: cleanVersion };

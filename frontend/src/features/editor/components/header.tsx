@@ -1,6 +1,6 @@
 "use client";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { ArrowLeftFromLine, Home, Keyboard, LogOut, PanelLeft, Settings, User } from "lucide-react";
+import { ArrowLeftFromLine, Home, Keyboard, Loader2, LogOut, PanelLeft, Save, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,12 +37,20 @@ export type EditorHeaderProps = {
   onShowShortcuts: () => void
   isPanelOpen: boolean
   onTogglePanel: () => void
+  onSave: () => void
+  isSaving: boolean
+  savedAt: string | null
+  saveError: string | null
 };
 
 export const EditorHeader = memo(({
   onShowShortcuts,
   isPanelOpen,
   onTogglePanel,
+  onSave,
+  isSaving,
+  savedAt,
+  saveError,
 }: EditorHeaderProps) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -78,6 +86,11 @@ export const EditorHeader = memo(({
     setUserMenuOpen(false);
     onShowShortcuts();
   }, [onShowShortcuts]);
+  const saveStatusLabel = saveError
+    ? "保存失敗"
+    : savedAt
+      ? `保存済み: ${new Date(savedAt).toLocaleTimeString("ja-JP")}`
+      : "未保存";
 
   useEffect(() => {
     if (isEditing)
@@ -159,6 +172,22 @@ export const EditorHeader = memo(({
         </div>
 
         <div className="flex items-center gap-2">
+          <TooltipPrimitive.Root>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                onClick={onSave}
+                disabled={isSaving}
+                className="h-8 gap-1.5 bg-(--surface-2) px-2.5 text-xs text-(--text-secondary) hover:bg-(--surface-3) hover:text-white disabled:opacity-60"
+              >
+                {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+                保存
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              {saveStatusLabel}
+            </TooltipContent>
+          </TooltipPrimitive.Root>
           <DropdownMenu modal={false} open={userMenuOpen} onOpenChange={setUserMenuOpen}>
             <DropdownMenuTrigger asChild>
               <div

@@ -1,6 +1,7 @@
 import type { WorkspaceFile } from "../stores/workspace-store";
 
 import { del, get, set } from "idb-keyval";
+import { logEditorEvent, toErrorMessage } from "./editor-logger";
 
 const SCHEMA_VERSION = 1;
 
@@ -59,23 +60,74 @@ type MigrationFn = (raw: unknown) => PersistedWorkspace | null;
 const MIGRATIONS: Partial<Record<number, MigrationFn>> = {};
 
 export async function loadWorkspace(projectId: string): Promise<PersistedWorkspace | null> {
+  const startedAt = Date.now();
   try {
     const raw = await get<unknown>(storageKey(projectId));
-    if (!raw)
+    if (!raw) {
+      logEditorEvent("info", "editor.indexeddb.load", {
+        projectId,
+        fileCount: 0,
+        duration: Date.now() - startedAt,
+        error: null,
+      });
       return null;
+    }
 
-    if (isPersistedWorkspaceV1Current(raw))
+    if (isPersistedWorkspaceV1Current(raw)) {
+      logEditorEvent("info", "editor.indexeddb.load", {
+        projectId,
+        fileCount: raw.files.length,
+        duration: Date.now() - startedAt,
+        error: null,
+      });
       return raw;
+    }
 
     // Future hook: when schema changes, add a migrator in MIGRATIONS.
-    if (!isRecord(raw) || typeof raw.schemaVersion !== "number")
+    if (!isRecord(raw) || typeof raw.schemaVersion !== "number") {
+      logEditorEvent("warn", "editor.indexeddb.load", {
+        projectId,
+        fileCount: 0,
+        duration: Date.now() - startedAt,
+        error: "Invalid persisted workspace payload",
+      });
       return null;
+    }
     const migration = MIGRATIONS[raw.schemaVersion];
-    if (!migration)
+    if (!migration) {
+      logEditorEvent("warn", "editor.indexeddb.load", {
+        projectId,
+        fileCount: 0,
+        duration: Date.now() - startedAt,
+        error: `Unsupported schema version: ${raw.schemaVersion}`,
+      });
       return null;
-    return migration(raw);
+    }
+    const migrated = migration(raw);
+    if (!migrated) {
+      logEditorEvent("warn", "editor.indexeddb.load", {
+        projectId,
+        fileCount: 0,
+        duration: Date.now() - startedAt,
+        error: `Migration failed for schema version: ${raw.schemaVersion}`,
+      });
+      return null;
+    }
+    logEditorEvent("info", "editor.indexeddb.load", {
+      projectId,
+      fileCount: migrated.files.length,
+      duration: Date.now() - startedAt,
+      error: null,
+    });
+    return migrated;
   }
-  catch {
+  catch (error) {
+    logEditorEvent("error", "editor.indexeddb.load", {
+      projectId,
+      fileCount: 0,
+      duration: Date.now() - startedAt,
+      error: toErrorMessage(error),
+    });
     return null;
   }
 }
@@ -86,6 +138,7 @@ export async function saveWorkspace(
   directories: Set<string>,
   activeFilePath: string | null,
 ): Promise<void> {
+  const startedAt = Date.now();
   const serializedFiles = Array.from(files.values()).map((f) => {
     const entry: PersistedWorkspace["files"][number] = {
       path: f.path,
@@ -106,7 +159,24 @@ export async function saveWorkspace(
     savedAt: Date.now(),
   };
 
-  await set(storageKey(projectId), data);
+  try {
+    await set(storageKey(projectId), data);
+    logEditorEvent("info", "editor.indexeddb.save", {
+      projectId,
+      fileCount: serializedFiles.length,
+      duration: Date.now() - startedAt,
+      error: null,
+    });
+  }
+  catch (error) {
+    logEditorEvent("error", "editor.indexeddb.save", {
+      projectId,
+      fileCount: serializedFiles.length,
+      duration: Date.now() - startedAt,
+      error: toErrorMessage(error),
+    });
+    throw error;
+  }
 }
 
 export async function clearWorkspace(projectId: string): Promise<void> {

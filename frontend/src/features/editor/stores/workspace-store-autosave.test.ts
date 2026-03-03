@@ -12,6 +12,11 @@ vi.mock("../utils/workspace-persistence", () => ({
   saveWorkspace: saveWorkspaceMock,
 }));
 
+vi.mock("../utils/workspace-api", () => ({
+  loadWorkspaceFromApi: vi.fn(async () => null),
+  saveWorkspaceToApi: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
+}));
+
 function resetStore() {
   useWorkspaceStore.setState({
     files: new Map(),
@@ -19,6 +24,10 @@ function resetStore() {
     activeFilePath: null,
     hydrationState: "idle",
     projectId: null,
+    hasMultiTabConflict: false,
+    remoteSaveState: "idle",
+    lastRemoteSavedAt: null,
+    remoteSaveError: null,
   });
 }
 

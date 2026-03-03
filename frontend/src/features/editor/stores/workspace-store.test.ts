@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useWorkspaceStore } from "./workspace-store";
+
+vi.mock("../utils/workspace-api", () => ({
+  loadWorkspaceFromApi: vi.fn(async () => null),
+  saveWorkspaceToApi: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
+}));
 
 function resetStore() {
   useWorkspaceStore.setState({
@@ -9,6 +14,10 @@ function resetStore() {
     activeFilePath: null,
     hydrationState: "idle",
     projectId: null,
+    hasMultiTabConflict: false,
+    remoteSaveState: "idle",
+    lastRemoteSavedAt: null,
+    remoteSaveError: null,
   });
 }
 

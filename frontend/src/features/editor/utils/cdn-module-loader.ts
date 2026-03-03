@@ -28,9 +28,36 @@ const VALID_PKG_NAME = /^(?:@[\da-z][\w.-]*\/)?[\da-z][\w.-]*$/i;
 
 /** セッション内キャッシュ: "name@version" → モジュールエクスポート */
 const moduleCache = new Map<string, Record<string, unknown>>();
+const DEFAULT_MODULE_CACHE_LIMIT = 50;
+let moduleCacheLimit = DEFAULT_MODULE_CACHE_LIMIT;
 
 /** インストール済みモジュール（buildWorkspace から参照される） */
 let installedModules: Record<string, Record<string, unknown>> = {};
+
+function getCachedModule(cacheKey: string): Record<string, unknown> | null {
+  const cached = moduleCache.get(cacheKey);
+  if (!cached)
+    return null;
+
+  // LRU: access されたキーを末尾に移動
+  moduleCache.delete(cacheKey);
+  moduleCache.set(cacheKey, cached);
+  return cached;
+}
+
+function setCachedModule(cacheKey: string, mod: Record<string, unknown>): void {
+  if (moduleCache.has(cacheKey)) {
+    moduleCache.delete(cacheKey);
+  }
+  moduleCache.set(cacheKey, mod);
+
+  while (moduleCache.size > moduleCacheLimit) {
+    const oldestKey = moduleCache.keys().next().value as string | undefined;
+    if (!oldestKey)
+      break;
+    moduleCache.delete(oldestKey);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -165,7 +192,7 @@ async function prefetchCdnModules(
     const startedAt = Date.now();
 
     // キャッシュヒット
-    const cached = moduleCache.get(cacheKey);
+    const cached = getCachedModule(cacheKey);
     if (cached) {
       logEditorEvent("info", "editor.cdn.fetch", {
         projectId,
@@ -181,7 +208,7 @@ async function prefetchCdnModules(
     try {
       const url = `https://esm.sh/${name}@${cleanVersion}`;
       const mod = await importWithRetry(url);
-      moduleCache.set(cacheKey, mod);
+      setCachedModule(cacheKey, mod);
       logEditorEvent("info", "editor.cdn.fetch", {
         projectId,
         packageName: name,
@@ -262,5 +289,14 @@ export function __resetCdnModuleLoaderForTests(): void {
   moduleImporter = defaultModuleImporter;
   sleepForRetry = sleep;
   moduleCache.clear();
+  moduleCacheLimit = DEFAULT_MODULE_CACHE_LIMIT;
   installedModules = {};
+}
+
+export function __setModuleCacheLimitForTests(limit: number): void {
+  moduleCacheLimit = Math.max(1, Math.floor(limit));
+}
+
+export function __getModuleCacheKeysForTests(): string[] {
+  return [...moduleCache.keys()];
 }

@@ -20,7 +20,7 @@ import {
   useTimelineState,
   useWorkspaceRemotionSync,
 } from "../hooks";
-import { flushPendingWorkspaceSave, useWorkspaceStore } from "../stores/workspace-store";
+import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "../stores/workspace-store";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -48,7 +48,9 @@ const CodeEditor = dynamic(
 
 export const Editor: React.FC = () => {
   const projectId = useEditorProjectId();
+  const logProjectId = projectId ?? "__scratch__";
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
+  const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
 
   useEffect(() => {
     void hydrateWorkspace(projectId ?? "__scratch__");
@@ -57,6 +59,7 @@ export const Editor: React.FC = () => {
   useEffect(() => {
     return () => {
       flushPendingWorkspaceSave();
+      releaseWorkspaceTabLock();
     };
   }, []);
 
@@ -142,7 +145,7 @@ export const Editor: React.FC = () => {
     tailwindConfig,
     stopBuild,
     handleInstallDeps,
-  } = useEditorRuntime(workspaceFiles);
+  } = useEditorRuntime(workspaceFiles, logProjectId);
 
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
@@ -270,9 +273,9 @@ export const Editor: React.FC = () => {
                 {/* Sidebar panel */}
                 {isPanelOpen && !isCinemaMode && (
                   <>
-                    <ErrorBoundary>
+                    <ErrorBoundary componentName="EditorSidebarPanels" projectId={logProjectId}>
                       {activeView === "media" && (
-                        <PanelErrorBoundary fallbackTitle="Media Error">
+                        <PanelErrorBoundary fallbackTitle="Media Error" componentName="PanelMedia" projectId={logProjectId}>
                           <PanelMedia
                             media={media}
                             selectedId={selectedClipIds[0] ?? null}
@@ -284,7 +287,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "text" && (
-                        <PanelErrorBoundary fallbackTitle="Text Error">
+                        <PanelErrorBoundary fallbackTitle="Text Error" componentName="PanelText" projectId={logProjectId}>
                           <PanelText
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
@@ -296,7 +299,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "audio" && (
-                        <PanelErrorBoundary fallbackTitle="Audio Error">
+                        <PanelErrorBoundary fallbackTitle="Audio Error" componentName="PanelAudio" projectId={logProjectId}>
                           <div className="flex h-full flex-col">
                             <PanelHeader title="オーディオ" onClose={() => setIsPanelOpen(false)} />
                             <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
@@ -306,7 +309,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "favorites" && (
-                        <PanelErrorBoundary fallbackTitle="Favorites Error">
+                        <PanelErrorBoundary fallbackTitle="Favorites Error" componentName="PanelFavorites" projectId={logProjectId}>
                           <div className="flex h-full flex-col">
                             <PanelHeader title="お気に入り" onClose={() => setIsPanelOpen(false)} />
                             <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
@@ -316,7 +319,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "packages" && (
-                        <PanelErrorBoundary fallbackTitle="Packages Error">
+                        <PanelErrorBoundary fallbackTitle="Packages Error" componentName="PanelPackages" projectId={logProjectId}>
                           <PanelPackages
                             onClose={() => setIsPanelOpen(false)}
                             onInstall={handleInstallDeps}
@@ -326,7 +329,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "files" && (
-                        <PanelErrorBoundary fallbackTitle="Files Error">
+                        <PanelErrorBoundary fallbackTitle="Files Error" componentName="PanelFiles" projectId={logProjectId}>
                           <PanelFiles
                             tracks={tracks}
                             clips={timelineClips}
@@ -341,7 +344,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "settings" && (
-                        <PanelErrorBoundary fallbackTitle="Settings Error">
+                        <PanelErrorBoundary fallbackTitle="Settings Error" componentName="PanelSettings" projectId={logProjectId}>
                           <SettingsPanel
                             onClose={() => setIsPanelOpen(false)}
                             defaultDuration={defaultDuration}
@@ -350,7 +353,7 @@ export const Editor: React.FC = () => {
                         </PanelErrorBoundary>
                       )}
                       {activeView === "inspector" && (
-                        <PanelErrorBoundary fallbackTitle="Inspector Error">
+                        <PanelErrorBoundary fallbackTitle="Inspector Error" componentName="PanelInspector" projectId={logProjectId}>
                           <InspectorPanel
                             selectedClipId={selectedClipIds[0] ?? null}
                             clips={timelineClips}
@@ -400,14 +403,14 @@ export const Editor: React.FC = () => {
 
                 {/* Code Editor (shown when tab is "code" and file is active) */}
                 {activeFilePath && editorTab === "code" && (
-                  <PanelErrorBoundary fallbackTitle="Code Editor Error">
+                  <PanelErrorBoundary fallbackTitle="Code Editor Error" componentName="CodeEditor" projectId={logProjectId}>
                     <CodeEditor />
                   </PanelErrorBoundary>
                 )}
 
                 {/* Preview Player (shown when tab is "preview" or no file active) */}
                 {(!activeFilePath || editorTab === "preview") && (
-                  <PanelErrorBoundary fallbackTitle="Preview Error">
+                  <PanelErrorBoundary fallbackTitle="Preview Error" componentName="PreviewPlayer" projectId={logProjectId}>
                     <PreviewPlayer
                       isPlaying={isPlaying}
                       currentTime={currentTime}
@@ -437,7 +440,7 @@ export const Editor: React.FC = () => {
 
                 {/* Timeline / エラー 切り替えパネル */}
                 {!isCinemaMode && (
-                  <PanelErrorBoundary fallbackTitle="Timeline Error">
+                  <PanelErrorBoundary fallbackTitle="Timeline Error" componentName="Timeline" projectId={logProjectId}>
                     <div
                       className="relative flex shrink-0 flex-col border-t border-neutral-800"
                       style={{ height: timelineHeight }}
@@ -520,7 +523,7 @@ export const Editor: React.FC = () => {
               </div>
 
               {/* Right: LLM Chat (resizable) */}
-              <PanelErrorBoundary fallbackTitle="Chat Error">
+              <PanelErrorBoundary fallbackTitle="Chat Error" componentName="EditorChat" projectId={logProjectId}>
                 <div
                   className="relative flex h-full shrink-0 flex-col"
                   style={{ width: chatPanelWidth }}
@@ -574,6 +577,23 @@ export const Editor: React.FC = () => {
               </Button>
               <Button variant="destructive" onClick={confirmRemoveMedia}>
                 削除
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={hasMultiTabConflict} onOpenChange={() => {}}>
+          <DialogContent className="border-(--border-default) bg-(--surface-1) sm:max-w-[520px]">
+            <DialogHeader>
+              <DialogTitle>同一プロジェクトが別タブで編集中です</DialogTitle>
+            </DialogHeader>
+            <p className="py-2 text-sm text-(--text-secondary)">
+              このタブは競合防止のためオートセーブを停止しています。このタブでの変更は保存されません。
+              編集を保存したい場合は、別タブを閉じてからこのタブを再読み込みしてください。
+            </p>
+            <DialogFooter>
+              <Button onClick={() => window.location.reload()}>
+                再読み込み
               </Button>
             </DialogFooter>
           </DialogContent>

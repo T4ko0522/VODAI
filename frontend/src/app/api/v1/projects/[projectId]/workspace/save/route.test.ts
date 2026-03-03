@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { Buffer } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ---------------------------------------------------------------------------
@@ -172,11 +173,11 @@ describe("POST /workspace/save", () => {
       expect(res.status).toBe(400);
     });
 
-    it("合計サイズが 5MB 超 → 400", async () => {
+    it("合計サイズが 10MB 超 → 400", async () => {
       mocks.getProjectById.mockResolvedValueOnce({ id: PROJECT_ID });
-      // 500KB × 11 ファイル = 5.5MB
+      // 500KB × 21 ファイル ≈ 10.5MB > MAX_TOTAL_BYTES(10MB)
       const bigFile = { path: "x.ts", content: "x".repeat(500 * 1024), language: "typescript" };
-      const files = Array.from({ length: 11 }, (_, i) => ({ ...bigFile, path: `file${i}.ts` }));
+      const files = Array.from({ length: 21 }, (_, i) => ({ ...bigFile, path: `file${i}.ts` }));
       const res = await POST(makeReq({ body: { files } }), makeParams());
       expect(res.status).toBe(400);
     });
@@ -226,6 +227,65 @@ describe("POST /workspace/save", () => {
       expect(uploadedKeys).toContain(`${ARTIFACT.object_key_prefix}package.json`);
       // manifest.json も含まれる
       expect(uploadedKeys).toContain(ARTIFACT.object_key_manifest);
+    });
+
+    it("バイナリファイルは生データとしてアップロードされる", async () => {
+      mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
+
+      // 1x1 赤ピクセル PNG の最小データ
+      const pngBytes = new Uint8Array([
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+      ]);
+      const base64 = Buffer.from(pngBytes).toString("base64");
+      const dataUrl = `data:image/png;base64,${base64}`;
+
+      const binaryFiles = [
+        ...VALID_FILES,
+        { path: "public/media/test.png", content: "", language: "binary", data_url: dataUrl, mime_type: "image/png" },
+      ];
+
+      const res = await POST(makeReq({ body: { files: binaryFiles } }), makeParams());
+      expect(res.status).toBe(200);
+
+      const calls = mocks.uploadToMinio.mock.calls as Array<[{ objectKey: string, body: Uint8Array, contentType: string }]>;
+      const pngCall = calls.find(([p]) => p.objectKey.endsWith("public/media/test.png"));
+      expect(pngCall).toBeDefined();
+
+      // 生バイナリ（data URL テキストではなく）がアップロードされていることを確認
+      const uploadedBody = new Uint8Array(pngCall![0].body);
+      expect(uploadedBody).toEqual(pngBytes);
+      expect(pngCall![0].contentType).toBe("image/png");
+    });
+
+    it("バイナリファイルのマニフェストに is_raw_binary: true が含まれる", async () => {
+      mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
+
+      const base64 = Buffer.from(new Uint8Array([0xFF, 0xD8, 0xFF])).toString("base64");
+      const dataUrl = `data:image/jpeg;base64,${base64}`;
+      const binaryFiles = [
+        { path: "public/media/photo.jpg", content: "", language: "binary", data_url: dataUrl, mime_type: "image/jpeg" },
+      ];
+
+      await POST(makeReq({ body: { files: binaryFiles } }), makeParams());
+
+      // manifest.json のアップロード内容を検証
+      const calls = mocks.uploadToMinio.mock.calls as Array<[{ objectKey: string, body: Uint8Array }]>;
+      const manifestCall = calls.find(([p]) => p.objectKey === ARTIFACT.object_key_manifest);
+      expect(manifestCall).toBeDefined();
+
+      const manifestJson = new TextDecoder().decode(manifestCall![0].body);
+      const manifest = JSON.parse(manifestJson) as { files: Array<{ path: string, is_raw_binary?: boolean, mime_type?: string }> };
+      const photoEntry = manifest.files.find(f => f.path === "public/media/photo.jpg");
+      expect(photoEntry).toBeDefined();
+      expect(photoEntry!.is_raw_binary).toBe(true);
+      expect(photoEntry!.mime_type).toBe("image/jpeg");
     });
   });
 });

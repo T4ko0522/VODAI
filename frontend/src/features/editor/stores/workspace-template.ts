@@ -1,8 +1,15 @@
+import { TEMPLATE_ASSET_PATHS } from "./workspace-template-assets";
+
 export type WorkspaceTemplateFile = {
   path: string
   content: string
   language: string
   readOnly?: boolean
+  /** 埋め込み用 dataUrl（テンプレート定義時点で持つ場合） */
+  dataUrl?: string
+  mimeType?: string
+  /** テンプレート適用時に fetch する静的アセットの公開URL。指定時は dataUrl の代わりにここから取得する */
+  templateAssetPath?: string
 };
 
 export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
@@ -171,5 +178,21 @@ a:hover {
 }
 `,
     language: "css",
+  },
+  {
+    path: "public/remotion.png",
+    content: "",
+    language: "binary",
+    mimeType: "image/png",
+    readOnly: true,
+    templateAssetPath: TEMPLATE_ASSET_PATHS.remotionPng,
+  },
+  {
+    path: "public/vodai.png",
+    content: "",
+    language: "binary",
+    mimeType: "image/png",
+    readOnly: true,
+    templateAssetPath: TEMPLATE_ASSET_PATHS.vodaiPng,
   },
 ];

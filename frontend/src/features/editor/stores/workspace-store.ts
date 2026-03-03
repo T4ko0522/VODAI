@@ -4,11 +4,42 @@ import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../utils/workspace-api
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
+/** テンプレート用静的アセットを fetch し、URL → dataUrl の Map を返す。失敗した URL は含まれない。 */
+async function fetchTemplateAssetDataUrls(urls: string[]): Promise<Map<string, string>> {
+  const entries = await Promise.all(
+    urls.map(async (url): Promise<[string, string] | null> => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok)
+          return null;
+        const blob = await res.blob();
+        return new Promise((resolve, _reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve([url, reader.result as string]);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      }
+      catch {
+        return null;
+      }
+    }),
+  );
+  const map = new Map<string, string>();
+  for (const e of entries) {
+    if (e)
+      map.set(e[0], e[1]);
+  }
+  return map;
+}
+
 export type WorkspaceFile = {
   path: string
   content: string
   language: string
   readOnly?: boolean
+  dataUrl?: string
+  mimeType?: string
 };
 
 export type HydrationState = "idle" | "loading" | "ready" | "error";
@@ -25,10 +56,11 @@ type WorkspaceState = {
   remoteSaveError: string | null
 
   // Actions
-  initFromTemplate: () => void
+  initFromTemplate: () => Promise<void>
   hydrateWorkspace: (projectId: string) => Promise<void>
-  resetWorkspace: () => void
+  resetWorkspace: () => Promise<void>
   createFile: (path: string, content: string) => void
+  createBinaryFile: (path: string, dataUrl: string, mimeType: string) => void
   updateFile: (path: string, content: string) => void
   deleteFile: (path: string) => void
   renameFile: (oldPath: string, newPath: string) => void
@@ -89,8 +121,14 @@ function collectAncestorDirs(path: string): string[] {
   return dirs;
 }
 
+/** ファイルが 0 個でも常に維持するディレクトリ */
+const PERMANENT_DIRS = ["public", "public/media", "public/fonts", "public/audio"];
+
 function rebuildDirectorySet(files: Map<string, WorkspaceFile>, existing?: Set<string>): Set<string> {
   const next = new Set<string>();
+  for (const dir of PERMANENT_DIRS) {
+    next.add(dir);
+  }
   if (existing) {
     for (const dir of existing) {
       next.add(normalizePath(dir));
@@ -106,8 +144,38 @@ function rebuildDirectorySet(files: Map<string, WorkspaceFile>, existing?: Set<s
   return next;
 }
 
+const BINARY_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "svg",
+  "bmp",
+  "ico",
+  "avif",
+  "mp4",
+  "webm",
+  "mov",
+  "avi",
+  "mkv",
+  "mp3",
+  "wav",
+  "ogg",
+  "flac",
+  "aac",
+  "m4a",
+  "ttf",
+  "otf",
+  "woff",
+  "woff2",
+  "eot",
+]);
+
 function inferLanguage(path: string): string {
   const ext = path.split(".").pop()?.toLowerCase();
+  if (ext && BINARY_EXTENSIONS.has(ext))
+    return "binary";
   switch (ext) {
     case "ts":
     case "tsx":
@@ -277,11 +345,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         if (remote) {
           const files = new Map<string, WorkspaceFile>();
           for (const f of remote.files) {
-            files.set(f.path, {
+            const file: WorkspaceFile = {
               path: f.path,
               content: f.content,
               language: f.language,
-            });
+            };
+            if (f.data_url) {
+              file.dataUrl = f.data_url;
+              file.mimeType = f.mime_type;
+            }
+            files.set(f.path, file);
           }
           const directories = rebuildDirectorySet(files);
           const firstFilePath = files.keys().next().value ?? null;
@@ -312,6 +385,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           if (f.readOnly) {
             file.readOnly = true;
           }
+          if (f.dataUrl) {
+            file.dataUrl = f.dataUrl;
+            file.mimeType = f.mimeType;
+          }
           files.set(f.path, file);
         }
         const directories = new Set(persisted.directories);
@@ -323,29 +400,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
       }
       else {
-        get().initFromTemplate();
+        await get().initFromTemplate();
         set({ hydrationState: "ready" });
       }
     }
     catch {
       if (hydrateVersion !== currentHydrateVersion)
         return;
-      get().initFromTemplate();
+      await get().initFromTemplate();
       set({ hydrationState: "ready" });
     }
   },
 
-  resetWorkspace: () => {
+  resetWorkspace: async () => {
     const { projectId } = get();
-    get().initFromTemplate();
+    await get().initFromTemplate();
     set({ hydrationState: "ready" });
     if (projectId) {
       void clearWorkspace(projectId);
     }
   },
 
-  initFromTemplate: () => {
+  initFromTemplate: async () => {
     const files = new Map<string, WorkspaceFile>();
+    const assetPaths = DEFAULT_TEMPLATE_FILES.filter(t => t.templateAssetPath).map(t => t.templateAssetPath!);
+    const dataUrlByPath = await fetchTemplateAssetDataUrls(assetPaths);
+
     for (const tmpl of DEFAULT_TEMPLATE_FILES) {
       const file: WorkspaceFile = {
         path: tmpl.path,
@@ -355,10 +435,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (tmpl.readOnly) {
         file.readOnly = true;
       }
+      if (tmpl.dataUrl) {
+        file.dataUrl = tmpl.dataUrl;
+        file.mimeType = tmpl.mimeType;
+      }
+      else if (tmpl.templateAssetPath) {
+        const dataUrl = dataUrlByPath.get(tmpl.templateAssetPath);
+        if (dataUrl)
+          file.dataUrl = dataUrl;
+        if (tmpl.mimeType)
+          file.mimeType = tmpl.mimeType;
+      }
       files.set(tmpl.path, file);
     }
     // テンプレートでも表示したい空フォルダ（中身がなくても維持する）
-    const initialEmptyDirs = new Set<string>(["public"]);
+    const initialEmptyDirs = new Set<string>(["public", "public/media", "public/fonts", "public/audio"]);
     set({ files, directories: rebuildDirectorySet(files, initialEmptyDirs), activeFilePath: null });
   },
 
@@ -372,6 +463,26 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
+    });
+  },
+
+  createBinaryFile: (path, dataUrl, mimeType) => {
+    set((state) => {
+      const normalizedPath = normalizePath(path);
+      if (!normalizedPath)
+        return state;
+      const existing = state.files.get(normalizedPath);
+      if (existing?.readOnly)
+        return state;
+      const next = new Map(state.files);
+      next.set(normalizedPath, {
+        path: normalizedPath,
+        content: "",
+        language: "binary",
+        dataUrl,
+        mimeType,
+      });
       return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
     });
   },

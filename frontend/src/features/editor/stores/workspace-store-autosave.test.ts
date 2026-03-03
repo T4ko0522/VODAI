@@ -63,19 +63,28 @@ describe("workspace auto-save lifecycle flush", () => {
 
   it("visibilitychange(hidden) で未保存スナップショットを即時保存する", () => {
     schedulePendingSave("project-visibilitychange");
-    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    const origHidden = Object.getOwnPropertyDescriptor(document, "hidden")
+      ?? Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
+    try {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
 
-    document.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange"));
 
-    expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
-    expect(saveWorkspaceMock).toHaveBeenCalledWith(
-      "project-visibilitychange",
-      expect.any(Map),
-      expect.any(Set),
-      null,
-    );
+      expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
+      expect(saveWorkspaceMock).toHaveBeenCalledWith(
+        "project-visibilitychange",
+        expect.any(Map),
+        expect.any(Set),
+        null,
+      );
 
-    vi.advanceTimersByTime(1000);
-    expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
+    }
+    finally {
+      if (origHidden) {
+        Object.defineProperty(document, "hidden", origHidden);
+      }
+    }
   });
 });

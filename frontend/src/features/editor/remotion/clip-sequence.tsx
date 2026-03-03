@@ -33,7 +33,7 @@ function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
   );
 }
 
-export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMap, fps }) => {
+export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track, mediaMap, fps }) => {
   const fromFrame = Math.round(clip.start * fps);
   const durationFrames = Math.max(1, Math.round(clip.duration * fps));
   const offsetFrame = Math.max(0, Math.round(clip.offset * fps));
@@ -41,7 +41,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMa
 
   return (
     <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">
-      {track.type === "video" && media?.type === "video" && (
+      {media?.type === "video" && !clip.textOverlay && (
         <AbsoluteFill>
           <OffthreadVideo
             src={media.url}
@@ -50,7 +50,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMa
           />
         </AbsoluteFill>
       )}
-      {track.type === "video" && media?.type === "image" && (
+      {media?.type === "image" && !clip.textOverlay && (
         <AbsoluteFill>
           <Img
             src={media.url}
@@ -58,7 +58,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMa
           />
         </AbsoluteFill>
       )}
-      {track.type === "audio" && media && (
+      {media?.type === "audio" && !clip.textOverlay && (
         <Audio src={media.url} startFrom={offsetFrame} volume={clip.volume ?? 1} />
       )}
       {clip.textOverlay && (

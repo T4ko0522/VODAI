@@ -20,7 +20,7 @@ import {
   useTimelineState,
   useWorkspaceRemotionSync,
 } from "../hooks";
-import { useWorkspaceStore } from "../stores/workspace-store";
+import { flushPendingWorkspaceSave, useWorkspaceStore } from "../stores/workspace-store";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "./error-boundary";
@@ -53,6 +53,12 @@ export const Editor: React.FC = () => {
   useEffect(() => {
     void hydrateWorkspace(projectId ?? "__scratch__");
   }, [projectId, hydrateWorkspace]);
+
+  useEffect(() => {
+    return () => {
+      flushPendingWorkspaceSave();
+    };
+  }, []);
 
   const [defaultDuration, setDefaultDuration] = useState(5);
   const [bottomPanelTab, setBottomPanelTab] = useState<"timeline" | "errors">("timeline");

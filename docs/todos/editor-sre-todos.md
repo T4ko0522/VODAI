@@ -86,6 +86,7 @@ SREレビュー（2026-03-03）に基づくタスク一覧。
   - 競合タブでは `hasMultiTabConflict=true` とし、autosave を停止して上書き競合を防止
   - `editor.tsx` で競合検知時の警告ダイアログを表示
   - `workspace-store-autosave.test.ts` に競合時/非競合時の保存挙動テストを追加
+  - `saveWorkspaceToServer()` 成功後に編集が入ったら `remoteSaveState` / `lastRemoteSavedAt` を未保存状態へ戻すよう修正（誤表示防止）
 
 ---
 

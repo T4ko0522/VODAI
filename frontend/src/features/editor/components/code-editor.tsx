@@ -2,9 +2,11 @@
 
 import type { Monaco } from "@monaco-editor/react";
 // dynamic import されるので、ここで直接 @monaco-editor/react を使ってよい
+import type { WorkspaceFile } from "../stores/workspace-store";
+
 import Editor from "@monaco-editor/react";
-import { Lock } from "lucide-react";
-import { memo, useCallback, useMemo } from "react";
+import { Image, Lock, Music, Type, Video } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useWorkspaceStore } from "../stores/workspace-store";
 
@@ -54,6 +56,134 @@ declare module "*.module.css" {
   export default classes;
 }
 `;
+
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  avi: "video/x-msvideo",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  aac: "audio/aac",
+  m4a: "audio/mp4",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  eot: "application/vnd.ms-fontobject",
+};
+
+function inferMimeType(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return EXTENSION_MIME_MAP[ext] ?? "";
+}
+
+function BinaryPreview({ file }: { file: WorkspaceFile }) {
+  const fontStyleRef = useRef<HTMLStyleElement | null>(null);
+  const mime = file.mimeType || inferMimeType(file.path);
+  const ext = file.path.split(".").pop()?.toUpperCase() ?? "BIN";
+  const fileName = file.path.split("/").pop() ?? file.path;
+
+  const isFont = mime.startsWith("font/") || mime === "application/font-woff" || mime === "application/font-woff2"
+    || /\.(?:ttf|otf|woff2?)$/i.test(file.path);
+
+  useEffect(() => {
+    if (!isFont || !file.dataUrl)
+      return;
+    const style = document.createElement("style");
+    const familyName = `preview-${fileName.replace(/[^a-z0-9]/gi, "-")}`;
+    style.textContent = `@font-face{font-family:"${familyName}";src:url("${file.dataUrl}");}`;
+    document.head.appendChild(style);
+    fontStyleRef.current = style;
+    return () => {
+      if (fontStyleRef.current) {
+        document.head.removeChild(fontStyleRef.current);
+        fontStyleRef.current = null;
+      }
+    };
+  }, [isFont, file.dataUrl, fileName]);
+
+  const fontFamily = isFont ? `"preview-${fileName.replace(/[^a-z0-9]/gi, "-")}", sans-serif` : undefined;
+
+  let Icon = Image;
+  if (mime.startsWith("video/"))
+    Icon = Video;
+  else if (mime.startsWith("audio/"))
+    Icon = Music;
+  else if (isFont)
+    Icon = Type;
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden bg-(--surface-1)">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-neutral-800 px-3">
+        <span className="truncate text-[11px] text-(--text-secondary)">
+          {file.path}
+        </span>
+        <span className="shrink-0 rounded-sm bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+          {ext}
+        </span>
+      </div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-auto p-6">
+        {mime.startsWith("image/") && file.dataUrl && (
+          // eslint-disable-next-line next/no-img-element
+          <img
+            src={file.dataUrl}
+            alt={fileName}
+            className="max-h-[60%] max-w-full rounded-lg object-contain shadow-lg"
+          />
+        )}
+        {mime.startsWith("video/") && file.dataUrl && (
+          <video
+            src={file.dataUrl}
+            controls
+            className="max-h-[60%] max-w-full rounded-lg shadow-lg"
+          />
+        )}
+        {mime.startsWith("audio/") && file.dataUrl && (
+          <audio src={file.dataUrl} controls className="w-full max-w-md" />
+        )}
+        {isFont && (
+          <div className="flex flex-col items-center gap-3">
+            <p
+              className="text-4xl text-(--text-primary)"
+              style={{ fontFamily }}
+            >
+              The quick brown fox jumps over the lazy dog
+            </p>
+            <p
+              className="text-2xl text-(--text-secondary)"
+              style={{ fontFamily }}
+            >
+              あいうえお 漢字 0123456789
+            </p>
+          </div>
+        )}
+        {!file.dataUrl && (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/")) && (
+          <>
+            <Icon className="size-12 text-(--text-muted)" />
+            <p className="text-xs text-(--text-muted)">プレビューデータがありません</p>
+          </>
+        )}
+        {!mime.startsWith("image/") && !mime.startsWith("video/") && !mime.startsWith("audio/") && !isFont && (
+          <Icon className="size-12 text-(--text-muted)" />
+        )}
+        <p className="text-sm text-(--text-muted)">{fileName}</p>
+      </div>
+    </div>
+  );
+}
 
 function CodeEditorInner() {
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
@@ -132,6 +262,10 @@ function CodeEditorInner() {
         <p className="text-sm">ファイルを選択してください</p>
       </div>
     );
+  }
+
+  if (file.language === "binary") {
+    return <BinaryPreview file={file} />;
   }
 
   return (

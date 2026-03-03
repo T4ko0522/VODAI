@@ -34,7 +34,9 @@ export function useWorkspaceRemotionSync({
       fileCandidates.push(activeFilePath);
     }
 
+    fileCandidates.push("src/Root.tsx");
     fileCandidates.push("src/Composition.tsx");
+    fileCandidates.push("src/index.tsx");
     for (const path of workspaceFiles.keys()) {
       if (path.startsWith("src/") && (path.endsWith(".tsx") || path.endsWith(".jsx"))) {
         if (!fileCandidates.includes(path)) {

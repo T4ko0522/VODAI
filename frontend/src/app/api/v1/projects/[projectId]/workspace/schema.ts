@@ -18,8 +18,9 @@ export function isSafeFilePath(path: string): boolean {
 // Request schema
 // ---------------------------------------------------------------------------
 
-const MAX_FILE_BYTES = 500 * 1024; // 500 KB per file
-const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // 5 MB total
+const MAX_FILE_BYTES = 500 * 1024; // 500 KB per file (text)
+const MAX_BINARY_DATA_URL_BYTES = 2 * 1024 * 1024; // 2 MB per binary file (base64 data URL)
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024; // 10 MB total
 const MAX_FILES = 200;
 
 export const WorkspaceFileInputSchema = z.object({
@@ -34,6 +35,14 @@ export const WorkspaceFileInputSchema = z.object({
     .string()
     .min(1)
     .max(64),
+  data_url: z
+    .string()
+    .max(MAX_BINARY_DATA_URL_BYTES, `バイナリファイルは ${MAX_BINARY_DATA_URL_BYTES / 1024 / 1024} MB 以内にしてください`)
+    .optional(),
+  mime_type: z
+    .string()
+    .max(128)
+    .optional(),
 });
 
 export type WorkspaceFileInput = z.infer<typeof WorkspaceFileInputSchema>;
@@ -67,6 +76,9 @@ export type WorkspaceManifestEntry = {
   object_key: string
   language: string
   bytes: number
+  mime_type?: string
+  /** true の場合、MinIO に生バイナリが保存されている（レガシー: data URL テキスト） */
+  is_raw_binary?: boolean
 };
 
 export type WorkspaceManifest = {
@@ -81,6 +93,8 @@ export const WorkspaceManifestEntrySchema = z.object({
   object_key: z.string().min(1),
   language: z.string().min(1).max(64),
   bytes: z.number().int().nonnegative(),
+  mime_type: z.string().max(128).optional(),
+  is_raw_binary: z.boolean().optional(),
 });
 
 export const WorkspaceManifestSchema = z.object({
@@ -98,6 +112,8 @@ export type LoadWorkspaceFileResult = {
   path: string
   content: string
   language: string
+  data_url?: string
+  mime_type?: string
 };
 
 export type LoadWorkspaceResponse = {

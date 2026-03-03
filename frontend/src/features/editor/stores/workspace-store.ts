@@ -17,6 +17,7 @@ type WorkspaceState = {
   activeFilePath: string | null
   hydrationState: HydrationState
   projectId: string | null
+  hasMultiTabConflict: boolean
 
   // Actions
   initFromTemplate: () => void
@@ -115,16 +116,136 @@ function inferLanguage(path: string): string {
 
 let currentHydrateVersion = 0;
 
+const LOCK_HEARTBEAT_MS = 5000;
+const LOCK_STALE_MS = 15000;
+const LOCK_STORAGE_PREFIX = "vodai:workspace:lock:";
+const MULTITAB_LISTENER_KEY = "__vodai_workspace_multitab_listener_registered__";
+
+type WorkspaceLockPayload = {
+  tabId: string
+  updatedAt: number
+};
+
+const browserTabId
+  = typeof window !== "undefined"
+    ? (typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `tab-${Math.random().toString(36).slice(2)}`)
+    : "server";
+
+let lockHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let currentLockProjectId: string | null = null;
+let setMultiTabConflictState: ((hasConflict: boolean) => void) | null = null;
+
+function lockStorageKey(projectId: string): string {
+  return `${LOCK_STORAGE_PREFIX}${projectId}`;
+}
+
+function parseLock(raw: string | null): WorkspaceLockPayload | null {
+  if (!raw)
+    return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<WorkspaceLockPayload>;
+    if (typeof parsed.tabId !== "string" || typeof parsed.updatedAt !== "number")
+      return null;
+    return { tabId: parsed.tabId, updatedAt: parsed.updatedAt };
+  }
+  catch {
+    return null;
+  }
+}
+
+function hasValidLock(lock: WorkspaceLockPayload | null, now: number): boolean {
+  return !!lock && now - lock.updatedAt < LOCK_STALE_MS;
+}
+
+function tryAcquireWorkspaceLock(projectId: string): boolean {
+  if (typeof window === "undefined")
+    return true;
+
+  const key = lockStorageKey(projectId);
+  const now = Date.now();
+  const current = parseLock(window.localStorage.getItem(key));
+  if (hasValidLock(current, now) && current!.tabId !== browserTabId) {
+    return false;
+  }
+
+  const next: WorkspaceLockPayload = { tabId: browserTabId, updatedAt: now };
+  window.localStorage.setItem(key, JSON.stringify(next));
+  const confirmed = parseLock(window.localStorage.getItem(key));
+  return confirmed?.tabId === browserTabId;
+}
+
+function releaseWorkspaceLock(projectId: string): void {
+  if (typeof window === "undefined")
+    return;
+  const key = lockStorageKey(projectId);
+  const current = parseLock(window.localStorage.getItem(key));
+  if (current?.tabId === browserTabId) {
+    window.localStorage.removeItem(key);
+  }
+}
+
+function stopLockHeartbeat(): void {
+  if (!lockHeartbeatTimer)
+    return;
+  clearInterval(lockHeartbeatTimer);
+  lockHeartbeatTimer = null;
+}
+
+function ensureLockHeartbeat(projectId: string): void {
+  if (typeof window === "undefined")
+    return;
+  if (currentLockProjectId === projectId && lockHeartbeatTimer)
+    return;
+
+  stopLockHeartbeat();
+  currentLockProjectId = projectId;
+  lockHeartbeatTimer = setInterval(() => {
+    if (!currentLockProjectId)
+      return;
+    const lockHeld = tryAcquireWorkspaceLock(currentLockProjectId);
+    setMultiTabConflictState?.(!lockHeld);
+  }, LOCK_HEARTBEAT_MS);
+}
+
+function switchWorkspaceLock(projectId: string | null): boolean {
+  if (typeof window === "undefined")
+    return true;
+
+  if (currentLockProjectId && currentLockProjectId !== projectId) {
+    releaseWorkspaceLock(currentLockProjectId);
+  }
+
+  if (!projectId) {
+    stopLockHeartbeat();
+    currentLockProjectId = null;
+    return true;
+  }
+
+  const acquired = tryAcquireWorkspaceLock(projectId);
+  if (acquired) {
+    ensureLockHeartbeat(projectId);
+  }
+  else {
+    stopLockHeartbeat();
+    currentLockProjectId = projectId;
+  }
+  return acquired;
+}
+
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   files: new Map(),
   directories: new Set(),
   activeFilePath: null,
   hydrationState: "idle" as HydrationState,
   projectId: null,
+  hasMultiTabConflict: false,
 
   hydrateWorkspace: async (projectId: string) => {
     const hydrateVersion = ++currentHydrateVersion;
-    set({ hydrationState: "loading", projectId });
+    const lockAcquired = switchWorkspaceLock(projectId);
+    set({ hydrationState: "loading", projectId, hasMultiTabConflict: !lockAcquired });
     try {
       const persisted = await loadWorkspace(projectId);
       // Guard: another hydration was triggered while we were loading
@@ -389,6 +510,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 }));
 
+setMultiTabConflictState = hasConflict => useWorkspaceStore.setState({ hasMultiTabConflict: hasConflict });
+
 // ---------------------------------------------------------------------------
 // Auto-save subscription (debounced)
 // ---------------------------------------------------------------------------
@@ -428,8 +551,16 @@ export function flushPendingWorkspaceSave(): void {
   flushPendingSave();
 }
 
+export function releaseWorkspaceTabLock(): void {
+  if (currentLockProjectId) {
+    releaseWorkspaceLock(currentLockProjectId);
+  }
+  stopLockHeartbeat();
+  currentLockProjectId = null;
+}
+
 useWorkspaceStore.subscribe((state) => {
-  const { projectId, files, directories, activeFilePath, hydrationState } = state;
+  const { projectId, files, directories, activeFilePath, hydrationState, hasMultiTabConflict } = state;
 
   // Always flush pending save for the previous project when projectId changes,
   // even during loading or when navigating away (projectId === null).
@@ -438,7 +569,7 @@ useWorkspaceStore.subscribe((state) => {
   }
 
   // Only schedule new saves when hydration is complete and projectId is set.
-  if (hydrationState !== "ready" || !projectId)
+  if (hydrationState !== "ready" || !projectId || hasMultiTabConflict)
     return;
 
   // Same project: cancel previous debounce so we reschedule with latest state.
@@ -458,12 +589,29 @@ const LIFECYCLE_LISTENER_KEY = "__vodai_workspace_save_lifecycle_listener_regist
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   const globalState = globalThis as typeof globalThis & Record<string, boolean | undefined>;
   if (!globalState[LIFECYCLE_LISTENER_KEY]) {
-    window.addEventListener("beforeunload", flushPendingSave);
+    window.addEventListener("beforeunload", () => {
+      flushPendingSave();
+      if (currentLockProjectId) {
+        releaseWorkspaceLock(currentLockProjectId);
+      }
+      stopLockHeartbeat();
+    });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         flushPendingSave();
       }
     });
     globalState[LIFECYCLE_LISTENER_KEY] = true;
+  }
+
+  if (!globalState[MULTITAB_LISTENER_KEY]) {
+    window.addEventListener("storage", (event) => {
+      const projectId = useWorkspaceStore.getState().projectId;
+      if (!projectId || event.key !== lockStorageKey(projectId))
+        return;
+      const acquired = switchWorkspaceLock(projectId);
+      useWorkspaceStore.setState({ hasMultiTabConflict: !acquired });
+    });
+    globalState[MULTITAB_LISTENER_KEY] = true;
   }
 }

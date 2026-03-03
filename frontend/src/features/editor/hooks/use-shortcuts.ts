@@ -11,6 +11,7 @@ type ShortcutHandlers = {
   onDelete?: () => void
   onRippleDelete?: () => void
   onEscape?: () => void
+  onSave?: () => void
 };
 
 export function useShortcuts(handlers: ShortcutHandlers) {
@@ -52,6 +53,12 @@ export function useShortcuts(handlers: ShortcutHandlers) {
       if ((e.ctrlKey || e.metaKey) && e.code === "KeyC" && h.onCut) {
         e.preventDefault();
         h.onCut();
+      }
+
+      // Ctrl/Cmd + S: Save
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS" && h.onSave) {
+        e.preventDefault();
+        h.onSave();
       }
 
       // Ctrl/Cmd + D: Duplicate

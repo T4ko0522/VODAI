@@ -404,23 +404,37 @@ let pendingSaveSnapshot: {
   activeFilePath: string | null
 } | null = null;
 
+function flushPendingSave(): void {
+  if (!pendingSaveSnapshot)
+    return;
+
+  const snapshot = pendingSaveSnapshot;
+  pendingSaveSnapshot = null;
+
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+
+  void saveWorkspace(
+    snapshot.projectId,
+    snapshot.files,
+    snapshot.directories,
+    snapshot.activeFilePath,
+  );
+}
+
+export function flushPendingWorkspaceSave(): void {
+  flushPendingSave();
+}
+
 useWorkspaceStore.subscribe((state) => {
   const { projectId, files, directories, activeFilePath, hydrationState } = state;
 
   // Always flush pending save for the previous project when projectId changes,
   // even during loading or when navigating away (projectId === null).
   if (pendingSaveSnapshot && pendingSaveSnapshot.projectId !== projectId) {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
-    void saveWorkspace(
-      pendingSaveSnapshot.projectId,
-      pendingSaveSnapshot.files,
-      pendingSaveSnapshot.directories,
-      pendingSaveSnapshot.activeFilePath,
-    );
-    pendingSaveSnapshot = null;
+    flushPendingSave();
   }
 
   // Only schedule new saves when hydration is complete and projectId is set.
@@ -435,15 +449,21 @@ useWorkspaceStore.subscribe((state) => {
 
   pendingSaveSnapshot = { projectId, files, directories, activeFilePath };
   saveTimer = setTimeout(() => {
-    if (!pendingSaveSnapshot)
-      return;
-    void saveWorkspace(
-      pendingSaveSnapshot.projectId,
-      pendingSaveSnapshot.files,
-      pendingSaveSnapshot.directories,
-      pendingSaveSnapshot.activeFilePath,
-    );
-    saveTimer = null;
-    pendingSaveSnapshot = null;
+    flushPendingSave();
   }, DEBOUNCE_MS);
 });
+
+const LIFECYCLE_LISTENER_KEY = "__vodai_workspace_save_lifecycle_listener_registered__";
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  const globalState = globalThis as typeof globalThis & Record<string, boolean | undefined>;
+  if (!globalState[LIFECYCLE_LISTENER_KEY]) {
+    window.addEventListener("beforeunload", flushPendingSave);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        flushPendingSave();
+      }
+    });
+    globalState[LIFECYCLE_LISTENER_KEY] = true;
+  }
+}

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../utils/workspace-api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
@@ -18,6 +19,9 @@ type WorkspaceState = {
   hydrationState: HydrationState
   projectId: string | null
   hasMultiTabConflict: boolean
+  remoteSaveState: "idle" | "saving" | "success" | "error"
+  lastRemoteSavedAt: string | null
+  remoteSaveError: string | null
 
   // Actions
   initFromTemplate: () => void
@@ -39,6 +43,13 @@ type WorkspaceState = {
    * readOnly ガードを bypass するため、PanelPackages 以外から呼ばない。
    */
   setPackageDependencies: (changes: Array<{ name: string, version: string | null }>) => void
+  saveWorkspaceToServer: () => Promise<boolean>
+};
+
+const REMOTE_DIRTY_STATE = {
+  remoteSaveState: "idle" as const,
+  lastRemoteSavedAt: null,
+  remoteSaveError: null,
 };
 
 function normalizePath(path: string): string {
@@ -241,12 +252,50 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   hydrationState: "idle" as HydrationState,
   projectId: null,
   hasMultiTabConflict: false,
+  remoteSaveState: "idle",
+  lastRemoteSavedAt: null,
+  remoteSaveError: null,
 
   hydrateWorkspace: async (projectId: string) => {
     const hydrateVersion = ++currentHydrateVersion;
     const lockAcquired = switchWorkspaceLock(projectId);
-    set({ hydrationState: "loading", projectId, hasMultiTabConflict: !lockAcquired });
+    set({
+      hydrationState: "loading",
+      projectId,
+      hasMultiTabConflict: !lockAcquired,
+      remoteSaveState: "idle",
+      lastRemoteSavedAt: null,
+      remoteSaveError: null,
+    });
     try {
+      const canLoadRemote = projectId !== "__scratch__";
+      if (canLoadRemote) {
+        const remote = await loadWorkspaceFromApi(projectId);
+        if (hydrateVersion !== currentHydrateVersion)
+          return;
+        if (remote) {
+          const files = new Map<string, WorkspaceFile>();
+          for (const f of remote.files) {
+            files.set(f.path, {
+              path: f.path,
+              content: f.content,
+              language: f.language,
+            });
+          }
+          const directories = rebuildDirectorySet(files);
+          const firstFilePath = files.keys().next().value ?? null;
+          set({
+            files,
+            directories,
+            activeFilePath: firstFilePath,
+            hydrationState: "ready",
+            lastRemoteSavedAt: remote.savedAt,
+          });
+          void saveWorkspace(projectId, files, directories, firstFilePath);
+          return;
+        }
+      }
+
       const persisted = await loadWorkspace(projectId);
       // Guard: another hydration was triggered while we were loading
       if (hydrateVersion !== currentHydrateVersion)
@@ -322,7 +371,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
-      return { files: next, directories: rebuildDirectorySet(next, state.directories) };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -333,7 +382,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(path, { ...existing, content });
-      return { files: next };
+      return { files: next, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -346,7 +395,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const next = new Map(state.files);
       next.delete(normalizedPath);
       const activeFilePath = state.activeFilePath === normalizedPath ? null : state.activeFilePath;
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -363,7 +412,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       next.delete(normalizedOldPath);
       next.set(normalizedNewPath, { ...existing, path: normalizedNewPath, language: inferLanguage(normalizedNewPath) });
       const activeFilePath = state.activeFilePath === normalizedOldPath ? normalizedNewPath : state.activeFilePath;
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -376,7 +425,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       for (const ancestor of collectAncestorDirs(normalizedPath)) {
         directories.add(ancestor);
       }
-      return { directories };
+      return { directories, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -398,7 +447,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const activeFilePath = state.activeFilePath && (state.activeFilePath === normalizedPath || state.activeFilePath.startsWith(`${normalizedPath}/`))
         ? null
         : state.activeFilePath;
-      return { files: nextFiles, directories: rebuildDirectorySet(nextFiles, state.directories), activeFilePath };
+      return { files: nextFiles, directories: rebuildDirectorySet(nextFiles, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -433,7 +482,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         directories.add(ancestor);
       }
 
-      return { files: nextFiles, directories, activeFilePath };
+      return { files: nextFiles, directories, activeFilePath, ...REMOTE_DIRTY_STATE };
     });
   },
 
@@ -505,8 +554,45 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const newContent = `${JSON.stringify(obj, null, 2)}\n`;
       const next = new Map(state.files);
       next.set("package.json", { ...existing, content: newContent });
-      return { files: next };
+      return { files: next, ...REMOTE_DIRTY_STATE };
     });
+  },
+
+  saveWorkspaceToServer: async () => {
+    const state = get();
+    const { projectId, files, hasMultiTabConflict } = state;
+    if (!projectId || projectId === "__scratch__")
+      return false;
+    if (hasMultiTabConflict) {
+      set({
+        remoteSaveState: "error",
+        remoteSaveError: "他タブで編集中のため保存できません",
+      });
+      return false;
+    }
+
+    set({
+      remoteSaveState: "saving",
+      remoteSaveError: null,
+    });
+
+    try {
+      const result = await saveWorkspaceToApi(projectId, files);
+      set({
+        remoteSaveState: "success",
+        lastRemoteSavedAt: result.savedAt,
+        remoteSaveError: null,
+      });
+      return true;
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      set({
+        remoteSaveState: "error",
+        remoteSaveError: message,
+      });
+      return false;
+    }
   },
 }));
 

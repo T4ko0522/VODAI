@@ -43,7 +43,7 @@ export const InspectorPanel = memo(({
   const track = clip ? tracks.find(t => t.id === clip.trackId) : null;
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
 
-  const isTextClip = track?.type === "text" && clip?.textOverlay;
+  const isTextClip = !!clip?.textOverlay;
 
   const speedPresets = [0.25, 0.5, 1, 1.5, 2, 4];
 

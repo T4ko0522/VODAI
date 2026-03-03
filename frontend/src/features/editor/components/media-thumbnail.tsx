@@ -139,6 +139,8 @@ export const MediaThumbnail = memo(({
                                   ? "opacity-100"
                                   : "opacity-70"
                               }`}
+                              fill
+                              sizes={`${width}px`}
                               loading="lazy"
                               onLoad={() => setHasLoaded(true)}
                             />

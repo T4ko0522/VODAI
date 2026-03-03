@@ -326,7 +326,7 @@ export const Editor: React.FC = () => {
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
-                              const trackId = timeline.getOrCreateTextTrackId();
+                              const trackId = timeline.tracks[0]?.id ?? "v1";
                               timeline.handleAddTextClip(trackId, 0, preset.overlay);
                             }}
                           />

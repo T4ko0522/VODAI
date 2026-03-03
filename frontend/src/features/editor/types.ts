@@ -58,11 +58,10 @@ export type TimelineClip = {
 export type Track = {
   id: string
   name: string
-  type: "video" | "audio" | "text"
   volume?: number // 0 to 1
   isMuted?: boolean
   isLocked?: boolean
-  order?: number
+  order: number
 };
 
 export type StoryboardPanel = {

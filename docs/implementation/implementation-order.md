@@ -128,7 +128,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] `POST /api/v1/projects/[projectId]/workspace/save` — files 配列を受け取り MinIO に 1 ファイルごとに PUT、manifest.json 生成、code_artifacts(kind=manual) upsert
 - [x] `GET /api/v1/projects/[projectId]/workspace/load` — manifest 取得 → 各ファイルを並列 GET → files 配列を返す
 - [x] `readTextFromMinio()` を `(lib)/minio.ts` に追加（NoSuchKey → null、他は throw）
-- [ ] フロントエンドから save/load API を呼ぶ（workspace-store の hydrate / auto-save フックに統合）
+- [x] フロントエンドから save/load API を呼ぶ（workspace-store の hydrate / auto-save フックに統合）
 
 **成果物**: クライアントサイドで動画プレビューできる編集画面
 
@@ -316,6 +316,13 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 16: `new Function()` 実行ハング対策（中期）として Web Worker 実行 + 10秒タイムアウト強制終了を追加
 - [x] Step 17: Workspace テンプレートを Remotion 標準寄り構成へ移行（`src/index.tsx` + `src/Root.tsx` + `src/Composition.tsx`）
 - [x] Step 18: 同一 project のマルチタブ競合防止（`localStorage` 占有ロック + 競合時 autosave 停止 + 警告ダイアログ）
+- [x] Step 19: Workspace save/load API を editor 側へ接続（hydrate は API 優先ロード、手動保存は `Ctrl/Cmd+S` とヘッダーボタンで実行）
+- [x] Step 20: Workspace 差分ビルドキャッシュ（内容ハッシュで未変更モジュールのトランスパイル/CSS処理を再利用）
+- [x] Step 21: タイムライン undo/redo 履歴をフルコピーから差分方式へ変更（追加/削除/更新 + 順序差分）
+- [x] Step 22: Editor の Object URL リーク対策（import 失敗時/アンマウント時/参照消滅時 revoke）
+- [x] Step 23: CDN モジュールキャッシュを LRU 化し、上限 50 エントリで自動 eviction
+- [x] Step 24: CDN import のフォールバック導入（esm.sh → jsDelivr → unpkg）
+- [x] Step 25: `__scratch__` の扱いを明確化（UI 明示、IndexedDB キーのセッション分離、remote save/load 対象外）
 
 ---
 

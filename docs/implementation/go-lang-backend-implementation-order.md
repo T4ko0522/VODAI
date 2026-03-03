@@ -236,4 +236,8 @@
 - [x] `code_artifacts` の files + manifest 保存方式を migration に反映（`supabase/migrations/00016_code_artifacts_files_storage.sql`）
 - [x] `code_artifacts` の未使用カラム削除を migration に反映（`supabase/migrations/00017_drop_unused_code_artifacts_columns.sql`）
 - [x] `code_artifacts` の `storage_mode` / `object_key_bundle` 削除を migration に反映（`supabase/migrations/00018_drop_bundle_mode_from_code_artifacts.sql`）
+- [x] editor 側の Workspace save/load API 接続完了を `docs/implementation/implementation-order.md` Phase 4.6 に同期
+- [x] editor タイムライン履歴の差分方式化（undo/redo）を `docs/implementation/implementation-order.md` Step 21 に同期
+- [x] editor の Object URL リーク対策を `docs/implementation/implementation-order.md` Step 22 に同期
+- [x] editor の `__scratch__` 取り扱い明確化を `docs/implementation/implementation-order.md` Step 25 に同期
 

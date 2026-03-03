@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { ALLOWED_PACKAGE_MAP } from "./allowed-packages";
+import { logEditorEvent, toErrorMessage } from "./editor-logger";
 
 /** 組み込みモジュール（CDN フェッチ不要） */
 const BUILTIN_PACKAGES = new Set([
@@ -142,6 +143,7 @@ function parseDependencies(content: string): Record<string, string> {
  */
 async function prefetchCdnModules(
   deps: Record<string, string>,
+  projectId: string | null | undefined,
 ): Promise<CdnLoadResult> {
   const modules: Record<string, Record<string, unknown>> = {};
   const fetchErrors: CdnLoadResult["fetchErrors"] = [];
@@ -160,10 +162,19 @@ async function prefetchCdnModules(
   const tasks = entries.map(async ([name, version]) => {
     const cleanVersion = version.replace(/^[\^~>=<]*/, "");
     const cacheKey = `${name}@${cleanVersion}`;
+    const startedAt = Date.now();
 
     // キャッシュヒット
     const cached = moduleCache.get(cacheKey);
     if (cached) {
+      logEditorEvent("info", "editor.cdn.fetch", {
+        projectId,
+        packageName: name,
+        version: cleanVersion,
+        duration: Date.now() - startedAt,
+        cacheHit: true,
+        error: null,
+      });
       return { name, mod: cached, error: null };
     }
 
@@ -171,10 +182,26 @@ async function prefetchCdnModules(
       const url = `https://esm.sh/${name}@${cleanVersion}`;
       const mod = await importWithRetry(url);
       moduleCache.set(cacheKey, mod);
+      logEditorEvent("info", "editor.cdn.fetch", {
+        projectId,
+        packageName: name,
+        version: cleanVersion,
+        duration: Date.now() - startedAt,
+        cacheHit: false,
+        error: null,
+      });
       return { name, mod, error: null };
     }
     catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = toErrorMessage(err);
+      logEditorEvent("warn", "editor.cdn.fetch", {
+        projectId,
+        packageName: name,
+        version: cleanVersion,
+        duration: Date.now() - startedAt,
+        cacheHit: false,
+        error: message,
+      });
       return { name, mod: null, error: message, version: cleanVersion };
     }
   });
@@ -207,9 +234,10 @@ async function prefetchCdnModules(
  */
 export async function installDependencies(
   packageJsonContent: string,
+  options?: { projectId?: string | null },
 ): Promise<CdnLoadResult> {
   const deps = parseDependencies(packageJsonContent);
-  const result = await prefetchCdnModules(deps);
+  const result = await prefetchCdnModules(deps, options?.projectId);
   installedModules = { ...result.modules };
   return result;
 }

@@ -105,6 +105,43 @@ export async function uploadToMinio(params: {
 }
 
 /**
+ * MinIO からオブジェクトをテキストとして読み込む。
+ * オブジェクトが存在しない場合は null を返す。
+ * それ以外のエラーは throw する（呼び出し元で catch して 500 等を返す想定）。
+ */
+export async function readTextFromMinio(objectKey: string): Promise<string | null> {
+  if (!MINIO_BUCKET) {
+    return null;
+  }
+
+  const client = createMinioClient();
+  if (!client) {
+    return null;
+  }
+
+  try {
+    const command = new GetObjectCommand({
+      Bucket: MINIO_BUCKET,
+      Key: objectKey,
+    });
+    const response = await client.send(command);
+    if (!response.Body) {
+      return null;
+    }
+    return await response.Body.transformToString("utf-8");
+  }
+  catch (error) {
+    if (
+      error instanceof Error
+      && (error.name === "NoSuchKey" || error.name === "NotFound")
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
  * MinIO からオブジェクトを削除する。
  */
 export async function deleteFromMinio(objectKey: string): Promise<boolean> {

@@ -102,4 +102,13 @@ describe("workspace remote sync", () => {
     expect(useWorkspaceStore.getState().lastRemoteSavedAt).toBeNull();
     expect(useWorkspaceStore.getState().remoteSaveError).toBeNull();
   });
+
+  it("scratch は remote load/save を行わない", async () => {
+    await useWorkspaceStore.getState().hydrateWorkspace("__scratch__");
+    expect(loadWorkspaceFromApiMock).not.toHaveBeenCalled();
+
+    const ok = await useWorkspaceStore.getState().saveWorkspaceToServer();
+    expect(ok).toBe(false);
+    expect(saveWorkspaceToApiMock).not.toHaveBeenCalled();
+  });
 });

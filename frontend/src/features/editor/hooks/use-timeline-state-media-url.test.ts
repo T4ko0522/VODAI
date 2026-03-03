@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import type { MediaItem } from "../types";
+import { describe, expect, it } from "vitest";
 import { countBlobObjectUrls } from "./use-timeline-state";
 
 function createMedia(id: string, url: string): MediaItem {

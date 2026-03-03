@@ -97,4 +97,16 @@ describe("clearWorkspace", () => {
     await clearWorkspace("proj-del");
     expect(idbMock.del).toHaveBeenCalledWith("workspace:proj-del");
   });
+
+  it("scratch はスコープ付きキーに保存する", async () => {
+    const files = new Map<string, WorkspaceFile>([
+      ["src/a.ts", { path: "src/a.ts", content: "const a = 1;", language: "typescript" }],
+    ]);
+    const directories = new Set(["src"]);
+
+    await saveWorkspace("__scratch__", files, directories, "src/a.ts");
+
+    const saved = mockStore.get("workspace:__scratch__:server");
+    expect(saved).toBeTruthy();
+  });
 });

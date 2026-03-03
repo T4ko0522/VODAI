@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
 import type { TimelineClip } from "../types";
+import { describe, expect, it } from "vitest";
 import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,

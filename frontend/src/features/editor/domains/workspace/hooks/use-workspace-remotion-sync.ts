@@ -5,7 +5,7 @@ import type { MediaItem, TimelineClip, Track } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect, useRef } from "react";
-import { parseRemotionCodeToTimeline } from "../../../utils";
+import { parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
 
 type UseWorkspaceRemotionSyncParams = {
   activeFilePath: string | null

@@ -21,7 +21,9 @@ import {
   useWorkspaceRemotionSync,
 } from "../hooks";
 import { useEditorRuntime } from "../hooks/use-editor-runtime";
-import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "../stores/workspace-store";
+import { flushPendingWorkspaceSave } from "../stores/workspace-autosave";
+import { releaseWorkspaceTabLock } from "../stores/workspace-lock";
+import { useWorkspaceStore } from "../stores/workspace-store";
 import { toEditorProjectId } from "../utils/project-id";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";

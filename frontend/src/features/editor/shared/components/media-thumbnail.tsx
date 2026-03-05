@@ -1,5 +1,5 @@
 "use client";
-import type { MediaItem } from "../types";
+import type { MediaItem } from "../../types";
 import Image from "next/image";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { MusicIcon } from "./icons";

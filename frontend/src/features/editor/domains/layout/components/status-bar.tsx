@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { useEditorProjectTitle } from "../domains/project/hooks/use-editor-project";
+import { useEditorProjectTitle } from "../../project/hooks/use-editor-project";
 
 type StatusBarProps = {
   totalDuration: number

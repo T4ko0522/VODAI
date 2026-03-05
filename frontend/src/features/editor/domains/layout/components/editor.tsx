@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem } from "../types";
+import type { MediaItem } from "../../../types";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,44 +9,42 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
-import { PreviewPlayer } from "../domains/preview/components/preview-player";
-import { toEditorProjectId } from "../domains/project/utils/project-id";
-import { AddMarkerDialog } from "../domains/timeline/components/add-marker-dialog";
-import { Timeline } from "../domains/timeline/components/timeline";
-import { PanelFiles } from "../domains/workspace/components/panel-files";
-import { PanelPackages } from "../domains/workspace/components/panel-packages";
-import { useEditorRuntime } from "../domains/workspace/hooks/use-editor-runtime";
-import { flushPendingWorkspaceSave } from "../domains/workspace/state/workspace-autosave";
-import { releaseWorkspaceTabLock } from "../domains/workspace/state/workspace-lock";
-import { useWorkspaceStore } from "../domains/workspace/state/workspace-store";
-import {
-  useEditorPlayback,
-  useEditorProjectId,
-  useEditorResize,
-  useEditorTab,
-  useEditorUiState,
-  useShortcuts,
-  useTimelineState,
-  useWorkspaceRemotionSync,
-} from "../hooks";
-import { ErrorBoundary } from "../shared/components/error-boundary";
-import { PanelErrorBoundary } from "../shared/components/panel-error-boundary";
-import { ShortcutsModal } from "../shared/components/shortcuts-modal";
-import { EditorChat } from "../domains/panels/components/editor-chat";
+import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
+import { ErrorBoundary } from "../../../shared/components/error-boundary";
+import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
+import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
+import { EditorChat } from "../../panels/components/editor-chat";
+import { InspectorPanel } from "../../panels/components/inspector-panel";
+import { PanelErrors } from "../../panels/components/panel-errors";
+import { PanelMedia } from "../../panels/components/panel-media";
+import { PanelText } from "../../panels/components/panel-text";
+import { SettingsPanel } from "../../panels/components/settings-panel";
+import { PanelHeader } from "../../panels/primitives/panel-primitives";
+import { PreviewPlayer } from "../../preview/components/preview-player";
+import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
+import { useEditorProjectId } from "../../project/hooks/use-editor-project";
+import { toEditorProjectId } from "../../project/utils/project-id";
+import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
+import { Timeline } from "../../timeline/components/timeline";
+import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { PanelFiles } from "../../workspace/components/panel-files";
+import { PanelPackages } from "../../workspace/components/panel-packages";
+import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
+import { useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
+import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
+import { releaseWorkspaceTabLock } from "../../workspace/state/workspace-lock";
+import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+import { useEditorResize } from "../hooks/use-editor-resize";
+import { useEditorTab } from "../hooks/use-editor-tab";
+import { useEditorUiState } from "../hooks/use-editor-ui-state";
+import { useShortcuts } from "../hooks/use-shortcuts";
 import { EditorHeader } from "./header";
-import { InspectorPanel } from "../domains/panels/components/inspector-panel";
-import { PanelErrors } from "../domains/panels/components/panel-errors";
-import { PanelMedia } from "../domains/panels/components/panel-media";
-import { PanelHeader } from "../domains/panels/primitives/panel-primitives";
-import { PanelText } from "../domains/panels/components/panel-text";
-import { SettingsPanel } from "../domains/panels/components/settings-panel";
 import { EditorSidebar } from "./sidebar";
 import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
 import { StatusBar } from "./status-bar";
 
 const CodeEditor = dynamic(
-  () => import("../domains/workspace/components/code-editor").then(m => ({ default: m.CodeEditor })),
+  () => import("../../workspace/components/code-editor").then(m => ({ default: m.CodeEditor })),
   { ssr: false },
 );
 

@@ -1,7 +1,7 @@
 // shared/ — ドメイン非依存の横断ユーティリティ
 export { ErrorBoundary } from "./components/error-boundary";
 export * from "./components/icons";
-export { LoadingSkeleton } from "./components/loading-skeleton";
+export { EditorLoadingSkeleton, LoadingSpinner, Skeleton } from "./components/loading-skeleton";
 export { MediaThumbnail } from "./components/media-thumbnail";
 export { PanelErrorBoundary } from "./components/panel-error-boundary";
 export { ShortcutsModal } from "./components/shortcuts-modal";

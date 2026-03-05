@@ -4,7 +4,7 @@ import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
-} from "./use-timeline-state";
+} from "./timeline-history";
 
 function makeClip(id: string, start: number, duration = 2): TimelineClip {
   return {

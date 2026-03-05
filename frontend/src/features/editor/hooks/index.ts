@@ -21,6 +21,13 @@ export { useTimelineKeyboard } from "./use-timeline-keyboard";
 export { useTimelineSelection } from "./use-timeline-selection";
 export { useTimelineSnap } from "./use-timeline-snap";
 export type { SnapConfig } from "./use-timeline-snap";
+export {
+  applyRedoTimelineClipsDiff,
+  applyUndoTimelineClipsDiff,
+  buildTimelineClipsDiff,
+} from "./timeline-history";
+export type { TimelineClipsDiff } from "./timeline-history";
+export { countBlobObjectUrls, useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 export { useTimelineState } from "./use-timeline-state";
 export type { UseTimelineStateOptions, UseTimelineStateResult } from "./use-timeline-state";
 export { useScrollPosition, useVirtualizedClips } from "./use-virtualized-clips";

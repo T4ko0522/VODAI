@@ -110,7 +110,8 @@ features/editor/
 │   │   │   └── panel-packages.tsx               #   パッケージ管理
 │   │   ├── hooks/
 │   │   │   ├── use-editor-runtime.ts            #   ビルド実行 + Component 取得
-│   │   │   └── use-workspace-remotion-sync.ts   #   コード → タイムライン同期
+│   │   │   ├── use-workspace-remotion-sync.ts   #   コード → タイムライン同期
+│   │   │   └── use-workspace-read.ts            #   read-only facade (新規作成)
 │   │   ├── state/
 │   │   │   ├── workspace-store.ts               #   Zustand ストア (CRUD + hydration)
 │   │   │   ├── workspace-lock.ts                #   マルチタブ排他制御
@@ -371,7 +372,137 @@ features/editor/
 
 ---
 
-## 6. index.ts (barrel export) 方針
+## 6. ドメイン境界ルール
+
+### 全ドメイン共通ルール
+
+| # | ルール |
+|---|--------|
+| 1 | 他ドメインへの参照は **barrel export (`index.ts`) 経由のみ**。内部パスへの直接 import は禁止 |
+| 2 | `types.ts` / `constants.ts` / `shared/` は全ドメインから参照可 |
+| 3 | ドメインの `index.ts` は「公開 API」を定義する。内部実装の漏出を防ぐゲート |
+
+### ドメイン別ルール
+
+#### timeline/
+
+| 許可 | 禁止 |
+|------|------|
+| `shared/`, `types.ts`, `constants.ts` を参照 | 他ドメインへの依存なし（完全自己完結） |
+| 自ドメイン内は直接パスで import | — |
+
+#### workspace/
+
+| 許可 | 禁止 |
+|------|------|
+| `shared/`, `types.ts`, `constants.ts` を参照 | `timeline/`, `panels/` への依存 |
+| `preview/` の barrel export を参照（パーサー連携） | — |
+
+workspace/ は **read-only facade** を外部ドメイン向けに提供する:
+
+```ts
+// workspace/hooks/use-workspace-read.ts (新規)
+//
+// workspace-store の読み取り専用サブセットを公開する hook。
+// panels/ など外部ドメインはこの hook のみ import 可能。
+// mutation 関数は一切 export しない。
+
+export function useWorkspaceRead() {
+  const files = useWorkspaceStore((s) => s.files);
+  const directories = useWorkspaceStore((s) => s.directories);
+  const activeFilePath = useWorkspaceStore((s) => s.activeFilePath);
+  const hydrationState = useWorkspaceStore((s) => s.hydrationState);
+  const getFile = useWorkspaceStore((s) => s.getFile);
+  const getFilesByDirectory = useWorkspaceStore((s) => s.getFilesByDirectory);
+  return { files, directories, activeFilePath, hydrationState, getFile, getFilesByDirectory };
+}
+```
+
+#### preview/
+
+| 許可 | 禁止 |
+|------|------|
+| `shared/`, `types.ts`, `constants.ts` を参照 | `workspace/`, `panels/`, `layout/` への依存 |
+| `timeline/` の barrel export を参照（時間変換） | — |
+
+#### panels/ — **consumer ドメイン（read-only + callback）**
+
+panels/ は他ドメインのデータを**表示**する責務を持つ。**書き込みは callback 経由でのみ行う。**
+
+| 許可 | 禁止 |
+|------|------|
+| `shared/`, `types.ts`, `constants.ts` を参照 | `useWorkspaceStore` の直接 import |
+| `workspace/` の **`useWorkspaceRead` のみ** import 可 | workspace store の mutation 呼び出し |
+| `layout/` から渡される **callback props** で mutation を実行 | 他ドメインの state/ 直接参照 |
+
+**panels/ の import 許可リスト（workspace から）**:
+
+```ts
+// OK — read-only facade のみ
+import { useWorkspaceRead } from "../../workspace";
+
+// NG — store 直接参照は禁止
+import { useWorkspaceStore } from "../../workspace";
+```
+
+**mutation は callback で受け取る**:
+
+```tsx
+// panels/components/panel-media.tsx
+type Props = {
+  media: MediaItem[];
+  onAddToTimeline: (item: MediaItem) => void;
+  onImportToWorkspace: (file: File) => void;   // workspace 書き込みは layout 経由
+  onRemoveMedia: (id: string) => void;
+};
+```
+
+**リファクタリングが必要なパネル**:
+
+| パネル | 現状の workspace 直接 mutation | callback 化の内容 |
+|--------|-------------------------------|------------------|
+| `panel-media.tsx` | `createBinaryFile()` でメディアを workspace に配置 | `onImportToWorkspace` callback を layout/ から渡す |
+| `panel-text.tsx` | `createBinaryFile()` / `createFile()` でフォントを配置 | `onImportFont` callback を layout/ から渡す |
+
+#### layout/ — **orchestrator ドメイン**
+
+| 許可 | 禁止 |
+|------|------|
+| 全ドメインの barrel export を参照 | ドメインの内部パスへの直接参照 |
+| workspace store の mutation を呼び出し、panels/ に callback として渡す | — |
+
+layout/ は全ドメインを束ねるオーケストレーターとして、以下の責務を持つ:
+
+1. 各ドメインの hook を呼び出し、状態を取得
+2. ドメイン間のデータフローを callback として接続
+3. panels/ に mutation callback を props として注入
+
+```tsx
+// layout/components/editor.tsx — callback 接続の例
+const { createBinaryFile } = useWorkspaceStore();
+
+const handleImportToWorkspace = useCallback((file: File) => {
+  // workspace mutation はここで実行
+  createBinaryFile(`public/media/${file.name}`, dataUrl, file.type);
+}, [createBinaryFile]);
+
+<PanelMedia
+  media={media}
+  onImportToWorkspace={handleImportToWorkspace}
+  ...
+/>
+```
+
+#### project/
+
+| 許可 | 禁止 |
+|------|------|
+| `shared/`, `types.ts`, `constants.ts` を参照 | 他ドメインへの依存なし |
+
+---
+
+## 7. index.ts (barrel export) 方針
+
 
 各ドメインは `index.ts` で公開 API を定義する。
 
@@ -389,7 +520,11 @@ export { pixelToTime, timeToPixel } from "./utils/timeline-scale";
 
 ```ts
 // domains/workspace/index.ts — 例
+//
+// useWorkspaceStore は layout/ のみが import する想定。
+// panels/ など他ドメインは useWorkspaceRead のみ使用可。
 export { useWorkspaceStore } from "./state/workspace-store";
+export { useWorkspaceRead } from "./hooks/use-workspace-read";  // read-only facade
 export { flushPendingWorkspaceSave } from "./state/workspace-autosave";
 export { releaseWorkspaceTabLock } from "./state/workspace-lock";
 export { useEditorRuntime } from "./hooks/use-editor-runtime";
@@ -418,11 +553,38 @@ import { timeToFrame } from "../utils/time";
 
 ---
 
-## 7. 実行手順
+## 8. 実行手順
+
+### Quality Gate（全 Phase 共通）
+
+各 Phase の完了条件として、以下の 3 ステップを**必ず順に通過**させる。
+1 つでも失敗した場合、ステージしない。コミットは全 Phase 完了後にユーザーが行う。
+
+```bash
+# 1. Lint — コード品質チェック
+pnpm lint
+
+# 2. Test — ユニットテスト全件
+pnpm vitest run
+
+# 3. Build — 本番ビルド成功
+pnpm build
+```
+
+| ステップ | 検出対象 | 失敗時の対応 |
+|----------|----------|-------------|
+| **lint** | import 順序違反、未使用変数、ESLint ルール違反 | 自動修正 (`pnpm lint --fix`) → 手動修正 → 再実行 |
+| **test** | import パス切れ、ロジック破壊、型不整合 | import パス修正 → テスト修正 → 再実行 |
+| **build** | dynamic import 解決不能、barrel export 不備、SSR 互換性 | パス修正 → re-export 追加 → 再実行 |
+
+> **Phase 内で lint/test/build が通らない変更をステージしてはならない。**
+> 中間状態でも 3 ゲート全通過が前提。コミットタイミングはユーザーが決定する。
+
+---
 
 ### Phase 0: 準備
 
-1. 現在のテストが全て PASS することを確認（ベースライン）
+1. ベースライン確認: `pnpm lint && pnpm vitest run && pnpm build`
 2. `refactor/editor-restructure` ブランチを切る
 
 ### Phase 1: ディレクトリ骨格 + shared/ 移動
@@ -440,50 +602,59 @@ mkdir: app/, domains/timeline/{components,hooks,state,utils,__tests__},
 ```
 
 移動: `shared/` の 9 ファイル
-検証: `tsc --noEmit` + `vitest run`
-コミット
+**Gate**: lint → test → build
+`git add` でステージ（コミットはしない）
 
 ### Phase 2: domains/project/ 移動
 
 移動: 3 ファイル（依存が最も少ない）
-検証 → コミット
+**Gate**: lint → test → build → `git add` でステージ
 
 ### Phase 3: domains/timeline/ 移動
 
 移動: 20 ファイル（内部完結度が高い）
-検証 → コミット
+**Gate**: lint → test → build → `git add` でステージ
 
 ### Phase 4: domains/preview/ 移動
 
 移動: 5 ファイル（timeline に依存するが限定的）
-検証 → コミット
+**Gate**: lint → test → build → `git add` でステージ
 
-### Phase 5: domains/workspace/ 移動
+### Phase 5: domains/workspace/ 移動 + read-only facade 作成
 
 移動: 23 ファイル（state + services + workers を一括）
+新規作成: `workspace/hooks/use-workspace-read.ts`（read-only facade）
+workspace/index.ts から `useWorkspaceRead` を export に追加
 注意: `workspace-build-worker.ts` の `new Worker()` パス更新
-検証 → コミット
+**Gate**: lint → test → build → `git add` でステージ
 
-### Phase 6: domains/panels/ 移動
+### Phase 6: domains/panels/ 移動 + callback 化
 
 移動: 7 ファイル（timeline/workspace の移動が完了している前提）
-検証 → コミット
+リファクタリング:
+  - `panel-media.tsx`: `useWorkspaceStore().createBinaryFile()` → `onImportToWorkspace` callback props 化
+  - `panel-text.tsx`: `useWorkspaceStore().createBinaryFile()`/`createFile()` → `onImportFont` callback props 化
+  - `layout/components/editor.tsx`: 上記 callback を workspace store から取得し panels に注入
+  - `useWorkspaceStore` の直接 import を `useWorkspaceRead` に置換
+**Gate**: lint → test → build → `git add` でステージ
 
 ### Phase 7: domains/layout/ + app/ 移動
 
 移動: 10 + 1 ファイル（全ドメインを import するため最後）
 注意: `next/dynamic` の import パス更新
-検証 → コミット
+**Gate**: lint → test → build → `git add` でステージ
 
 ### Phase 8: クリーンアップ
 
 1. 旧ディレクトリ削除: `components/`, `hooks/`, `stores/`, `utils/`, `remotion/`, `context/`, `data/`, `workers/`
 2. 旧 barrel export 削除: `hooks/index.ts`, `utils/index.ts`, `context/index.ts`
-3. 最終検証: `tsc --noEmit` + `vitest run` + `pnpm build` + ブラウザ動作確認
+3. **Gate**: lint → test → build
+4. `git add` でステージ（コミットはしない）
+5. ブラウザ動作確認 — エディタの基本操作が動くこと（手動）
 
 ---
 
-## 8. import パス更新の戦略
+## 9. import パス更新の戦略
 
 ### 影響範囲
 
@@ -507,20 +678,21 @@ mkdir: app/, domains/timeline/{components,hooks,state,utils,__tests__},
 
 ---
 
-## 9. リスクと対策
+## 10. リスクと対策
 
 | リスク | 対策 |
 |--------|------|
-| import パスの更新漏れ | 各 Phase で `tsc --noEmit` を必ず実行。型エラーで即検知 |
+| import パスの更新漏れ | Quality Gate (lint → test → build) で即検知。全 Phase で必須 |
+| lint ルール違反の混入 | `pnpm lint` を build 前に実行。ESLint が import 順序・未使用変数を検出 |
 | 循環依存の発生 | ドメイン間は barrel export 経由。`types.ts` / `constants.ts` はルートに残す |
-| dynamic import パスの見落とし | `next/dynamic`, `new Worker()` のパスを Phase 5, 7 で個別確認 |
-| テストの import パス | テストファイルも同一 Phase で移動し、同一コミットで修正 |
-| 大量コミットによるレビュー困難 | Phase 単位でコミット。各コミットはファイル移動 + import 修正のみ |
+| dynamic import パスの見落とし | `pnpm build` で Next.js がバンドル解決を検証。Phase 5, 7 で個別確認 |
+| テストの import パス | テストファイルも同一 Phase で移動し、`pnpm vitest run` で即検証 |
+| 差分の肥大化 | Phase 単位でステージ。各ステージは Gate 通過済み |
 | git blame の断絶 | `git mv` を使い、`git log --follow` で追跡可能に保つ |
 
 ---
 
-## 10. Before / After 比較
+## 11. Before / After 比較
 
 ### 「タイムラインにバグがある」場合
 
@@ -546,7 +718,7 @@ mkdir: app/, domains/timeline/{components,hooks,state,utils,__tests__},
 
 ---
 
-## 11. 将来の拡張性
+## 12. 将来の拡張性
 
 この構造であれば以下の拡張が自然に行える:
 
@@ -560,7 +732,7 @@ mkdir: app/, domains/timeline/{components,hooks,state,utils,__tests__},
 
 ---
 
-## 12. 移動ファイル数サマリ
+## 13. 移動ファイル数サマリ
 
 | ドメイン/領域 | ソース | テスト | 計 | Phase |
 |--------------|--------|--------|-----|-------|

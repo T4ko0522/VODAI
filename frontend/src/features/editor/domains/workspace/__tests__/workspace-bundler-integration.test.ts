@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { WorkspaceFile } from "../stores/workspace-store";
+import type { WorkspaceFile } from "../state/workspace-store";
 
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +10,7 @@ import {
   getWorkspaceBuildCacheStatsForTest,
   resetWorkspaceBuildCacheForTest,
   stripTailwindDirectives,
-} from "./workspace-bundler";
+} from "../services/workspace-bundler";
 
 // ---------------------------------------------------------------------------
 // Helpers

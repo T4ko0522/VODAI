@@ -1,20 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPendingWorkspaceSave } from "./workspace-autosave";
-import { releaseWorkspaceTabLock } from "./workspace-lock";
-import { useWorkspaceStore } from "./workspace-store";
+import { flushPendingWorkspaceSave } from "../state/workspace-autosave";
+import { releaseWorkspaceTabLock } from "../state/workspace-lock";
+import { useWorkspaceStore } from "../state/workspace-store";
 
 const { saveWorkspaceMock } = vi.hoisted(() => ({
   saveWorkspaceMock: vi.fn(async () => {}),
 }));
 
-vi.mock("../utils/workspace-persistence", () => ({
+vi.mock("../services/workspace-persistence", () => ({
   clearWorkspace: vi.fn(async () => {}),
   loadWorkspace: vi.fn(async () => null),
   saveWorkspace: saveWorkspaceMock,
 }));
 
-vi.mock("../utils/workspace-api", () => ({
+vi.mock("../services/workspace-api", () => ({
   loadWorkspaceFromApi: vi.fn(async () => null),
   saveWorkspaceToApi: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
 }));

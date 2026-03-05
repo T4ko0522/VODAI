@@ -7,7 +7,7 @@ import {
   __setModuleImporterForTests,
   __setRetrySleepForTests,
   installDependencies,
-} from "./cdn-module-loader";
+} from "../services/cdn-module-loader";
 
 afterEach(() => {
   __resetCdnModuleLoaderForTests();

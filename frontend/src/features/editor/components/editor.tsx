@@ -24,20 +24,20 @@ import {
   useTimelineState,
   useWorkspaceRemotionSync,
 } from "../hooks";
-import { useEditorRuntime } from "../hooks/use-editor-runtime";
+import { useEditorRuntime } from "../domains/workspace/hooks/use-editor-runtime";
 import { ErrorBoundary } from "../shared/components/error-boundary";
 import { PanelErrorBoundary } from "../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../shared/components/shortcuts-modal";
-import { flushPendingWorkspaceSave } from "../stores/workspace-autosave";
-import { releaseWorkspaceTabLock } from "../stores/workspace-lock";
-import { useWorkspaceStore } from "../stores/workspace-store";
+import { flushPendingWorkspaceSave } from "../domains/workspace/state/workspace-autosave";
+import { releaseWorkspaceTabLock } from "../domains/workspace/state/workspace-lock";
+import { useWorkspaceStore } from "../domains/workspace/state/workspace-store";
 import { EditorChat } from "./editor-chat";
 import { EditorHeader } from "./header";
 import { InspectorPanel } from "./inspector-panel";
 import { PanelErrors } from "./panel-errors";
-import { PanelFiles } from "./panel-files";
+import { PanelFiles } from "../domains/workspace/components/panel-files";
 import { PanelMedia } from "./panel-media";
-import { PanelPackages } from "./panel-packages";
+import { PanelPackages } from "../domains/workspace/components/panel-packages";
 import { PanelHeader } from "./panel-primitives";
 import { PanelText } from "./panel-text";
 import { SettingsPanel } from "./settings-panel";
@@ -46,7 +46,7 @@ import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
 import { StatusBar } from "./status-bar";
 
 const CodeEditor = dynamic(
-  () => import("./code-editor").then(m => ({ default: m.CodeEditor })),
+  () => import("../domains/workspace/components/code-editor").then(m => ({ default: m.CodeEditor })),
   { ssr: false },
 );
 

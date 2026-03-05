@@ -2,7 +2,7 @@
 // CDN Module Loader — esm.sh から外部パッケージを動的ロード
 // ---------------------------------------------------------------------------
 
-import { logEditorEvent, toErrorMessage } from "../shared/utils/editor-logger";
+import { logEditorEvent, toErrorMessage } from "../../../shared/utils/editor-logger";
 import { ALLOWED_PACKAGE_MAP } from "./allowed-packages";
 
 /** 組み込みモジュール（CDN フェッチ不要） */

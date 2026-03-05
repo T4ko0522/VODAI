@@ -1,9 +1,9 @@
-import type { WorkspaceFile } from "../stores/workspace-store";
+import type { WorkspaceFile } from "../state/workspace-store";
 
 import * as idbMock from "idb-keyval";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearWorkspace, loadWorkspace, saveWorkspace } from "./workspace-persistence";
+import { clearWorkspace, loadWorkspace, saveWorkspace } from "../services/workspace-persistence";
 
 vi.mock("idb-keyval", () => {
   const store = new Map<string, unknown>();

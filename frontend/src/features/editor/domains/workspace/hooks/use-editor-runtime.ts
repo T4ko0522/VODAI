@@ -1,12 +1,12 @@
 "use client";
 
 import type * as React from "react";
-import type { WorkspaceFile } from "../stores/workspace-store";
-import type { CollectedStyle, TailwindConfig } from "../utils/workspace-bundler";
+import type { WorkspaceFile } from "../state/workspace-store";
+import type { CollectedStyle, TailwindConfig } from "../services/workspace-bundler";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { installDependencies } from "../utils/cdn-module-loader";
-import { buildWorkspace } from "../utils/workspace-bundler";
+import { installDependencies } from "../services/cdn-module-loader";
+import { buildWorkspace } from "../services/workspace-bundler";
 
 export type CdnFetchError = {
   name: string

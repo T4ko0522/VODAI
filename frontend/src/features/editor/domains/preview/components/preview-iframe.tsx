@@ -1,6 +1,6 @@
 "use client";
 
-import type { CollectedStyle, TailwindConfig } from "../../../utils/workspace-bundler";
+import type { CollectedStyle, TailwindConfig } from "../../workspace/services/workspace-bundler";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";

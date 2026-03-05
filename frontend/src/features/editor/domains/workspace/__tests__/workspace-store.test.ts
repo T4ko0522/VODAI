@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useWorkspaceStore } from "./workspace-store";
+import { useWorkspaceStore } from "../state/workspace-store";
 
-vi.mock("../utils/workspace-api", () => ({
+vi.mock("../services/workspace-api", () => ({
   loadWorkspaceFromApi: vi.fn(async () => null),
   saveWorkspaceToApi: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
 }));

@@ -7,7 +7,7 @@ import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../shared/components/icons";
 import { MediaThumbnail } from "../shared/components/media-thumbnail";
-import { useWorkspaceStore } from "../stores/workspace-store";
+import { useWorkspaceStore } from "../domains/workspace/state/workspace-store";
 
 type PanelMediaProps = {
   media: MediaItem[]

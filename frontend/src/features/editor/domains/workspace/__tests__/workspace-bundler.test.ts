@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collectThemeBlocks, stripTailwindDirectives } from "./workspace-bundler";
+import { collectThemeBlocks, stripTailwindDirectives } from "../services/workspace-bundler";
 
 describe("collectThemeBlocks", () => {
   it("@theme ブロックを抽出する", () => {

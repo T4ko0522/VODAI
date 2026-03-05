@@ -1,11 +1,11 @@
 "use client";
 
 import type * as React from "react";
-import type { WorkspaceFile } from "../stores/workspace-store";
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { WorkspaceFile } from "../state/workspace-store";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 
 import { useEffect, useRef } from "react";
-import { parseRemotionCodeToTimeline } from "../utils";
+import { parseRemotionCodeToTimeline } from "../../../utils";
 
 type UseWorkspaceRemotionSyncParams = {
   activeFilePath: string | null

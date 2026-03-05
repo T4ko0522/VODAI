@@ -1,22 +1,22 @@
 "use client";
 
-import type { AllowedPackage, PackageCategory } from "../utils/allowed-packages";
+import type { AllowedPackage, PackageCategory } from "../services/allowed-packages";
 
 import { Download, Loader2 } from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
-import { useWorkspaceStore } from "../stores/workspace-store";
+import { useWorkspaceStore } from "../state/workspace-store";
 import {
   ALLOWED_PACKAGE_MAP,
   ALLOWED_PACKAGES,
   CATEGORY_LABELS,
-} from "../utils/allowed-packages";
+} from "../services/allowed-packages";
 import {
   PanelContainer,
   PanelContent,
   PanelHeader,
   PanelSection,
   Toggle,
-} from "./panel-primitives";
+} from "../../../components/panel-primitives";
 
 // ---------------------------------------------------------------------------
 // Helpers

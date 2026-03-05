@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimelineClip, Track } from "../types";
+import type { TimelineClip, Track } from "../../../types";
 import {
   ChevronRight,
   Download,
@@ -30,8 +30,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useWorkspaceStore } from "../stores/workspace-store";
-import { PanelHeader } from "./panel-primitives";
+import { useWorkspaceStore } from "../state/workspace-store";
+import { PanelHeader } from "../../../components/panel-primitives";
 
 type PanelFilesProps = {
   tracks: Track[]

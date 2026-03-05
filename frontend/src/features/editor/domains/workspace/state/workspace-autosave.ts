@@ -2,7 +2,7 @@
 // Auto-save subscription (debounced) + browser lifecycle events
 // ---------------------------------------------------------------------------
 import type { WorkspaceFile } from "./workspace-store";
-import { saveWorkspace } from "../utils/workspace-persistence";
+import { saveWorkspace } from "../services/workspace-persistence";
 import {
   getCurrentLockProjectId,
   lockStorageKey,

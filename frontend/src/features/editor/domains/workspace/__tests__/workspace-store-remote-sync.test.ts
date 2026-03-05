@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { RemoteWorkspacePayload } from "../utils/workspace-api";
+import type { RemoteWorkspacePayload } from "../services/workspace-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { releaseWorkspaceTabLock } from "./workspace-lock";
-import { useWorkspaceStore } from "./workspace-store";
+import { releaseWorkspaceTabLock } from "../state/workspace-lock";
+import { useWorkspaceStore } from "../state/workspace-store";
 
 const {
   loadWorkspaceFromApiMock,
@@ -16,12 +16,12 @@ const {
   saveWorkspaceMock: vi.fn(async () => {}),
 }));
 
-vi.mock("../utils/workspace-api", () => ({
+vi.mock("../services/workspace-api", () => ({
   loadWorkspaceFromApi: loadWorkspaceFromApiMock,
   saveWorkspaceToApi: saveWorkspaceToApiMock,
 }));
 
-vi.mock("../utils/workspace-persistence", () => ({
+vi.mock("../services/workspace-persistence", () => ({
   clearWorkspace: vi.fn(async () => {}),
   loadWorkspace: loadWorkspaceMock,
   saveWorkspace: saveWorkspaceMock,

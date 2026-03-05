@@ -2,13 +2,13 @@
 
 import type { Monaco } from "@monaco-editor/react";
 // dynamic import されるので、ここで直接 @monaco-editor/react を使ってよい
-import type { WorkspaceFile } from "../stores/workspace-store";
+import type { WorkspaceFile } from "../state/workspace-store";
 
 import Editor from "@monaco-editor/react";
 import { Image, Lock, Music, Type, Video } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 
-import { useWorkspaceStore } from "../stores/workspace-store";
+import { useWorkspaceStore } from "../state/workspace-store";
 
 let monacoTypesInitialized = false;
 

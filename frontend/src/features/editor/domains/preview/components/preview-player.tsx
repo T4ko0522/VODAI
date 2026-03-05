@@ -3,7 +3,7 @@
 import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
-import type { CollectedStyle, TailwindConfig } from "../../../utils/workspace-bundler";
+import type { CollectedStyle, TailwindConfig } from "../../workspace/services/workspace-bundler";
 import { Player } from "@remotion/player";
 import { memo, useEffect, useMemo, useRef } from "react";
 import {

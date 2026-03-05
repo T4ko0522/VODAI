@@ -1,4 +1,4 @@
-import type { WorkspaceFile } from "../stores/workspace-store";
+import type { WorkspaceFile } from "../state/workspace-store";
 
 import * as RemotionCaptions from "@remotion/captions";
 import * as RemotionGoogleFonts from "@remotion/google-fonts";
@@ -13,7 +13,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import * as Remotion from "remotion";
 import { transform } from "sucrase";
 
-import { logEditorEvent } from "../shared/utils/editor-logger";
+import { logEditorEvent } from "../../../shared/utils/editor-logger";
 import { getInstalledModules } from "./cdn-module-loader";
 
 // ---------------------------------------------------------------------------

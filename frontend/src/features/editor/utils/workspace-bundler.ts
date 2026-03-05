@@ -14,7 +14,7 @@ import * as Remotion from "remotion";
 import { transform } from "sucrase";
 
 import { getInstalledModules } from "./cdn-module-loader";
-import { logEditorEvent } from "./editor-logger";
+import { logEditorEvent } from "../shared/utils/editor-logger";
 
 // ---------------------------------------------------------------------------
 // Types

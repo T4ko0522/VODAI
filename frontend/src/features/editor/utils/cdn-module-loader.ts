@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import { ALLOWED_PACKAGE_MAP } from "./allowed-packages";
-import { logEditorEvent, toErrorMessage } from "./editor-logger";
+import { logEditorEvent, toErrorMessage } from "../shared/utils/editor-logger";
 
 /** 組み込みモジュール（CDN フェッチ不要） */
 const BUILTIN_PACKAGES = new Set([

@@ -1,5 +1,5 @@
 import type { WorkspaceFile } from "../stores/workspace-store";
-import { logEditorEvent, toErrorMessage } from "./editor-logger";
+import { logEditorEvent, toErrorMessage } from "../shared/utils/editor-logger";
 
 type ApiWorkspaceFile = {
   path: string

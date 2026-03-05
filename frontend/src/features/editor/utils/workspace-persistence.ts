@@ -1,7 +1,7 @@
 import type { WorkspaceFile } from "../stores/workspace-store";
 
 import { del, get, set } from "idb-keyval";
-import { logEditorEvent, toErrorMessage } from "./editor-logger";
+import { logEditorEvent, toErrorMessage } from "../shared/utils/editor-logger";
 import { toWorkspacePersistenceProjectId } from "./project-id";
 
 const SCHEMA_VERSION = 1;

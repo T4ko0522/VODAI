@@ -12,8 +12,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { MainComposition } from "../compositions/main-composition";
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
+import { MainComposition } from "../compositions/main-composition";
 import { PreviewIFrame } from "./preview-iframe";
 
 export type PreviewPlayerProps = {

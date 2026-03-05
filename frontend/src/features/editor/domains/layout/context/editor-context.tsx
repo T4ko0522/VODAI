@@ -4,7 +4,7 @@
 import type * as React from "react";
 
 import type { ReactNode } from "react";
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { createContext, useContext, useMemo } from "react";
 
 // Types for the context

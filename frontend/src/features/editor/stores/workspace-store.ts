@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { isScratchProjectId } from "../utils/project-id";
+import { isScratchProjectId } from "../domains/project/utils/project-id";
 import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../utils/workspace-api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "../utils/workspace-persistence";
 import { bindMultiTabConflictSetter, switchWorkspaceLock } from "./workspace-lock";

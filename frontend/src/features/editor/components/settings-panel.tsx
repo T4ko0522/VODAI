@@ -7,7 +7,7 @@ import {
   useEditorProjectTitle,
   useRenameEditorProject,
 } from "../hooks/use-editor-project";
-import { SettingsIcon } from "./icons";
+import { SettingsIcon } from "../shared/components/icons";
 import {
   PanelContainer,
   PanelContent,

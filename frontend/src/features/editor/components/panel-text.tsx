@@ -5,7 +5,7 @@ import type { TextOverlayStyle } from "../types";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceStore } from "../stores/workspace-store";
-import { PlusIcon } from "./icons";
+import { PlusIcon } from "../shared/components/icons";
 
 export type TextPreset = {
   id: string

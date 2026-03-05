@@ -3,7 +3,7 @@
 import type { MediaItem, TimelineClip, Track } from "../types";
 import { Copy, RotateCcw, Scissors, Trash2, Zap } from "lucide-react";
 import { memo, useCallback, useState } from "react";
-import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "./icons";
+import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../shared/components/icons";
 import {
   ActionButton,
   InfoCard,

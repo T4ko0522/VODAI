@@ -4,7 +4,7 @@ import type * as React from "react";
 
 import type { Track } from "../types";
 import { memo, useCallback, useState } from "react";
-import { GripVerticalIcon, LockIcon, MuteIcon, PlusIcon, UnlockIcon, VolumeIcon } from "./icons";
+import { GripVerticalIcon, LockIcon, MuteIcon, PlusIcon, UnlockIcon, VolumeIcon } from "../shared/components/icons";
 
 type TimelineTrackHeadersProps = {
   tracks: Track[]

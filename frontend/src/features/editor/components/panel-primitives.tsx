@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import { memo, useState } from "react";
-import { ChevronDownIcon, ChevronRightIcon, PanelLeftClose } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, PanelLeftClose } from "../shared/components/icons";
 
 /**
  * Shared Panel Header Component.

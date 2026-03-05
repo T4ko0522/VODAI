@@ -7,7 +7,7 @@ import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
-import { FilmIcon } from "./icons";
+import { FilmIcon } from "../shared/components/icons";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineContextMenu } from "./timeline-context-menu";
 import { TimelineMarkers } from "./timeline-markers";

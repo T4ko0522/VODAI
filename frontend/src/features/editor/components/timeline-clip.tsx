@@ -4,7 +4,7 @@ import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../types";
 import Image from "next/image";
 import { memo } from "react";
-import { LockIcon } from "./icons";
+import { LockIcon } from "../shared/components/icons";
 
 type TimelineClipItemProps = {
   clip: TimelineClip

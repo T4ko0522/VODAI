@@ -6,8 +6,8 @@ import { Frown, ImagePlus } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceStore } from "../stores/workspace-store";
-import { PlusIcon, TrashIcon } from "./icons";
-import { MediaThumbnail } from "./media-thumbnail";
+import { PlusIcon, TrashIcon } from "../shared/components/icons";
+import { MediaThumbnail } from "../shared/components/media-thumbnail";
 
 type PanelMediaProps = {
   media: MediaItem[]

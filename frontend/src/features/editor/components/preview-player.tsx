@@ -13,7 +13,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { MainComposition } from "../remotion/main-composition";
-import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "./icons";
+import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../shared/components/icons";
 import { PreviewIFrame } from "./preview-iframe";
 
 export type PreviewPlayerProps = {

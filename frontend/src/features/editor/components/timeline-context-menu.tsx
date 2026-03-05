@@ -2,7 +2,7 @@
 
 import type { MediaItem, TimelineClip, Track } from "../types";
 import { memo } from "react";
-import { CopyIcon, DownloadIcon, LayoutIcon, MusicIcon, SplitIcon, TrashIcon } from "./icons";
+import { CopyIcon, DownloadIcon, LayoutIcon, MusicIcon, SplitIcon, TrashIcon } from "../shared/components/icons";
 
 type TimelineContextMenuProps = {
   x: number

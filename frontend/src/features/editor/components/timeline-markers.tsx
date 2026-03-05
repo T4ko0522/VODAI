@@ -2,7 +2,7 @@
 
 import type { Marker } from "../types";
 import { memo, useCallback, useState } from "react";
-import { FlagIcon } from "./icons";
+import { FlagIcon } from "../shared/components/icons";
 
 type TimelineMarkersProps = {
   markers: Marker[]

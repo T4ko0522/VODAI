@@ -27,7 +27,7 @@ import {
   UndoIcon,
   ZoomInIcon,
   ZoomOutIcon,
-} from "./icons";
+} from "../shared/components/icons";
 
 function formatTimecode(seconds: number, frameRate = 30) {
   const mins = Math.floor(seconds / 60);

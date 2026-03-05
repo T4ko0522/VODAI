@@ -1,11 +1,11 @@
 "use client";
 
 import type * as React from "react";
-import type { TextOverlayStyle } from "../types";
+import type { TextOverlayStyle } from "../../../types";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useWorkspaceStore } from "../domains/workspace/state/workspace-store";
-import { PlusIcon } from "../shared/components/icons";
+import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+import { PlusIcon } from "../../../shared/components/icons";
 
 export type TextPreset = {
   id: string

@@ -1,13 +1,13 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem } from "../types";
+import type { MediaItem } from "../../../types";
 import { Frown, ImagePlus } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useWorkspaceStore } from "../domains/workspace/state/workspace-store";
-import { PlusIcon, TrashIcon } from "../shared/components/icons";
-import { MediaThumbnail } from "../shared/components/media-thumbnail";
+import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
+import { MediaThumbnail } from "../../../shared/components/media-thumbnail";
 
 type PanelMediaProps = {
   media: MediaItem[]

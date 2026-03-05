@@ -1,9 +1,9 @@
 "use client";
 
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { Copy, RotateCcw, Scissors, Trash2, Zap } from "lucide-react";
 import { memo, useCallback, useState } from "react";
-import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../shared/components/icons";
+import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import {
   ActionButton,
   InfoCard,
@@ -13,7 +13,7 @@ import {
   PanelDivider,
   PanelHeader,
   PanelSection,
-} from "./panel-primitives";
+} from "../primitives/panel-primitives";
 
 type InspectorPanelProps = {
   onClose: () => void

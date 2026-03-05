@@ -25,7 +25,7 @@ import { flushPendingWorkspaceSave } from "../stores/workspace-autosave";
 import { releaseWorkspaceTabLock } from "../stores/workspace-lock";
 import { useWorkspaceStore } from "../stores/workspace-store";
 import { toEditorProjectId } from "../domains/project/utils/project-id";
-import { AddMarkerDialog } from "./add-marker-dialog";
+import { AddMarkerDialog } from "../domains/timeline/components/add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "../shared/components/error-boundary";
 import { EditorHeader } from "./header";
@@ -43,7 +43,7 @@ import { ShortcutsModal } from "../shared/components/shortcuts-modal";
 import { EditorSidebar } from "./sidebar";
 import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
 import { StatusBar } from "./status-bar";
-import { Timeline } from "./timeline";
+import { Timeline } from "../domains/timeline/components/timeline";
 
 const CodeEditor = dynamic(
   () => import("./code-editor").then(m => ({ default: m.CodeEditor })),

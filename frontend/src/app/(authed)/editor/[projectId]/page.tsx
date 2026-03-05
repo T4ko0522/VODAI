@@ -1,4 +1,4 @@
-import EditorApp from "@/features/editor/app";
+import EditorApp from "@/features/editor/app/editor-screen";
 
 type EditorPageProps = {
   params: Promise<{ projectId: string }>

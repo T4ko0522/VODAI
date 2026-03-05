@@ -1,0 +1,151 @@
+import type { WorkspaceFile } from "../state/workspace-store";
+import { logEditorEvent, toErrorMessage } from "../../../shared/utils/editor-logger";
+
+type ApiWorkspaceFile = {
+  path: string
+  content: string
+  language: string
+  data_url?: string
+  mime_type?: string
+};
+
+type LoadWorkspaceApiResponse = {
+  saved_at: string
+  files: ApiWorkspaceFile[]
+};
+
+type SaveWorkspaceApiResponse = {
+  saved_at: string
+};
+
+export type RemoteWorkspacePayload = {
+  savedAt: string
+  files: ApiWorkspaceFile[]
+};
+
+export async function loadWorkspaceFromApi(projectId: string): Promise<RemoteWorkspacePayload | null> {
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(`/api/v1/projects/${projectId}/workspace/load`, {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (response.status === 404) {
+      logEditorEvent("info", "editor.api.load", {
+        projectId,
+        fileCount: 0,
+        duration: Date.now() - startedAt,
+        error: null,
+      });
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+    const data = (await response.json()) as Partial<LoadWorkspaceApiResponse>;
+    if (!data || typeof data.saved_at !== "string" || !Array.isArray(data.files)) {
+      throw new Error("Workspace load response が不正です");
+    }
+    const files = data.files.filter(file =>
+      !!file
+      && typeof file.path === "string"
+      && typeof file.content === "string"
+      && typeof file.language === "string");
+    logEditorEvent("info", "editor.api.load", {
+      projectId,
+      fileCount: files.length,
+      duration: Date.now() - startedAt,
+      error: null,
+    });
+    return {
+      savedAt: data.saved_at,
+      files,
+    };
+  }
+  catch (error) {
+    logEditorEvent("warn", "editor.api.load", {
+      projectId,
+      fileCount: 0,
+      duration: Date.now() - startedAt,
+      error: toErrorMessage(error),
+    });
+    return null;
+  }
+}
+
+function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspaceFile[] {
+  return Array.from(files.values())
+    .map((file) => {
+      const entry: ApiWorkspaceFile = {
+        path: file.path,
+        content: file.content,
+        language: file.language,
+      };
+      if (file.dataUrl) {
+        entry.data_url = file.dataUrl;
+        entry.mime_type = file.mimeType;
+      }
+      return entry;
+    })
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function saveWorkspaceToApi(
+  projectId: string,
+  files: Map<string, WorkspaceFile>,
+): Promise<{ savedAt: string }> {
+  const startedAt = Date.now();
+  const payloadFiles = serializeWorkspaceFiles(files);
+  if (payloadFiles.length === 0) {
+    throw new Error("保存対象ファイルがありません");
+  }
+
+  const response = await fetch(`/api/v1/projects/${projectId}/workspace/save`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      files: payloadFiles,
+    }),
+  });
+
+  if (!response.ok) {
+    const message = await readErrorMessage(response);
+    logEditorEvent("error", "editor.api.save", {
+      projectId,
+      fileCount: payloadFiles.length,
+      duration: Date.now() - startedAt,
+      error: message,
+    });
+    throw new Error(message);
+  }
+
+  const data = (await response.json()) as Partial<SaveWorkspaceApiResponse>;
+  if (!data || typeof data.saved_at !== "string") {
+    throw new Error("Workspace save response が不正です");
+  }
+
+  logEditorEvent("info", "editor.api.save", {
+    projectId,
+    fileCount: payloadFiles.length,
+    duration: Date.now() - startedAt,
+    error: null,
+  });
+  return { savedAt: data.saved_at };
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  const fallback = `保存に失敗しました (${response.status})`;
+  try {
+    const data = (await response.json()) as { message?: unknown };
+    if (typeof data?.message === "string" && data.message)
+      return data.message;
+    return fallback;
+  }
+  catch {
+    return fallback;
+  }
+}

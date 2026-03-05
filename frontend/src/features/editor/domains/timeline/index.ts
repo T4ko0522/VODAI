@@ -15,5 +15,6 @@ export {
   buildTimelineClipsDiff,
 } from "./state/timeline-history";
 export type { TimelineClipsDiff } from "./state/timeline-history";
-export { frameToTime, timeToFrame } from "./utils/time";
-export { getNextZoom, getPrevZoom, getZoomConfig, pixelToTime, timeToPixel } from "./utils/timeline-scale";
+export { formatTimecode, formatDuration } from "./utils/time";
+export { getNextZoom, getPrevZoom, getZoomConfig } from "./utils/timeline-scale";
+export type { ZoomConfig } from "./utils/timeline-scale";

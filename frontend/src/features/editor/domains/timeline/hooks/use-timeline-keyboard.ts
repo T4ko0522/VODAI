@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimelineClip, Track } from "../types";
+import type { TimelineClip, Track } from "../../../types";
 import { useCallback, useEffect, useRef } from "react";
 
 type UseTimelineKeyboardOptions = {

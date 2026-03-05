@@ -1,6 +1,6 @@
-import type { MediaItem } from "../types";
+import type { MediaItem } from "../../../types";
 import { describe, expect, it } from "vitest";
-import { countBlobObjectUrls } from "./use-blob-url-lifecycle";
+import { countBlobObjectUrls } from "../hooks/use-blob-url-lifecycle";
 
 function createMedia(id: string, url: string): MediaItem {
   return {

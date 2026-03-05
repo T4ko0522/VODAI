@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Diff-based undo/redo pure functions for timeline clips
 // ---------------------------------------------------------------------------
-import type { TimelineClip } from "../types";
+import type { TimelineClip } from "../../../types";
 
 export type TimelineClipsDiff = {
   added: TimelineClip[]

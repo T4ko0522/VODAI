@@ -1,8 +1,8 @@
 "use client";
 
-import type { Marker } from "../types";
+import type { Marker } from "../../../types";
 import { memo, useCallback, useState } from "react";
-import { FlagIcon } from "../shared/components/icons";
+import { FlagIcon } from "../../../shared/components/icons";
 
 type TimelineMarkersProps = {
   markers: Marker[]

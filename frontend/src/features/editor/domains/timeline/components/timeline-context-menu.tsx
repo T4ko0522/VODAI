@@ -1,8 +1,8 @@
 "use client";
 
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { memo } from "react";
-import { CopyIcon, DownloadIcon, LayoutIcon, MusicIcon, SplitIcon, TrashIcon } from "../shared/components/icons";
+import { CopyIcon, DownloadIcon, LayoutIcon, MusicIcon, SplitIcon, TrashIcon } from "../../../shared/components/icons";
 
 type TimelineContextMenuProps = {
   x: number

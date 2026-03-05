@@ -1,6 +1,6 @@
 "use client";
 
-import type { MediaItem } from "../types";
+import type { MediaItem } from "../../../types";
 import { useEffect, useRef } from "react";
 
 export function countBlobObjectUrls(media: MediaItem[]): Map<string, number> {

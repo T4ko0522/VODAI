@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 
-import type { TimelineClip } from "../types";
+import type { TimelineClip } from "../../../types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type VirtualizedClipOptions = {

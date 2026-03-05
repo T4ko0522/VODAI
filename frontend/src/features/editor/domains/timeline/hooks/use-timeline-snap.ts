@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimelineClip } from "../types";
+import type { TimelineClip } from "../../../types";
 import { useCallback, useRef, useState } from "react";
 
 const SNAP_THRESHOLD_PX = 15;

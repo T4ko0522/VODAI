@@ -1,10 +1,10 @@
-import type { TimelineClip } from "../types";
+import type { TimelineClip } from "../../../types";
 import { describe, expect, it } from "vitest";
 import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
-} from "./timeline-history";
+} from "../state/timeline-history";
 
 function makeClip(id: string, start: number, duration = 2): TimelineClip {
   return {

@@ -1,10 +1,10 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 import Image from "next/image";
 import { memo } from "react";
-import { LockIcon } from "../shared/components/icons";
+import { LockIcon } from "../../../shared/components/icons";
 
 type TimelineClipItemProps = {
   clip: TimelineClip

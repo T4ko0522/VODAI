@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 
-import type { TimelineClip, Track } from "../types";
+import type { TimelineClip, Track } from "../../../types";
 import { useCallback, useRef, useState } from "react";
 
 type DragMode = "none" | "move" | "trim-start" | "trim-end";

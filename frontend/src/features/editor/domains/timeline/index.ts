@@ -15,6 +15,6 @@ export {
   buildTimelineClipsDiff,
 } from "./state/timeline-history";
 export type { TimelineClipsDiff } from "./state/timeline-history";
-export { formatTimecode, formatDuration } from "./utils/time";
+export { formatDuration, formatTimecode } from "./utils/time";
 export { getNextZoom, getPrevZoom, getZoomConfig } from "./utils/timeline-scale";
 export type { ZoomConfig } from "./utils/timeline-scale";

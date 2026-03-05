@@ -6,7 +6,7 @@ import {
   EDITOR_PROJECT_TITLE_MAX_LENGTH,
   useEditorProjectTitle,
   useRenameEditorProject,
-} from "../hooks/use-editor-project";
+} from "../domains/project/hooks/use-editor-project";
 import { SettingsIcon } from "../shared/components/icons";
 import {
   PanelContainer,

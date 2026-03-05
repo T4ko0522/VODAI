@@ -20,7 +20,7 @@ import {
   EDITOR_PROJECT_TITLE_MAX_LENGTH,
   useEditorProjectTitle,
   useRenameEditorProject,
-} from "../hooks/use-editor-project";
+} from "../domains/project/hooks/use-editor-project";
 
 function withCacheBuster(url: string | null, updatedAt: string | null): string | null {
   if (!url)

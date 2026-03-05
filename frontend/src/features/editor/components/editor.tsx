@@ -24,7 +24,7 @@ import { useEditorRuntime } from "../hooks/use-editor-runtime";
 import { flushPendingWorkspaceSave } from "../stores/workspace-autosave";
 import { releaseWorkspaceTabLock } from "../stores/workspace-lock";
 import { useWorkspaceStore } from "../stores/workspace-store";
-import { toEditorProjectId } from "../utils/project-id";
+import { toEditorProjectId } from "../domains/project/utils/project-id";
 import { AddMarkerDialog } from "./add-marker-dialog";
 import { EditorChat } from "./editor-chat";
 import { ErrorBoundary } from "../shared/components/error-boundary";

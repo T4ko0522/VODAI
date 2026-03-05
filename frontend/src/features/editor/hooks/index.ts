@@ -1,12 +1,12 @@
 export { useDebouncedCallback, useRafCallback } from "../shared/hooks/use-debounced-callback";
-export { useEditorPlayback } from "./use-editor-playback";
+export { useEditorPlayback } from "../domains/project/hooks/use-editor-playback";
 
 export {
   EDITOR_PROJECT_TITLE_MAX_LENGTH,
   useEditorProjectId,
   useEditorProjectTitle,
   useRenameEditorProject,
-} from "./use-editor-project";
+} from "../domains/project/hooks/use-editor-project";
 export { useEditorResize } from "./use-editor-resize";
 export { useEditorRuntime } from "./use-editor-runtime";
 export { useEditorTab } from "./use-editor-tab";

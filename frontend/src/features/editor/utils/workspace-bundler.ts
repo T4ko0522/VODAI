@@ -13,8 +13,8 @@ import * as jsxRuntime from "react/jsx-runtime";
 import * as Remotion from "remotion";
 import { transform } from "sucrase";
 
-import { getInstalledModules } from "./cdn-module-loader";
 import { logEditorEvent } from "../shared/utils/editor-logger";
+import { getInstalledModules } from "./cdn-module-loader";
 
 // ---------------------------------------------------------------------------
 // Types

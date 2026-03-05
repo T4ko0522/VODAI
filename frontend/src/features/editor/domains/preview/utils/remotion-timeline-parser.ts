@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 
 export type ParsedTimeline = {
   media: MediaItem[]

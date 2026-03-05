@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../types";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { useMemo } from "react";
 import { AbsoluteFill, useVideoConfig } from "remotion";
 import { ClipSequence } from "./clip-sequence";

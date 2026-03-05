@@ -2,8 +2,8 @@
 
 import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../types";
-import type { CollectedStyle, TailwindConfig } from "../utils/workspace-bundler";
+import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { CollectedStyle, TailwindConfig } from "../../../utils/workspace-bundler";
 import { Player } from "@remotion/player";
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
@@ -12,8 +12,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { MainComposition } from "../remotion/main-composition";
-import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../shared/components/icons";
+import { MainComposition } from "../compositions/main-composition";
+import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
 import { PreviewIFrame } from "./preview-iframe";
 
 export type PreviewPlayerProps = {

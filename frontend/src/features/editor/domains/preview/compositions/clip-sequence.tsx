@@ -1,4 +1,4 @@
-import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence } from "remotion";
 
 type ClipSequenceProps = {

@@ -37,7 +37,7 @@ import { PanelMedia } from "./panel-media";
 import { PanelPackages } from "./panel-packages";
 import { PanelHeader } from "./panel-primitives";
 import { PanelText } from "./panel-text";
-import { PreviewPlayer } from "./preview-player";
+import { PreviewPlayer } from "../domains/preview/components/preview-player";
 import { SettingsPanel } from "./settings-panel";
 import { ShortcutsModal } from "../shared/components/shortcuts-modal";
 import { EditorSidebar } from "./sidebar";

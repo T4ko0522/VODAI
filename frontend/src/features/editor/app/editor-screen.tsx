@@ -5,7 +5,7 @@ import { Suspense } from "react";
 // import { useIsMobile } from "@/hooks/use-mobile";
 // import { MobileEditorNotice } from "./components/mobile-editor-notice";
 
-const Editor = dynamic(() => import("./components/editor").then(mod => mod.Editor), { ssr: false });
+const Editor = dynamic(() => import("../domains/layout/components/editor").then(mod => mod.Editor), { ssr: false });
 
 function EditorContent() {
   // const isMobile = useIsMobile();

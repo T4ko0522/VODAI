@@ -10,7 +10,7 @@ import {
   PanelHeader,
   PanelSection,
   Toggle,
-} from "../../../components/panel-primitives";
+} from "../../panels/primitives/panel-primitives";
 import {
   ALLOWED_PACKAGE_MAP,
   ALLOWED_PACKAGES,

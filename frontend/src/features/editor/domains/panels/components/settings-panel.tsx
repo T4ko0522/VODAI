@@ -1,19 +1,19 @@
 "use client";
 
 import { memo, useCallback, useState } from "react";
-import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../constants";
+import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
 import {
   EDITOR_PROJECT_TITLE_MAX_LENGTH,
   useEditorProjectTitle,
   useRenameEditorProject,
-} from "../domains/project/hooks/use-editor-project";
-import { SettingsIcon } from "../shared/components/icons";
+} from "../../project/hooks/use-editor-project";
+import { SettingsIcon } from "../../../shared/components/icons";
 import {
   PanelContainer,
   PanelContent,
   PanelSectionBordered,
   Select,
-} from "./panel-primitives";
+} from "../primitives/panel-primitives";
 
 type ProjectSettings = {
   projectName: string

@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { ChatMessage } from "../components/editor-chat";
+import type { ChatMessage } from "../domains/panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 import type { Marker } from "../types";
 

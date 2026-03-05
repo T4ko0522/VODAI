@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { PanelHeader } from "../../../components/panel-primitives";
+import { PanelHeader } from "../../panels/primitives/panel-primitives";
 import { useWorkspaceStore } from "../state/workspace-store";
 
 type PanelFilesProps = {

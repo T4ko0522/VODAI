@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPendingWorkspaceSave, releaseWorkspaceTabLock, useWorkspaceStore } from "./workspace-store";
+import { flushPendingWorkspaceSave } from "./workspace-autosave";
+import { releaseWorkspaceTabLock } from "./workspace-lock";
+import { useWorkspaceStore } from "./workspace-store";
 
 const { saveWorkspaceMock } = vi.hoisted(() => ({
   saveWorkspaceMock: vi.fn(async () => {}),

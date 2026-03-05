@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { RemoteWorkspacePayload } from "../utils/workspace-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { releaseWorkspaceTabLock, useWorkspaceStore } from "./workspace-store";
+import { releaseWorkspaceTabLock } from "./workspace-lock";
+import { useWorkspaceStore } from "./workspace-store";
 
 const {
   loadWorkspaceFromApiMock,

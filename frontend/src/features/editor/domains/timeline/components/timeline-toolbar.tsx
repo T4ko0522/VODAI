@@ -6,7 +6,6 @@ import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-import { getNextZoom, getPrevZoom } from "../utils/timeline-scale";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -28,6 +27,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "../../../shared/components/icons";
+import { getNextZoom, getPrevZoom } from "../utils/timeline-scale";
 
 function formatTimecode(seconds: number, frameRate = 30) {
   const mins = Math.floor(seconds / 60);

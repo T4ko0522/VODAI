@@ -3,13 +3,13 @@
 import type * as React from "react";
 
 import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../../../types";
+import type { TimelineClipsDiff } from "../state/timeline-history";
 import { useCallback, useMemo, useState } from "react";
 import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
 } from "../state/timeline-history";
-import type { TimelineClipsDiff } from "../state/timeline-history";
 import { useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 
 const MAX_HISTORY_SIZE = 100;

@@ -1,4 +1,4 @@
-export { useDebouncedCallback, useRafCallback } from "./use-debounced-callback";
+export { useDebouncedCallback, useRafCallback } from "../shared/hooks/use-debounced-callback";
 export { useEditorPlayback } from "./use-editor-playback";
 
 export {

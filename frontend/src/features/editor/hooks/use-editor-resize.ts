@@ -4,7 +4,7 @@ import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { UI_CONSTANTS } from "../constants";
-import { useRafCallback } from "./use-debounced-callback";
+import { useRafCallback } from "../shared/hooks/use-debounced-callback";
 
 type UseEditorResizeParams = {
   setIsPanelOpen: React.Dispatch<React.SetStateAction<boolean>>

@@ -24,11 +24,11 @@ export {
   buildTimelineClipsDiff,
 } from "../domains/timeline/state/timeline-history";
 export type { TimelineClipsDiff } from "../domains/timeline/state/timeline-history";
+export { useEditorRuntime } from "../domains/workspace/hooks/use-editor-runtime";
+export { useWorkspaceRemotionSync } from "../domains/workspace/hooks/use-workspace-remotion-sync";
 export { useDebouncedCallback, useRafCallback } from "../shared/hooks/use-debounced-callback";
 export { useEditorResize } from "./use-editor-resize";
-export { useEditorRuntime } from "../domains/workspace/hooks/use-editor-runtime";
 export { useEditorTab } from "./use-editor-tab";
 export type { EditorTab } from "./use-editor-tab";
 export { useEditorUiState } from "./use-editor-ui-state";
 export { useShortcuts } from "./use-shortcuts";
-export { useWorkspaceRemotionSync } from "../domains/workspace/hooks/use-workspace-remotion-sync";

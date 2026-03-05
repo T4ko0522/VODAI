@@ -1,8 +1,8 @@
 "use client";
 
 import type * as React from "react";
-import type { WorkspaceFile } from "../state/workspace-store";
 import type { CollectedStyle, TailwindConfig } from "../services/workspace-bundler";
+import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { installDependencies } from "../services/cdn-module-loader";

@@ -30,8 +30,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useWorkspaceStore } from "../state/workspace-store";
 import { PanelHeader } from "../../../components/panel-primitives";
+import { useWorkspaceStore } from "../state/workspace-store";
 
 type PanelFilesProps = {
   tracks: Track[]

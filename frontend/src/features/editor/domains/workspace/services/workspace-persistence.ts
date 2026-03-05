@@ -1,8 +1,8 @@
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { del, get, set } from "idb-keyval";
-import { toWorkspacePersistenceProjectId } from "../../project/utils/project-id";
 import { logEditorEvent, toErrorMessage } from "../../../shared/utils/editor-logger";
+import { toWorkspacePersistenceProjectId } from "../../project/utils/project-id";
 
 const SCHEMA_VERSION = 1;
 

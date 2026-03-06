@@ -6,8 +6,9 @@ import type { WorkspaceFile } from "../state/workspace-store";
 
 import Editor from "@monaco-editor/react";
 import { Image, Lock, Music, Type, Video } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useGutterDecorations } from "../hooks/use-gutter-decorations";
 import { useWorkspaceStore } from "../state/workspace-store";
 
 let monacoTypesInitialized = false;
@@ -188,9 +189,12 @@ function BinaryPreview({ file }: { file: WorkspaceFile }) {
 function CodeEditorInner() {
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
   const files = useWorkspaceStore(s => s.files);
+  const [editorInstance, setEditorInstance] = useState<unknown>(null);
 
   const file = activeFilePath ? files.get(activeFilePath) : undefined;
   const isReadOnly = file?.readOnly ?? false;
+
+  useGutterDecorations(editorInstance, activeFilePath, file?.content);
 
   const handleChange = useCallback(
     (value: string | undefined) => {
@@ -213,6 +217,10 @@ function CodeEditorInner() {
     readOnly: isReadOnly,
     domReadOnly: isReadOnly,
   }), [isReadOnly]);
+
+  const handleMount = useCallback((editor: unknown) => {
+    setEditorInstance(editor);
+  }, []);
 
   const handleBeforeMount = useCallback((monaco: Monaco) => {
     if (monacoTypesInitialized) {
@@ -288,6 +296,7 @@ function CodeEditorInner() {
           language={file.language}
           theme="vs-dark"
           beforeMount={handleBeforeMount}
+          onMount={handleMount}
           onChange={handleChange}
           options={editorOptions}
         />

@@ -38,21 +38,17 @@ test.describe("エディタ画面の表示", () => {
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
     // ステータスバーが表示される（タイムライン情報を含む）
-    await expect(page.locator("text=/\\d+.*トラック|tracks/i")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("text=/\\d+\\s+tracks/i")).toBeVisible({ timeout: 10_000 });
   });
 });
 
 test.describe("ワークスペースエクスプローラー", () => {
-  test("エクスプローラーパネルを開くとファイル一覧が表示される", async ({ page }) => {
+  test("ファイルパネルを開くとファイル一覧が表示される", async ({ page }) => {
     await page.goto(EDITOR_URL);
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
-    // サイドバーのエクスプローラーアイコンをクリック
-    const explorerButton = page.locator("[data-sidebar='sidebar'] button").filter({ has: page.locator("svg") }).nth(4);
-    // エクスプローラーが見つからない場合は aria-label で探す
-    const explorerByLabel = page.getByRole("button", { name: /explorer|エクスプローラー/i });
-    const target = await explorerByLabel.count() > 0 ? explorerByLabel : explorerButton;
-    await target.click();
+    // サイドバーのファイルパネルを開く
+    await page.getByRole("button", { name: "ファイル" }).click();
 
     // ルートファイルが表示される（workspace hydration 完了の目安）
     await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
@@ -65,11 +61,8 @@ test.describe("ワークスペースエクスプローラー", () => {
     await page.goto(EDITOR_URL);
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
-    // エクスプローラーを開く
-    const explorerByLabel = page.getByRole("button", { name: /explorer|エクスプローラー/i });
-    if (await explorerByLabel.count() > 0) {
-      await explorerByLabel.click();
-    }
+    // ファイルパネルを開く
+    await page.getByRole("button", { name: "ファイル" }).click();
 
     // package.json をクリック
     await page.locator("text=package.json").first().click();
@@ -78,8 +71,9 @@ test.describe("ワークスペースエクスプローラー", () => {
     await expect(page.getByRole("button", { name: "コード" })).toBeVisible({ timeout: 5_000 });
     await expect(page.getByRole("button", { name: "プレビュー" })).toBeVisible();
 
-    // Install ボタンが表示される
-    await expect(page.getByRole("button", { name: /Install/ })).toBeVisible();
+    // Install ボタンが表示される（hover で表示）
+    await page.locator("text=package.json").first().hover();
+    await expect(page.getByRole("button", { name: /依存パッケージをインストール/ })).toBeVisible();
   });
 });
 
@@ -88,11 +82,8 @@ test.describe("コード / プレビュー タブ切り替え", () => {
     await page.goto(EDITOR_URL);
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
-    // エクスプローラーを開いてファイルを選択し、タブバーを表示させる
-    const explorerByLabel = page.getByRole("button", { name: /explorer|エクスプローラー/i });
-    if (await explorerByLabel.count() > 0) {
-      await explorerByLabel.click();
-    }
+    // ファイルパネルを開いてファイルを選択し、タブバーを表示させる
+    await page.getByRole("button", { name: "ファイル" }).click();
     // workspace hydration 完了を待ち、src/ を展開して Composition.tsx を選択
     await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
     await page.locator("text=src").first().click();
@@ -134,30 +125,33 @@ test.describe("Install ボタン", () => {
     await page.goto(EDITOR_URL);
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
-    // ファイルを選択してタブバーを表示させる
-    const explorerByLabel = page.getByRole("button", { name: /explorer|エクスプローラー/i });
-    if (await explorerByLabel.count() > 0) {
-      await explorerByLabel.click();
-    }
+    // ファイルパネルを開く
+    await page.getByRole("button", { name: "ファイル" }).click();
     await page.locator("text=package.json").first().click();
-    await expect(page.getByRole("button", { name: /Install/ })).toBeVisible({ timeout: 5_000 });
+    // hover で Install ボタンを表示
+    await page.locator("text=package.json").first().hover();
+    await expect(page.getByRole("button", { name: /依存パッケージをインストール/ })).toBeVisible({ timeout: 5_000 });
   });
 
   test("Install ボタンが表示されクリックできる", async ({ page }) => {
-    const installBtn = page.getByRole("button", { name: /Install/ });
+    await page.locator("text=package.json").first().hover();
+    const installBtn = page.getByRole("button", { name: /依存パッケージをインストール/ });
     await expect(installBtn).toBeEnabled();
     await installBtn.click();
 
     // インストールが完了してボタンが "Install" に戻る
     // （"Installing..." の中間状態は CDN 速度次第で瞬間的なためスキップ）
+    await page.locator("text=package.json").first().hover();
     await expect(installBtn).toContainText("Install", { timeout: 30_000 });
   });
 
   test("インストールが完了してボタンが再び有効になる", async ({ page }) => {
-    const installBtn = page.getByRole("button", { name: /Install/ });
+    await page.locator("text=package.json").first().hover();
+    const installBtn = page.getByRole("button", { name: /依存パッケージをインストール/ });
     await installBtn.click();
 
     // インストール完了後にボタンが再び有効になる
+    await page.locator("text=package.json").first().hover();
     await expect(installBtn).toContainText("Install", { timeout: 30_000 });
     await expect(installBtn).toBeEnabled();
   });

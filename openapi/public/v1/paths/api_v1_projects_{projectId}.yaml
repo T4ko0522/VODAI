@@ -37,11 +37,6 @@ get:
                     enum:
                       - active
                       - archived
-                  source_asset_id:
-                    type:
-                      - string
-                      - 'null'
-                    format: uuid
                   thumbnail_object_key:
                     type:
                       - string
@@ -63,7 +58,6 @@ get:
                   - title
                   - description
                   - status
-                  - source_asset_id
                   - thumbnail_object_key
                   - thumbnail_url
                   - created_at
@@ -173,11 +167,6 @@ patch:
               enum:
                 - active
                 - archived
-            source_asset_id:
-              type:
-                - string
-                - 'null'
-              format: uuid
             thumbnail_object_key:
               type:
                 - string
@@ -208,11 +197,6 @@ patch:
                     enum:
                       - active
                       - archived
-                  source_asset_id:
-                    type:
-                      - string
-                      - 'null'
-                    format: uuid
                   thumbnail_object_key:
                     type:
                       - string
@@ -234,7 +218,6 @@ patch:
                   - title
                   - description
                   - status
-                  - source_asset_id
                   - thumbnail_object_key
                   - thumbnail_url
                   - created_at
@@ -349,11 +332,6 @@ delete:
                     enum:
                       - active
                       - archived
-                  source_asset_id:
-                    type:
-                      - string
-                      - 'null'
-                    format: uuid
                   thumbnail_object_key:
                     type:
                       - string
@@ -375,7 +353,6 @@ delete:
                   - title
                   - description
                   - status
-                  - source_asset_id
                   - thumbnail_object_key
                   - thumbnail_url
                   - created_at

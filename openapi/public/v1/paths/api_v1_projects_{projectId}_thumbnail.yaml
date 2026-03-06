@@ -48,11 +48,6 @@ post:
                     enum:
                       - active
                       - archived
-                  source_asset_id:
-                    type:
-                      - string
-                      - 'null'
-                    format: uuid
                   thumbnail_object_key:
                     type:
                       - string
@@ -74,7 +69,6 @@ post:
                   - title
                   - description
                   - status
-                  - source_asset_id
                   - thumbnail_object_key
                   - thumbnail_url
                   - created_at

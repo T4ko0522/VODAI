@@ -9,10 +9,5 @@ properties:
       - string
       - 'null'
     maxLength: 2000
-  source_asset_id:
-    type:
-      - string
-      - 'null'
-    format: uuid
 required:
   - title

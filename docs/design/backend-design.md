@@ -11,7 +11,7 @@
 
 ### 1.2 非スコープ（初期）
 
-* ユーザー向け CRUD（projects/assets/edit_plans 等）を Go で提供しない
+* ユーザー向け CRUD（projects 等）を Go で提供しない
   → Next.js が担当
 * Whisper / diarization / scenedetect の実行本体（Python が担当）
 
@@ -61,7 +61,7 @@
 
 * `job_id`, `kind output_kind (mp4/thumbnail/logs)`, `object_key`, `bytes`, `duration_ms`
 
-### 3.3 `assets / edit_plans / code_artifacts`
+### 3.3 `code_artifacts`
 
 * render 入力を組み立てるために参照（更新は最小限）
 
@@ -159,7 +159,6 @@ jitter = 0〜1秒（ランダム）
 * `artifacts`：
 
   * `code_artifact_id`
-  * `assets[]`（必要なら解決済みで入れる）
 * `output`：
 
   * `object_key_mp4`（例：`renders/{userId}/{projectId}/{jobId}/output.mp4`）
@@ -181,7 +180,7 @@ jitter = 0〜1秒（ランダム）
 ### 7.1 実行ステップ（render）
 
 1. **claim**：queued を running に（locked_by/locked_at/started_at）
-2. **prepare**：必要な `edit_plan / code_artifact / assets` を参照
+2. **prepare**：必要な `code_artifact` を参照
 3. **render**：Remotion SSR を実行
 4. **monitor**：進捗/ログを収集（最初は粗くてOK）
 5. **uploading**：成果物を MinIO へ確定保存
@@ -226,7 +225,7 @@ jitter = 0〜1秒（ランダム）
 │                                                                 │
 │  2. status → running, locked_by = worker_id                     │
 │                                                                 │
-│  3. MinIO から assets / code_artifacts を取得                   │
+│  3. MinIO から code_artifacts を取得                            │
 │                                                                 │
 │  4. Remotion SSR 実行                                           │
 │                                                                 │
@@ -284,7 +283,6 @@ jitter = 0〜1秒（ランダム）
 2. prepare（準備）
    ├─ input から project_id, code_artifact_id 取得
    ├─ MinIO から code manifest + file 群をダウンロード
-   ├─ MinIO から assets をダウンロード
    └─ 一時ディレクトリに展開
 
 3. render（レンダリング）
@@ -460,7 +458,7 @@ render-worker/
 |------------|------|-----|
 | アップロード時 | `Content-MD5` ヘッダー | 任意 |
 | ダウンロード後 | ETag 比較 | MinIO 自動 |
-| DB 保存時 | `assets.checksum` | null 許可 |
+| DB 保存時 | `code_artifacts.sha256` | null 許可 |
 
 ### 9.6 アクセスパターン
 

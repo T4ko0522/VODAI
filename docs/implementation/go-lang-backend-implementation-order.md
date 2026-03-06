@@ -240,4 +240,6 @@
 - [x] editor タイムライン履歴の差分方式化（undo/redo）を `docs/implementation/implementation-order.md` Step 21 に同期
 - [x] editor の Object URL リーク対策を `docs/implementation/implementation-order.md` Step 22 に同期
 - [x] editor の `__scratch__` 取り扱い明確化を `docs/implementation/implementation-order.md` Step 25 に同期
+- [x] チャット機能 DB スキーマ作成（`supabase/migrations/00019_conversations_and_chat_messages.sql`）— `chat-design.md` Phase A
+- [x] `docs/design/database-design.md` に conversations / chat_messages テーブル定義・ENUM・ER関係・作成順を追記
 

@@ -17,7 +17,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] profiles テーブル（ユーザー拡張）
 - [x] email_verifications テーブル（メール認証OTP）
 - [x] projects テーブル（動画編集プロジェクト）
-- [x] assets テーブル（素材：video/audio/image）
+- [x] ~~assets テーブル~~ → 00020 で DROP（MinIO 管理に一本化）
 - [x] RLS ポリシー設定（キャッシュパターン使用）
 - [x] updated_at 自動更新トリガー
 
@@ -31,13 +31,14 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] audit_logs テーブル（重要操作の監査）
 
 ### 1.5 DBスキーマ設計・作成（文字起こし・編集テーブル）
-- [x] transcripts テーブル（Whisper結果）
-- [x] subtitle_segments テーブル（字幕セグメント）
+- [x] ~~transcripts テーブル~~ → 00020 で DROP（MinIO に JSON 保存）
+- [x] ~~subtitle_segments テーブル~~ → 00020 で DROP（MinIO に JSON 保存）
 - [x] code_artifacts テーブル（Remotion Reactコード/プリセット）
-- [x] edit_plans テーブル（現在の編集状態）
+- [x] ~~edit_plans テーブル~~ → 00020 で DROP（クライアント側で管理）
 
 ### 1.6 ENUM型定義
-- [x] asset_type, asset_status, job_type, job_status
+- [x] ~~asset_type, asset_status~~ → 00020 で DROP
+- [x] job_type, job_status
 - [x] code_kind, platform
 - [x] project_status, output_kind, transcript_format
 - [x] preference_scope, preference_source, actor_type, usage_type
@@ -102,7 +103,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 
 ### 4.2 DBスキーマ（編集関連）
 - [x] code_artifacts テーブル作成（Phase 1.5で完了）
-- [x] edit_plans テーブル作成（Phase 1.5で完了）
+- [x] ~~edit_plans テーブル作成~~ → 00020 で DROP
 - [x] RLS ポリシー設定（Phase 1.5で完了）
 
 ### 4.3 プレビュー機能
@@ -120,7 +121,7 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 
 ### 4.5 編集状態管理
 - [x] クライアントサイド タイムライン状態管理（use-timeline-state: クリップ/トラック/選択/Undo-Redo）
-- [ ] edit_plans の is_active 管理（部分ユニーク制約）・DB永続化
+- [x] ~~edit_plans の is_active 管理~~ → edit_plans テーブル廃止。workspace-store + IndexedDB で管理
 - [ ] config（字幕ON/OFFなど）の状態管理
 - [ ] 編集履歴保持（クライアント側Undo/Redoは実装済み、DB保存は未実装）
 
@@ -180,8 +181,8 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [ ] DB 接続（Supabase Postgres）
 
 ### 7.2 DBスキーマ（音声認識関連）
-- [x] transcripts テーブル作成（Phase 1.5で完了）
-- [x] subtitle_segments テーブル作成（Phase 1.5で完了）
+- [x] ~~transcripts テーブル作成~~ → 00020 で DROP
+- [x] ~~subtitle_segments テーブル作成~~ → 00020 で DROP（MinIO に JSON 保存）
 - [ ] scenes テーブル作成（scene_id, asset_id, start_ms, end_ms, confidence, method）
 - [ ] speaker_turns テーブル作成（speaker_id, asset_id, start_ms, end_ms, confidence）
 - [ ] scene_transcripts テーブル作成（scene × segment 紐付け）
@@ -213,7 +214,7 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 
 ### 7.7 字幕機能
 - [ ] セグメント化ロジック（start_ms, end_ms, text, confidence, speaker_id）
-- [ ] subtitle_segments 保存
+- [ ] 字幕セグメント JSON を MinIO に保存
 - [ ] 字幕プリセット連携
 
 ### 7.8 話者編集 UI
@@ -382,7 +383,7 @@ Phase 2 (認証)
 Phase 3 (CRUD) ←──────────────────┐
     ↓                              │
 Phase 4 (Remotion) ───→ Phase 10 (エディタ)
-    │   └─ code_artifacts, edit_plans テーブル（完了）
+    │   └─ code_artifacts テーブル（完了）
     │   └─ Remotion Player・インブラウザバンドル・ライブプレビュー（完了）
     │   └─ Monaco・即時プレビュー反映（完了）
     ↓
@@ -392,7 +393,7 @@ Phase 5 (Go 制御面) ※詳細は docs/implementation/backend-implementation-o
 Phase 6 (エクスポート)
     ↓
 Phase 7 (Python Worker)
-    │   └─ transcripts, subtitle_segments テーブル（完了）
+    │   └─ 音声認識結果は MinIO に JSON 保存
     ↓
 Phase 8 (LLM対話) ───→ Phase 9 (嗜好メモリ)
     │                      └─ preference_profiles テーブル（完了）
@@ -412,16 +413,16 @@ Phase 12 (運用)
 | profiles | 1.2 | ✅ 完了 |
 | email_verifications | 1.2 | ✅ 完了 |
 | projects | 1.2 | ✅ 完了 |
-| assets | 1.2 | ✅ 完了 |
+| ~~assets~~ | 1.2 | ❌ 00020 で DROP |
 | render_jobs | 1.3 | ✅ 完了 |
 | render_outputs | 1.3 | ✅ 完了 |
 | preference_profiles | 1.4 | ✅ 完了 |
 | usage_events | 1.4 | ✅ 完了 |
 | audit_logs | 1.4 | ✅ 完了 |
-| transcripts | 1.5 | ✅ 完了 |
-| subtitle_segments | 1.5 | ✅ 完了 |
+| ~~transcripts~~ | 1.5 | ❌ 00020 で DROP |
+| ~~subtitle_segments~~ | 1.5 | ❌ 00020 で DROP |
 | code_artifacts | 1.5 | ✅ 完了 |
-| edit_plans | 1.5 | ✅ 完了 |
+| ~~edit_plans~~ | 1.5 | ❌ 00020 で DROP |
 | scenes | 7.2 | ⬜ 未着手 |
 | speaker_turns | 7.2 | ⬜ 未着手 |
 | scene_transcripts | 7.2 | ⬜ 未着手 |

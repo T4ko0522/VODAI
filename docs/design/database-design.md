@@ -11,38 +11,54 @@
 
 ---
 
+## 削除済みテーブル
+
+以下のテーブルは設計見直しにより削除（migration: `00020`）。
+
+| テーブル | 削除理由 | 代替手段 |
+|----------|---------|---------|
+| `assets` | MinIO オブジェクト管理で代替。DB での二重管理を解消 | MinIO キー + フロントエンド状態管理 |
+| `subtitle_segments` | Whisper 出力は一括読み書き。個別行管理は不要 | MinIO に JSON ファイルとして保存 |
+| `transcripts` | メタ情報含め MinIO の JSON に統合。DB テーブル不要 | MinIO に JSON ファイルとして保存 |
+| `edit_plans` | 編集状態は workspace-store (Zustand + IndexedDB) で管理 | クライアント側永続化 |
+
+関連する削除:
+* ENUM `asset_type`, `asset_status`, `transcript_format` を DROP
+* `projects.source_asset_id` カラムを DROP
+
+---
+
 ## コアER
 
 * `profiles (1)` ── `projects (N)`
-* `projects (1)` ── `assets (N)`
-* `assets (1)` ── `transcripts (0..1)` ── `subtitle_segments (N)`
-* `projects (1)` ── `code_artifacts (N)` / `edit_plans (0..N, active=1)`
+* `projects (1)` ── `code_artifacts (N)`
 * `projects (1)` ── `render_jobs (N)` ── `render_outputs (0..N)`
 * `profiles (1)` ── `preference_profiles (1..N)`（粒度を `user` / `project` にできる）
 * `email_verifications`（スタンドアロン、service role のみ）
+* `profiles (1)` ── `conversations (N)`
+* `projects (1)` ── `conversations (N)`
+* `conversations (1)` ── `chat_messages (N)`
 
 ---
 
 ## ENUM
 
 ```sql
--- 既存
-CREATE TYPE asset_type AS ENUM ('video', 'audio', 'image');
-CREATE TYPE asset_status AS ENUM ('uploaded', 'processing', 'ready', 'failed');
 CREATE TYPE job_type AS ENUM ('render', 'transcribe', 'plan', 'codegen');
 CREATE TYPE job_status AS ENUM ('queued', 'running', 'uploading', 'done', 'failed', 'cancel_requested', 'cancelled', 'dlq');
 -- dlq: Dead Letter Queue（リトライ上限到達 or 恒久的エラー）。00014 migration で ALTER TYPE ADD VALUE により末尾に追加。
 CREATE TYPE code_kind AS ENUM ('preset', 'generated', 'manual');
 CREATE TYPE platform AS ENUM ('web', 'api', 'worker');
-
--- 追加
 CREATE TYPE project_status AS ENUM ('active', 'archived');
 CREATE TYPE output_kind AS ENUM ('mp4', 'thumbnail', 'logs');
-CREATE TYPE transcript_format AS ENUM ('srt', 'vtt', 'ass', 'json');
 CREATE TYPE preference_scope AS ENUM ('user', 'project');
 CREATE TYPE preference_source AS ENUM ('chat', 'accept_reject', 'manual', 'system');
 CREATE TYPE actor_type AS ENUM ('user', 'system', 'worker');
 CREATE TYPE usage_type AS ENUM ('llm_tokens', 'render_seconds', 'storage_bytes', 'egress_bytes');
+
+-- チャット機能（chat-design.md §4.1）
+CREATE TYPE chat_message_role AS ENUM ('user', 'assistant', 'system');
+CREATE TYPE chat_message_status AS ENUM ('pending', 'streaming', 'completed', 'failed');
 ```
 
 ---
@@ -115,7 +131,6 @@ CREATE TRIGGER profiles_updated_at
 * `title text not null`
 * `description text`
 * `status project_status not null default 'active'`
-* `source_asset_id uuid null` → `assets(id) ON DELETE SET NULL`
 * `thumbnail_object_key text null`（MinIO オブジェクトキー。サムネイル画像。自動生成または手動で設定）
 * `created_at timestamptz not null default now()`
 * `updated_at timestamptz not null default now()`
@@ -134,133 +149,7 @@ CREATE TRIGGER profiles_updated_at
 
 ---
 
-### 4 > assets（素材：video/audio/image）
-
-minioのキー設計が明確なので、DBには **キーとメタ**を置きます。
-
-* `id uuid pk default gen_random_uuid()`
-* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
-* `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
-* `type asset_type not null`
-* `status asset_status not null default 'uploaded'`
-* `filename text`
-* `content_type text`
-* `bytes bigint`
-* `duration_ms int null`（video/audio）
-* `width int null`, `height int null`（video/image）
-* `object_key_original text not null`（例: `raw/{userId}/{projectId}/{assetId}/original.mp4`）
-* `object_key_proxy text null`（プレビュー用）
-* `checksum text null`（任意）
-* `created_at timestamptz not null default now()`
-* `updated_at timestamptz not null default now()`
-* `deleted_at timestamptz null`
-
-**constraints**
-
-* `bytes IS NULL OR bytes >= 0`
-* `duration_ms IS NULL OR duration_ms >= 0`
-* `width IS NULL OR width > 0`
-* `height IS NULL OR height > 0`
-* `deleted_at IS NULL OR deleted_at > created_at`
-
-**index**
-
-* `(user_id)` — RLS用
-* `(project_id, created_at desc)`
-* `(project_id, created_at desc) WHERE deleted_at IS NULL` — アクティブレコード用
-
----
-
-### 5 > transcripts（Whisper結果）
-
-* `id uuid pk default gen_random_uuid()`
-* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
-* `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
-* `asset_id uuid not null unique` → `assets(id) ON DELETE CASCADE`
-* `format transcript_format not null default 'srt'`
-* `language text null`（`ja|en|...`）
-* `object_key_srt text null`（統一命名: object_key_*）
-* `srt_bytes bigint null`（object_key_srtがnullならnull許可）
-* `model text null`（`whisper-large-v3`等）
-* `created_at timestamptz not null default now()`
-* `updated_at timestamptz not null default now()`
-
-**constraints**
-
-* `srt_bytes IS NULL OR srt_bytes >= 0`
-* `(object_key_srt IS NULL AND srt_bytes IS NULL) OR (object_key_srt IS NOT NULL AND srt_bytes IS NOT NULL)`
-
-**index**
-
-* `(user_id)` — RLS用
-* `(project_id)`
-* `(asset_id)`
-
----
-
-### 6 > subtitle_segments（字幕セグメント）
-
-* `id uuid pk default gen_random_uuid()`
-* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
-* `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
-* `asset_id uuid not null` → `assets(id) ON DELETE CASCADE`
-* `transcript_id uuid not null` → `transcripts(id) ON DELETE CASCADE`
-* `idx int not null`（順序）
-* `start_ms int not null`
-* `end_ms int not null`
-* `text text not null`
-* `confidence real null`
-* `created_at timestamptz not null default now()`
-* `updated_at timestamptz not null default now()`
-
-**constraints**
-
-* `idx >= 0`
-* `start_ms >= 0`
-* `end_ms > start_ms`
-* `confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)`
-
-**unique**
-
-* `(transcript_id, idx)` unique
-
-**index**
-
-* `(user_id)` — RLS用
-* `(transcript_id, start_ms)` — 範囲クエリ用
-* `(project_id, asset_id)`
-
----
-
-### 7 > edit_plans（「現在の編集状態」）
-
-履歴保持のため、1 project に対して複数の edit_plan を許可し、`is_active = true` は1つのみ。
-
-* `id uuid pk default gen_random_uuid()`
-* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
-* `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
-* `active_code_artifact_id uuid null` → `code_artifacts(id) ON DELETE SET NULL`
-* `active_preset_artifact_id uuid null` → `code_artifacts(id) ON DELETE SET NULL`
-* `active_subtitle_srt_key text null`
-* `config jsonb not null default '{}'`（字幕ON/OFFなど軽い状態）
-* `is_active boolean not null default true`
-* `created_at timestamptz not null default now()`
-* `updated_at timestamptz not null default now()`
-
-**unique**
-
-* `(project_id) WHERE is_active = true` — 部分ユニーク（アクティブは1つのみ）
-
-**index**
-
-* `(user_id)` — RLS用
-* `(project_id, is_active)`
-* `(active_code_artifact_id) WHERE active_code_artifact_id IS NOT NULL`
-* `(active_preset_artifact_id) WHERE active_preset_artifact_id IS NOT NULL`
-
----
-
-### 8 > code_artifacts（Remotion Reactコード/プリセット/差分）
+### 4 > code_artifacts（Remotion Reactコード/プリセット/差分）
 
 コード本体は MinIO にファイル単位で保存し、DB には manifest/prefix などのメタ情報を保持する。
 
@@ -291,7 +180,7 @@ minioのキー設計が明確なので、DBには **キーとメタ**を置き�
 
 ---
 
-### 9 > render_jobs（エクスポート/文字起こしなどジョブ管理）
+### 5 > render_jobs（エクスポート/文字起こしなどジョブ管理）
 
 Go主導の状態遷移をDBで追う。
 
@@ -303,7 +192,7 @@ Go主導の状態遷移をDBで追う。
 * `priority int not null default 0`
 * `attempt int not null default 0`
 * `max_attempts int not null default 3`
-* `input jsonb not null default '{}'`（render設定、対象assetなど）
+* `input jsonb not null default '{}'`（render設定など）
 * `locked_by text null`（worker id）
 * `locked_at timestamptz null`
 * `next_run_at timestamptz not null default now()`（再実行可能時刻。バックオフ制御用）
@@ -366,7 +255,7 @@ ERR_RESOURCE_QUOTA         # API レート制限
 
 ---
 
-### 10 > render_outputs（生成物）
+### 6 > render_outputs（生成物）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -391,7 +280,7 @@ ERR_RESOURCE_QUOTA         # API レート制限
 
 ---
 
-### 11 > preference_profiles（嗜好メモリ）
+### 7 > preference_profiles（嗜好メモリ）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -425,7 +314,7 @@ ERR_RESOURCE_QUOTA         # API レート制限
 
 ---
 
-### 12 > usage_events（課金/使用量・監査の素）
+### 8 > usage_events（課金/使用量・監査の素）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -449,7 +338,7 @@ ERR_RESOURCE_QUOTA         # API レート制限
 
 ---
 
-### 13 > audit_logs（重要操作の監査）
+### 9 > audit_logs（重要操作の監査）
 
 * `id uuid pk default gen_random_uuid()`
 * `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
@@ -474,6 +363,73 @@ ERR_RESOURCE_QUOTA         # API レート制限
 
 * INSERT: `user_id = (SELECT auth.uid())` — ユーザーはログ追加のみ可
 * SELECT/UPDATE/DELETE: なし（ユーザーは自身のログを変更・削除不可、管理者はservice roleで参照）
+
+---
+
+### 10 > conversations（チャット会話）
+
+ユーザーとAI間のチャット会話。プロジェクトに紐づく。詳細は `chat-design.md` §4.2。
+
+* `id uuid pk default gen_random_uuid()`
+* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
+* `project_id uuid not null` → `projects(id) ON DELETE CASCADE`
+* `title text not null default ''`
+* `message_count int not null default 0`
+* `created_at timestamptz not null default now()`
+* `updated_at timestamptz not null default now()`
+
+**constraints**
+
+* `message_count >= 0`
+
+**index**
+
+* `(user_id)` — RLS用
+* `(project_id, updated_at desc)` — プロジェクト内の会話一覧
+
+**RLS**: `user_id = (SELECT auth.uid())` で SELECT/INSERT/UPDATE/DELETE
+
+> Go は **service role** で DB アクセスし、RLS を迂回する（`backend-design.md` §RLS例外に準拠）。
+
+---
+
+### 11 > chat_messages（チャットメッセージ）
+
+会話内の個別メッセージ。詳細は `chat-design.md` §4.3。
+
+* `id uuid pk default gen_random_uuid()`
+* `user_id uuid not null` → `auth.users(id) ON DELETE CASCADE`
+* `conversation_id uuid not null` → `conversations(id) ON DELETE CASCADE`
+* `role chat_message_role not null`
+* `content text not null`
+* `status chat_message_status not null default 'completed'`
+* `metadata jsonb not null default '{}'`
+* `created_at timestamptz not null default now()`
+* `updated_at timestamptz not null default now()`
+
+**metadata の用途**
+
+```jsonc
+{
+  // assistant メッセージの場合
+  "response_type": "chat_reply" | "needs_clarification" | "code_request",
+  "model": "gemma3",
+  "code_artifact_id": "uuid",
+  "generation_time_ms": 1234,
+  "token_usage": {
+    "input_tokens": 500,
+    "output_tokens": 200
+  }
+}
+```
+
+**index**
+
+* `(user_id)` — RLS用
+* `(conversation_id, created_at asc)` — 会話内メッセージ順序
+* `(conversation_id, created_at desc)` — 最新メッセージ取得
+
+**RLS**: `user_id = (SELECT auth.uid())` で SELECT/INSERT/UPDATE/DELETE
 
 ---
 
@@ -503,7 +459,7 @@ CREATE POLICY tablename_delete ON tablename
 
 **例外**
 
-* Go/Pythonワーカーは **service role** で実行し、RLSを迂回して `render_jobs` や `assets.status` を更新する。
+* Go/Pythonワーカーは **service role** で実行し、RLSを迂回して `render_jobs` 等を更新する。
 * もし worker を anon/auth で叩くなら、`rpc`（SECURITY DEFINER）に寄せるが、初期は service role が現実的。
 * `audit_logs` はINSERTのみ許可、SELECT/UPDATE/DELETEはservice role専用。
 * `email_verifications` は service role のみ利用（RLS不要/非公開）。
@@ -516,22 +472,6 @@ CREATE POLICY tablename_delete ON tablename
 -- projects
 ALTER TABLE projects ADD CONSTRAINT projects_user_fk
   FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-ALTER TABLE projects ADD CONSTRAINT projects_source_asset_fk
-  FOREIGN KEY (source_asset_id) REFERENCES assets(id) ON DELETE SET NULL;
-
--- assets
-ALTER TABLE assets ADD CONSTRAINT assets_user_fk
-  FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-ALTER TABLE assets ADD CONSTRAINT assets_project_fk
-  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
-
--- transcripts
-ALTER TABLE transcripts ADD CONSTRAINT transcripts_user_fk
-  FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-ALTER TABLE transcripts ADD CONSTRAINT transcripts_project_fk
-  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE;
-ALTER TABLE transcripts ADD CONSTRAINT transcripts_asset_fk
-  FOREIGN KEY (asset_id) REFERENCES assets(id) ON DELETE CASCADE;
 
 -- 他テーブルも同様に定義
 ```
@@ -543,10 +483,9 @@ ALTER TABLE transcripts ADD CONSTRAINT transcripts_asset_fk
 1. `profiles`
 2. `email_verifications`
 3. `projects`
-4. `assets`
-5. `render_jobs`
-6. `render_outputs`
-7. `transcripts` → `subtitle_segments`
-8. `code_artifacts` → `edit_plans`
-9. `preference_profiles`
-10. `usage_events` / `audit_logs`
+4. `render_jobs`
+5. `render_outputs`
+6. `code_artifacts`
+8. `preference_profiles`
+9. `usage_events` / `audit_logs`
+10. `conversations` → `chat_messages`

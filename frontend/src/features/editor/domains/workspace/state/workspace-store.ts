@@ -1,7 +1,9 @@
+import type { CleanFileData } from "./clean-snapshot";
 import { create } from "zustand";
 import { isScratchProjectId } from "../../project/utils/project-id";
 import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../services/workspace-api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "../services/workspace-persistence";
+import { clearCleanSnapshot, setCleanSnapshot } from "./clean-snapshot";
 import { bindMultiTabConflictSetter, switchWorkspaceLock } from "./workspace-lock";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
@@ -241,6 +243,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           }
           const directories = rebuildDirectorySet(files);
           const firstFilePath = files.keys().next().value ?? null;
+          // ガター dirty diff + ソース管理パネルの基準としてリモート版をスナップショット
+          const cleanMap = new Map<string, CleanFileData>();
+          for (const [path, file] of files) {
+            cleanMap.set(path, {
+              content: file.content,
+              language: file.language,
+              dataUrl: file.dataUrl,
+              mimeType: file.mimeType,
+            });
+          }
+          setCleanSnapshot(cleanMap);
           set({
             files,
             directories,
@@ -297,6 +310,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   resetWorkspace: async () => {
     const { projectId } = get();
+    clearCleanSnapshot();
     await get().initFromTemplate();
     set({ hydrationState: "ready" });
     if (projectId) {
@@ -573,6 +587,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     try {
       const result = await saveWorkspaceToApi(projectId, files);
+      // 保存成功 → クリーンスナップショットを更新
+      const cleanMap = new Map<string, CleanFileData>();
+      for (const [path, file] of files) {
+        cleanMap.set(path, {
+          content: file.content,
+          language: file.language,
+          dataUrl: file.dataUrl,
+          mimeType: file.mimeType,
+        });
+      }
+      setCleanSnapshot(cleanMap);
       set({
         remoteSaveState: "success",
         lastRemoteSavedAt: result.savedAt,

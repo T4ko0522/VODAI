@@ -41,9 +41,10 @@
 ### Data Plane
 
 - Supabase Postgres:
-  - ドメイン: `projects`, `assets`, `edit_plans`, `code_artifacts`
+  - ドメイン: `projects`, `code_artifacts`
   - ジョブ: `render_jobs`, `render_outputs`
-  - AI/分析: `transcripts`, `subtitle_segments`, `preference_profiles`, `usage_events`, `audit_logs`
+  - AI/分析: `preference_profiles`, `usage_events`, `audit_logs`
+  - チャット: `conversations`, `chat_messages`
 - MinIO:
   - 入力素材、生成動画、中間成果物、コードバンドル保存
 

@@ -32,6 +32,23 @@ declare module "@monaco-editor/react" {
     loading?: React.ReactNode
   };
 
+  export type DiffEditorProps = {
+    original?: string
+    modified?: string
+    language?: string
+    originalLanguage?: string
+    modifiedLanguage?: string
+    theme?: string
+    options?: Record<string, unknown>
+    height?: number | string
+    width?: number | string
+    className?: string
+    loading?: React.ReactNode
+    beforeMount?: (monaco: Monaco) => void
+    onMount?: (editor: unknown, monaco: Monaco) => void
+  };
+
   const Editor: ComponentType<EditorProps>;
   export default Editor;
+  export const DiffEditor: ComponentType<DiffEditorProps>;
 }

@@ -6,7 +6,6 @@ export type ProjectRow = {
   title: string
   description: string | null
   status: "active" | "archived"
-  source_asset_id: string | null
   thumbnail_object_key: string | null
   created_at: string
   updated_at: string
@@ -25,19 +24,17 @@ export type ProjectListParams = {
 export type ProjectCreateInput = {
   title: string
   description: string | null
-  source_asset_id: string | null
 };
 
 export type ProjectUpdateInput = Partial<{
   title: string
   description: string | null
   status: "active" | "archived"
-  source_asset_id: string | null
   thumbnail_object_key: string | null
   deleted_at: string | null
 }>;
 
-const PROJECT_SELECT = "id, title, description, status, source_asset_id, thumbnail_object_key, created_at, updated_at, deleted_at";
+const PROJECT_SELECT = "id, title, description, status, thumbnail_object_key, created_at, updated_at, deleted_at";
 
 export const DEFAULT_PROJECT_ORDER: ProjectOrder = "created_at_desc";
 
@@ -117,7 +114,6 @@ export async function createProject(userId: string, payload: ProjectCreateInput)
       user_id: userId,
       title: payload.title,
       description: payload.description,
-      source_asset_id: payload.source_asset_id,
     })
     .select(PROJECT_SELECT)
     .single();
@@ -165,21 +161,4 @@ export async function deleteProject(userId: string, projectId: string) {
   }
 
   return data as ProjectRow;
-}
-
-export async function ensureAssetOwnership(userId: string, assetId: string) {
-  const supabase = supabaseAdmin();
-  const { data, error } = await supabase
-    .from("assets")
-    .select("id")
-    .eq("id", assetId)
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  return Boolean(data);
 }

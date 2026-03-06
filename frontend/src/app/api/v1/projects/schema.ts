@@ -19,7 +19,6 @@ export const ProjectSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   status: ProjectStatusSchema,
-  source_asset_id: z.string().uuid().nullable(),
   thumbnail_object_key: z.string().nullable(),
   thumbnail_url: z.string().nullable(),
   created_at: z.string(),
@@ -42,7 +41,6 @@ export type ProjectsListQuery = z.infer<typeof ProjectsListQuerySchema>;
 export const PostProjectRequestSchema = z.object({
   title: z.string().trim().min(1, "タイトルは必須です").max(120, "タイトルは120文字以内です"),
   description: z.string().trim().max(2000, "説明は2000文字以内です").nullable().optional(),
-  source_asset_id: z.string().uuid("source_asset_id は UUID 形式である必要があります").nullable().optional(),
 });
 
 export type PostProjectRequest = z.infer<typeof PostProjectRequestSchema>;
@@ -51,7 +49,6 @@ export const PatchProjectRequestSchema = z.object({
   title: z.string().trim().min(1, "タイトルは必須です").max(120, "タイトルは120文字以内です").optional(),
   description: z.string().trim().max(2000, "説明は2000文字以内です").nullable().optional(),
   status: ProjectStatusSchema.optional(),
-  source_asset_id: z.string().uuid("source_asset_id は UUID 形式である必要があります").nullable().optional(),
   thumbnail_object_key: z.string().trim().min(1, "thumbnail_object_key は空にできません").nullable().optional(),
 });
 

@@ -47,7 +47,6 @@ async function mapProject(row: {
   title: string
   description: string | null
   status: "active" | "archived"
-  source_asset_id: string | null
   thumbnail_object_key: string | null
   created_at: string
   updated_at: string

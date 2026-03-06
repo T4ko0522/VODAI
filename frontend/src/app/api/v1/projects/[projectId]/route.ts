@@ -7,7 +7,6 @@ import { getMinioSignedUrl } from "@v1/(lib)/minio";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import {
   deleteProject,
-  ensureAssetOwnership,
   getProjectById,
   updateProject,
 } from "@v1/projects/data/projectsRepo";
@@ -38,7 +37,6 @@ async function mapProject(row: {
   title: string
   description: string | null
   status: "active" | "archived"
-  source_asset_id: string | null
   thumbnail_object_key: string | null
   created_at: string
   updated_at: string
@@ -182,7 +180,6 @@ export async function PATCH(
         = first.title?.[0]
           ?? first.description?.[0]
           ?? first.status?.[0]
-          ?? first.source_asset_id?.[0]
           ?? first.thumbnail_object_key?.[0]
           ?? "入力が不正です";
       return AppResponse(
@@ -207,16 +204,6 @@ export async function PATCH(
       );
     }
 
-    if (payload.source_asset_id) {
-      const owned = await ensureAssetOwnership(userId, payload.source_asset_id);
-      if (!owned) {
-        return AppResponse(
-          ...ErrResp.parse({ code: 400, message: "source_asset_id が不正です" }),
-          { requestId, userId },
-        );
-      }
-    }
-
     if (payload.thumbnail_object_key) {
       if (!isValidThumbnailKey(userId, projectId, payload.thumbnail_object_key)) {
         return AppResponse(
@@ -234,9 +221,6 @@ export async function PATCH(
     if (payload.description !== undefined) {
       const trimmed = payload.description?.trim() ?? "";
       updatePayload.description = trimmed === "" ? null : trimmed;
-    }
-    if (payload.source_asset_id !== undefined) {
-      updatePayload.source_asset_id = payload.source_asset_id ?? null;
     }
     if (payload.thumbnail_object_key !== undefined) {
       updatePayload.thumbnail_object_key = payload.thumbnail_object_key ?? null;

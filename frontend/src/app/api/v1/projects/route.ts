@@ -8,7 +8,6 @@ import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import {
   createProject,
   DEFAULT_PROJECT_ORDER,
-  ensureAssetOwnership,
   listProjects,
   resolveProjectOrder,
 } from "@v1/projects/data/projectsRepo";
@@ -49,7 +48,6 @@ async function mapProject(row: {
   title: string
   description: string | null
   status: "active" | "archived"
-  source_asset_id: string | null
   thumbnail_object_key: string | null
   created_at: string
   updated_at: string
@@ -188,7 +186,6 @@ export async function POST(request: NextRequest) {
       const message
         = first.title?.[0]
           ?? first.description?.[0]
-          ?? first.source_asset_id?.[0]
           ?? "入力が不正です";
       return AppResponse(
         ...ErrResp.parse({ code: 400, message }),
@@ -197,20 +194,10 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = parsed.data;
-    if (payload.source_asset_id) {
-      const owned = await ensureAssetOwnership(userId, payload.source_asset_id);
-      if (!owned) {
-        return AppResponse(
-          ...ErrResp.parse({ code: 400, message: "source_asset_id が不正です" }),
-          { requestId, userId },
-        );
-      }
-    }
 
     const project = await createProject(userId, {
       title: payload.title,
       description: payload.description?.trim() || null,
-      source_asset_id: payload.source_asset_id ?? null,
     });
 
     return AppResponse(

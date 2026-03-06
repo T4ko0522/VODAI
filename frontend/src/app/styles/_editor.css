@@ -69,3 +69,22 @@
     --focus-ring: rgb(148 140 255 / 55%);
     --success-muted: rgb(52 211 153 / 22%);
 }
+
+/* ── Gutter dirty-diff decorations ── */
+.dirty-diff-added {
+    width: 3px !important;
+    margin-left: 3px;
+    background-color: #2ea04370;
+}
+
+.dirty-diff-modified {
+    width: 3px !important;
+    margin-left: 3px;
+    background-color: #0078d470;
+}
+
+.dirty-diff-deleted {
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 5px solid #f8514980;
+}

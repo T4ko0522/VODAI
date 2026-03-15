@@ -65,11 +65,11 @@ export const TimelineContextMenu = memo(({
 
   return (
     <div
-      className="fixed z-100 w-48 animate-in rounded-lg border border-neutral-700 bg-(--surface-2) py-1 shadow-2xl duration-75 zoom-in-95 fade-in"
+      className="fixed z-100 w-48 animate-in rounded-sm border border-neutral-700 bg-neutral-900 py-1 shadow-2xl duration-75 zoom-in-95 fade-in"
       style={{ left: x, top: y }}
       onClick={e => e.stopPropagation()}
     >
-      <div className="mb-1 border-b border-(--border-default) px-3 py-1.5 text-[10px] font-bold tracking-wider text-neutral-500 uppercase">
+      <div className="mb-1 border-b border-neutral-700/60 px-3 py-1.5 text-[10px] font-bold tracking-wider text-neutral-500 uppercase">
         Clip Actions
       </div>
 
@@ -124,7 +124,7 @@ export const TimelineContextMenu = memo(({
         </button>
       )}
 
-      <div className="my-1 h-px bg-(--border-default)" />
+      <div className="my-1 h-px bg-neutral-700/60" />
 
       <button
         onClick={() => {

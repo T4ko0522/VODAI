@@ -123,17 +123,17 @@ export const TimelineToolbar = memo(({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="z-30 flex h-11 min-w-0 shrink-0 items-center justify-between overflow-x-auto border-b border-(--border-default) bg-(--surface-0) px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="z-30 flex h-10 min-w-0 shrink-0 items-center justify-between overflow-x-auto border-b border-neutral-800 bg-neutral-900 px-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex shrink-0 items-center gap-3">
           {onUndo && onRedo && (
             <>
-              <div className="flex items-center gap-0.5 rounded-md border border-(--border-default) bg-(--hover-overlay) p-0.5">
+              <div className="flex items-center gap-0.5 rounded-sm border border-neutral-700/50 bg-neutral-800/50 p-0.5">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`size-6 hover:bg-(--hover-overlay) ${historyCount > 0 ? "text-(--text-primary) hover:text-white" : "cursor-not-allowed text-(--text-muted)"}`}
+                      className={`size-6 hover:bg-neutral-700/50 ${historyCount > 0 ? "text-neutral-200 hover:text-white" : "cursor-not-allowed text-neutral-600"}`}
                       onClick={onUndo}
                       disabled={historyCount === 0}
                     >
@@ -152,7 +152,7 @@ export const TimelineToolbar = memo(({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`size-6 hover:bg-(--hover-overlay) ${futureCount > 0 ? "text-(--text-primary) hover:text-white" : "cursor-not-allowed text-(--text-muted)"}`}
+                      className={`size-6 hover:bg-neutral-700/50 ${futureCount > 0 ? "text-neutral-200 hover:text-white" : "cursor-not-allowed text-neutral-600"}`}
                       onClick={onRedo}
                       disabled={futureCount === 0}
                     >
@@ -167,18 +167,18 @@ export const TimelineToolbar = memo(({
                 </Tooltip>
               </div>
 
-              <div className="h-4 w-px bg-(--border-default)" />
+              <div className="h-4 w-px bg-neutral-700" />
             </>
           )}
 
-          <div className="flex items-center gap-0.5 rounded-md border border-(--border-default) bg-(--hover-overlay) p-0.5">
+          <div className="flex items-center gap-0.5 rounded-sm border border-neutral-700/50 bg-neutral-800/50 p-0.5">
             {/* Jump to Start */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-6 text-(--text-tertiary) hover:bg-(--hover-overlay) hover:text-white"
+                  className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white"
                   onClick={jumpToStart}
                 >
                   <SkipBackIcon className="size-3" />
@@ -195,7 +195,7 @@ export const TimelineToolbar = memo(({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-6 text-(--text-tertiary) hover:bg-(--hover-overlay) hover:text-white"
+                  className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white"
                   onClick={() => stepFrame(-1)}
                 >
                   <ChevronLeftIcon className="size-3" />
@@ -212,7 +212,7 @@ export const TimelineToolbar = memo(({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-7 text-white hover:bg-(--accent-bg-subtle) hover:text-(--accent-text)"
+                  className="size-7 text-white hover:bg-blue-600/30 hover:text-blue-300"
                   onClick={onPlayPause}
                 >
                   {isPlaying ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
@@ -229,7 +229,7 @@ export const TimelineToolbar = memo(({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-6 text-(--text-tertiary) hover:bg-(--hover-overlay) hover:text-white"
+                  className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white"
                   onClick={() => stepFrame(1)}
                 >
                   <ChevronRightIcon className="size-3" />
@@ -246,7 +246,7 @@ export const TimelineToolbar = memo(({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-6 text-(--text-tertiary) hover:bg-(--hover-overlay) hover:text-white"
+                  className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white"
                   onClick={jumpToEnd}
                 >
                   <SkipForwardIcon className="size-3" />
@@ -257,7 +257,7 @@ export const TimelineToolbar = memo(({
               </TooltipContent>
             </Tooltip>
 
-            <div className="mx-0.5 h-4 w-px bg-(--border-default)" />
+            <div className="mx-0.5 h-4 w-px bg-neutral-700" />
 
             {/* Loop Toggle */}
             <Tooltip>
@@ -265,7 +265,7 @@ export const TimelineToolbar = memo(({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className={`size-6 hover:bg-(--hover-overlay) ${isLooping ? "text-(--accent-text)" : "text-(--text-tertiary) hover:text-white"}`}
+                  className={`size-6 hover:bg-neutral-700/50 ${isLooping ? "text-blue-400" : "text-neutral-500 hover:text-white"}`}
                   onClick={onToggleLoop}
                 >
                   <LoopIcon className="size-3" />
@@ -279,22 +279,22 @@ export const TimelineToolbar = memo(({
 
           {/* Timecode Display */}
           <div className="flex items-center gap-1.5 font-mono text-xs">
-            <span className="font-bold text-(--accent-text) tabular-nums">
+            <span className="font-bold text-blue-400 tabular-nums">
               {formatTimecode(currentTime, frameRate)}
             </span>
-            <span className="text-(--text-muted)">/</span>
-            <span className="text-(--text-secondary) tabular-nums">{formatTimecode(duration, frameRate)}</span>
+            <span className="text-neutral-600">/</span>
+            <span className="text-neutral-400 tabular-nums">{formatTimecode(duration, frameRate)}</span>
           </div>
 
-          <div className="h-4 w-px bg-(--border-default)" />
+          <div className="h-4 w-px bg-neutral-700" />
 
           {/* Tool Group */}
           <div className="flex items-center gap-1">
             <div
               className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2 py-0.5 transition-all select-none ${
                 tool === "razor"
-                  ? "border-(--accent-border) bg-(--accent-bg-subtle) text-(--accent-text)"
-                  : "border-transparent text-(--text-secondary) hover:text-(--text-primary)"
+                  ? "border-blue-500/30 bg-blue-500/10 text-blue-400"
+                  : "border-transparent text-neutral-400 hover:text-neutral-200"
               }`}
               onClick={() => onToolChange(tool === "select" ? "razor" : "select")}
               title="Toggle Razor Tool (C)"
@@ -312,7 +312,7 @@ export const TimelineToolbar = memo(({
             </div>
 
             <div
-              className="flex cursor-pointer items-center gap-2 rounded-sm border border-transparent px-2 py-0.5 text-(--text-secondary) transition-colors hover:bg-(--hover-overlay) hover:text-(--text-primary)"
+              className="flex cursor-pointer items-center gap-2 rounded-sm border border-transparent px-2 py-0.5 text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
               onClick={onSplitAtPlayhead}
               title="Split at Playhead (S)"
             >
@@ -354,7 +354,7 @@ export const TimelineToolbar = memo(({
                               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
                               : isPreviewStale
                                 ? "border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
-                                : "border-(--accent-border) bg-(--accent-bg-subtle) text-(--accent-text) hover:bg-(--accent-muted)"
+                                : "border-blue-500/30 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20"
                           }`}
                           title={
                             renderedPreviewUrl && !isPreviewStale
@@ -424,29 +424,29 @@ export const TimelineToolbar = memo(({
                       </div>
                     )}
               </div>
-              <div className="h-4 w-px bg-(--border-default)" />
+              <div className="h-4 w-px bg-neutral-700" />
             </>
           )}
 
           {/* Snapping Controls */}
           <div className="relative" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center rounded-md border border-(--border-default) bg-(--hover-overlay) p-0.5">
+            <div className="flex items-center rounded-sm border border-neutral-700/50 bg-neutral-800/50 p-0.5">
               <button
                 onClick={onToggleSnap}
                 className={`rounded-sm p-1 transition-colors ${
                   snapConfig.enabled
-                    ? "bg-(--accent-bg-subtle) text-(--accent-text)"
-                    : "text-(--text-muted) hover:text-white"
+                    ? "bg-blue-500/10 text-blue-400"
+                    : "text-neutral-600 hover:text-white"
                 }`}
                 title="Toggle Snapping (N)"
               >
                 <MagnetIcon className="size-3.5" />
               </button>
-              <div className="mx-0.5 h-3.5 w-px bg-(--border-default)" />
+              <div className="mx-0.5 h-3.5 w-px bg-neutral-700" />
               <button
                 onClick={() => onSetShowSnapMenu(!showSnapMenu)}
-                className={`rounded-sm p-0.5 text-(--text-tertiary) hover:bg-(--hover-overlay) ${
-                  showSnapMenu ? "bg-(--hover-overlay) text-(--text-secondary)" : ""
+                className={`rounded-sm p-0.5 text-neutral-500 hover:bg-neutral-700/50 ${
+                  showSnapMenu ? "bg-neutral-800/50 text-neutral-400" : ""
                 }`}
               >
                 <ChevronDownIcon className="size-3" />
@@ -454,8 +454,8 @@ export const TimelineToolbar = memo(({
             </div>
 
             {showSnapMenu && (
-              <div className="absolute top-full left-0 z-50 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-(--border-default) bg-(--surface-0) py-2 shadow-xl">
-                <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-(--text-muted) uppercase">
+              <div className="absolute top-full left-0 z-50 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-900 py-2 shadow-xl">
+                <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-neutral-600 uppercase">
                   Snap Targets
                 </div>
                 {[
@@ -465,29 +465,29 @@ export const TimelineToolbar = memo(({
                 ].map(opt => (
                   <div
                     key={opt.key}
-                    className="group flex cursor-pointer items-center justify-between px-3 py-1.5 hover:bg-(--hover-overlay)"
+                    className="group flex cursor-pointer items-center justify-between px-3 py-1.5 hover:bg-neutral-700/50"
                     onClick={() => onToggleSnapOption(opt.key)}
                   >
-                    <span className="text-xs text-(--text-secondary)">{opt.label}</span>
-                    {snapConfig[opt.key] && <CheckIcon className="size-3 text-(--accent-text)" />}
+                    <span className="text-xs text-neutral-400">{opt.label}</span>
+                    {snapConfig[opt.key] && <CheckIcon className="size-3 text-blue-400" />}
                   </div>
                 ))}
-                <div className="my-1 h-px bg-(--border-default)" />
-                <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-(--text-muted) uppercase">
+                <div className="my-1 h-px bg-neutral-700" />
+                <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-neutral-600 uppercase">
                   Grid Interval
                 </div>
                 {[0.1, 0.25, 0.5, 1.0].map(val => (
                   <div
                     key={val}
-                    className="flex cursor-pointer items-center justify-between px-3 py-1.5 hover:bg-(--hover-overlay)"
+                    className="flex cursor-pointer items-center justify-between px-3 py-1.5 hover:bg-neutral-700/50"
                     onClick={() => onSetGridInterval(val)}
                   >
-                    <span className="text-xs text-(--text-secondary)">
+                    <span className="text-xs text-neutral-400">
                       {val}
                       s
                     </span>
                     {snapConfig.gridInterval === val && (
-                      <div className="size-1.5 rounded-full bg-(--accent-primary)" />
+                      <div className="size-1.5 rounded-full bg-blue-500" />
                     )}
                   </div>
                 ))}
@@ -497,7 +497,7 @@ export const TimelineToolbar = memo(({
 
           {/* Selection Count Badge */}
           {selectedClipCount > 1 && (
-            <div className="rounded-sm border border-(--accent-border) bg-(--accent-bg-subtle) px-2 py-0.5 text-[10px] font-medium text-(--accent-text)">
+            <div className="rounded-sm border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-400">
               {selectedClipCount}
               {" "}
               Clips Selected
@@ -512,7 +512,7 @@ export const TimelineToolbar = memo(({
               <TooltipTrigger asChild>
                 <button
                   onClick={onAddMarker}
-                  className="rounded-sm p-1.5 text-(--text-tertiary) transition-colors hover:bg-white/6 hover:text-yellow-400"
+                  className="rounded-sm p-1.5 text-neutral-500 transition-colors hover:bg-white/6 hover:text-yellow-400"
                 >
                   <FlagIcon className="size-4" />
                 </button>
@@ -528,7 +528,7 @@ export const TimelineToolbar = memo(({
               <TooltipTrigger asChild>
                 <button
                   onClick={onShowShortcuts}
-                  className="flex items-center gap-1.5 rounded-sm border border-white/6 bg-white/4 px-2 py-1 text-(--text-tertiary) transition-colors hover:bg-white/6 hover:text-(--text-primary)"
+                  className="flex items-center gap-1.5 rounded-sm border border-white/6 bg-white/4 px-2 py-1 text-neutral-500 transition-colors hover:bg-white/6 hover:text-neutral-200"
                 >
                   <kbd className="rounded-sm bg-white/6 px-1 font-mono text-[10px]">?</kbd>
                   <span className="text-[10px] font-medium">Shortcuts</span>
@@ -540,10 +540,10 @@ export const TimelineToolbar = memo(({
             </Tooltip>
           )}
 
-          <div className="flex items-center gap-2 rounded-md border border-(--border-default) bg-(--hover-overlay) p-1">
+          <div className="flex items-center gap-2 rounded-md border border-neutral-700 bg-neutral-800/50 p-1">
             <button
               onClick={() => onZoomChange(getPrevZoom(zoomLevel))}
-              className="rounded-sm p-1 text-(--text-tertiary) hover:bg-white/6 hover:text-(--text-primary)"
+              className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
             >
               <ZoomOutIcon className="size-3.5" />
             </button>
@@ -552,7 +552,7 @@ export const TimelineToolbar = memo(({
                 <TooltipTrigger asChild>
                   <button
                     onClick={onZoomToFit}
-                    className="rounded-sm p-1 text-(--text-tertiary) hover:bg-white/6 hover:text-(--text-primary)"
+                    className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
                   >
                     <MaximizeIcon className="size-3.5" />
                   </button>
@@ -562,15 +562,15 @@ export const TimelineToolbar = memo(({
                 </TooltipContent>
               </Tooltip>
             )}
-            <div className="flex w-20 items-center justify-center border-x border-(--border-default) px-2">
-              <span className="font-mono text-[10px] text-(--text-tertiary)">
+            <div className="flex w-20 items-center justify-center border-x border-neutral-700 px-2">
+              <span className="font-mono text-[10px] text-neutral-500">
                 {Math.round(zoomLevel)}
                 px/s
               </span>
             </div>
             <button
               onClick={() => onZoomChange(getNextZoom(zoomLevel))}
-              className="rounded-sm p-1 text-(--text-tertiary) hover:bg-white/6 hover:text-(--text-primary)"
+              className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
             >
               <ZoomInIcon className="size-3.5" />
             </button>

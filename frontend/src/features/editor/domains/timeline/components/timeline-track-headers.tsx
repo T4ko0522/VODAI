@@ -14,6 +14,11 @@ type TimelineTrackHeadersProps = {
   onReorderTracks?: (trackIds: string[]) => void
 };
 
+/** Premiere-style track label: V1, V2, V3... */
+function getTrackLabel(index: number): string {
+  return `V${index + 1}`;
+}
+
 export const TimelineTrackHeaders = memo(({
   tracks,
   hasClips,
@@ -81,16 +86,13 @@ export const TimelineTrackHeaders = memo(({
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-3">
         {onAddTrack && (
-          <div className="flex w-full flex-col gap-1">
-            <button
-              onClick={() => onAddTrack()}
-              className="flex w-full items-center justify-center gap-2 rounded-sm border border-(--border-default) py-1.5 text-[10px] text-(--text-tertiary) transition-colors hover:bg-(--surface-3) hover:text-(--text-secondary)"
-            >
-              <PlusIcon className="size-3" />
-              {" "}
-              Add Track
-            </button>
-          </div>
+          <button
+            onClick={() => onAddTrack()}
+            className="flex w-full items-center justify-center gap-2 rounded-sm border border-neutral-700 py-1.5 text-[10px] text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-300"
+          >
+            <PlusIcon className="size-3" />
+            Add Track
+          </button>
         )}
       </div>
     );
@@ -98,9 +100,10 @@ export const TimelineTrackHeaders = memo(({
 
   return (
     <>
-      {tracks.map((track) => {
+      {tracks.map((track, index) => {
         const isDragging = draggedTrackId === track.id;
         const isDragOver = dragOverTrackId === track.id;
+        const label = getTrackLabel(index);
 
         return (
           <div
@@ -111,62 +114,66 @@ export const TimelineTrackHeaders = memo(({
             onDragLeave={handleDragLeave}
             onDrop={e => handleDrop(e, track.id)}
             onDragEnd={handleDragEnd}
-            className={`group/header relative flex h-20 shrink-0 flex-col gap-1 border-b border-(--border-subtle) bg-(--surface-0) px-3 py-2 transition-all
+            className={`group/header relative flex h-20 shrink-0 flex-col border-b border-neutral-800 bg-neutral-950 transition-all
               ${isDragging ? "opacity-50" : ""}
-              ${isDragOver ? "border-t-2 border-t-(--accent-primary)" : ""}
+              ${isDragOver ? "border-t-2 border-t-blue-500" : ""}
             `}
           >
-            <div className="flex items-center justify-between">
+            {/* Top row: label + controls */}
+            <div className="flex h-7 shrink-0 items-center justify-between px-2">
               <div className="flex items-center gap-1.5">
-                <div className="cursor-grab text-(--text-muted) opacity-0 transition-opacity group-hover/header:opacity-100 hover:text-(--text-secondary) active:cursor-grabbing">
+                <div className="cursor-grab text-neutral-600 opacity-0 transition-opacity group-hover/header:opacity-100 active:cursor-grabbing">
                   <GripVerticalIcon className="size-3" />
                 </div>
-                <span
-                  className="truncate text-[11px] font-semibold tracking-wider text-(--text-secondary) uppercase"
-                  title={track.name}
-                >
-                  {track.name}
+                {/* Premiere-style: bold track label like V1, V2 */}
+                <span className="font-mono text-[11px] font-bold text-neutral-400">
+                  {label}
                 </span>
               </div>
-              <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover/header:opacity-100">
-                <button
-                  onClick={() => onTrackUpdate(track.id, { isLocked: !track.isLocked })}
-                  className={`rounded-sm p-1 hover:bg-(--surface-3) ${track.isLocked ? "text-amber-500" : "text-(--text-muted)"}`}
-                >
-                  {track.isLocked ? <LockIcon className="size-3" /> : <UnlockIcon className="size-3" />}
-                </button>
+
+              {/* Mute / Lock — always visible like Premiere */}
+              <div className="flex items-center gap-0.5">
                 <button
                   onClick={() => onTrackUpdate(track.id, { isMuted: !track.isMuted })}
-                  className={`rounded-sm p-1 hover:bg-(--surface-3) ${track.isMuted ? "text-red-400" : "text-(--text-muted)"}`}
+                  className={`rounded-sm p-1 transition-colors hover:bg-neutral-800 ${track.isMuted ? "text-red-400" : "text-neutral-600 hover:text-neutral-400"}`}
+                  title={track.isMuted ? "Unmute" : "Mute"}
                 >
                   <MuteIcon className="size-3" />
+                </button>
+                <button
+                  onClick={() => onTrackUpdate(track.id, { isLocked: !track.isLocked })}
+                  className={`rounded-sm p-1 transition-colors hover:bg-neutral-800 ${track.isLocked ? "text-amber-500" : "text-neutral-600 hover:text-neutral-400"}`}
+                  title={track.isLocked ? "Unlock" : "Lock"}
+                >
+                  {track.isLocked ? <LockIcon className="size-3" /> : <UnlockIcon className="size-3" />}
                 </button>
               </div>
             </div>
 
-            <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden rounded-sm border border-(--border-subtle) bg-(--surface-1)">
+            {/* Volume slider area */}
+            <div className="flex flex-1 items-center px-2">
               <div
-                className={`flex size-full flex-col items-center justify-center gap-1 px-2 transition-opacity ${
+                className={`flex w-full items-center gap-1.5 transition-opacity ${
                   track.isMuted ? "opacity-30" : "opacity-100"
                 }`}
               >
-                <div className="flex w-full items-center gap-2">
-                  <VolumeIcon className="size-3 text-(--text-tertiary)" />
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    value={track.volume ?? 1}
-                    disabled={track.isLocked}
-                    onChange={e => onTrackUpdate(track.id, { volume: Number.parseFloat(e.target.value) })}
-                    className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-3) focus:outline-none [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--text-tertiary)"
-                  />
-                </div>
+                <VolumeIcon className="size-3 shrink-0 text-neutral-600" />
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={track.volume ?? 1}
+                  disabled={track.isLocked}
+                  onChange={e => onTrackUpdate(track.id, { volume: Number.parseFloat(e.target.value) })}
+                  className="h-[3px] w-full cursor-pointer appearance-none rounded-full bg-neutral-700 focus:outline-none [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-neutral-400 [&::-webkit-slider-thumb]:transition-colors [&::-webkit-slider-thumb]:hover:bg-white"
+                />
               </div>
+
+              {/* Lock overlay */}
               {track.isLocked && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
-                  <LockIcon className="size-4 text-(--text-tertiary)" />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30 backdrop-blur-[1px]">
+                  <LockIcon className="size-4 text-neutral-500" />
                 </div>
               )}
             </div>
@@ -174,8 +181,20 @@ export const TimelineTrackHeaders = memo(({
         );
       })}
 
-      {/* Spacer */}
-      <div className="h-20 shrink-0" />
+      {/* Empty track rows up to V50 */}
+      {Array.from({ length: Math.max(0, 50 - tracks.length) }, (_, i) => {
+        const idx = tracks.length + i;
+        return (
+          <div
+            key={`empty-${idx}`}
+            className="flex h-20 shrink-0 items-center border-b border-neutral-800/40 bg-neutral-950 px-2"
+          >
+            <span className="font-mono text-[11px] font-bold text-neutral-700">
+              {getTrackLabel(idx)}
+            </span>
+          </div>
+        );
+      })}
     </>
   );
 });

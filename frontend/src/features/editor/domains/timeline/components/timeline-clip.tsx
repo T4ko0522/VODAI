@@ -6,6 +6,20 @@ import Image from "next/image";
 import { memo } from "react";
 import { LockIcon } from "../../../shared/components/icons";
 
+/** Premiere-style clip color bar hex */
+function getClipBarColor(media: MediaItem | undefined, isText: boolean): string {
+  if (isText)
+    return "#ec4899"; // pink-500
+  if (!media)
+    return "#6366f1"; // indigo-500
+  switch (media.type) {
+    case "video": return "#6366f1"; // indigo-500
+    case "audio": return "#22c55e"; // green-500
+    case "image": return "#14b8a6"; // teal-500
+    default: return "#6366f1";
+  }
+}
+
 type TimelineClipItemProps = {
   clip: TimelineClip
   media: MediaItem | undefined
@@ -35,6 +49,7 @@ export const TimelineClipItem = memo(
     const isText = !!clip.textOverlay;
     const isAudio = !isText && media?.type === "audio";
     const isLocked = clip.isLocked || track.isLocked;
+    const barColor = getClipBarColor(media, isText);
 
     const handleClipMouseDown = (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => {
       if (!isLocked) {
@@ -42,26 +57,18 @@ export const TimelineClipItem = memo(
       }
     };
 
-    const baseColor = isText ? "bg-purple-900/40" : isAudio ? "bg-emerald-900/40" : "bg-[var(--surface-2)]";
-    const hoverColor = isText
-      ? "hover:bg-purple-900/60"
-      : isAudio
-        ? "hover:bg-emerald-900/60"
-        : "hover:bg-[var(--surface-3)]";
     const cursorClass = isLocked ? "cursor-not-allowed" : tool === "razor" ? "cursor-crosshair" : "cursor-pointer";
 
-    const selectedClass = isSelected
-      ? isText
-        ? "bg-purple-900/60 border-purple-400 z-20 ring-1 ring-purple-400 shadow-md"
-        : isAudio
-          ? "bg-emerald-900/60 border-emerald-400 z-20 ring-1 ring-emerald-400 shadow-md"
-          : "bg-[var(--surface-3)] border-[var(--tertiary)] z-20 ring-1 ring-[var(--tertiary)] shadow-md"
-      : `${baseColor} ${hoverColor} border-transparent hover:border-[var(--border-emphasis)] z-10`;
+    // Premiere-style: dark body with colored top bar, brighter when selected
+    const bodyBg = isSelected
+      ? "bg-white/[0.12]"
+      : "bg-white/[0.06] hover:bg-white/[0.09]";
 
-    const lockedClass = isLocked ? "opacity-60 grayscale-[30%]" : "";
+    const borderClass = isSelected
+      ? "ring-1 ring-white/40 shadow-lg shadow-black/40"
+      : "ring-1 ring-white/[0.08] hover:ring-white/[0.15]";
 
-    const borderClass = "border";
-    const verticalPos = "top-1 bottom-1";
+    const lockedClass = isLocked ? "opacity-50 grayscale-[40%]" : "";
 
     const formatTimeForSR = (seconds: number) => {
       const mins = Math.floor(seconds / 60);
@@ -83,21 +90,28 @@ export const TimelineClipItem = memo(
         onKeyDown={onKeyDown}
         data-clip="true"
         data-clip-item="true"
-        className={`absolute ${verticalPos} overflow-visible rounded-md ${cursorClass} flex flex-col ${borderClass} group/item transition-colors select-none ${selectedClass} ${lockedClass} focus:outline-none focus-visible:ring-2 focus-visible:ring-(--tertiary) focus-visible:ring-offset-1 focus-visible:ring-offset-(--surface-0)`}
+        className={`group/item absolute inset-y-1 flex flex-col overflow-hidden rounded-[3px] ${cursorClass} ${bodyBg} ${borderClass} ${lockedClass} transition-[background,box-shadow] duration-100 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${isSelected ? "z-20" : "z-10"}`}
         style={{
           left: `${clip.start * zoomLevel}px`,
           width: `${clip.duration * zoomLevel}px`,
-          opacity: track.isMuted ? 0.5 : undefined,
+          opacity: track.isMuted ? 0.4 : undefined,
         }}
         onMouseDown={e => handleClipMouseDown(e, "move")}
         onContextMenu={onContextMenu}
       >
+        {/* Premiere-style color bar at top */}
+        <div
+          className="h-[3px] w-full shrink-0"
+          style={{ backgroundColor: barColor }}
+        />
+
         {isLocked && (
-          <div className="absolute top-1 right-1 z-40 rounded-sm bg-black/60 p-0.5" title="Clip is locked">
-            <LockIcon className="size-3 text-(--text-muted)" />
+          <div className="absolute top-1.5 right-1 z-40 rounded-sm bg-black/60 p-0.5" title="Clip is locked">
+            <LockIcon className="size-3 text-neutral-400" />
           </div>
         )}
 
+        {/* Fade indicators */}
         {clip.fadeIn && clip.fadeIn > 0 && (
           <div
             className="pointer-events-none absolute inset-y-0 left-0 z-20"
@@ -105,7 +119,7 @@ export const TimelineClipItem = memo(
           >
             <div className="absolute inset-0 bg-linear-to-r from-black/60 to-transparent" />
             <svg className="absolute inset-0 size-full" preserveAspectRatio="none">
-              <polygon points="0,100% 100%,0 100%,100%" fill="white" fillOpacity="0.1" />
+              <polygon points="0,100% 100%,0 100%,100%" fill="white" fillOpacity="0.08" />
             </svg>
           </div>
         )}
@@ -116,23 +130,25 @@ export const TimelineClipItem = memo(
           >
             <div className="absolute inset-0 bg-linear-to-l from-black/60 to-transparent" />
             <svg className="absolute inset-0 size-full" preserveAspectRatio="none">
-              <polygon points="0,0 100%,100% 0,100%" fill="white" fillOpacity="0.1" />
+              <polygon points="0,0 100%,100% 0,100%" fill="white" fillOpacity="0.08" />
             </svg>
           </div>
         )}
 
+        {/* Transition indicator */}
         {clip.transition && clip.transition.type !== "none" && (
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 z-30 flex items-center justify-start border-r border-white/20 bg-linear-to-r from-white/30 to-transparent pl-1"
+            className="pointer-events-none absolute inset-y-0 left-0 z-30 flex items-center justify-start border-r border-white/15 bg-linear-to-r from-white/20 to-transparent pl-1"
             style={{ width: `${clip.transition.duration * zoomLevel}px` }}
             aria-hidden="true"
           >
-            <div className="w-full origin-left translate-y-4 -rotate-90 truncate text-[9px] font-bold text-white/80">
+            <div className="w-full origin-left translate-y-4 -rotate-90 truncate text-[9px] font-bold text-white/70">
               {clip.transition.type.replace("-", " ")}
             </div>
           </div>
         )}
 
+        {/* Trim handles — Premiere thin bar style */}
         {!isLocked && (
           <>
             <div
@@ -141,10 +157,10 @@ export const TimelineClipItem = memo(
               aria-valuemin={0}
               aria-valuemax={clip.start + clip.duration}
               aria-valuenow={clip.start}
-              className={`group/handle absolute inset-y-0 -left-3 z-30 flex w-6 cursor-ew-resize items-center justify-center opacity-0 group-hover/item:opacity-100 ${isSelected && "opacity-100"}`}
+              className={`group/handle absolute inset-y-0 -left-1 z-30 flex w-3 cursor-ew-resize items-center justify-center opacity-0 transition-opacity group-hover/item:opacity-100 ${isSelected ? "opacity-100" : ""}`}
               onMouseDown={e => handleClipMouseDown(e, "trim-start")}
             >
-              <div className="h-6 w-1 rounded-full bg-white shadow-sm transition-transform group-hover/handle:scale-110"></div>
+              <div className="h-8 w-[3px] rounded-full transition-colors" style={{ backgroundColor: barColor }} />
             </div>
 
             <div
@@ -153,23 +169,26 @@ export const TimelineClipItem = memo(
               aria-valuemin={clip.start}
               aria-valuemax={clip.start + clip.duration + 10}
               aria-valuenow={clip.start + clip.duration}
-              className={`group/handle absolute inset-y-0 -right-3 z-30 flex w-6 cursor-ew-resize items-center justify-center opacity-0 group-hover/item:opacity-100 ${isSelected && "opacity-100"}`}
+              className={`group/handle absolute inset-y-0 -right-1 z-30 flex w-3 cursor-ew-resize items-center justify-center opacity-0 transition-opacity group-hover/item:opacity-100 ${isSelected ? "opacity-100" : ""}`}
               onMouseDown={e => handleClipMouseDown(e, "trim-end")}
             >
-              <div className="h-6 w-1 rounded-full bg-white shadow-sm transition-transform group-hover/handle:scale-110"></div>
+              <div className="h-8 w-[3px] rounded-full transition-colors" style={{ backgroundColor: barColor }} />
             </div>
           </>
         )}
 
-        <div className="relative flex flex-1 flex-col justify-center overflow-hidden px-2 py-1" aria-hidden="true">
+        {/* Content */}
+        <div className="relative flex flex-1 flex-col justify-center overflow-hidden px-2 py-0.5" aria-hidden="true">
+          {/* Text clip */}
           {isText && clip.textOverlay && (
-            <div className="relative z-10 flex items-center gap-2">
-              <span className="truncate text-[10px] font-medium text-purple-100 drop-shadow-md">
+            <div className="relative z-10 flex items-center gap-1.5">
+              <span className="truncate text-[10px] font-medium text-pink-200 drop-shadow-sm">
                 {clip.textOverlay.text}
               </span>
             </div>
           )}
 
+          {/* Video thumbnails / Image preview */}
           {!isText
             && !isAudio
             && !clip.isAudioDetached
@@ -180,11 +199,11 @@ export const TimelineClipItem = memo(
                     const segmentCount = Math.floor((clip.duration * zoomLevel) / 60);
                     const segments = Array.from({ length: segmentCount }, (_, i) => ({ id: `${clip.id}-seg-${i}`, offset: i * 60 }));
                     return (
-                      <div className="pointer-events-none absolute inset-0 flex opacity-20">
+                      <div className="pointer-events-none absolute inset-0 flex opacity-25">
                         {segments.map(seg => (
                           <div
                             key={seg.id}
-                            className="relative h-full w-[60px] overflow-hidden border-r border-(--border-subtle)"
+                            className="relative h-full w-[60px] overflow-hidden border-r border-white/5"
                           >
                             <video src={media.url} className="size-full object-cover" />
                           </div>
@@ -195,22 +214,24 @@ export const TimelineClipItem = memo(
                 )
               : media.type === "image"
                 ? (
-                    <div className="pointer-events-none absolute inset-0 opacity-30">
+                    <div className="pointer-events-none absolute inset-0 opacity-25">
                       <Image src={media.url || "/placeholder.svg"} fill className="object-cover" alt="" sizes="(max-width: 60px) 60px" />
                     </div>
                   )
                 : null)}
 
+          {/* Clip label */}
           {!isText && (
-            <div className="relative z-10 flex items-center gap-2">
+            <div className="relative z-10 flex items-center gap-1.5">
+              {/* Premiere-style: small colored dot + label */}
+              <div className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: barColor }} />
               <span
-                className={`truncate text-[10px] font-medium drop-shadow-md ${isAudio ? "text-emerald-100" : "text-(--text-primary)"}`}
+                className={`truncate text-[10px] font-medium drop-shadow-sm ${isAudio ? "text-green-200" : "text-neutral-200"}`}
               >
                 {media?.prompt || "Untitled"}
               </span>
             </div>
           )}
-
         </div>
       </div>
     );

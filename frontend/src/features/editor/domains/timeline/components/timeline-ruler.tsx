@@ -28,8 +28,8 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
     // Clear
     ctx.clearRect(0, 0, canvasWidth, height);
 
-    ctx.fillStyle = "#71717a"; // Zinc 500
-    ctx.strokeStyle = "#3f3f46"; // Zinc 700
+    ctx.fillStyle = "#a3a3a3"; // Neutral 400 (brighter text)
+    ctx.strokeStyle = "#525252"; // Neutral 600 (brighter ticks)
     ctx.lineWidth = 1;
     ctx.font = "500 10px \"Inter\", sans-serif"; // Match app font
     ctx.textBaseline = "top";
@@ -159,7 +159,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
   };
 
   return (
-    <div className="pointer-events-auto sticky top-0 left-0 z-30 h-8 w-full overflow-hidden border-b border-(--border-default) bg-(--surface-0)">
+    <div className="pointer-events-auto sticky top-0 left-0 z-30 h-8 w-full overflow-hidden border-b border-neutral-800 bg-neutral-900">
       <canvas ref={canvasRef} className="block size-full cursor-pointer" onClick={handleCanvasClick} />
     </div>
   );

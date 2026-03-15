@@ -101,48 +101,104 @@ export const timelineData = {
     language: "typescript",
   },
   {
+    path: "src/components/VideoClip.tsx",
+    content: `import { OffthreadVideo } from "remotion";
+
+export const VideoClip = ({ src, startFrom }) => {
+  return (
+    <OffthreadVideo
+      src={src}
+      startFrom={startFrom}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+};
+`,
+    language: "typescript",
+  },
+  {
+    path: "src/components/ImageClip.tsx",
+    content: `import { Img } from "remotion";
+
+export const ImageClip = ({ src }) => {
+  return (
+    <Img
+      src={src}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+};
+`,
+    language: "typescript",
+  },
+  {
+    path: "src/components/AudioClip.tsx",
+    content: `import { Audio } from "remotion";
+
+export const AudioClip = ({ src, startFrom }) => {
+  return <Audio src={src} startFrom={startFrom} />;
+};
+`,
+    language: "typescript",
+  },
+  {
+    path: "src/components/TextClip.tsx",
+    content: `export const TextClip = ({ overlay }) => {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: overlay.fontSize,
+        fontFamily: overlay.fontFamily,
+        fontWeight: overlay.fontWeight,
+        color: overlay.color,
+        textAlign: overlay.textAlign,
+      }}
+    >
+      {overlay.text}
+    </div>
+  );
+};
+`,
+    language: "typescript",
+  },
+  {
     path: "src/Composition.tsx",
-    content: `import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence } from "remotion";
+    content: `import { AbsoluteFill, Sequence } from "remotion";
 import "./styles/global.css";
 import { timelineData } from "./timeline-data";
+import { AudioClip } from "./components/AudioClip";
+import { ImageClip } from "./components/ImageClip";
+import { TextClip } from "./components/TextClip";
+import { VideoClip } from "./components/VideoClip";
 
 export const MainComposition = () => {
   const { clips, media, fps } = timelineData;
   const mediaMap = new Map(media.map((m) => [m.id, m]));
-  const hasClips = clips.length > 0;
+
+  if (clips.length === 0) {
+    return (
+      <AbsoluteFill className="flex justify-center items-center bg-bg">
+        <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
+      </AbsoluteFill>
+    );
+  }
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
-      {!hasClips && (
-        <div className="flex justify-center items-center w-full h-full bg-bg">
-          <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
-        </div>
-      )}
       {clips.map((clip) => {
         const from = Math.round(clip.start * fps);
         const dur = Math.max(1, Math.round(clip.duration * fps));
 
         if (clip.textOverlay) {
-          const t = clip.textOverlay;
           return (
             <Sequence key={clip.id} from={from} durationInFrames={dur}>
-              <div
-                style={{
-                  position: "absolute",
-                  width: "100%",
-                  height: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: t.fontSize,
-                  fontFamily: t.fontFamily,
-                  fontWeight: t.fontWeight,
-                  color: t.color,
-                  textAlign: t.textAlign,
-                }}
-              >
-                {t.text}
-              </div>
+              <TextClip overlay={clip.textOverlay} />
             </Sequence>
           );
         }
@@ -153,22 +209,9 @@ export const MainComposition = () => {
 
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            {m.type === "video" && (
-              <OffthreadVideo
-                src={m.url}
-                startFrom={startFrom}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            )}
-            {m.type === "image" && (
-              <Img
-                src={m.url}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            )}
-            {m.type === "audio" && (
-              <Audio src={m.url} startFrom={startFrom} />
-            )}
+            {m.type === "video" && <VideoClip src={m.url} startFrom={startFrom} />}
+            {m.type === "image" && <ImageClip src={m.url} />}
+            {m.type === "audio" && <AudioClip src={m.url} startFrom={startFrom} />}
           </Sequence>
         );
       })}

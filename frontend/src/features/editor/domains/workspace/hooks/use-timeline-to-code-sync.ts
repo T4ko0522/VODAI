@@ -5,10 +5,11 @@ import type { MediaItem, TimelineClip, Track } from "../../../types";
 import type { HydrationState } from "../state/workspace-store";
 
 import { useEffect } from "react";
-import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
-import { generateRemotionCode } from "../../preview/utils/timeline-to-remotion-codegen";
+import { computeDataSignature, generateTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
+import { DEFAULT_TEMPLATE_FILES } from "../state/workspace-template";
 
+const DATA_PATH = "src/timeline-data.ts";
 const COMPOSITION_PATH = "src/Composition.tsx";
 
 type UseTimelineToCodeSyncParams = {
@@ -19,6 +20,23 @@ type UseTimelineToCodeSyncParams = {
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
   hydrationState: HydrationState
 };
+
+/** Ensure Composition.tsx imports timeline-data. Migrate old templates if needed. */
+function ensureCompositionImportsData(store: ReturnType<typeof useWorkspaceStore.getState>): void {
+  const compositionFile = store.files.get(COMPOSITION_PATH);
+  if (!compositionFile?.content)
+    return;
+
+  // Already imports timeline-data → no migration needed
+  if (compositionFile.content.includes("timeline-data"))
+    return;
+
+  // Replace with the template version that imports timeline-data
+  const templateComposition = DEFAULT_TEMPLATE_FILES.find(f => f.path === COMPOSITION_PATH);
+  if (templateComposition) {
+    store.updateFile(COMPOSITION_PATH, templateComposition.content);
+  }
+}
 
 export function useTimelineToCodeSync({
   clips,
@@ -34,12 +52,7 @@ export function useTimelineToCodeSync({
     if (clips.length === 0)
       return;
 
-    const code = generateRemotionCode(clips, tracks, media, fps);
-    const parsed = parseRemotionCodeToTimeline(code, fps);
-    if (!parsed)
-      return;
-
-    const signature = computeTimelineSignature(COMPOSITION_PATH, parsed.media, parsed.clips);
+    const signature = computeDataSignature(media, clips);
 
     if (lastAppliedSignatureRef.current === signature)
       return;
@@ -47,11 +60,17 @@ export function useTimelineToCodeSync({
     lastAppliedSignatureRef.current = signature;
 
     const store = useWorkspaceStore.getState();
-    if (store.files.has(COMPOSITION_PATH)) {
-      store.updateFile(COMPOSITION_PATH, code);
+
+    // Write timeline data
+    const content = generateTimelineDataFile(clips, tracks, media, fps);
+    if (store.files.has(DATA_PATH)) {
+      store.updateFile(DATA_PATH, content);
     }
     else {
-      store.createFile(COMPOSITION_PATH, code);
+      store.createFile(DATA_PATH, content);
     }
+
+    // Migrate Composition.tsx if it doesn't import timeline-data yet
+    ensureCompositionImportsData(store);
   }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState]);
 }

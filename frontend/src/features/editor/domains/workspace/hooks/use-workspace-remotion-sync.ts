@@ -6,6 +6,9 @@ import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
 import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
+import { computeDataSignature, parseTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
+
+const DATA_PATH = "src/timeline-data.ts";
 
 type UseWorkspaceRemotionSyncParams = {
   activeFilePath: string | null
@@ -19,7 +22,7 @@ type UseWorkspaceRemotionSyncParams = {
 };
 
 export function useWorkspaceRemotionSync({
-  activeFilePath,
+  activeFilePath: _activeFilePath,
   workspaceFiles,
   fps,
   setMedia,
@@ -29,23 +32,38 @@ export function useWorkspaceRemotionSync({
   lastAppliedSignatureRef,
 }: UseWorkspaceRemotionSyncParams): void {
   useEffect(() => {
-    const fileCandidates: string[] = [];
-    if (activeFilePath) {
-      fileCandidates.push(activeFilePath);
-    }
+    // Priority 1: Parse structured timeline-data.ts (lossless)
+    const dataFile = workspaceFiles.get(DATA_PATH);
+    if (dataFile?.content) {
+      const parsed = parseTimelineDataFile(dataFile.content);
+      if (parsed) {
+        const signature = computeDataSignature(parsed.media, parsed.clips);
+        if (lastAppliedSignatureRef.current === signature)
+          return;
 
-    fileCandidates.push("src/Root.tsx");
-    fileCandidates.push("src/Composition.tsx");
-    fileCandidates.push("src/index.tsx");
-    for (const path of workspaceFiles.keys()) {
-      if (path.startsWith("src/") && (path.endsWith(".tsx") || path.endsWith(".jsx"))) {
-        if (!fileCandidates.includes(path)) {
-          fileCandidates.push(path);
-        }
+        lastAppliedSignatureRef.current = signature;
+        setMedia(parsed.media);
+        setTracks(parsed.tracks);
+        setTimelineClips(parsed.clips);
+        resetCurrentTime();
+        return;
       }
     }
 
-    for (const path of fileCandidates) {
+    // Priority 2: Fallback — parse JSX from Composition.tsx (legacy/manual edits)
+    const jsxCandidates = [
+      "src/Root.tsx",
+      "src/Composition.tsx",
+      "src/index.tsx",
+    ];
+    for (const path of workspaceFiles.keys()) {
+      if (path.startsWith("src/") && (path.endsWith(".tsx") || path.endsWith(".jsx"))) {
+        if (!jsxCandidates.includes(path))
+          jsxCandidates.push(path);
+      }
+    }
+
+    for (const path of jsxCandidates) {
       const file = workspaceFiles.get(path);
       if (!file?.content)
         continue;
@@ -57,10 +75,8 @@ export function useWorkspaceRemotionSync({
         continue;
 
       const signature = computeTimelineSignature(path, parsed.media, parsed.clips);
-
-      if (lastAppliedSignatureRef.current === signature) {
+      if (lastAppliedSignatureRef.current === signature)
         return;
-      }
 
       lastAppliedSignatureRef.current = signature;
       setMedia(parsed.media);
@@ -69,5 +85,5 @@ export function useWorkspaceRemotionSync({
       resetCurrentTime();
       return;
     }
-  }, [activeFilePath, fps, resetCurrentTime, setMedia, setTimelineClips, setTracks, workspaceFiles, lastAppliedSignatureRef]);
+  }, [fps, resetCurrentTime, setMedia, setTimelineClips, setTracks, workspaceFiles, lastAppliedSignatureRef]);
 }

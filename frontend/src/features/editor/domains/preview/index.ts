@@ -6,4 +6,6 @@ export { MainComposition } from "./compositions/main-composition";
 export type { MainCompositionProps } from "./compositions/main-composition";
 export { computeTimelineSignature, parseRemotionCodeToTimeline } from "./utils/remotion-timeline-parser";
 export type { ParsedTimeline } from "./utils/remotion-timeline-parser";
+export { computeDataSignature, generateTimelineDataFile, parseTimelineDataFile } from "./utils/timeline-data-codegen";
+export type { TimelineDataPayload } from "./utils/timeline-data-codegen";
 export { generateRemotionCode } from "./utils/timeline-to-remotion-codegen";

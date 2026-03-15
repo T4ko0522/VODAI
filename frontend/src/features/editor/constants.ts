@@ -57,34 +57,39 @@ export const MEDIA_CONSTANTS = {
   THUMBNAIL_HEIGHT: 90,
 } as const;
 
-// Colors (semantic - static for visual distinction between clip types)
+// Colors (Premiere Pro inspired palette)
 export const EDITOR_COLORS = {
-  // Clip colors - more saturated for visibility on timeline
+  // Clip colors — Premiere-style: video=indigo/purple, audio=green, image=teal, text=pink
   clip: {
     video: {
-      bg: "bg-sky-600",
-      hover: "hover:bg-sky-500",
-      border: "border-sky-400/30",
+      bg: "bg-indigo-700",
+      hover: "hover:bg-indigo-600",
+      border: "border-indigo-400/40",
+      bar: "#6366f1", // indigo-500
     },
     image: {
-      bg: "bg-blue-600",
-      hover: "hover:bg-blue-500",
-      border: "border-blue-400/30",
+      bg: "bg-teal-700",
+      hover: "hover:bg-teal-600",
+      border: "border-teal-400/40",
+      bar: "#14b8a6", // teal-500
     },
     audio: {
-      bg: "bg-emerald-600",
-      hover: "hover:bg-emerald-500",
-      border: "border-emerald-400/30",
+      bg: "bg-green-800",
+      hover: "hover:bg-green-700",
+      border: "border-green-500/40",
+      bar: "#22c55e", // green-500
     },
     text: {
-      bg: "bg-amber-600",
-      hover: "hover:bg-amber-500",
-      border: "border-amber-400/30",
+      bg: "bg-pink-800",
+      hover: "hover:bg-pink-700",
+      border: "border-pink-400/40",
+      bar: "#ec4899", // pink-500
     },
     effect: {
-      bg: "bg-violet-600",
-      hover: "hover:bg-violet-500",
-      border: "border-violet-400/30",
+      bg: "bg-violet-700",
+      hover: "hover:bg-violet-600",
+      border: "border-violet-400/40",
+      bar: "#8b5cf6", // violet-500
     },
   },
   // Theme-based selection (uses CSS variables)
@@ -93,11 +98,11 @@ export const EDITOR_COLORS = {
     bg: "bg-[var(--accent-primary)]/20",
     border: "border-[var(--accent-primary)]",
   },
-  // Fixed UI elements - these should remain consistent
+  // Playhead — Premiere blue
   playhead: {
-    line: "bg-red-500",
-    handle: "bg-red-500 border-red-400",
-    shadow: "shadow-red-500/50",
+    line: "bg-blue-500",
+    handle: "bg-blue-500 border-blue-400",
+    shadow: "shadow-blue-500/50",
   },
   snapLine: {
     line: "bg-yellow-400",

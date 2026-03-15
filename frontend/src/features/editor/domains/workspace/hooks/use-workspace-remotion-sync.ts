@@ -4,8 +4,8 @@ import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
-import { useEffect, useRef } from "react";
-import { parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
+import { useEffect } from "react";
+import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
 
 type UseWorkspaceRemotionSyncParams = {
   activeFilePath: string | null
@@ -15,6 +15,7 @@ type UseWorkspaceRemotionSyncParams = {
   setTracks: React.Dispatch<React.SetStateAction<Track[]>>
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
   resetCurrentTime: () => void
+  lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
 
 export function useWorkspaceRemotionSync({
@@ -25,9 +26,8 @@ export function useWorkspaceRemotionSync({
   setTracks,
   setTimelineClips,
   resetCurrentTime,
+  lastAppliedSignatureRef,
 }: UseWorkspaceRemotionSyncParams): void {
-  const lastAppliedRemotionSignatureRef = useRef<string | null>(null);
-
   useEffect(() => {
     const fileCandidates: string[] = [];
     if (activeFilePath) {
@@ -56,22 +56,18 @@ export function useWorkspaceRemotionSync({
       if (!parsed)
         continue;
 
-      const signature = JSON.stringify({
-        file: path,
-        media: parsed.media.map(m => `${m.type}:${m.url}:${m.duration}`),
-        clips: parsed.clips.map(c => `${c.trackId}:${c.start}:${c.duration}:${c.offset}:${c.mediaId}`),
-      });
+      const signature = computeTimelineSignature(path, parsed.media, parsed.clips);
 
-      if (lastAppliedRemotionSignatureRef.current === signature) {
+      if (lastAppliedSignatureRef.current === signature) {
         return;
       }
 
-      lastAppliedRemotionSignatureRef.current = signature;
+      lastAppliedSignatureRef.current = signature;
       setMedia(parsed.media);
       setTracks(parsed.tracks);
       setTimelineClips(parsed.clips);
       resetCurrentTime();
       return;
     }
-  }, [activeFilePath, fps, resetCurrentTime, setMedia, setTimelineClips, setTracks, workspaceFiles]);
+  }, [activeFilePath, fps, resetCurrentTime, setMedia, setTimelineClips, setTracks, workspaceFiles, lastAppliedSignatureRef]);
 }

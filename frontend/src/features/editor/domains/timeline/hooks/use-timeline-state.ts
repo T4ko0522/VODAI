@@ -72,6 +72,7 @@ export type UseTimelineStateResult = {
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
   handleAddToTimeline: (item: MediaItem) => void
+  handleAddToTimelineAt: (item: MediaItem, trackId: string, start: number) => void
   isMediaUsedInTimeline: (mediaId: string) => boolean
   handleRemoveMedia: (item: MediaItem) => void
   handleSplitClip: (clipId: string, splitTime: number) => void
@@ -81,7 +82,6 @@ export type UseTimelineStateResult = {
   handleDuplicateClip: (clipIds: string[]) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
   handleOverwriteClips: (movedClipIds: string[]) => void
-  commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
   onToolChange: (newTool: "select" | "razor") => void
 };
 
@@ -250,6 +250,25 @@ export function useTimelineState({
       markPreviewStale();
     },
     [commitTimelineChange, tracks, timelineClips, markPreviewStale],
+  );
+
+  const handleAddToTimelineAt = useCallback(
+    (item: MediaItem, trackId: string, start: number) => {
+      const newClip: TimelineClip = {
+        speed: 1,
+        id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        mediaId: item.id,
+        trackId,
+        start,
+        duration: item.duration,
+        offset: 0,
+        volume: 1,
+      };
+      commitTimelineChange(prev => [...prev, newClip]);
+      setSelectedClipIds([newClip.id]);
+      markPreviewStale();
+    },
+    [commitTimelineChange, markPreviewStale],
   );
 
   const isMediaUsedInTimeline = useCallback(
@@ -548,6 +567,7 @@ export function useTimelineState({
     handleSelectClips,
     handleZoomChange,
     handleAddToTimeline,
+    handleAddToTimelineAt,
     isMediaUsedInTimeline,
     handleRemoveMedia,
     handleSplitClip,
@@ -556,7 +576,6 @@ export function useTimelineState({
     handleRippleDeleteClip,
     handleDuplicateClip,
     handleOverwriteClips,
-    commitTimelineChange,
     handleAddTextClip,
     onToolChange,
   };

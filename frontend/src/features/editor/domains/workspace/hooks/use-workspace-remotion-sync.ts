@@ -36,7 +36,7 @@ export function useWorkspaceRemotionSync({
     const dataFile = workspaceFiles.get(DATA_PATH);
     if (dataFile?.content) {
       const parsed = parseTimelineDataFile(dataFile.content);
-      if (parsed) {
+      if (parsed && parsed.clips.length > 0) {
         const signature = computeDataSignature(parsed.media, parsed.clips);
         if (lastAppliedSignatureRef.current === signature)
           return;

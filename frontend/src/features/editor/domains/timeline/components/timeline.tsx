@@ -66,6 +66,7 @@ type TimelineProps = {
   onMarkerUpdate?: (markerId: string, changes: Partial<Marker>) => void
   onZoomToFit?: () => void
   onOverwriteClips?: (movedClipIds: string[]) => void
+  onDropFiles?: (files: File[], trackId: string, time: number) => void
 };
 
 export const Timeline = memo(({
@@ -120,11 +121,13 @@ export const Timeline = memo(({
   onMarkerUpdate,
   onZoomToFit,
   onOverwriteClips,
+  onDropFiles,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, clipId: string } | null>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
@@ -368,12 +371,44 @@ export const Timeline = memo(({
               headerContainerRef.current.scrollTop = scrollContainerRef.current.scrollTop;
             }
           }}
-          className="relative flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`relative flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
           onMouseDown={(e) => {
             const target = e.target as HTMLElement;
             if (!target.closest("[data-clip]")) {
               handleMouseDownBackground(e);
             }
+          }}
+          onDragOver={(e) => {
+            if (!onDropFiles || !e.dataTransfer.types.includes("Files"))
+              return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            setIsDraggingFile(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+              setIsDraggingFile(false);
+            }
+          }}
+          onDrop={(e) => {
+            setIsDraggingFile(false);
+            if (!onDropFiles)
+              return;
+            const files = Array.from(e.dataTransfer.files).filter(
+              f => f.type.startsWith("video/") || f.type.startsWith("audio/") || f.type.startsWith("image/"),
+            );
+            if (files.length === 0)
+              return;
+            e.preventDefault();
+
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
+            const y = e.clientY - rect.top + (scrollContainerRef.current?.scrollTop ?? 0);
+            const time = Math.max(0, x / zoomLevel);
+            const trackIndex = Math.min(Math.floor(y / 80), tracks.length - 1);
+            const trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
+
+            onDropFiles(files, trackId, time);
           }}
         >
           {hasNoClips

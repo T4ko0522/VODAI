@@ -81,6 +81,7 @@ export type UseTimelineStateResult = {
   handleDuplicateClip: (clipIds: string[]) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
   handleOverwriteClips: (movedClipIds: string[]) => void
+  commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
   onToolChange: (newTool: "select" | "razor") => void
 };
 
@@ -555,6 +556,7 @@ export function useTimelineState({
     handleRippleDeleteClip,
     handleDuplicateClip,
     handleOverwriteClips,
+    commitTimelineChange,
     handleAddTextClip,
     onToolChange,
   };

@@ -12,6 +12,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
 import { ErrorBoundary } from "../../../shared/components/error-boundary";
+import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
 import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
 import { EditorChat } from "../../panels/components/editor-chat";
@@ -301,6 +302,25 @@ export const Editor: React.FC = () => {
     handleRemoveMedia(removeMediaTarget);
     setRemoveMediaTarget(null);
   }, [removeMediaTarget, handleRemoveMedia]);
+
+  // --- 初回ロード完了判定 ---
+  // hydration 完了 + 初回ビルド完了（成功 or エラー）まではロード画面を表示
+  const initialBuildDoneRef = useRef(false);
+  if (!initialBuildDoneRef.current && !isBuilding && !isInstalling && (userComponent != null || buildError != null)) {
+    initialBuildDoneRef.current = true;
+  }
+
+  const initStep = hydrationState !== "ready"
+    ? "hydration" as const
+    : isInstalling
+      ? "installing" as const
+      : !initialBuildDoneRef.current
+          ? "building" as const
+          : "ready" as const;
+
+  if (initStep !== "ready") {
+    return <EditorInitLoadingScreen step={initStep} />;
+  }
 
   return (
     <SidebarProvider

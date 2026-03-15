@@ -273,3 +273,25 @@ export const ProgressBar = memo(({
   );
 });
 ProgressBar.displayName = "ProgressBar";
+
+// Editor initialization loading screen with step progress
+type EditorInitStep = "hydration" | "installing" | "building" | "ready";
+
+const INIT_STEP_LABELS: Record<EditorInitStep, string> = {
+  hydration: "ワークスペースを読み込み中…",
+  installing: "依存パッケージをインストール中…",
+  building: "プロジェクトをビルド中…",
+  ready: "準備完了",
+};
+
+export const EditorInitLoadingScreen = memo(({ step }: { step: EditorInitStep }) => {
+  return (
+    <div className="flex h-screen w-full flex-col items-center justify-center gap-6 bg-(--surface-0)">
+      <LoadingSpinner size="lg" className="text-(--accent-primary)" />
+      <p className="text-base text-(--text-secondary)">
+        {INIT_STEP_LABELS[step]}
+      </p>
+    </div>
+  );
+});
+EditorInitLoadingScreen.displayName = "EditorInitLoadingScreen";

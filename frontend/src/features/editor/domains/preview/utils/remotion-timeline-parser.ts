@@ -123,6 +123,18 @@ function findTextElements(block: string): Array<{ tag: string, text: string }> {
   return result;
 }
 
+export function computeTimelineSignature(
+  filePath: string,
+  media: MediaItem[],
+  clips: TimelineClip[],
+): string {
+  return JSON.stringify({
+    file: filePath,
+    media: media.map(m => `${m.type}:${m.url}:${m.duration}`),
+    clips: clips.map(c => `${c.trackId}:${c.start}:${c.duration}:${c.offset}:${c.mediaId}`),
+  });
+}
+
 export function parseRemotionCodeToTimeline(code: string, fps: number): ParsedTimeline | null {
   const clips: TimelineClip[] = [];
   const mediaByUrl = new Map<string, MediaItem>();

@@ -288,7 +288,7 @@ export const Timeline = memo(({
 
   return (
     <div
-      className={`${className || ""} relative z-10 flex shrink-0 flex-col overflow-hidden bg-(--surface-0) transition-none select-none`}
+      className={`${className || ""} relative z-10 flex shrink-0 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
       style={style || { height: 320 }}
       role="region"
       aria-label="Video timeline"
@@ -349,7 +349,7 @@ export const Timeline = memo(({
         {/* Track Headers */}
         <div
           ref={headerContainerRef}
-          className="z-20 flex w-32 shrink-0 flex-col overflow-hidden border-r border-(--border-default) bg-(--surface-0) pt-8 shadow-[4px_0_15px_-5px_rgba(0,0,0,0.5)]"
+          className="z-20 flex w-36 shrink-0 flex-col overflow-y-auto border-r border-neutral-800 bg-neutral-950 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.6)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <TimelineTrackHeaders
             tracks={tracks}
@@ -368,7 +368,7 @@ export const Timeline = memo(({
               headerContainerRef.current.scrollTop = scrollContainerRef.current.scrollTop;
             }
           }}
-          className="relative flex-1 overflow-x-auto overflow-y-auto bg-(--surface-0)"
+          className="relative flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           onMouseDown={(e) => {
             const target = e.target as HTMLElement;
             if (!target.closest("[data-clip]")) {
@@ -379,13 +379,11 @@ export const Timeline = memo(({
           {hasNoClips
             ? (
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="flex flex-col items-center gap-3 text-(--text-muted)">
-                    <div className="flex size-12 items-center justify-center rounded-full bg-(--surface-2)">
-                      <FilmIcon className="size-6" />
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="flex size-12 items-center justify-center rounded-full bg-neutral-900">
+                      <FilmIcon className="size-6 text-neutral-600" />
                     </div>
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
-                    </div>
+                    <p className="text-sm font-medium text-neutral-600">タイムラインにクリップを追加してください</p>
                   </div>
                 </div>
               )
@@ -429,18 +427,18 @@ export const Timeline = memo(({
                           setIsDraggingPlayhead(true);
                         }}
                       />
-                      {/* Visual Line */}
+                      {/* Visual Line — Premiere blue */}
                       <div
-                        className={`pointer-events-none absolute left-0 h-full w-px bg-(--accent-primary) ${
-                          isDraggingPlayhead ? "bg-white shadow-[0_0_8px_white]" : ""
+                        className={`pointer-events-none absolute left-0 h-full w-px ${
+                          isDraggingPlayhead ? "bg-blue-300 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-blue-500"
                         }`}
                       />
-                      {/* Head/Handle */}
+                      {/* Head/Handle — Premiere inverted triangle */}
                       <div
                         className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
                           isDraggingPlayhead
-                            ? "border-t-white"
-                            : "border-t-(--accent-primary) group-hover/playhead:border-t-(--accent-text)"
+                            ? "border-t-blue-300"
+                            : "border-t-blue-500 group-hover/playhead:border-t-blue-400"
                         }`}
                       />
                     </div>
@@ -456,7 +454,7 @@ export const Timeline = memo(({
                     {/* Marquee Selection Box */}
                     {selectionBox && (
                       <div
-                        className="pointer-events-none absolute z-60 border border-(--accent-muted) bg-(--accent-primary)/20"
+                        className="pointer-events-none absolute z-60 border border-blue-400/40 bg-blue-500/15"
                         style={{
                           left: selectionBox.x,
                           top: selectionBox.y,
@@ -473,10 +471,11 @@ export const Timeline = memo(({
                       return (
                         <div
                           key={track.id}
-                          className="group/track relative h-20 border-b border-(--border-subtle) bg-(--surface-0)"
+                          className="group/track relative h-20 border-b border-neutral-800/60 bg-neutral-950"
                         >
+                          {/* Premiere-style subtle grid lines */}
                           <div
-                            className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,var(--border-subtle)_100%)] opacity-10"
+                            className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"
                             style={{ backgroundSize: `${zoomLevel}px 100%` }}
                           />
 
@@ -513,8 +512,13 @@ export const Timeline = memo(({
                       );
                     })}
 
-                    {/* Extra space at bottom */}
-                    <div className="h-40" />
+                    {/* Empty track rows up to 50 */}
+                    {Array.from({ length: Math.max(0, 50 - tracks.length) }, (_, i) => (
+                      <div
+                        key={`empty-${i}`}
+                        className="h-20 border-b border-neutral-800/40 bg-neutral-950"
+                      />
+                    ))}
                   </div>
                 </>
               )}

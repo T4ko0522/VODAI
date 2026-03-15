@@ -4,5 +4,6 @@ export type { PreviewPlayerProps } from "./components/preview-player";
 export { ClipSequence } from "./compositions/clip-sequence";
 export { MainComposition } from "./compositions/main-composition";
 export type { MainCompositionProps } from "./compositions/main-composition";
-export { parseRemotionCodeToTimeline } from "./utils/remotion-timeline-parser";
+export { computeTimelineSignature, parseRemotionCodeToTimeline } from "./utils/remotion-timeline-parser";
 export type { ParsedTimeline } from "./utils/remotion-timeline-parser";
+export { generateRemotionCode } from "./utils/timeline-to-remotion-codegen";

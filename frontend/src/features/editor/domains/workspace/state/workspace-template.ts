@@ -87,14 +87,91 @@ export const Root = () => {
     language: "typescript",
   },
   {
+    path: "src/timeline-data.ts",
+    content: `// Auto-generated from timeline — do not edit manually
+/* TIMELINE_DATA_BEGIN */
+export const timelineData = {
+  "fps": 30,
+  "media": [],
+  "tracks": [],
+  "clips": []
+};
+/* TIMELINE_DATA_END */
+`,
+    language: "typescript",
+  },
+  {
     path: "src/Composition.tsx",
-    content: `import { AbsoluteFill } from "remotion";
+    content: `import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence } from "remotion";
 import "./styles/global.css";
+import { timelineData } from "./timeline-data";
 
 export const MainComposition = () => {
+  const { clips, media, fps } = timelineData;
+  const mediaMap = new Map(media.map((m) => [m.id, m]));
+  const hasClips = clips.length > 0;
+
   return (
-    <AbsoluteFill className="flex justify-center items-center bg-bg">
-      <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
+    <AbsoluteFill style={{ backgroundColor: "black" }}>
+      {!hasClips && (
+        <div className="flex justify-center items-center w-full h-full bg-bg">
+          <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
+        </div>
+      )}
+      {clips.map((clip) => {
+        const from = Math.round(clip.start * fps);
+        const dur = Math.max(1, Math.round(clip.duration * fps));
+
+        if (clip.textOverlay) {
+          const t = clip.textOverlay;
+          return (
+            <Sequence key={clip.id} from={from} durationInFrames={dur}>
+              <div
+                style={{
+                  position: "absolute",
+                  width: "100%",
+                  height: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: t.fontSize,
+                  fontFamily: t.fontFamily,
+                  fontWeight: t.fontWeight,
+                  color: t.color,
+                  textAlign: t.textAlign,
+                }}
+              >
+                {t.text}
+              </div>
+            </Sequence>
+          );
+        }
+
+        const m = mediaMap.get(clip.mediaId);
+        if (!m) return null;
+        const startFrom = Math.round((clip.offset ?? 0) * fps);
+
+        return (
+          <Sequence key={clip.id} from={from} durationInFrames={dur}>
+            {m.type === "video" && (
+              <OffthreadVideo
+                src={m.url}
+                startFrom={startFrom}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            )}
+            {m.type === "image" && (
+              <Img
+                src={m.url}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            )}
+            {m.type === "audio" && (
+              <Audio src={m.url} startFrom={startFrom} />
+            )}
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 };

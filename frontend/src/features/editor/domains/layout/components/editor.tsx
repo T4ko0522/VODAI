@@ -17,10 +17,10 @@ import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
 import { EditorChat } from "../../panels/components/editor-chat";
 import { InspectorPanel } from "../../panels/components/inspector-panel";
 import { PanelErrors } from "../../panels/components/panel-errors";
+import { PanelFavorites } from "../../panels/components/panel-favorites";
 import { PanelMedia } from "../../panels/components/panel-media";
 import { PanelText } from "../../panels/components/panel-text";
 import { SettingsPanel } from "../../panels/components/settings-panel";
-import { PanelHeader } from "../../panels/primitives/panel-primitives";
 import { PreviewPlayer } from "../../preview/components/preview-player";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
 import { useEditorProjectId } from "../../project/hooks/use-editor-project";
@@ -32,6 +32,7 @@ import { PanelFiles } from "../../workspace/components/panel-files";
 import { PanelPackages } from "../../workspace/components/panel-packages";
 import { PanelSourceControl } from "../../workspace/components/panel-source-control";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
+import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
 import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
 import { useWorkspaceDiffStore } from "../../workspace/state/workspace-diff-store";
@@ -163,6 +164,8 @@ export const Editor: React.FC = () => {
     setIsLooping,
     selectedTextPresetId,
     setSelectedTextPresetId,
+    favoriteMediaIds,
+    toggleFavoriteMedia,
     chatMessages,
     markers,
     showAddMarkerDialog,
@@ -196,6 +199,9 @@ export const Editor: React.FC = () => {
     setCurrentTime(0);
   }, [setCurrentTime]);
 
+  const hydrationState = useWorkspaceStore(s => s.hydrationState);
+  const lastAppliedSignatureRef = useRef<string | null>(null);
+
   useWorkspaceRemotionSync({
     activeFilePath,
     workspaceFiles,
@@ -204,6 +210,16 @@ export const Editor: React.FC = () => {
     setTracks,
     setTimelineClips,
     resetCurrentTime,
+    lastAppliedSignatureRef,
+  });
+
+  useTimelineToCodeSync({
+    clips: timelineClips,
+    tracks,
+    media,
+    fps,
+    lastAppliedSignatureRef,
+    hydrationState,
   });
 
   const handleImportFile = useCallback((file: File) => {
@@ -342,6 +358,8 @@ export const Editor: React.FC = () => {
                             onAddToTimeline={handleAddToTimeline}
                             onImport={handleImportFile}
                             onRemove={handleRemoveMediaRequest}
+                            favoriteMediaIds={favoriteMediaIds}
+                            onToggleFavorite={toggleFavoriteMedia}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -357,24 +375,18 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "audio" && (
-                        <PanelErrorBoundary fallbackTitle="Audio Error" componentName="PanelAudio" projectId={logProjectId}>
-                          <div className="flex h-full flex-col">
-                            <PanelHeader title="オーディオ" onClose={() => setIsPanelOpen(false)} />
-                            <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
-                              準備中
-                            </div>
-                          </div>
-                        </PanelErrorBoundary>
-                      )}
                       {activeView === "favorites" && (
                         <PanelErrorBoundary fallbackTitle="Favorites Error" componentName="PanelFavorites" projectId={logProjectId}>
-                          <div className="flex h-full flex-col">
-                            <PanelHeader title="お気に入り" onClose={() => setIsPanelOpen(false)} />
-                            <div className="flex flex-1 items-center justify-center p-4 text-(--text-muted)">
-                              準備中
-                            </div>
-                          </div>
+                          <PanelFavorites
+                            media={media}
+                            favoriteMediaIds={favoriteMediaIds}
+                            selectedId={selectedClipIds[0] ?? null}
+                            onSelect={() => {}}
+                            onAddToTimeline={handleAddToTimeline}
+                            onRemoveFromFavorites={item => toggleFavoriteMedia(item.id)}
+                            onRemove={handleRemoveMediaRequest}
+                            onClose={() => setIsPanelOpen(false)}
+                          />
                         </PanelErrorBoundary>
                       )}
                       {activeView === "packages" && (

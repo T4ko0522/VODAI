@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
+import { EditorInitLoadingScreen } from "../shared/components/loading-skeleton";
 // import { useIsMobile } from "@/hooks/use-mobile";
 // import { MobileEditorNotice } from "./components/mobile-editor-notice";
 
@@ -20,13 +21,7 @@ function EditorContent() {
 
 function App() {
   return (
-    <Suspense
-      fallback={(
-        <div className="flex h-screen items-center justify-center bg-(--surface-0) text-white">
-          Loading editor...
-        </div>
-      )}
-    >
+    <Suspense fallback={<EditorInitLoadingScreen step="hydration" />}>
       <EditorContent />
     </Suspense>
   );

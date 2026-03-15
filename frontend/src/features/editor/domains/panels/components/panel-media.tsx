@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
-import { Frown, ImagePlus } from "lucide-react";
+import { Frown, ImagePlus, Star } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
@@ -16,6 +16,10 @@ type PanelMediaProps = {
   onAddToTimeline: (item: MediaItem) => void
   onImport: (file: File) => void
   onRemove: (item: MediaItem) => void
+  /** お気に入りに登録されているメディアID。省略時はスター非表示 */
+  favoriteMediaIds?: string[]
+  /** お気に入りのトグル。省略時はスター非表示 */
+  onToggleFavorite?: (mediaId: string) => void
 };
 
 const THUMBNAIL_SIZE = 80;
@@ -27,6 +31,8 @@ type LibraryItemProps = {
   onAddToTimeline: (item: MediaItem) => void
   onRemove: (item: MediaItem) => void
   thumbnailSize: number
+  isFavorite?: boolean
+  onToggleFavorite?: (mediaId: string) => void
 };
 
 const LibraryItem = memo(({
@@ -36,8 +42,18 @@ const LibraryItem = memo(({
   onAddToTimeline,
   onRemove,
   thumbnailSize,
+  isFavorite,
+  onToggleFavorite,
 }: LibraryItemProps) => {
   const height = Math.round(thumbnailSize * (9 / 16));
+
+  const handleToggleFavorite = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onToggleFavorite?.(item.id);
+    },
+    [item.id, onToggleFavorite],
+  );
 
   const handleRemove = useCallback(
     (e: React.MouseEvent) => {
@@ -95,6 +111,20 @@ const LibraryItem = memo(({
           </div>
 
           <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            {onToggleFavorite != null && (
+              <button
+                type="button"
+                className={`rounded-sm p-1.5 transition-all hover:scale-110 ${
+                  isFavorite
+                    ? "text-amber-500 hover:bg-amber-500/20 hover:text-amber-400"
+                    : "text-neutral-600 hover:bg-amber-500/20 hover:text-amber-400"
+                }`}
+                title={isFavorite ? "お気に入りから外す" : "お気に入りに追加"}
+                onClick={handleToggleFavorite}
+              >
+                <Star className={`size-3.5 ${isFavorite ? "fill-current" : ""}`} />
+              </button>
+            )}
             <button
               type="button"
               className="transform rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
@@ -247,6 +277,8 @@ export const PanelMedia = memo(({
   onAddToTimeline,
   onImport,
   onRemove,
+  favoriteMediaIds,
+  onToggleFavorite,
 }: PanelMediaProps) => {
   const syncedImport = useMediaWorkspaceSync(onImport);
   const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
@@ -273,6 +305,8 @@ export const PanelMedia = memo(({
                 onAddToTimeline={onAddToTimeline}
                 onRemove={onRemove}
                 thumbnailSize={THUMBNAIL_SIZE}
+                isFavorite={favoriteMediaIds?.includes(item.id)}
+                onToggleFavorite={onToggleFavorite}
               />
             ))}
       </div>

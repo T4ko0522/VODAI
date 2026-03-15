@@ -27,6 +27,8 @@ type UseEditorUiStateResult = {
   setIsLooping: React.Dispatch<React.SetStateAction<boolean>>
   selectedTextPresetId: string | null
   setSelectedTextPresetId: React.Dispatch<React.SetStateAction<string | null>>
+  favoriteMediaIds: string[]
+  toggleFavoriteMedia: (mediaId: string) => void
   chatMessages: ChatMessage[]
   markers: Marker[]
   showAddMarkerDialog: boolean
@@ -49,9 +51,16 @@ export function useEditorUiState({ onSeek }: UseEditorUiStateParams): UseEditorU
   const [isSafeGuidesVisible, setIsSafeGuidesVisible] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
+  const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
+
+  const toggleFavoriteMedia = useCallback((mediaId: string) => {
+    setFavoriteMediaIds(prev =>
+      prev.includes(mediaId) ? prev.filter(id => id !== mediaId) : [...prev, mediaId],
+    );
+  }, []);
 
   const handleViewChange = useCallback((view: SidebarView) => {
     setActiveView(view);
@@ -108,6 +117,8 @@ export function useEditorUiState({ onSeek }: UseEditorUiStateParams): UseEditorU
     setIsLooping,
     selectedTextPresetId,
     setSelectedTextPresetId,
+    favoriteMediaIds,
+    toggleFavoriteMedia,
     chatMessages,
     markers,
     showAddMarkerDialog,

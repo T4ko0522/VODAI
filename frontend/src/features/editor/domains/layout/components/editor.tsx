@@ -223,7 +223,7 @@ export const Editor: React.FC = () => {
     hydrationState,
   });
 
-  const handleImportFile = useCallback((file: File) => {
+  const importFile = useCallback((file: File, onCreated?: (item: MediaItem) => void) => {
     const url = URL.createObjectURL(file);
     pendingImportObjectUrlsRef.current.add(url);
     const type: MediaItem["type"] = file.type.startsWith("video/")
@@ -243,7 +243,7 @@ export const Editor: React.FC = () => {
         cleanup();
         pendingImportObjectUrlsRef.current.delete(url);
         const newItem: MediaItem = {
-          id: `media-${Date.now()}`,
+          id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           url,
           prompt: file.name,
           duration: el.duration,
@@ -257,6 +257,7 @@ export const Editor: React.FC = () => {
             : undefined,
         };
         setMedia(prev => [...prev, newItem]);
+        onCreated?.(newItem);
       };
       el.onerror = () => {
         cleanup();
@@ -267,7 +268,7 @@ export const Editor: React.FC = () => {
     else {
       pendingImportObjectUrlsRef.current.delete(url);
       const newItem: MediaItem = {
-        id: `media-${Date.now()}`,
+        id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         url,
         prompt: file.name,
         duration: 5,
@@ -276,8 +277,26 @@ export const Editor: React.FC = () => {
         type: "image",
       };
       setMedia(prev => [...prev, newItem]);
+      onCreated?.(newItem);
     }
   }, [setMedia]);
+
+  const handleImportFile = useCallback((file: File) => {
+    importFile(file);
+  }, [importFile]);
+
+  const { handleAddToTimelineAt } = timeline;
+
+  const handleDropFilesToTimeline = useCallback((files: File[], trackId: string, dropTime: number) => {
+    let currentStart = dropTime;
+    for (const file of files) {
+      const capturedStart = currentStart;
+      importFile(file, (item) => {
+        handleAddToTimelineAt(item, trackId, capturedStart);
+      });
+      currentStart += 5;
+    }
+  }, [importFile, handleAddToTimelineAt]);
 
   const handleZoomToFit = useCallback(() => {
     setZoomLevel(40);
@@ -651,6 +670,7 @@ export const Editor: React.FC = () => {
                             onMarkerUpdate={handleMarkerUpdate}
                             onZoomToFit={handleZoomToFit}
                             onOverwriteClips={handleOverwriteClips}
+                            onDropFiles={handleDropFilesToTimeline}
                           />
                         </TabsContent>
                         <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">

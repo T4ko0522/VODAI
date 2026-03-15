@@ -1,6 +1,7 @@
 # AGENTS.md
 
-このファイルは `docs/architecture.md` と `docs/patterns.md` を統合した、VODAI リポジトリ向けの実装ガイドです。  
+このファイルは `docs/architecture.md` と `docs/patterns.md` を統合した、
+VODAI リポジトリ向けの実装ガイドです。
 詳細仕様は `docs/` 配下の設計書を正本とし、本書は実装時の判断基準として使います。
 
 ## 1. システム全体像
@@ -91,13 +92,15 @@
 - パイプライン順序は固定:
   - `extract -> transcript -> shots -> silence -> events -> pattern`
 - 成果物は `runs/<run_id>/` 配下に出力:
-  - `meta.json`, `transcript.json`, `shots.json`, `silence.json`, `events.json`, `pattern.json`
+  - `meta.json`, `transcript.json`, `shots.json`,
+    `silence.json`, `events.json`, `pattern.json`
 - 失敗時は `logs/error.log` に推定原因とトレースを出力。
 
 ## 8. データ/ジョブ管理パターン
 
 - DB（Postgres/Supabase）を source of truth として扱う。
-- ジョブ状態遷移は `queued -> running -> uploading -> done` を基本線に、`failed/cancelled/dlq` を明示的に扱う。
+- ジョブ状態遷移は `queued -> running -> uploading -> done` を基本線に、
+  `failed/cancelled/dlq` を明示的に扱う。
 - CRUD は Next.js API 側、重い非同期処理と制御は Go/Python 側へ分離する。
 
 ## 9. エージェント編集ルール

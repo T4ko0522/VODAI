@@ -9,7 +9,7 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 ## 技術選定
 
 | 領域 | 技術 |
-|------|------|
+| ------ | ------ |
 | Video Framework | Remotion |
 | Frontend | Next.js, TypeScript, TailwindCSS, shadcn/ui |
 | Backend (CRUD/API) | Next.js |

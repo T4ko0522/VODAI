@@ -15,6 +15,7 @@ import {
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
 import { MainComposition } from "../compositions/main-composition";
 import { PreviewIFrame } from "./preview-iframe";
+import { PreviewOverlay } from "./preview-overlay";
 
 export type PreviewPlayerProps = {
   isPlaying: boolean
@@ -39,6 +40,9 @@ export type PreviewPlayerProps = {
   buildError?: string | null
   collectedStyles?: CollectedStyle[]
   tailwindConfig?: TailwindConfig
+  selectedClipIds?: string[]
+  onSelectClips?: (ids: string[]) => void
+  onClipUpdate?: (id: string, chg: Partial<TimelineClip>) => void
 };
 
 /**
@@ -68,6 +72,9 @@ export const PreviewPlayer = memo(({
   buildError,
   collectedStyles,
   tailwindConfig,
+  selectedClipIds = [],
+  onSelectClips,
+  onClipUpdate,
 }: PreviewPlayerProps) => {
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
@@ -199,10 +206,10 @@ export const PreviewPlayer = memo(({
         </div>
 
         <div
-          className="relative flex aspect-video max-h-full w-full items-center justify-center overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
+          className="relative aspect-video max-h-full w-full overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
           style={{ transform: `scale(${playerZoom})`, background: "#000" }}
         >
-          {/* Remotion Player */}
+          {/* Remotion Player — fills entire container, no controls (controlled via timeline) */}
           {userComponent
             ? (
                 <PreviewIFrame
@@ -218,7 +225,6 @@ export const PreviewPlayer = memo(({
                     durationInFrames={Math.max(1, durationInFrames)}
                     fps={fps}
                     style={{ width: "100%", height: "100%" }}
-                    controls
                     clickToPlay
                     loop
                     acknowledgeRemotionLicense
@@ -235,12 +241,25 @@ export const PreviewPlayer = memo(({
                   durationInFrames={Math.max(1, durationInFrames)}
                   fps={fps}
                   style={{ width: "100%", height: "100%" }}
-                  controls
                   clickToPlay
                   loop
                   acknowledgeRemotionLicense
                 />
               )}
+
+          {/* Visual editing overlay — exact same area as Player */}
+          {onSelectClips && onClipUpdate && (
+            <PreviewOverlay
+              clips={timelineClips}
+              currentTime={currentTime}
+              selectedClipIds={selectedClipIds}
+              compositionWidth={compositionWidth}
+              compositionHeight={compositionHeight}
+              playerZoom={playerZoom}
+              onSelectClip={(id) => { onSelectClips(id ? [id] : []); }}
+              onClipUpdate={onClipUpdate}
+            />
+          )}
 
           {/* Empty state overlay */}
           {!hasClips && !userComponent && (

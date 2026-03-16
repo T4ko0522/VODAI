@@ -59,23 +59,33 @@ export const AudioClip = ({ src, startFrom }) => {
   text: {
     path: "src/components/TextClip.tsx",
     content: `export const TextClip = ({ overlay }) => {
+  const pos = overlay.position ?? { x: 50, y: 50 };
+  const rotation = overlay.rotation ?? 0;
   return (
     <div
       style={{
         position: "absolute",
         width: "100%",
         height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: overlay.fontSize,
-        fontFamily: overlay.fontFamily,
-        fontWeight: overlay.fontWeight,
-        color: overlay.color,
-        textAlign: overlay.textAlign,
       }}
     >
-      {overlay.text}
+      <div
+        style={{
+          position: "absolute",
+          left: pos.x + "%",
+          top: pos.y + "%",
+          transform: "translate(-50%, -50%)" + (rotation ? " rotate(" + rotation + "deg)" : ""),
+          fontSize: overlay.fontSize,
+          fontFamily: overlay.fontFamily,
+          fontWeight: overlay.fontWeight,
+          color: overlay.color,
+          textAlign: overlay.textAlign,
+          textShadow: overlay.textShadow || "none",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {overlay.text}
+      </div>
     </div>
   );
 };

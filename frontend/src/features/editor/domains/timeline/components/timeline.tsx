@@ -68,6 +68,7 @@ type TimelineProps = {
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
+  onDropTextPreset?: (overlay: Record<string, unknown>, trackId: string, time: number) => void
 };
 
 export const Timeline = memo(({
@@ -124,6 +125,7 @@ export const Timeline = memo(({
   onOverwriteClips,
   onDropFiles,
   onDropMedia,
+  onDropTextPreset,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
@@ -384,7 +386,9 @@ export const Timeline = memo(({
           onDragOver={(e) => {
             const hasFiles = e.dataTransfer.types.includes("Files");
             const hasMedia = e.dataTransfer.types.includes("application/vnd.vodai.media-id");
-            if ((!onDropFiles || !hasFiles) && (!onDropMedia || !hasMedia))
+            const hasTextPreset = e.dataTransfer.types.includes("application/vnd.vodai.text-preset");
+            const hasTextFont = e.dataTransfer.types.includes("application/vnd.vodai.text-font");
+            if ((!onDropFiles || !hasFiles) && (!onDropMedia || !hasMedia) && (!onDropTextPreset || (!hasTextPreset && !hasTextFont)))
               return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
@@ -404,6 +408,28 @@ export const Timeline = memo(({
             const time = Math.max(0, x / zoomLevel);
             const trackIndex = Math.min(Math.floor(y / 80), tracks.length - 1);
             const trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
+
+            // Handle text preset drop
+            const textPresetData = e.dataTransfer.getData("application/vnd.vodai.text-preset");
+            if (textPresetData && onDropTextPreset) {
+              e.preventDefault();
+              try {
+                onDropTextPreset(JSON.parse(textPresetData) as Record<string, unknown>, trackId, time);
+              }
+              catch { /* invalid JSON */ }
+              return;
+            }
+
+            // Handle text font drop (create text with that font)
+            const textFontData = e.dataTransfer.getData("application/vnd.vodai.text-font");
+            if (textFontData && onDropTextPreset) {
+              e.preventDefault();
+              try {
+                onDropTextPreset(JSON.parse(textFontData) as Record<string, unknown>, trackId, time);
+              }
+              catch { /* invalid JSON */ }
+              return;
+            }
 
             // Handle media item drop from panel
             const mediaId = e.dataTransfer.getData("application/vnd.vodai.media-id");

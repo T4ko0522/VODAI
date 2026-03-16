@@ -234,10 +234,20 @@ const FontItem = memo(({ fontOption, isSelected, onSelect, onAddToTimeline }: Fo
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
   const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
 
+  const handleDragStart = useCallback(
+    (e: React.DragEvent) => {
+      e.dataTransfer.setData("application/vnd.vodai.text-font", JSON.stringify({ fontFamily: fontOption.fontFamily }));
+      e.dataTransfer.effectAllowed = "copy";
+    },
+    [fontOption.fontFamily],
+  );
+
   return (
     <div
-      className={`group relative flex cursor-pointer items-center gap-3 rounded-lg border p-2 transition-all select-none ${cardClass}`}
+      className={`group relative flex cursor-grab items-center gap-3 rounded-lg border p-2 transition-all select-none active:cursor-grabbing ${cardClass}`}
       onClick={handleSelect}
+      draggable
+      onDragStart={handleDragStart}
     >
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
         <p
@@ -384,12 +394,52 @@ export const PanelText = memo(({
     [onSelect],
   );
 
+  const handleAddPreset = useCallback(
+    (preset: TextPreset) => {
+      onAddToTimeline(preset);
+    },
+    [onAddToTimeline],
+  );
+
   return (
     <div className="relative flex h-full flex-col">
       <PanelTextHeader />
       <TextPreviewSection fontFamily={previewFontFamily} />
 
       <div className="flex-1 overflow-y-auto p-2">
+        <div className="mb-4">
+          <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
+            プリセット
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {list.map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/vnd.vodai.text-preset", JSON.stringify(preset.overlay));
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
+                className="group flex cursor-grab items-center justify-between rounded-lg border border-transparent bg-(--surface-1) px-3 py-2.5 text-left transition-all hover:border-(--border-default) hover:bg-(--surface-2) active:cursor-grabbing"
+                onClick={() => handleAddPreset(preset)}
+              >
+                <span
+                  className="truncate text-[12px] text-(--text-secondary) group-hover:text-(--text-primary)"
+                  style={{
+                    fontFamily: preset.overlay.fontFamily ?? "Inter, sans-serif",
+                    fontWeight: preset.overlay.fontWeight ?? "normal",
+                    fontSize: Math.min(Number(preset.overlay.fontSize ?? 14), 16),
+                  }}
+                >
+                  {preset.label}
+                </span>
+                <PlusIcon className="ml-1 size-3 shrink-0 text-(--text-muted) opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="mb-3">
           <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
             フォントをインポート

@@ -275,11 +275,10 @@ export const ProgressBar = memo(({
 ProgressBar.displayName = "ProgressBar";
 
 // Editor initialization loading screen with step progress
-type EditorInitStep = "hydration" | "installing" | "building" | "ready";
+type EditorInitStep = "hydration" | "building" | "ready";
 
 const INIT_STEP_LABELS: Record<EditorInitStep, string> = {
   hydration: "ワークスペースを読み込み中…",
-  installing: "依存パッケージをインストール中…",
   building: "プロジェクトをビルド中…",
   ready: "準備完了",
 };

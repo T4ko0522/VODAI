@@ -3,7 +3,6 @@
 import type { TimelineClip, Track } from "../../../types";
 import {
   ChevronRight,
-  Download,
   FileCode2,
   FilePlus2,
   Folder,
@@ -41,8 +40,6 @@ type PanelFilesProps = {
   selectedClipIds: string[]
   onClose: () => void
   onSelectClips: (ids: string[]) => void
-  onInstall: () => void
-  isInstalling: boolean
 };
 
 type ExplorerRowProps = {
@@ -423,8 +420,6 @@ function PanelFilesInner({
   selectedClipIds: _selectedClipIds,
   onClose,
   onSelectClips: _onSelectClips,
-  onInstall,
-  isInstalling,
 }: PanelFilesProps) {
   const {
     files,
@@ -1115,7 +1110,7 @@ function PanelFilesInner({
           />
         );
       }
-      const isPackageJson = node.path === "package.json";
+
       const isBinary = node.language === "binary";
       const fileIcon = isBinary ? binaryFileIcon(node.mimeType, node.path) : FileCode2;
       const fileSecondary = isBinary
@@ -1143,29 +1138,11 @@ function PanelFilesInner({
           onDragEnd={clearWorkspaceDragState}
           onDragOver={e => handleWorkspaceDragOverDir(e, fileDropDir)}
           onDrop={e => handleWorkspaceDropOnDir(e, fileDropDir)}
-          actionSlot={isPackageJson
-            ? (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onInstall();
-                  }}
-                  disabled={isInstalling}
-                  className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px] font-medium text-(--text-secondary) opacity-0 transition-all group-hover:opacity-100 hover:bg-(--hover-overlay) hover:text-(--text-primary) disabled:opacity-40"
-                  aria-label="依存パッケージをインストール"
-                >
-                  {isInstalling
-                    ? <Loader2 className="size-3 animate-spin" />
-                    : <Download className="size-3" />}
-                  {isInstalling ? "..." : "Install"}
-                </button>
-              )
-            : undefined}
+          actionSlot={undefined}
         />
       );
     });
-  }, [activeFilePath, clearWorkspaceDragState, dropTargetDir, effectiveSelectedPath, effectiveSelectedType, expanded, handleInlineCreateCancel, handleInlineCreateCommit, handleInlineRenameCancel, handleInlineRenameCommit, handleWorkspaceDragOverDir, handleWorkspaceDragStart, handleWorkspaceDropOnDir, inlineCreate, inlineRename, isInstalling, onInstall, setActiveFile, toggle]);
+  }, [activeFilePath, clearWorkspaceDragState, dropTargetDir, effectiveSelectedPath, effectiveSelectedType, expanded, handleInlineCreateCancel, handleInlineCreateCommit, handleInlineRenameCancel, handleInlineRenameCommit, handleWorkspaceDragOverDir, handleWorkspaceDragStart, handleWorkspaceDropOnDir, inlineCreate, inlineRename, setActiveFile, toggle]);
 
   if (hydrationState === "idle" || hydrationState === "loading") {
     return (

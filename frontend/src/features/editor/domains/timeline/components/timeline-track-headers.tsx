@@ -10,7 +10,7 @@ type TimelineTrackHeadersProps = {
   tracks: Track[]
   hasClips: boolean
   onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
-  onAddTrack?: () => void
+  onAddTrack?: () => string | void
   onReorderTracks?: (trackIds: string[]) => void
 };
 

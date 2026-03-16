@@ -41,7 +41,7 @@ type TimelineProps = {
   onDuplicateClip: (clipIds: string[]) => void
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
-  onAddTrack?: () => void
+  onAddTrack?: () => string
   onReorderTracks?: (trackIds: string[]) => void
   onAddTextClip?: (trackId: string, start: number) => void
   isRendering?: boolean
@@ -135,6 +135,27 @@ export const Timeline = memo(({
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, clipId: string } | null>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
+
+  // Auto-scroll to follow playhead during playback
+  useEffect(() => {
+    if (!isPlaying)
+      return;
+    const container = scrollContainerRef.current;
+    if (!container)
+      return;
+
+    const playheadX = currentTime * zoomLevel;
+    const margin = viewportWidth * 0.15; // keep 15% margin from edge
+    const left = container.scrollLeft;
+    const right = left + viewportWidth;
+
+    if (playheadX > right - margin) {
+      container.scrollLeft = playheadX - viewportWidth + margin;
+    }
+    else if (playheadX < left + margin) {
+      container.scrollLeft = Math.max(0, playheadX - margin);
+    }
+  }, [currentTime, isPlaying, zoomLevel, viewportWidth]);
 
   const visibleClipsByTrack = useMemo(() => {
     const buffer = 200;
@@ -406,8 +427,24 @@ export const Timeline = memo(({
             const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
             const y = e.clientY - rect.top + (scrollContainerRef.current?.scrollTop ?? 0);
             const time = Math.max(0, x / zoomLevel);
-            const trackIndex = Math.min(Math.floor(y / 80), tracks.length - 1);
-            const trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
+            const trackIndex = Math.floor(y / 80);
+
+            let trackId: string;
+            if (trackIndex < tracks.length) {
+              trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
+            }
+            else if (onAddTrack) {
+              // Drop on empty track row — auto-create tracks up to the target
+              let newId = "";
+              const needed = trackIndex - tracks.length + 1;
+              for (let i = 0; i < needed; i++) {
+                newId = onAddTrack();
+              }
+              trackId = newId;
+            }
+            else {
+              trackId = tracks[tracks.length - 1]?.id ?? "v1";
+            }
 
             // Handle text preset drop
             const textPresetData = e.dataTransfer.getData("application/vnd.vodai.text-preset");

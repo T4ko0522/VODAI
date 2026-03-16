@@ -30,7 +30,6 @@ import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { PanelFiles } from "../../workspace/components/panel-files";
-import { PanelPackages } from "../../workspace/components/panel-packages";
 import { PanelSourceControl } from "../../workspace/components/panel-source-control";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
@@ -178,18 +177,15 @@ export const Editor: React.FC = () => {
     handleMarkerClick,
     handleMarkerDelete,
     handleMarkerUpdate,
-  } = useEditorUiState({ onSeek: handleSeek });
+  } = useEditorUiState({ onSeek: handleSeek, storageKey: logProjectId });
   const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
   const {
     userComponent,
     buildError,
     isBuilding,
-    isInstalling,
-    installFetchErrors,
     collectedStyles,
     tailwindConfig,
     stopBuild,
-    handleInstallDeps,
   } = useEditorRuntime(workspaceFiles, logProjectId);
 
   const aspectRatio = ASPECT_RATIOS[0];
@@ -298,6 +294,13 @@ export const Editor: React.FC = () => {
     }
   }, [importFile, handleAddToTimelineAt]);
 
+  const handleDropMediaToTimeline = useCallback((mediaId: string, trackId: string, time: number) => {
+    const item = media.find(m => m.id === mediaId);
+    if (item) {
+      handleAddToTimelineAt(item, trackId, time);
+    }
+  }, [media, handleAddToTimelineAt]);
+
   const handleZoomToFit = useCallback(() => {
     setZoomLevel(40);
   }, [setZoomLevel]);
@@ -325,17 +328,15 @@ export const Editor: React.FC = () => {
   // --- 初回ロード完了判定 ---
   // hydration 完了 + 初回ビルド完了（成功 or エラー）まではロード画面を表示
   const initialBuildDoneRef = useRef(false);
-  if (!initialBuildDoneRef.current && !isBuilding && !isInstalling && (userComponent != null || buildError != null)) {
+  if (!initialBuildDoneRef.current && !isBuilding && (userComponent != null || buildError != null)) {
     initialBuildDoneRef.current = true;
   }
 
   const initStep = hydrationState !== "ready"
     ? "hydration" as const
-    : isInstalling
-      ? "installing" as const
-      : !initialBuildDoneRef.current
-          ? "building" as const
-          : "ready" as const;
+    : !initialBuildDoneRef.current
+        ? "building" as const
+        : "ready" as const;
 
   if (initStep !== "ready") {
     return <EditorInitLoadingScreen step={initStep} />;
@@ -428,16 +429,6 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "packages" && (
-                        <PanelErrorBoundary fallbackTitle="Packages Error" componentName="PanelPackages" projectId={logProjectId}>
-                          <PanelPackages
-                            onClose={() => setIsPanelOpen(false)}
-                            onInstall={handleInstallDeps}
-                            isInstalling={isInstalling}
-                            fetchErrors={installFetchErrors}
-                          />
-                        </PanelErrorBoundary>
-                      )}
                       {activeView === "sourceControl" && (
                         <PanelErrorBoundary fallbackTitle="Source Control Error" componentName="PanelSourceControl" projectId={logProjectId}>
                           <PanelSourceControl
@@ -457,8 +448,6 @@ export const Editor: React.FC = () => {
                             selectedClipIds={selectedClipIds}
                             onClose={() => setIsPanelOpen(false)}
                             onSelectClips={handleSelectClips}
-                            onInstall={handleInstallDeps}
-                            isInstalling={isInstalling}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -671,6 +660,7 @@ export const Editor: React.FC = () => {
                             onZoomToFit={handleZoomToFit}
                             onOverwriteClips={handleOverwriteClips}
                             onDropFiles={handleDropFilesToTimeline}
+                            onDropMedia={handleDropMediaToTimeline}
                           />
                         </TabsContent>
                         <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">

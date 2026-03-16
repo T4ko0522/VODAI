@@ -1,3 +1,5 @@
+import type { ClipType } from "../../preview/utils/timeline-data-codegen";
+import { generateCompositionFile } from "../../preview/utils/timeline-data-codegen";
 import { TEMPLATE_ASSET_PATHS } from "./workspace-template-assets";
 
 export type WorkspaceTemplateFile = {
@@ -10,6 +12,75 @@ export type WorkspaceTemplateFile = {
   mimeType?: string
   /** テンプレート適用時に fetch する静的アセットの公開URL。指定時は dataUrl の代わりにここから取得する */
   templateAssetPath?: string
+};
+
+/**
+ * Per-clip-type component templates. Created once when the type first appears.
+ */
+export const CLIP_COMPONENT_TEMPLATES: Record<ClipType, { path: string, content: string }> = {
+  video: {
+    path: "src/components/VideoClip.tsx",
+    content: `import { OffthreadVideo } from "remotion";
+
+export const VideoClip = ({ src, startFrom }) => {
+  return (
+    <OffthreadVideo
+      src={src}
+      startFrom={startFrom}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+};
+`,
+  },
+  image: {
+    path: "src/components/ImageClip.tsx",
+    content: `import { Img } from "remotion";
+
+export const ImageClip = ({ src }) => {
+  return (
+    <Img
+      src={src}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+    />
+  );
+};
+`,
+  },
+  audio: {
+    path: "src/components/AudioClip.tsx",
+    content: `import { Audio } from "remotion";
+
+export const AudioClip = ({ src, startFrom }) => {
+  return <Audio src={src} startFrom={startFrom} />;
+};
+`,
+  },
+  text: {
+    path: "src/components/TextClip.tsx",
+    content: `export const TextClip = ({ overlay }) => {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: overlay.fontSize,
+        fontFamily: overlay.fontFamily,
+        fontWeight: overlay.fontWeight,
+        color: overlay.color,
+        textAlign: overlay.textAlign,
+      }}
+    >
+      {overlay.text}
+    </div>
+  );
+};
+`,
+  },
 };
 
 export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
@@ -30,8 +101,12 @@ export const DEFAULT_TEMPLATE_FILES: WorkspaceTemplateFile[] = [
     "@remotion/captions": "^4.0.0",
     "@remotion/media-utils": "^4.0.0",
     "@remotion/google-fonts": "^4.0.0",
+    "@remotion/three": "^4.0.0",
     "typescript": "^5.5.0",
-    "tailwindcss": "^4.0.0"
+    "tailwindcss": "^4.0.0",
+    "framer-motion": "^11.0.0",
+    "gsap": "^3.12.0",
+    "three": "^0.170.0"
   }
 }
 `,
@@ -93,132 +168,20 @@ export const Root = () => {
 export const timelineData = {
   "fps": 30,
   "media": [],
-  "tracks": [],
+  "tracks": [
+    { "id": "v1", "name": "Track 1", "volume": 1, "order": 0 },
+    { "id": "a1", "name": "Track 2", "volume": 1, "order": 1 }
+  ],
   "clips": []
 };
 /* TIMELINE_DATA_END */
 `,
     language: "typescript",
   },
-  {
-    path: "src/components/VideoClip.tsx",
-    content: `import { OffthreadVideo } from "remotion";
-
-export const VideoClip = ({ src, startFrom }) => {
-  return (
-    <OffthreadVideo
-      src={src}
-      startFrom={startFrom}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-    />
-  );
-};
-`,
-    language: "typescript",
-  },
-  {
-    path: "src/components/ImageClip.tsx",
-    content: `import { Img } from "remotion";
-
-export const ImageClip = ({ src }) => {
-  return (
-    <Img
-      src={src}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-    />
-  );
-};
-`,
-    language: "typescript",
-  },
-  {
-    path: "src/components/AudioClip.tsx",
-    content: `import { Audio } from "remotion";
-
-export const AudioClip = ({ src, startFrom }) => {
-  return <Audio src={src} startFrom={startFrom} />;
-};
-`,
-    language: "typescript",
-  },
-  {
-    path: "src/components/TextClip.tsx",
-    content: `export const TextClip = ({ overlay }) => {
-  return (
-    <div
-      style={{
-        position: "absolute",
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: overlay.fontSize,
-        fontFamily: overlay.fontFamily,
-        fontWeight: overlay.fontWeight,
-        color: overlay.color,
-        textAlign: overlay.textAlign,
-      }}
-    >
-      {overlay.text}
-    </div>
-  );
-};
-`,
-    language: "typescript",
-  },
+  // Empty Composition.tsx — overwritten by useTimelineToCodeSync when clips are added.
   {
     path: "src/Composition.tsx",
-    content: `import { AbsoluteFill, Sequence } from "remotion";
-import "./styles/global.css";
-import { timelineData } from "./timeline-data";
-import { AudioClip } from "./components/AudioClip";
-import { ImageClip } from "./components/ImageClip";
-import { TextClip } from "./components/TextClip";
-import { VideoClip } from "./components/VideoClip";
-
-export const MainComposition = () => {
-  const { clips, media, fps } = timelineData;
-  const mediaMap = new Map(media.map((m) => [m.id, m]));
-
-  if (clips.length === 0) {
-    return (
-      <AbsoluteFill className="flex justify-center items-center bg-bg">
-        <h1 className="gradient-text text-6xl font-bold">Hello, Remotion!</h1>
-      </AbsoluteFill>
-    );
-  }
-
-  return (
-    <AbsoluteFill style={{ backgroundColor: "black" }}>
-      {clips.map((clip) => {
-        const from = Math.round(clip.start * fps);
-        const dur = Math.max(1, Math.round(clip.duration * fps));
-
-        if (clip.textOverlay) {
-          return (
-            <Sequence key={clip.id} from={from} durationInFrames={dur}>
-              <TextClip overlay={clip.textOverlay} />
-            </Sequence>
-          );
-        }
-
-        const m = mediaMap.get(clip.mediaId);
-        if (!m) return null;
-        const startFrom = Math.round((clip.offset ?? 0) * fps);
-
-        return (
-          <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            {m.type === "video" && <VideoClip src={m.url} startFrom={startFrom} />}
-            {m.type === "image" && <ImageClip src={m.url} />}
-            {m.type === "audio" && <AudioClip src={m.url} startFrom={startFrom} />}
-          </Sequence>
-        );
-      })}
-    </AbsoluteFill>
-  );
-};
-`,
+    content: generateCompositionFile(new Set<ClipType>()),
     language: "typescript",
   },
   {

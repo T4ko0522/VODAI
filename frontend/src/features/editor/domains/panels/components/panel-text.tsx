@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon } from "../../../shared/components/icons";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+import { GOOGLE_FONTS_URL } from "../constants/google-fonts";
 
 export type TextPreset = {
   id: string
@@ -166,20 +167,17 @@ function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
   );
 }
 
-/** フォント読み込み用 link を document に追加（Google Fonts のみ） */
-function useGoogleFonts(fontOptions: GoogleFontOption[]) {
+/** フォント読み込み用 link を document に追加（Google Fonts 全フォント一括） */
+function useGoogleFonts() {
   useEffect(() => {
-    if (fontOptions.length === 0)
-      return;
-    const href = `https://fonts.googleapis.com/css2?${fontOptions.map(f => `family=${f.family}:wght@400;700`).join("&")}&display=swap`;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = href;
+    link.href = GOOGLE_FONTS_URL;
     document.head.appendChild(link);
     return () => {
       document.head.removeChild(link);
     };
-  }, [fontOptions]);
+  }, []);
 }
 
 /** ファイルフォント用の @font-face を注入。object URL はアンマウント時のみ破棄 */
@@ -352,7 +350,7 @@ export const PanelText = memo(({
     [importedFonts, fontOptions],
   );
 
-  useGoogleFonts(fontOptions);
+  useGoogleFonts();
   useCustomFonts(importedFonts);
 
   const selectedFont = combinedFonts.find(f => f.id === selectedId) ?? combinedFonts[0];

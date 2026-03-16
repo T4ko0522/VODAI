@@ -8,21 +8,10 @@ import { EditorInitLoadingScreen } from "../shared/components/loading-skeleton";
 
 const Editor = dynamic(() => import("../domains/layout/components/editor").then(mod => mod.Editor), { ssr: false });
 
-function EditorContent() {
-  // const isMobile = useIsMobile();
-  // if (isMobile) {
-  //   return <MobileEditorNotice />;
-  // }
-
-  return (
-    <Editor />
-  );
-}
-
 function App() {
   return (
     <Suspense fallback={<EditorInitLoadingScreen step="hydration" />}>
-      <EditorContent />
+      <Editor />
     </Suspense>
   );
 }

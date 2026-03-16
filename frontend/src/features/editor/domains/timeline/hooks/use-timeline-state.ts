@@ -67,7 +67,7 @@ export type UseTimelineStateResult = {
   // Handlers
   handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
   handleTrackUpdate: (id: string, chg: Partial<Track>) => void
-  handleAddTrack: () => void
+  handleAddTrack: () => string
   handleReorderTracks: (trackIds: string[]) => void
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
@@ -255,10 +255,10 @@ export function useTimelineState({
     setTracks(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
   }, []);
 
-  const handleAddTrack = useCallback(() => {
+  const handleAddTrack = useCallback((): string => {
+    const newId = `t${Date.now()}`;
     setTracks((prev) => {
       const nextNum = prev.length + 1;
-      const newId = `t${Date.now()}`;
       const maxOrder = prev.reduce((max, t) => Math.max(max, t.order), -1);
       return [
         ...prev,
@@ -270,6 +270,7 @@ export function useTimelineState({
         },
       ];
     });
+    return newId;
   }, []);
 
   const handleReorderTracks = useCallback((trackIds: string[]) => {

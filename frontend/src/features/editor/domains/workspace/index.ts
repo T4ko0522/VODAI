@@ -1,10 +1,8 @@
 export { CodeEditor } from "./components/code-editor";
 export { WorkspaceDiffEditor } from "./components/diff-editor";
 export { PanelFiles } from "./components/panel-files";
-export { PanelPackages } from "./components/panel-packages";
 export { PanelSourceControl } from "./components/panel-source-control";
 export { useEditorRuntime } from "./hooks/use-editor-runtime";
-export type { CdnFetchError } from "./hooks/use-editor-runtime";
 export { useTimelineToCodeSync } from "./hooks/use-timeline-to-code-sync";
 export { useWorkspaceRead } from "./hooks/use-workspace-read";
 export { useWorkspaceRemotionSync } from "./hooks/use-workspace-remotion-sync";

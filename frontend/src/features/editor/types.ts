@@ -31,6 +31,8 @@ export type TextOverlayStyle = {
   backgroundOpacity: number // 0-100
   textAlign: "left" | "center" | "right"
   position: { x: number, y: number } // percentage 0-100
+  rotation?: number // degrees, default 0
+  textShadow?: string // CSS text-shadow value
   animation: "none" | "fade-in" | "fade-out" | "slide-up" | "slide-down" | "typewriter"
 };
 

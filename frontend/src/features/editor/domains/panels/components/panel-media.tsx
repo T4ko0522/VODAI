@@ -80,10 +80,17 @@ const LibraryItem = memo(({
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
   const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
 
+  const handleDragStart = useCallback((e: React.DragEvent) => {
+    e.dataTransfer.setData("application/vnd.vodai.media-id", item.id);
+    e.dataTransfer.effectAllowed = "copy";
+  }, [item.id]);
+
   return (
     <div
       className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass}`}
       onClick={handleSelect}
+      draggable
+      onDragStart={handleDragStart}
     >
       <MediaThumbnail
         item={item}

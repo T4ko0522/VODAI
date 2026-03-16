@@ -410,7 +410,7 @@ export const Editor: React.FC = () => {
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
                               const trackId = timeline.tracks[0]?.id ?? "v1";
-                              timeline.handleAddTextClip(trackId, 0, preset.overlay);
+                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                             }}
                           />
                         </PanelErrorBoundary>
@@ -582,6 +582,9 @@ export const Editor: React.FC = () => {
                       buildError={buildError}
                       collectedStyles={collectedStyles}
                       tailwindConfig={tailwindConfig}
+                      selectedClipIds={selectedClipIds}
+                      onSelectClips={handleSelectClips}
+                      onClipUpdate={handleClipUpdate}
                     />
                   </PanelErrorBoundary>
                 )}
@@ -661,6 +664,9 @@ export const Editor: React.FC = () => {
                             onOverwriteClips={handleOverwriteClips}
                             onDropFiles={handleDropFilesToTimeline}
                             onDropMedia={handleDropMediaToTimeline}
+                            onDropTextPreset={(overlay, trackId, time) => {
+                              timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
+                            }}
                           />
                         </TabsContent>
                         <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">

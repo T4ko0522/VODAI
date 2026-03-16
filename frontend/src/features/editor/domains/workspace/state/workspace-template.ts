@@ -1,4 +1,5 @@
 import type { ClipType } from "../../preview/utils/timeline-data-codegen";
+import { GOOGLE_FONTS_URL } from "../../panels/constants/google-fonts";
 import { generateCompositionFile } from "../../preview/utils/timeline-data-codegen";
 import { TEMPLATE_ASSET_PATHS } from "./workspace-template-assets";
 
@@ -203,6 +204,7 @@ export const timelineData = {
   {
     path: "src/styles/global.css",
     content: `@import "tailwindcss";
+@import url("${GOOGLE_FONTS_URL}");
 
 @theme {
   --color-bg: #0b1020;

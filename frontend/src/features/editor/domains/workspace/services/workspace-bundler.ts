@@ -7,14 +7,16 @@ import * as RemotionMotionBlur from "@remotion/motion-blur";
 import * as RemotionPlayer from "@remotion/player";
 import * as RemotionThree from "@remotion/three";
 import * as RemotionTransitions from "@remotion/transitions";
+import * as FramerMotion from "framer-motion";
+import * as GSAP from "gsap";
 import * as React from "react";
 import * as jsxDevRuntime from "react/jsx-dev-runtime";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as Remotion from "remotion";
 import { transform } from "sucrase";
+import * as THREE from "three";
 
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
-import { getInstalledModules } from "./cdn-module-loader";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -82,6 +84,9 @@ const STATIC_MODULES: Record<string, Record<string, unknown>> = {
   "@remotion/captions": RemotionCaptions as unknown as Record<string, unknown>,
   "@remotion/media-utils": RemotionMediaUtils as unknown as Record<string, unknown>,
   "@remotion/google-fonts": RemotionGoogleFonts as unknown as Record<string, unknown>,
+  "framer-motion": FramerMotion as unknown as Record<string, unknown>,
+  "gsap": GSAP as unknown as Record<string, unknown>,
+  "three": THREE as unknown as Record<string, unknown>,
   "tailwindcss": {} as Record<string, unknown>,
 };
 
@@ -558,7 +563,7 @@ export function buildWorkspace(files: Map<string, WorkspaceFile>, options: Build
     };
   }
 
-  const externalModules = { ...STATIC_MODULES, ...getInstalledModules() };
+  const externalModules = { ...STATIC_MODULES };
 
   // Build TailwindConfig based on package.json
   let tailwindConfig: TailwindConfig = EMPTY_TAILWIND_CONFIG;

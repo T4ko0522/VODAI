@@ -11,13 +11,16 @@ type DragState = {
   mode: DragMode
   clipIds: string[]
   startX: number
-  initialStates: Record<string, { start: number, duration: number, offset: number }>
+  startY: number
+  initialStates: Record<string, { start: number, duration: number, offset: number, trackId: string }>
   minStartDelta: number
   maxStartDelta: number
   snapLocked: boolean
   snapPosition: number | null
   snapBreakThreshold: number
 };
+
+const TRACK_HEIGHT = 80;
 
 type UseTimelineDragOptions = {
   clips: TimelineClip[]
@@ -32,6 +35,7 @@ type UseTimelineDragOptions = {
   onSplitClip: (clipId: string, splitTime: number) => void
   onDragStart: () => void
   onOverwriteClips: (movedClipIds: string[]) => void
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>
 };
 
 export function useTimelineDrag({
@@ -47,11 +51,13 @@ export function useTimelineDrag({
   onSplitClip,
   onDragStart,
   onOverwriteClips,
+  scrollContainerRef,
 }: UseTimelineDragOptions) {
   const [dragState, setDragState] = useState<DragState>({
     mode: "none",
     clipIds: [],
     startX: 0,
+    startY: 0,
     initialStates: {},
     minStartDelta: Number.NEGATIVE_INFINITY,
     maxStartDelta: Number.POSITIVE_INFINITY,
@@ -65,6 +71,8 @@ export function useTimelineDrag({
   // Refs for callbacks
   const clipsRef = useRef(clips);
   clipsRef.current = clips;
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
   const zoomLevelRef = useRef(zoomLevel);
   zoomLevelRef.current = zoomLevel;
   const dragStateRef = useRef(dragState);
@@ -77,6 +85,21 @@ export function useTimelineDrag({
   snapEnabledRef.current = snapEnabled;
   const onOverwriteClipsRef = useRef(onOverwriteClips);
   onOverwriteClipsRef.current = onOverwriteClips;
+  const scrollContainerRefRef = useRef(scrollContainerRef);
+  scrollContainerRefRef.current = scrollContainerRef;
+
+  const getTrackIdFromY = useCallback((clientY: number): string | null => {
+    const container = scrollContainerRefRef.current?.current;
+    if (!container)
+      return null;
+    const rect = container.getBoundingClientRect();
+    const y = clientY - rect.top + container.scrollTop;
+    const currentTracks = tracksRef.current;
+    const trackIndex = Math.floor(y / TRACK_HEIGHT);
+    if (trackIndex < 0 || trackIndex >= currentTracks.length)
+      return null;
+    return currentTracks[trackIndex].id;
+  }, []);
 
   const handleMouseDownClip = useCallback(
     (e: React.MouseEvent, clip: TimelineClip, mode: DragMode) => {
@@ -144,12 +167,12 @@ export function useTimelineDrag({
           : [clip.id];
 
       // Only constraint is clips can't go before 0
-      const initialStates: Record<string, { start: number, duration: number, offset: number }> = {};
+      const initialStates: Record<string, { start: number, duration: number, offset: number, trackId: string }> = {};
 
       activeClipIds.forEach((id) => {
         const c = clips.find(x => x.id === id);
         if (c) {
-          initialStates[id] = { start: c.start, duration: c.duration, offset: c.offset };
+          initialStates[id] = { start: c.start, duration: c.duration, offset: c.offset, trackId: c.trackId };
         }
       });
 
@@ -169,6 +192,7 @@ export function useTimelineDrag({
         mode,
         clipIds: activeClipIds,
         startX: e.clientX,
+        startY: e.clientY,
         initialStates,
         minStartDelta: globalMinStartDelta,
         maxStartDelta: Number.POSITIVE_INFINITY, // No right-side limit - allow overlapping
@@ -244,9 +268,24 @@ export function useTimelineDrag({
         }
       }
 
+      // Determine target track from Y position
+      const targetTrackId = getTrackIdFromY(e.clientY);
+
       ds.clipIds.forEach((id) => {
         const state = ds.initialStates[id];
-        onClipUpdateRef.current(id, { start: Math.max(0, state.start + proposedDelta) });
+        const changes: Partial<TimelineClip> = {
+          start: Math.max(0, state.start + proposedDelta),
+        };
+
+        // Update trackId if dragging to a different track
+        if (targetTrackId != null && targetTrackId !== state.trackId) {
+          const targetTrack = tracksRef.current.find(t => t.id === targetTrackId);
+          if (targetTrack && !targetTrack.isLocked) {
+            changes.trackId = targetTrackId;
+          }
+        }
+
+        onClipUpdateRef.current(id, changes);
       });
     }
     else if (ds.mode === "trim-start") {
@@ -304,7 +343,7 @@ export function useTimelineDrag({
     }
 
     setSnapIndicator(snappedTime);
-  }, []);
+  }, [getTrackIdFromY]);
 
   const handleDragEnd = useCallback(() => {
     const ds = dragStateRef.current;
@@ -318,6 +357,7 @@ export function useTimelineDrag({
       mode: "none",
       clipIds: [],
       startX: 0,
+      startY: 0,
       initialStates: {},
       minStartDelta: 0,
       maxStartDelta: 0,

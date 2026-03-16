@@ -67,6 +67,7 @@ type TimelineProps = {
   onZoomToFit?: () => void
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
+  onDropMedia?: (mediaId: string, trackId: string, time: number) => void
 };
 
 export const Timeline = memo(({
@@ -122,6 +123,7 @@ export const Timeline = memo(({
   onZoomToFit,
   onOverwriteClips,
   onDropFiles,
+  onDropMedia,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
@@ -184,6 +186,7 @@ export const Timeline = memo(({
     onSplitClip,
     onDragStart,
     onOverwriteClips: onOverwriteClips || (() => {}),
+    scrollContainerRef,
   });
 
   const { isSelecting, selectionBox, handleMouseDownBackground, handleSelectionMove, handleSelectionEnd }
@@ -379,7 +382,9 @@ export const Timeline = memo(({
             }
           }}
           onDragOver={(e) => {
-            if (!onDropFiles || !e.dataTransfer.types.includes("Files"))
+            const hasFiles = e.dataTransfer.types.includes("Files");
+            const hasMedia = e.dataTransfer.types.includes("application/vnd.vodai.media-id");
+            if ((!onDropFiles || !hasFiles) && (!onDropMedia || !hasMedia))
               return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
@@ -392,14 +397,6 @@ export const Timeline = memo(({
           }}
           onDrop={(e) => {
             setIsDraggingFile(false);
-            if (!onDropFiles)
-              return;
-            const files = Array.from(e.dataTransfer.files).filter(
-              f => f.type.startsWith("video/") || f.type.startsWith("audio/") || f.type.startsWith("image/"),
-            );
-            if (files.length === 0)
-              return;
-            e.preventDefault();
 
             const rect = e.currentTarget.getBoundingClientRect();
             const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
@@ -408,6 +405,23 @@ export const Timeline = memo(({
             const trackIndex = Math.min(Math.floor(y / 80), tracks.length - 1);
             const trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
 
+            // Handle media item drop from panel
+            const mediaId = e.dataTransfer.getData("application/vnd.vodai.media-id");
+            if (mediaId && onDropMedia) {
+              e.preventDefault();
+              onDropMedia(mediaId, trackId, time);
+              return;
+            }
+
+            // Handle file drop from OS
+            if (!onDropFiles)
+              return;
+            const files = Array.from(e.dataTransfer.files).filter(
+              f => f.type.startsWith("video/") || f.type.startsWith("audio/") || f.type.startsWith("image/"),
+            );
+            if (files.length === 0)
+              return;
+            e.preventDefault();
             onDropFiles(files, trackId, time);
           }}
         >

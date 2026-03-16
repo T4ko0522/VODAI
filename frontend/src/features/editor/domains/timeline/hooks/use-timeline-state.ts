@@ -85,6 +85,65 @@ export type UseTimelineStateResult = {
   onToolChange: (newTool: "select" | "razor") => void
 };
 
+/**
+ * Resolve overlapping clips on each track by pushing later clips to the right.
+ * Clips are processed per-track in start-time order.
+ * The `priorityIds` set marks clips that should NOT be moved (they were just placed/moved).
+ */
+function resolveTrackOverlaps(clips: TimelineClip[], priorityIds: ReadonlySet<string> = new Set()): TimelineClip[] {
+  const byTrack = new Map<string, TimelineClip[]>();
+  for (const c of clips) {
+    const arr = byTrack.get(c.trackId) ?? [];
+    arr.push(c);
+    byTrack.set(c.trackId, arr);
+  }
+
+  const result = new Map<string, TimelineClip>();
+  for (const c of clips) result.set(c.id, c);
+
+  for (const trackClips of byTrack.values()) {
+    // Sort: priority clips first (so they anchor), then by start time
+    const sorted = [...trackClips].sort((a, b) => {
+      const aPri = priorityIds.has(a.id) ? 0 : 1;
+      const bPri = priorityIds.has(b.id) ? 0 : 1;
+      if (aPri !== bPri)
+        return aPri - bPri;
+      return a.start - b.start;
+    });
+
+    // Build occupied intervals from priority clips first, then fit others
+    const placed: Array<{ id: string, start: number, end: number }> = [];
+
+    for (const clip of sorted) {
+      let start = clip.start;
+      const duration = clip.duration;
+
+      if (!priorityIds.has(clip.id)) {
+        // Push right until no overlap with already-placed clips
+        let hasOverlap = true;
+        while (hasOverlap) {
+          hasOverlap = false;
+          for (const p of placed) {
+            if (start < p.end && start + duration > p.start) {
+              start = p.end;
+              hasOverlap = true;
+              break;
+            }
+          }
+        }
+      }
+
+      placed.push({ id: clip.id, start, end: start + duration });
+
+      if (start !== clip.start) {
+        result.set(clip.id, { ...clip, start });
+      }
+    }
+  }
+
+  return Array.from(result.values());
+}
+
 const defaultTextOverlay: TextOverlayStyle = {
   text: "New Text",
   fontSize: 48,
@@ -183,7 +242,10 @@ export function useTimelineState({
   // Clip/track handlers
   const handleClipUpdate = useCallback(
     (id: string, chg: Partial<TimelineClip>) => {
-      setTimelineClips(prev => prev.map(c => (c.id === id ? { ...c, ...chg } : c)));
+      setTimelineClips((prev) => {
+        const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
+        return resolveTrackOverlaps(updated, new Set([id]));
+      });
       markPreviewStale();
     },
     [markPreviewStale],
@@ -264,7 +326,7 @@ export function useTimelineState({
         offset: 0,
         volume: 1,
       };
-      commitTimelineChange(prev => [...prev, newClip]);
+      commitTimelineChange(prev => resolveTrackOverlaps([...prev, newClip], new Set([newClip.id])));
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
@@ -397,19 +459,8 @@ export function useTimelineState({
           volume: clip.volume ?? 1,
         });
       });
-      commitTimelineChange((prev) => {
-        let updated = [...prev];
-        newClips.forEach((newClip) => {
-          updated = updated.map((c) => {
-            if (c.trackId === newClip.trackId && c.start >= newClip.start) {
-              return { ...c, start: c.start + newClip.duration };
-            }
-            return c;
-          });
-          updated.push(newClip);
-        });
-        return updated;
-      });
+      const newIds = new Set(newClips.map(c => c.id));
+      commitTimelineChange(prev => resolveTrackOverlaps([...prev, ...newClips], newIds));
       markPreviewStale();
     },
     [commitTimelineChange, timelineClips, markPreviewStale],
@@ -527,7 +578,7 @@ export function useTimelineState({
         volume: 1,
         textOverlay,
       };
-      commitTimelineChange(prev => [...prev, newClip]);
+      commitTimelineChange(prev => resolveTrackOverlaps([...prev, newClip], new Set([newClip.id])));
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },

@@ -5,25 +5,15 @@ import type { CollectedStyle, TailwindConfig } from "../services/workspace-bundl
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { installDependencies } from "../services/cdn-module-loader";
 import { buildWorkspace } from "../services/workspace-bundler";
-
-export type CdnFetchError = {
-  name: string
-  version: string
-  error: string
-};
 
 type UseEditorRuntimeResult = {
   userComponent: React.ComponentType<Record<string, unknown>> | null
   buildError: string | null
   isBuilding: boolean
-  isInstalling: boolean
-  installFetchErrors: CdnFetchError[]
   collectedStyles: CollectedStyle[]
   tailwindConfig: TailwindConfig
   stopBuild: () => void
-  handleInstallDeps: () => Promise<void>
 };
 
 type WorkerBuildCheckResult = {
@@ -109,8 +99,6 @@ export function useEditorRuntime(
   const [userComponent, setUserComponent] = useState<React.ComponentType<Record<string, unknown>> | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [isBuilding, setIsBuilding] = useReducer((_prev: boolean, next: boolean) => next, false);
-  const [isInstalling, setIsInstalling] = useState(false);
-  const [installFetchErrors, setInstallFetchErrors] = useState<CdnFetchError[]>([]);
   const [collectedStyles, setCollectedStyles] = useState<CollectedStyle[]>([]);
   const [tailwindConfig, setTailwindConfig] = useState<TailwindConfig>(EMPTY_TAILWIND_CONFIG);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -216,55 +204,12 @@ export function useEditorRuntime(
     };
   }, [workspaceFiles, projectId, terminateActiveBuildWorker, updateIsBuilding]);
 
-  const handleInstallDeps = useCallback(async () => {
-    const pkgFile = workspaceFiles.get("package.json");
-    if (!pkgFile)
-      return;
-
-    setIsInstalling(true);
-    setBuildError(null);
-    setInstallFetchErrors([]);
-
-    try {
-      const result = await installDependencies(pkgFile.content, { projectId });
-      setInstallFetchErrors(result.fetchErrors);
-      const errors: string[] = [];
-
-      if (result.fetchErrors.length > 0) {
-        const warnings = result.fetchErrors
-          .map(e => `${e.name}@${e.version}: ${e.error}`)
-          .join("\n");
-        errors.push(`[Install errors]\n${warnings}`);
-      }
-
-      const buildResult = buildWorkspace(workspaceFiles, { projectId });
-
-      setCollectedStyles(buildResult.collectedStyles);
-      setTailwindConfig(buildResult.tailwindConfig);
-
-      if (buildResult.Component) {
-        setUserComponent(() => buildResult.Component);
-      }
-      if (buildResult.error) {
-        errors.push(buildResult.error);
-      }
-
-      setBuildError(errors.length > 0 ? errors.join("\n\n") : null);
-    }
-    finally {
-      setIsInstalling(false);
-    }
-  }, [workspaceFiles, projectId]);
-
   return {
     userComponent,
     buildError,
     isBuilding,
-    isInstalling,
-    installFetchErrors,
     collectedStyles,
     tailwindConfig,
     stopBuild,
-    handleInstallDeps,
   };
 }

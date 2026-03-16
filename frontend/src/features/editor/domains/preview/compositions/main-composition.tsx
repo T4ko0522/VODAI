@@ -12,8 +12,9 @@ export type MainCompositionProps = {
 export const MainComposition: React.FC<MainCompositionProps> = ({ clips, tracks, mediaMap }) => {
   const { fps } = useVideoConfig();
 
-  // Sort tracks by order (lower order = rendered first = background)
-  const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
+  // Sort tracks by order descending: higher order (lower in timeline) renders first (background).
+  // Lower order (upper in timeline) renders last (foreground).
+  const sortedTracks = [...tracks].sort((a, b) => b.order - a.order);
 
   const clipsByTrackId = useMemo(() => {
     const map: Record<string, TimelineClip[]> = {};

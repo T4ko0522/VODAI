@@ -4,6 +4,7 @@ import type { CollectedStyle, TailwindConfig } from "../../workspace/services/wo
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { GOOGLE_FONTS_URL } from "../../panels/constants/google-fonts";
 
 type PreviewIFrameProps = {
   collectedStyles: CollectedStyle[]
@@ -38,6 +39,12 @@ export function PreviewIFrame({ collectedStyles, tailwindConfig, children }: Pre
       doc.open();
       doc.write("<!doctype html><html style=\"height:100%;margin:0;background:#000\"><head></head><body style=\"height:100%;margin:0;overflow:hidden;background:#000\"></body></html>");
       doc.close();
+
+      // Inject Google Fonts into iframe for text overlay rendering
+      const fontLink = doc.createElement("link");
+      fontLink.rel = "stylesheet";
+      fontLink.href = GOOGLE_FONTS_URL;
+      doc.head.appendChild(fontLink);
 
       // Defer state update to satisfy react-hooks-extra/no-direct-set-state-in-use-effect
       queueMicrotask(() => setMountNode(doc.body));

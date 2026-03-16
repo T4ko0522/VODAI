@@ -9,13 +9,15 @@ type ClipSequenceProps = {
 };
 
 function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
+  const rotation = overlay.rotation ?? 0;
+  const transform = `translate(-50%, -50%)${rotation ? ` rotate(${rotation}deg)` : ""}`;
   return (
     <div
       style={{
         position: "absolute",
         left: `${overlay.position.x}%`,
         top: `${overlay.position.y}%`,
-        transform: "translate(-50%, -50%)",
+        transform,
         fontSize: overlay.fontSize,
         fontFamily: overlay.fontFamily,
         fontWeight: overlay.fontWeight,
@@ -24,6 +26,7 @@ function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
           ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
           : "transparent",
         textAlign: overlay.textAlign,
+        textShadow: overlay.textShadow ?? "none",
         padding: "0.25em 0.5em",
         whiteSpace: "pre-wrap",
       }}

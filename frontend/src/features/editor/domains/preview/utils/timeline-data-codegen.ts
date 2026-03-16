@@ -160,12 +160,16 @@ import { timelineData } from "./timeline-data";
 ${imports.join("\n")}
 
 export const MainComposition = () => {
-  const { clips, media, fps } = timelineData;
+  const { clips, tracks, media, fps } = timelineData;
   const mediaMap = new Map(media.map((m) => [m.id, m]));
+
+  // Sort clips by track order descending: lower tracks (higher order) render first (background).
+  const trackOrder = new Map(tracks.map((t) => [t.id, t.order ?? 0]));
+  const sorted = [...clips].sort((a, b) => (trackOrder.get(b.trackId) ?? 0) - (trackOrder.get(a.trackId) ?? 0));
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
-      {clips.map((clip) => {
+      {sorted.map((clip) => {
         const from = Math.round(clip.start * fps);
         const dur = Math.max(1, Math.round(clip.duration * fps));
 

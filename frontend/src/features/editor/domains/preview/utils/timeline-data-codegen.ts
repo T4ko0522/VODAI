@@ -1,5 +1,7 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 
+export type ClipType = "video" | "image" | "audio" | "text";
+
 const DATA_BEGIN = "/* TIMELINE_DATA_BEGIN */";
 const DATA_END = "/* TIMELINE_DATA_END */";
 
@@ -63,6 +65,116 @@ export function parseTimelineDataFile(content: string): TimelineDataPayload | nu
   catch {
     return null;
   }
+}
+
+/**
+ * Compute a signature for loop prevention.
+ * Uses a stable JSON representation of the meaningful timeline state.
+ */
+/**
+ * Determine which clip types are used in the current timeline.
+ */
+export function getUsedClipTypes(
+  clips: TimelineClip[],
+  media: MediaItem[],
+): Set<ClipType> {
+  const types = new Set<ClipType>();
+  const mediaMap = new Map(media.map(m => [m.id, m]));
+
+  for (const clip of clips) {
+    if (clip.textOverlay) {
+      types.add("text");
+      continue;
+    }
+    const m = mediaMap.get(clip.mediaId);
+    if (m) {
+      types.add(m.type);
+    }
+  }
+
+  return types;
+}
+
+const COMPONENT_IMPORTS: Record<ClipType, string> = {
+  video: "import { VideoClip } from \"./components/VideoClip\";",
+  image: "import { ImageClip } from \"./components/ImageClip\";",
+  audio: "import { AudioClip } from \"./components/AudioClip\";",
+  text: "import { TextClip } from \"./components/TextClip\";",
+};
+
+/**
+ * Generate `src/Composition.tsx` with imports matching the used clip types.
+ */
+export function generateCompositionFile(usedTypes: Set<ClipType>): string {
+  const sorted: ClipType[] = ["audio", "image", "text", "video"];
+  const imports = sorted
+    .filter(t => usedTypes.has(t))
+    .map(t => COMPONENT_IMPORTS[t]);
+
+  const renderCases: string[] = [];
+
+  if (usedTypes.has("text")) {
+    renderCases.push(`        if (clip.textOverlay) {
+          return (
+            <Sequence key={clip.id} from={from} durationInFrames={dur}>
+              <TextClip overlay={clip.textOverlay} />
+            </Sequence>
+          );
+        }`);
+  }
+
+  // Media-based clips need mediaMap lookup
+  const hasMediaTypes = usedTypes.has("video") || usedTypes.has("image") || usedTypes.has("audio");
+  if (hasMediaTypes) {
+    const mediaCases: string[] = [];
+    if (usedTypes.has("video")) {
+      mediaCases.push("            {m.type === \"video\" && <VideoClip src={m.url} startFrom={startFrom} />}");
+    }
+    if (usedTypes.has("image")) {
+      mediaCases.push("            {m.type === \"image\" && <ImageClip src={m.url} />}");
+    }
+    if (usedTypes.has("audio")) {
+      mediaCases.push("            {m.type === \"audio\" && <AudioClip src={m.url} startFrom={startFrom} />}");
+    }
+
+    renderCases.push(`        const m = mediaMap.get(clip.mediaId);
+        if (!m) return null;
+        const startFrom = Math.round((clip.offset ?? 0) * fps);
+
+        return (
+          <Sequence key={clip.id} from={from} durationInFrames={dur}>
+${mediaCases.join("\n")}
+          </Sequence>
+        );`);
+  }
+
+  // If only text type, add a fallback return null
+  if (!hasMediaTypes) {
+    renderCases.push("        return null;");
+  }
+
+  return `// Auto-generated from timeline — do not edit manually
+import { AbsoluteFill, Sequence } from "remotion";
+import "./styles/global.css";
+import { timelineData } from "./timeline-data";
+${imports.join("\n")}
+
+export const MainComposition = () => {
+  const { clips, media, fps } = timelineData;
+  const mediaMap = new Map(media.map((m) => [m.id, m]));
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: "black" }}>
+      {clips.map((clip) => {
+        const from = Math.round(clip.start * fps);
+        const dur = Math.max(1, Math.round(clip.duration * fps));
+
+${renderCases.join("\n\n")}
+      })}
+    </AbsoluteFill>
+  );
+};
+`;
 }
 
 /**

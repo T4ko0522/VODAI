@@ -27,9 +27,9 @@ export const ALLOWED_PACKAGES: AllowedPackage[] = [
   { name: "@remotion/three", version: "^4.0.0", description: "ThreeCanvas コンポーネント", builtin: true },
   { name: "typescript", version: "^5.5.0", description: "TypeScript", builtin: true },
   { name: "tailwindcss", version: "^4.0.0", description: "CSSフレームワーク", builtin: true },
-  { name: "framer-motion", version: "^11.0.0", description: "高品質アニメーション" },
-  { name: "gsap", version: "^3.12.0", description: "高性能アニメーション" },
-  { name: "three", version: "^0.170.0", description: "3Dグラフィックスライブラリ" },
+  { name: "framer-motion", version: "^11.0.0", description: "高品質アニメーション", builtin: true },
+  { name: "gsap", version: "^3.12.0", description: "高性能アニメーション", builtin: true },
+  { name: "three", version: "^0.170.0", description: "3Dグラフィックスライブラリ", builtin: true },
 ];
 
 /** パッケージ名 → AllowedPackage のルックアップ */

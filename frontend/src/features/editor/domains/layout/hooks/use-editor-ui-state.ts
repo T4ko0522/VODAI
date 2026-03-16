@@ -5,10 +5,46 @@ import type { Marker } from "../../../types";
 import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+const FAVORITES_STORAGE_PREFIX = "vodai-editor-favorites-";
+
+function getFavoritesStorageKey(storageKey: string): string {
+  return `${FAVORITES_STORAGE_PREFIX}${storageKey}`;
+}
+
+function loadFavoritesFromStorage(storageKey: string): string[] {
+  try {
+    const raw = typeof window !== "undefined"
+      ? localStorage.getItem(getFavoritesStorageKey(storageKey))
+      : null;
+    if (raw == null)
+      return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed))
+      return [];
+    return parsed.filter((id): id is string => typeof id === "string");
+  }
+  catch {
+    return [];
+  }
+}
+
+function saveFavoritesToStorage(storageKey: string, ids: string[]): void {
+  try {
+    if (typeof window === "undefined")
+      return;
+    localStorage.setItem(getFavoritesStorageKey(storageKey), JSON.stringify(ids));
+  }
+  catch {
+    // quota or private mode
+  }
+}
 
 type UseEditorUiStateParams = {
   onSeek: (time: number) => void
+  /** プロジェクトごとのストレージキー（例: toEditorProjectId(projectId)）。お気に入りを localStorage に永続化するために使用 */
+  storageKey: string
 };
 
 type UseEditorUiStateResult = {
@@ -42,7 +78,7 @@ type UseEditorUiStateResult = {
   handleMarkerUpdate: (markerId: string, changes: Partial<Marker>) => void
 };
 
-export function useEditorUiState({ onSeek }: UseEditorUiStateParams): UseEditorUiStateResult {
+export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams): UseEditorUiStateResult {
   const [activeView, setActiveView] = useState<SidebarView>("media");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [playerZoom, setPlayerZoom] = useState(1);
@@ -51,16 +87,24 @@ export function useEditorUiState({ onSeek }: UseEditorUiStateParams): UseEditorU
   const [isSafeGuidesVisible, setIsSafeGuidesVisible] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
-  const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>([]);
+  const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
+  useEffect(() => {
+    // プロジェクト切替時にそのプロジェクトの localStorage からお気に入りを復元
+    setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
+    // プロジェクト切替時にそのプロジェクトの localStorage からお気に入りを復元するため
+  }, [storageKey]);
+
   const toggleFavoriteMedia = useCallback((mediaId: string) => {
-    setFavoriteMediaIds(prev =>
-      prev.includes(mediaId) ? prev.filter(id => id !== mediaId) : [...prev, mediaId],
-    );
-  }, []);
+    setFavoriteMediaIds((prev) => {
+      const next = prev.includes(mediaId) ? prev.filter(id => id !== mediaId) : [...prev, mediaId];
+      saveFavoritesToStorage(storageKey, next);
+      return next;
+    });
+  }, [storageKey]);
 
   const handleViewChange = useCallback((view: SidebarView) => {
     setActiveView(view);

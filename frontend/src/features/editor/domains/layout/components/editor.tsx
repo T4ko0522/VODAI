@@ -1,8 +1,9 @@
 "use client";
 
 import type * as React from "react";
+import type { UploadSubDir } from "../../../services/artifact-storage";
 import type { MediaItem } from "../../../types";
-
+import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { EditorTab } from "../hooks/use-editor-tab";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,12 +12,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
+import { uploadToArtifactStorage } from "../../../services/artifact-storage";
 import { ErrorBoundary } from "../../../shared/components/error-boundary";
 import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
 import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
 import { EditorChat } from "../../panels/components/editor-chat";
 import { InspectorPanel } from "../../panels/components/inspector-panel";
+import { PanelAudio } from "../../panels/components/panel-audio";
 import { PanelErrors } from "../../panels/components/panel-errors";
 import { PanelFavorites } from "../../panels/components/panel-favorites";
 import { PanelMedia } from "../../panels/components/panel-media";
@@ -198,6 +201,61 @@ export const Editor: React.FC = () => {
 
   const hydrationState = useWorkspaceStore(s => s.hydrationState);
   const lastAppliedSignatureRef = useRef<string | null>(null);
+  const hydratedMediaRef = useRef(false);
+  const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
+
+  // ワークスペース hydration 完了後に public/ のバイナリを各パネルに復元
+  useEffect(() => {
+    if (hydrationState !== "ready" || hydratedMediaRef.current)
+      return;
+    hydratedMediaRef.current = true;
+
+    const files = useWorkspaceStore.getState().files;
+    const restoredMedia: MediaItem[] = [];
+    const fonts: CustomFontOption[] = [];
+
+    for (const [path, file] of files) {
+      if (!file.dataUrl)
+        continue;
+
+      if (path.startsWith("public/media/") || path.startsWith("public/audio/")) {
+        const fileName = path.split("/").pop() ?? path;
+        const isAudio = path.startsWith("public/audio/");
+        const type: MediaItem["type"] = isAudio
+          ? "audio"
+          : file.mimeType?.startsWith("video/")
+            ? "video"
+            : "image";
+
+        restoredMedia.push({
+          id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          url: file.dataUrl,
+          prompt: fileName,
+          duration: type === "image" ? 5 : 0,
+          aspectRatio: "16:9",
+          status: "ready",
+          type,
+        });
+      }
+      else if (path.startsWith("public/fonts/")) {
+        const fileName = path.split("/").pop() ?? path;
+        const label = fileName.replace(/\.(?:ttf|otf|woff2?)$/i, "").trim() || "Custom Font";
+        fonts.push({
+          id: `font-${Date.now()}-${label.replace(/\s+/g, "-")}`,
+          label,
+          fontFamily: `"${label}", sans-serif`,
+          objectUrl: file.dataUrl,
+        });
+      }
+    }
+
+    if (restoredMedia.length > 0) {
+      setMedia(prev => [...prev, ...restoredMedia]);
+    }
+    if (fonts.length > 0) {
+      setRestoredFonts(fonts);
+    }
+  }, [hydrationState, setMedia]);
 
   useWorkspaceRemotionSync({
     activeFilePath,
@@ -219,6 +277,19 @@ export const Editor: React.FC = () => {
     hydrationState,
   });
 
+  const uploadAndReplaceUrl = useCallback((mediaId: string, file: File, blobUrl: string, subDir: UploadSubDir) => {
+    uploadToArtifactStorage(file, projectId ?? null, subDir).then((result) => {
+      if (result) {
+        URL.revokeObjectURL(blobUrl);
+        setMedia(prev => prev.map(m =>
+          m.id === mediaId ? { ...m, url: result.url, objectKey: result.objectKey } : m,
+        ));
+      }
+    }).catch(() => {
+      // アップロード失敗時は Blob URL のままフォールバック
+    });
+  }, [setMedia, projectId]);
+
   const importFile = useCallback((file: File, onCreated?: (item: MediaItem) => void) => {
     const url = URL.createObjectURL(file);
     pendingImportObjectUrlsRef.current.add(url);
@@ -227,6 +298,7 @@ export const Editor: React.FC = () => {
       : file.type.startsWith("audio/")
         ? "audio"
         : "image";
+    const subDir: UploadSubDir = type === "audio" ? "audio" : "media";
 
     if (type === "video" || type === "audio") {
       const el = document.createElement(type);
@@ -254,6 +326,7 @@ export const Editor: React.FC = () => {
         };
         setMedia(prev => [...prev, newItem]);
         onCreated?.(newItem);
+        uploadAndReplaceUrl(newItem.id, file, url, subDir);
       };
       el.onerror = () => {
         cleanup();
@@ -274,8 +347,9 @@ export const Editor: React.FC = () => {
       };
       setMedia(prev => [...prev, newItem]);
       onCreated?.(newItem);
+      uploadAndReplaceUrl(newItem.id, file, url, subDir);
     }
-  }, [setMedia]);
+  }, [setMedia, uploadAndReplaceUrl]);
 
   const handleImportFile = useCallback((file: File) => {
     importFile(file);
@@ -403,10 +477,23 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
+                      {activeView === "audio" && (
+                        <PanelErrorBoundary fallbackTitle="Audio Error" componentName="PanelAudio" projectId={logProjectId}>
+                          <PanelAudio
+                            media={media}
+                            selectedId={selectedClipIds[0] ?? null}
+                            onSelect={() => {}}
+                            onAddToTimeline={handleAddToTimeline}
+                            onImport={handleImportFile}
+                            onRemove={handleRemoveMediaRequest}
+                          />
+                        </PanelErrorBoundary>
+                      )}
                       {activeView === "text" && (
                         <PanelErrorBoundary fallbackTitle="Text Error" componentName="PanelText" projectId={logProjectId}>
                           <PanelText
                             selectedId={selectedTextPresetId}
+                            initialCustomFonts={restoredFonts}
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
                               const trackId = timeline.tracks[0]?.id ?? "v1";

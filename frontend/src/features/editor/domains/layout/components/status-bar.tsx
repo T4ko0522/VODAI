@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { memo } from "react";
 import { useEditorProjectTitle } from "../../project/hooks/use-editor-project";
 
@@ -9,6 +10,9 @@ type StatusBarProps = {
   trackCount: number
   zoomLevel: number
   fps?: number
+  uploadingCount?: number
+  isSaving?: boolean
+  isBuilding?: boolean
 };
 
 export const StatusBar = memo(({
@@ -17,6 +21,9 @@ export const StatusBar = memo(({
   trackCount,
   zoomLevel,
   fps = 30,
+  uploadingCount = 0,
+  isSaving = false,
+  isBuilding = false,
 }: StatusBarProps) => {
   const projectName = useEditorProjectTitle({ fallbackTitle: "Scratch (local)" });
 
@@ -26,6 +33,8 @@ export const StatusBar = memo(({
     const frames = Math.floor((seconds % 1) * fps);
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
   };
+
+  const hasActivity = uploadingCount > 0 || isSaving || isBuilding;
 
   return (
     <div
@@ -54,8 +63,21 @@ export const StatusBar = memo(({
         </span>
       </div>
 
-      {/* Center - empty */}
-      <div />
+      {/* Center - Activity indicators */}
+      <div className="flex items-center gap-3">
+        {hasActivity && (
+          <div className="flex items-center gap-2 text-[10px]">
+            <Loader2 className="size-3 animate-spin text-blue-400" />
+            <span className="text-blue-400">
+              {[
+                uploadingCount > 0 && `${uploadingCount}件アップロード中`,
+                isSaving && "保存中",
+                isBuilding && "ビルド中",
+              ].filter(Boolean).join(" / ")}
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* Right - Zoom and FPS */}
       <div className="flex items-center gap-3 font-mono">

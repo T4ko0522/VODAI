@@ -393,7 +393,6 @@ export const Timeline = memo(({
           <TimelineTrackHeaders
             tracks={displayedTracks}
             onTrackUpdate={onTrackUpdate}
-            onAddTrack={onAddTrack}
             onReorderTracks={onReorderTracks}
           />
         </div>

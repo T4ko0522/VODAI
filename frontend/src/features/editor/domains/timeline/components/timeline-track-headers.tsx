@@ -9,7 +9,6 @@ import { GripVerticalIcon, LockIcon, MuteIcon, UnlockIcon, VolumeIcon } from "..
 type TimelineTrackHeadersProps = {
   tracks: Track[]
   onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
-  onAddTrack?: () => string | void
   onReorderTracks?: (trackIds: string[]) => void
 };
 
@@ -21,7 +20,6 @@ function getTrackLabel(index: number): string {
 export const TimelineTrackHeaders = memo(({
   tracks,
   onTrackUpdate,
-  onAddTrack,
   onReorderTracks,
 }: TimelineTrackHeadersProps) => {
   const [draggedTrackId, setDraggedTrackId] = useState<string | null>(null);

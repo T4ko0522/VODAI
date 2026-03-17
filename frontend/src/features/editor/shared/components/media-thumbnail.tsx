@@ -130,6 +130,7 @@ export const MediaThumbnail = memo(({
                         )
                       : item.type === "image"
                         ? (
+                            {/* eslint-disable-next-line @next/next/no-img-element -- blob/署名URL を使うため next/image 不適 */}
                             <img
                               src={item.url || "/placeholder.svg"}
                               alt={item.prompt || "Media"}

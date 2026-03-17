@@ -202,7 +202,8 @@ export function computeDataSignature(
   clips: TimelineClip[],
 ): string {
   return JSON.stringify({
-    media: media.map(m => ({ id: m.id, url: m.url, type: m.type, duration: m.duration })),
+    // objectKey があれば URL の代わりに使う（署名付き URL はセッションごとに変わるためループ防止）
+    media: media.map(m => ({ id: m.id, url: m.objectKey ?? m.url, type: m.type, duration: m.duration })),
     clips: clips.map(c => ({
       id: c.id,
       mediaId: c.mediaId,

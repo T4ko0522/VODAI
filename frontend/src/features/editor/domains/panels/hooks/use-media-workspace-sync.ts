@@ -4,8 +4,9 @@ import { useCallback } from "react";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
 /**
- * メディア/オーディオインポート時にワークスペースの public/ にもバイナリファイルを配置する。
- * タイムライン用の onImport はそのまま呼び出す。
+ * メディア/オーディオインポート時にワークスペースの public/ にバイナリエントリを即座に配置する。
+ * blob URL を使い同期的にエントリを作成する（FileReader 不要）。
+ * アップロード完了後に uploadAndReplaceUrl が署名付き URL で差し替える。
  */
 export function useMediaWorkspaceSync(onImport: (file: File) => void) {
   const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
@@ -13,15 +14,8 @@ export function useMediaWorkspaceSync(onImport: (file: File) => void) {
     (file: File) => {
       onImport(file);
       const subDir = file.type.startsWith("audio/") ? "audio" : "media";
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        createBinaryFile(`public/${subDir}/${file.name}`, dataUrl, file.type);
-      };
-      reader.onerror = () => {
-        console.error(`メディアファイルの読み込みに失敗しました: ${file.name}`, reader.error);
-      };
-      reader.readAsDataURL(file);
+      const blobUrl = URL.createObjectURL(file);
+      createBinaryFile(`public/${subDir}/${file.name}`, blobUrl, file.type);
     },
     [onImport, createBinaryFile],
   );

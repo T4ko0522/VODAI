@@ -20,13 +20,16 @@ export function useEditorPlayback(effectiveDuration: number): UseEditorPlaybackR
   const [isPlaying, setIsPlaying] = useState(false);
   const lastTickRef = useRef<number | null>(null);
 
+  const prevDurationRef = useRef(effectiveDuration);
+
   const handleSeek = useCallback((time: number) => {
     setCurrentTime(clampTime(time, effectiveDuration));
   }, [effectiveDuration]);
 
-  useEffect(() => {
+  if (prevDurationRef.current !== effectiveDuration) {
+    prevDurationRef.current = effectiveDuration;
     setCurrentTime(prev => clampTime(prev, effectiveDuration));
-  }, [effectiveDuration]);
+  }
 
   useEffect(() => {
     if (!isPlaying)

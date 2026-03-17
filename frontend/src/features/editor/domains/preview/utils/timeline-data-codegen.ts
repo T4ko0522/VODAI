@@ -1,4 +1,5 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
+import { getStorageProxyUrl } from "../../../services/artifact-storage";
 
 export type ClipType = "video" | "image" | "audio" | "text";
 
@@ -13,6 +14,18 @@ export type TimelineDataPayload = {
 };
 
 /**
+ * Sanitize media URLs: objectKey → storage proxy URL, data: → empty string.
+ * blob: URLs are kept (scratch mode / pre-upload).
+ */
+function sanitizeMediaUrl(m: MediaItem): MediaItem {
+  if (m.objectKey)
+    return { ...m, url: getStorageProxyUrl(m.objectKey) };
+  if (m.url.startsWith("data:"))
+    return { ...m, url: "" };
+  return m;
+}
+
+/**
  * Generate `src/timeline-data.ts` content.
  * The JSON is embedded between markers so it can be extracted losslessly.
  */
@@ -22,7 +35,8 @@ export function generateTimelineDataFile(
   media: MediaItem[],
   fps: number,
 ): string {
-  const payload: TimelineDataPayload = { fps, media, tracks, clips };
+  const sanitizedMedia = media.map(sanitizeMediaUrl);
+  const payload: TimelineDataPayload = { fps, media: sanitizedMedia, tracks, clips };
   const json = JSON.stringify(payload, null, 2);
 
   return [

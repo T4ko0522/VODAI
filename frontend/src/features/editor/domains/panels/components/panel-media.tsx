@@ -7,7 +7,7 @@ import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { MediaThumbnail } from "../../../shared/components/media-thumbnail";
-import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelMediaProps = {
   media: MediaItem[]
@@ -253,29 +253,7 @@ function MediaEmptyState({ onImportClick }: { onImportClick: () => void }) {
   );
 }
 
-/**
- * メディアインポート時にワークスペースの public/media/ にもバイナリファイルを配置する。
- * タイムライン用の onImport はそのまま呼び出す。
- */
-function useMediaWorkspaceSync(onImport: (file: File) => void) {
-  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
-  return useCallback(
-    (file: File) => {
-      onImport(file);
-      const subDir = file.type.startsWith("audio/") ? "audio" : "media";
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        createBinaryFile(`public/${subDir}/${file.name}`, dataUrl, file.type);
-      };
-      reader.onerror = () => {
-        console.error(`メディアファイルの読み込みに失敗しました: ${file.name}`, reader.error);
-      };
-      reader.readAsDataURL(file);
-    },
-    [onImport, createBinaryFile],
-  );
-}
+// useMediaWorkspaceSync は panels/hooks/use-media-workspace-sync.ts に移動
 
 export const PanelMedia = memo(({
   media,

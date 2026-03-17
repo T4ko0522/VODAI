@@ -6,6 +6,7 @@ import { Frown, Music, Volume2 } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
+import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelAudioProps = {
   media: MediaItem[]
@@ -163,8 +164,9 @@ export const PanelAudio = memo(({
   onRemove,
 }: PanelAudioProps) => {
   const audioItems = media.filter(m => m.type === "audio");
-  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(onImport);
-  const { inputRef, handleChange, trigger } = useFileInput(onImport);
+  const syncedImport = useMediaWorkspaceSync(onImport);
+  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
+  const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
 
   return (
     <div

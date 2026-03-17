@@ -624,13 +624,6 @@ export const Timeline = memo(({
                       );
                     })}
 
-                    {/* Empty track rows up to 50 */}
-                    {Array.from({ length: Math.max(0, 50 - tracks.length) }, (_, i) => (
-                      <div
-                        key={`empty-${i}`}
-                        className="h-20 border-b border-neutral-800/40 bg-neutral-950"
-                      />
-                    ))}
                   </div>
                 </>
               )}

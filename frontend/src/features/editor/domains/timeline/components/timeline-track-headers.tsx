@@ -181,20 +181,6 @@ export const TimelineTrackHeaders = memo(({
         );
       })}
 
-      {/* Empty track rows up to V50 */}
-      {Array.from({ length: Math.max(0, 50 - tracks.length) }, (_, i) => {
-        const idx = tracks.length + i;
-        return (
-          <div
-            key={`empty-${idx}`}
-            className="flex h-20 shrink-0 items-center border-b border-neutral-800/40 bg-neutral-950 px-2"
-          >
-            <span className="font-mono text-[11px] font-bold text-neutral-700">
-              {getTrackLabel(idx)}
-            </span>
-          </div>
-        );
-      })}
     </>
   );
 });

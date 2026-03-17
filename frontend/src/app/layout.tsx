@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Noto_Sans_JP } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
+import { Toaster } from "@/components/ui/sonner";
 import StoreProvider from "@/store/provider";
 import "./globals.css";
 
@@ -40,6 +41,7 @@ export default function RootLayout({
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <StoreProvider>{children}</StoreProvider>
+          <Toaster position="bottom-right" />
         </ThemeProvider>
       </body>
     </html>

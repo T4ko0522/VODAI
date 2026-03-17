@@ -135,6 +135,59 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     expect(parsed!.clips[0].volume).toBe(0.8);
   });
 
+  it("objectKey がある場合は storage proxy URL に置換される", () => {
+    const media = [
+      makeMedia({
+        id: "m1",
+        url: "blob:http://localhost:3000/abc-123",
+        type: "video",
+        objectKey: "artifacts/user1/media/video.mp4",
+      }),
+      makeMedia({
+        id: "m2",
+        url: "https://example.com/audio.mp3",
+        type: "audio",
+      }),
+    ];
+    const tracks = makeTracks(0);
+    const clips = [makeClip({ id: "c1", mediaId: "m1", trackId: "t1" })];
+
+    const content = generateTimelineDataFile(clips, tracks, media, FPS);
+
+    // blob URL は含まれない
+    expect(content).not.toContain("blob:");
+    // storage proxy URL に変換されている
+    expect(content).toContain("/api/v1/storage/media?key=");
+    expect(content).toContain("artifacts");
+
+    const parsed = parseTimelineDataFile(content);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.media[0].url).toBe("/api/v1/storage/media?key=artifacts%2Fuser1%2Fmedia%2Fvideo.mp4");
+    expect(parsed!.media[0].objectKey).toBe("artifacts/user1/media/video.mp4");
+    // objectKey なしの media はそのまま
+    expect(parsed!.media[1].url).toBe("https://example.com/audio.mp3");
+  });
+
+  it("data: URL は空文字に置換される", () => {
+    const media = [
+      makeMedia({
+        id: "m1",
+        url: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==",
+        type: "image",
+      }),
+    ];
+    const tracks = makeTracks(0);
+    const clips = [makeClip({ id: "c1", mediaId: "m1", trackId: "t1" })];
+
+    const content = generateTimelineDataFile(clips, tracks, media, FPS);
+    expect(content).not.toContain("data:image");
+    expect(content).not.toContain("base64");
+
+    const parsed = parseTimelineDataFile(content);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.media[0].url).toBe("");
+  });
+
   it("不正なコンテンツ → null を返す", () => {
     expect(parseTimelineDataFile("random content")).toBeNull();
     expect(parseTimelineDataFile("/* TIMELINE_DATA_BEGIN */\n/* TIMELINE_DATA_END */")).toBeNull();

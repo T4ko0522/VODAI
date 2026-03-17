@@ -41,6 +41,8 @@ type PanelTextProps = {
   presets?: TextPreset[]
   /** Google Fonts の選択肢。未指定時は GOOGLE_FONTS を使用 */
   fontOptions?: GoogleFontOption[]
+  /** ワークスペースから復元されたカスタムフォント */
+  initialCustomFonts?: CustomFontOption[]
   selectedId: string | null
   onSelect: (preset: TextPreset) => void
   onAddToTimeline: (preset: TextPreset) => void
@@ -338,12 +340,13 @@ function FontImportSection({ onImport }: FontImportSectionProps) {
 export const PanelText = memo(({
   presets = DEFAULT_PRESETS,
   fontOptions = GOOGLE_FONTS,
+  initialCustomFonts,
   selectedId,
   onSelect,
   onAddToTimeline,
 }: PanelTextProps) => {
   const list = presets.length > 0 ? presets : DEFAULT_PRESETS;
-  const [importedFonts, setImportedFonts] = useState<CustomFontOption[]>([]);
+  const [importedFonts, setImportedFonts] = useState<CustomFontOption[]>(initialCustomFonts ?? []);
 
   const combinedFonts = useMemo<FontOption[]>(
     () => [...importedFonts, ...fontOptions],

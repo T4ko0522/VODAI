@@ -43,6 +43,11 @@ export const WorkspaceFileInputSchema = z.object({
     .string()
     .max(128)
     .optional(),
+  /** ストレージ参照: すでに MinIO にアップロード済みの objectKey */
+  storage_object_key: z
+    .string()
+    .max(1024)
+    .optional(),
 });
 
 export type WorkspaceFileInput = z.infer<typeof WorkspaceFileInputSchema>;
@@ -79,6 +84,8 @@ export type WorkspaceManifestEntry = {
   mime_type?: string
   /** true の場合、MinIO に生バイナリが保存されている（レガシー: data URL テキスト） */
   is_raw_binary?: boolean
+  /** true の場合、object_key はアップロード済みストレージファイルへの参照 */
+  is_storage_ref?: boolean
 };
 
 export type WorkspaceManifest = {
@@ -95,6 +102,7 @@ export const WorkspaceManifestEntrySchema = z.object({
   bytes: z.number().int().nonnegative(),
   mime_type: z.string().max(128).optional(),
   is_raw_binary: z.boolean().optional(),
+  is_storage_ref: z.boolean().optional(),
 });
 
 export const WorkspaceManifestSchema = z.object({
@@ -114,6 +122,8 @@ export type LoadWorkspaceFileResult = {
   language: string
   data_url?: string
   mime_type?: string
+  /** ストレージ参照の場合、元の objectKey を返す（再保存時に再アップロード不要にするため） */
+  storage_object_key?: string
 };
 
 export type LoadWorkspaceResponse = {

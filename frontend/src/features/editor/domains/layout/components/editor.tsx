@@ -7,6 +7,7 @@ import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { EditorTab } from "../hooks/use-editor-tab";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -45,6 +46,7 @@ import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
 import { useEditorUiState } from "../hooks/use-editor-ui-state";
 import { useShortcuts } from "../hooks/use-shortcuts";
+import { getMediaRestoreIdentity, restoreWorkspaceAssets } from "../utils/restored-media";
 import { EditorHeader } from "./header";
 import { EditorSidebar } from "./sidebar";
 import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
@@ -211,51 +213,35 @@ export const Editor: React.FC = () => {
       return;
     hydratedMediaRef.current = true;
 
-    const files = useWorkspaceStore.getState().files;
-    const restoredMedia: MediaItem[] = [];
-    const fonts: CustomFontOption[] = [];
+    let cancelled = false;
+    const files = Array.from(useWorkspaceStore.getState().files.values())
+      .filter(file => !!file.dataUrl)
+      .map(file => ({
+        path: file.path,
+        dataUrl: file.dataUrl!,
+        mimeType: file.mimeType,
+        storageObjectKey: file.storageObjectKey,
+      }));
 
-    for (const [path, file] of files) {
-      if (!file.dataUrl)
-        continue;
+    void restoreWorkspaceAssets(files).then(({ media: restoredMedia, fonts }) => {
+      if (cancelled)
+        return;
 
-      if (path.startsWith("public/media/") || path.startsWith("public/audio/")) {
-        const fileName = path.split("/").pop() ?? path;
-        const isAudio = path.startsWith("public/audio/");
-        const type: MediaItem["type"] = isAudio
-          ? "audio"
-          : file.mimeType?.startsWith("video/")
-            ? "video"
-            : "image";
-
-        restoredMedia.push({
-          id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          url: file.dataUrl,
-          prompt: fileName,
-          duration: type === "image" ? 5 : 0,
-          aspectRatio: "16:9",
-          status: "ready",
-          type,
+      if (restoredMedia.length > 0) {
+        setMedia((prev) => {
+          const existing = new Set(prev.map(getMediaRestoreIdentity));
+          const missing = restoredMedia.filter(item => !existing.has(getMediaRestoreIdentity(item)));
+          return missing.length > 0 ? [...prev, ...missing] : prev;
         });
       }
-      else if (path.startsWith("public/fonts/")) {
-        const fileName = path.split("/").pop() ?? path;
-        const label = fileName.replace(/\.(?:ttf|otf|woff2?)$/i, "").trim() || "Custom Font";
-        fonts.push({
-          id: `font-${Date.now()}-${label.replace(/\s+/g, "-")}`,
-          label,
-          fontFamily: `"${label}", sans-serif`,
-          objectUrl: file.dataUrl,
-        });
+      if (fonts.length > 0) {
+        setRestoredFonts(fonts);
       }
-    }
+    });
 
-    if (restoredMedia.length > 0) {
-      setMedia(prev => [...prev, ...restoredMedia]);
-    }
-    if (fonts.length > 0) {
-      setRestoredFonts(fonts);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [hydrationState, setMedia]);
 
   useWorkspaceRemotionSync({
@@ -279,24 +265,43 @@ export const Editor: React.FC = () => {
   });
 
   const uploadAndReplaceUrl = useCallback((mediaId: string, file: File, blobUrl: string, subDir: UploadSubDir) => {
+    // アップロード中ステータスに設定
+    setMedia(prev => prev.map(m =>
+      m.id === mediaId ? { ...m, status: "uploading" } : m,
+    ));
+
     uploadToArtifactStorage(file, projectId ?? null, subDir).then((result) => {
       if (result) {
         URL.revokeObjectURL(blobUrl);
         setMedia(prev => prev.map(m =>
-          m.id === mediaId ? { ...m, url: result.url, objectKey: result.objectKey } : m,
+          m.id === mediaId ? { ...m, url: result.url, objectKey: result.objectKey, status: "ready" } : m,
         ));
-        // ワークスペースバイナリの dataUrl も storage proxy URL に差し替え（IndexedDB 肥大化防止）
+        // ワークスペース public/ に署名付き URL でエントリを作成/更新
         const wsPath = `public/${subDir}/${file.name}`;
         const ws = useWorkspaceStore.getState();
-        if (ws.files.has(wsPath)) {
-          ws.createBinaryFile(wsPath, result.url, file.type);
+        // blob URL が残っていれば解放
+        const prev = ws.files.get(wsPath);
+        if (prev?.dataUrl?.startsWith("blob:")) {
+          URL.revokeObjectURL(prev.dataUrl);
+        }
+        ws.createBinaryFile(wsPath, result.url, file.type);
+        // storageObjectKey を設定（再保存時にバイナリ再送信を回避）
+        const current = ws.files.get(wsPath);
+        if (current) {
+          ws.files.set(wsPath, { ...current, storageObjectKey: result.objectKey });
         }
       }
+      else {
+        // projectId なし（scratch）の場合は null が返る → ready のまま
+        setMedia(prev => prev.map(m =>
+          m.id === mediaId && m.status === "uploading" ? { ...m, status: "ready" } : m,
+        ));
+      }
     }).catch(() => {
-      // アップロード失敗時はメディアをエラー状態にする
       setMedia(prev => prev.map(m =>
         m.id === mediaId ? { ...m, status: "error" } : m,
       ));
+      toast.error(`アップロード失敗: ${file.name}`);
     });
   }, [setMedia, projectId]);
 
@@ -805,6 +810,9 @@ export const Editor: React.FC = () => {
           clipCount={timelineClips.length}
           trackCount={tracks.length}
           zoomLevel={zoomLevel}
+          uploadingCount={media.filter(m => m.status === "uploading").length}
+          isSaving={remoteSaveState === "saving"}
+          isBuilding={isBuilding}
         />
 
         {/* Add marker dialog */}

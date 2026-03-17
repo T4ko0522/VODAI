@@ -20,3 +20,13 @@ export const SignedUrlResponseSchema = z.object({
 });
 
 export type SignedUrlResponse = z.infer<typeof SignedUrlResponseSchema>;
+
+export const UploadSubDirSchema = z.enum(["media", "audio", "fonts"]);
+export type UploadSubDir = z.infer<typeof UploadSubDirSchema>;
+
+export const UploadInitRequestSchema = z.object({
+  project_id: z.string().uuid("project_id が不正です"),
+  sub_dir: UploadSubDirSchema,
+  file_name: z.string().trim().min(1, "file_name は必須です").max(255),
+  content_type: z.string().trim().min(1, "content_type は必須です").max(255),
+});

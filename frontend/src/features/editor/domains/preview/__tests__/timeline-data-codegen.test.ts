@@ -168,11 +168,11 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     expect(parsed!.media[1].url).toBe("https://example.com/audio.mp3");
   });
 
-  it("data: URL は空文字に置換される", () => {
+  it("objectKey なしの場合は URL がそのまま保持される", () => {
     const media = [
       makeMedia({
         id: "m1",
-        url: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==",
+        url: "blob:http://localhost:3000/test-blob",
         type: "image",
       }),
     ];
@@ -180,12 +180,9 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     const clips = [makeClip({ id: "c1", mediaId: "m1", trackId: "t1" })];
 
     const content = generateTimelineDataFile(clips, tracks, media, FPS);
-    expect(content).not.toContain("data:image");
-    expect(content).not.toContain("base64");
-
     const parsed = parseTimelineDataFile(content);
     expect(parsed).not.toBeNull();
-    expect(parsed!.media[0].url).toBe("");
+    expect(parsed!.media[0].url).toBe("blob:http://localhost:3000/test-blob");
   });
 
   it("不正なコンテンツ → null を返す", () => {

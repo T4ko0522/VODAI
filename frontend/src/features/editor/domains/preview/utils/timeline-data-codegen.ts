@@ -14,14 +14,12 @@ export type TimelineDataPayload = {
 };
 
 /**
- * Sanitize media URLs: objectKey → storage proxy URL, data: → empty string.
- * blob: URLs are kept (scratch mode / pre-upload).
+ * Sanitize media URLs: objectKey がある場合は常に storage proxy URL を使う。
+ * objectKey がない場合（scratch モード等）は現在の URL をそのまま保持。
  */
 function sanitizeMediaUrl(m: MediaItem): MediaItem {
   if (m.objectKey)
     return { ...m, url: getStorageProxyUrl(m.objectKey) };
-  if (m.url.startsWith("data:"))
-    return { ...m, url: "" };
   return m;
 }
 

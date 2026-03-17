@@ -204,21 +204,41 @@ export const Editor: React.FC = () => {
   const hydratedMediaRef = useRef(false);
   const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
 
-  // ワークスペース hydration 完了後に public/fonts/ のバイナリをパネルに復元
-  // メディアは timeline-data.ts → useWorkspaceRemotionSync 経由で復元される
+  // ワークスペース hydration 完了後に public/ のバイナリを各パネルに復元
+  // timeline-data.ts にクリップがある場合は useWorkspaceRemotionSync がメディアを上書きする
   useEffect(() => {
     if (hydrationState !== "ready" || hydratedMediaRef.current)
       return;
     hydratedMediaRef.current = true;
 
     const files = useWorkspaceStore.getState().files;
+    const restoredMedia: MediaItem[] = [];
     const fonts: CustomFontOption[] = [];
 
     for (const [path, file] of files) {
       if (!file.dataUrl)
         continue;
 
-      if (path.startsWith("public/fonts/")) {
+      if (path.startsWith("public/media/") || path.startsWith("public/audio/")) {
+        const fileName = path.split("/").pop() ?? path;
+        const isAudio = path.startsWith("public/audio/");
+        const type: MediaItem["type"] = isAudio
+          ? "audio"
+          : file.mimeType?.startsWith("video/")
+            ? "video"
+            : "image";
+
+        restoredMedia.push({
+          id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          url: file.dataUrl,
+          prompt: fileName,
+          duration: type === "image" ? 5 : 0,
+          aspectRatio: "16:9",
+          status: "ready",
+          type,
+        });
+      }
+      else if (path.startsWith("public/fonts/")) {
         const fileName = path.split("/").pop() ?? path;
         const label = fileName.replace(/\.(?:ttf|otf|woff2?)$/i, "").trim() || "Custom Font";
         fonts.push({
@@ -230,10 +250,13 @@ export const Editor: React.FC = () => {
       }
     }
 
+    if (restoredMedia.length > 0) {
+      setMedia(prev => [...prev, ...restoredMedia]);
+    }
     if (fonts.length > 0) {
       setRestoredFonts(fonts);
     }
-  }, [hydrationState]);
+  }, [hydrationState, setMedia]);
 
   useWorkspaceRemotionSync({
     activeFilePath,

@@ -1,14 +1,74 @@
+import type { WorkspaceManifest, WorkspaceManifestEntry } from "@v1/projects/[projectId]/workspace/schema";
 import type { NextRequest } from "next/server";
+import { TextEncoder } from "node:util";
 import { apiLogger } from "@v1/(lib)/apiLogger";
-import { getMinioSignedUrl } from "@v1/(lib)/minio";
+import { getMinioSignedUrl, readTextFromMinio, uploadToMinio } from "@v1/(lib)/minio";
 import { authenticateRequest, getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { createWorkspaceArtifact, getWorkspaceArtifact } from "@v1/projects/[projectId]/workspace/data/workspaceRepo";
+import {
+  createWorkspaceArtifact,
+  getWorkspaceArtifact,
+} from "@v1/projects/[projectId]/workspace/data/workspaceRepo";
+import {
+  WorkspaceManifestSchema,
+} from "@v1/projects/[projectId]/workspace/schema";
 import { UploadInitRequestSchema } from "@v1/storage/schema";
 
 import "server-only";
 
 export const runtime = "nodejs";
+
+const encoder = new TextEncoder();
+
+function buildManifestEntry(params: {
+  path: string
+  objectKey: string
+  contentType: string
+}): WorkspaceManifestEntry {
+  return {
+    path: params.path,
+    object_key: params.objectKey,
+    language: "binary",
+    bytes: 0,
+    mime_type: params.contentType,
+    is_storage_ref: true,
+  };
+}
+
+async function loadOrInitManifest(artifact: { id: string, object_key_manifest: string }): Promise<WorkspaceManifest> {
+  const manifestText = await readTextFromMinio(artifact.object_key_manifest);
+  if (!manifestText) {
+    return {
+      version: 1,
+      artifact_id: artifact.id,
+      saved_at: new Date().toISOString(),
+      files: [],
+    };
+  }
+
+  let rawManifest: unknown;
+  try {
+    rawManifest = JSON.parse(manifestText);
+  }
+  catch {
+    throw new Error("Workspace manifest が不正です");
+  }
+
+  const parsed = WorkspaceManifestSchema.safeParse(rawManifest);
+  if (!parsed.success) {
+    throw new Error("Workspace manifest スキーマが不正です");
+  }
+
+  return parsed.data;
+}
+
+async function saveManifest(artifact: { object_key_manifest: string }, manifest: WorkspaceManifest): Promise<void> {
+  await uploadToMinio({
+    objectKey: artifact.object_key_manifest,
+    body: encoder.encode(JSON.stringify(manifest, null, 2)),
+    contentType: "application/json; charset=utf-8",
+  });
+}
 
 export async function POST(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
@@ -59,7 +119,6 @@ export async function POST(request: NextRequest) {
 
     const { project_id, sub_dir, file_name, content_type } = parsed.data;
 
-    // 既存の artifact を取得、無ければ新規作成
     let artifact = await getWorkspaceArtifact(userId, project_id);
     if (!artifact) {
       const artifactId = crypto.randomUUID();
@@ -77,7 +136,8 @@ export async function POST(request: NextRequest) {
 
     const safeName = file_name.replace(/[^\w.-]/g, "_");
     const uniqueId = crypto.randomUUID();
-    const objectKey = `${artifact.object_key_prefix}public/${sub_dir}/${uniqueId}-${safeName}`;
+    const relativePath = `public/${sub_dir}/${uniqueId}-${safeName}`;
+    const objectKey = `${artifact.object_key_prefix}${relativePath}`;
 
     const putUrl = await getMinioSignedUrl({
       objectKey,
@@ -93,10 +153,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const manifest = await loadOrInitManifest(artifact);
+    const nextEntry = buildManifestEntry({
+      path: relativePath,
+      objectKey,
+      contentType: content_type,
+    });
+    const filteredFiles = manifest.files.filter(file => file.path !== relativePath);
+    const savedAt = new Date().toISOString();
+
+    await saveManifest(artifact, {
+      ...manifest,
+      artifact_id: artifact.id,
+      saved_at: savedAt,
+      files: [...filteredFiles, nextEntry].sort((a, b) => a.path.localeCompare(b.path)),
+    });
+
     return AppResponse(
       {
         object_key: objectKey,
         put_url: putUrl,
+        get_url: null,
       },
       undefined,
       { requestId, userId },

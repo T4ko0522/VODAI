@@ -137,6 +137,17 @@ export async function POST(
 
     // --- 6. 合計サイズチェック ---
     const encodedFiles = files.map((f) => {
+      // ストレージ参照: すでに MinIO にアップロード済み → アップロード不要
+      if (f.storage_object_key) {
+        return {
+          ...f,
+          bytes: new Uint8Array(0),
+          isBinary: false,
+          isStorageRef: true,
+          storageObjectKey: f.storage_object_key,
+        };
+      }
+
       const isBinary = f.language === "binary" && !!f.data_url;
       let uploadBytes: Uint8Array;
       if (isBinary) {
@@ -152,6 +163,8 @@ export async function POST(
         ...f,
         bytes: uploadBytes,
         isBinary,
+        isStorageRef: false,
+        storageObjectKey: undefined as string | undefined,
       };
     });
     const totalBytes = encodedFiles.reduce((sum, f) => sum + f.bytes.byteLength, 0);
@@ -191,6 +204,22 @@ export async function POST(
 
     await Promise.all(
       encodedFiles.map(async (file) => {
+        // ストレージ参照: すでに MinIO にあるのでアップロードしない
+        if (file.isStorageRef && file.storageObjectKey) {
+          const entry: WorkspaceManifest["files"][number] = {
+            path: file.path,
+            object_key: file.storageObjectKey,
+            language: file.language,
+            bytes: 0,
+            is_storage_ref: true,
+          };
+          if (file.mime_type) {
+            entry.mime_type = file.mime_type;
+          }
+          manifestEntries.push(entry);
+          return;
+        }
+
         const objectKey = `${prefix}${file.path}`;
         await uploadToMinio({
           objectKey,

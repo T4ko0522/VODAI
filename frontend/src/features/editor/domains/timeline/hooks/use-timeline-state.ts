@@ -14,10 +14,14 @@ import { useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 
 const MAX_HISTORY_SIZE = 100;
 
-const INITIAL_TRACKS: Track[] = [
-  { id: "v1", name: "Track 1", volume: 1, order: 0 },
-  { id: "a1", name: "Track 2", volume: 1, order: 1 },
-];
+const MAX_TRACKS = 50;
+
+const INITIAL_TRACKS: Track[] = Array.from({ length: MAX_TRACKS }, (_, i) => ({
+  id: `v${i + 1}`,
+  name: `Track ${i + 1}`,
+  volume: 1,
+  order: i,
+}));
 
 export type UseTimelineStateOptions = {
   initialMedia?: MediaItem[]
@@ -382,13 +386,17 @@ export function useTimelineState({
       const clip = timelineClips.find(c => c.id === clipId);
       if (!clip)
         return;
+      // クリップと衝突しない最初のトラックを探す（現在のトラックを除く）
       const targetTrackId
-        = ["a1", "a2"].find((tid) => {
-          const collisions = timelineClips.filter(
-            c => c.trackId === tid && !(c.start >= clip.start + clip.duration || c.start + c.duration <= clip.start),
-          );
-          return collisions.length === 0;
-        }) || "a1";
+        = tracks
+          .filter(t => t.id !== clip.trackId)
+          .find((t) => {
+            const collisions = timelineClips.filter(
+              c => c.trackId === t.id && !(c.start >= clip.start + clip.duration || c.start + c.duration <= clip.start),
+            );
+            return collisions.length === 0;
+          })
+          ?.id ?? tracks[1]?.id ?? tracks[0]?.id ?? "v2";
       const audioClip: TimelineClip = {
         speed: 1,
         id: `audio-${Date.now()}`,
@@ -405,7 +413,7 @@ export function useTimelineState({
       ]);
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, markPreviewStale],
+    [commitTimelineChange, timelineClips, tracks, markPreviewStale],
   );
 
   const handleDeleteClip = useCallback(

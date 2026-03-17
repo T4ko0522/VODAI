@@ -7,6 +7,7 @@ export type ApiWorkspaceFile = {
   language: string
   data_url?: string
   mime_type?: string
+  storage_object_key?: string
 };
 
 type LoadWorkspaceApiResponse = {
@@ -76,15 +77,38 @@ export async function loadWorkspaceFromApi(projectId: string): Promise<RemoteWor
 
 function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspaceFile[] {
   return Array.from(files.values())
+    .filter((file) => {
+      if (!file.path.startsWith("public/"))
+        return true;
+      // public/ はストレージ参照がある場合のみ保存（バイナリ転送なし）
+      return !!file.storageObjectKey;
+    })
     .map((file) => {
       const entry: ApiWorkspaceFile = {
         path: file.path,
         content: file.content,
         language: file.language,
       };
-      if (file.dataUrl) {
-        entry.data_url = file.dataUrl;
+      // storageObjectKey があればバイナリ再送不要（ストレージ参照で保存）
+      if (file.storageObjectKey) {
+        entry.storage_object_key = file.storageObjectKey;
         entry.mime_type = file.mimeType;
+      }
+      else if (file.dataUrl) {
+        if (file.dataUrl.startsWith("data:")) {
+          // base64 data URL → バイナリデータとして送信
+          entry.data_url = file.dataUrl;
+          entry.mime_type = file.mimeType;
+        }
+        else if (file.dataUrl.startsWith("/api/v1/storage/media?key=")) {
+          // レガシー: proxy URL → objectKey 参照のみ送信
+          const key = new URL(file.dataUrl, "http://localhost").searchParams.get("key");
+          if (key) {
+            entry.storage_object_key = key;
+            entry.mime_type = file.mimeType;
+          }
+        }
+        // 署名付き URL（https://...）は storageObjectKey がない場合スキップ（通常起きない）
       }
       return entry;
     })

@@ -8,7 +8,7 @@ const SCHEMA_VERSION = 1;
 
 export type PersistedWorkspace = {
   schemaVersion: 1
-  files: Array<{ path: string, content: string, language: string, readOnly?: boolean, dataUrl?: string, mimeType?: string }>
+  files: Array<{ path: string, content: string, language: string, readOnly?: boolean, dataUrl?: string, mimeType?: string, storageObjectKey?: string }>
   directories: string[]
   activeFilePath: string | null
   savedAt: number
@@ -36,6 +36,9 @@ function isWorkspaceFileRecord(value: unknown): value is { path: string, content
     return false;
 
   if (value.mimeType !== undefined && typeof value.mimeType !== "string")
+    return false;
+
+  if (value.storageObjectKey !== undefined && typeof value.storageObjectKey !== "string")
     return false;
 
   return true;
@@ -158,6 +161,9 @@ export async function saveWorkspace(
     if (f.dataUrl) {
       entry.dataUrl = f.dataUrl;
       entry.mimeType = f.mimeType;
+    }
+    if (f.storageObjectKey) {
+      entry.storageObjectKey = f.storageObjectKey;
     }
     return entry;
   });

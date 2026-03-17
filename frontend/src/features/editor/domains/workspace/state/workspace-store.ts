@@ -43,6 +43,8 @@ export type WorkspaceFile = {
   readOnly?: boolean
   dataUrl?: string
   mimeType?: string
+  /** MinIO の objectKey。保存時に storage_object_key として送信し再アップロードを回避する */
+  storageObjectKey?: string
 };
 
 export type HydrationState = "idle" | "loading" | "ready" | "error";
@@ -239,6 +241,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
               file.dataUrl = f.data_url;
               file.mimeType = f.mime_type;
             }
+            if (f.storage_object_key) {
+              file.storageObjectKey = f.storage_object_key;
+            }
             files.set(f.path, file);
           }
           const directories = rebuildDirectorySet(files);
@@ -251,6 +256,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
               language: file.language,
               dataUrl: file.dataUrl,
               mimeType: file.mimeType,
+              storageObjectKey: file.storageObjectKey,
             });
           }
           setCleanSnapshot(cleanMap);
@@ -284,6 +290,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           if (f.dataUrl) {
             file.dataUrl = f.dataUrl;
             file.mimeType = f.mimeType;
+          }
+          if (f.storageObjectKey) {
+            file.storageObjectKey = f.storageObjectKey;
           }
           files.set(f.path, file);
         }

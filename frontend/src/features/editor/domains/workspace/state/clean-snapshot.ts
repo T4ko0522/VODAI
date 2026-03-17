@@ -12,6 +12,7 @@ export type CleanFileData = {
   language: string
   dataUrl?: string
   mimeType?: string
+  storageObjectKey?: string
 };
 
 let snapshot: Map<string, CleanFileData> | null = null;

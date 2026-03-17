@@ -130,6 +130,9 @@ database-design.md / product-design.md / backend-design.md に基づく推奨実
 - [x] `GET /api/v1/projects/[projectId]/workspace/load` — manifest 取得 → 各ファイルを並列 GET → files 配列を返す
 - [x] `readTextFromMinio()` を `(lib)/minio.ts` に追加（NoSuchKey → null、他は throw）
 - [x] フロントエンドから save/load API を呼ぶ（workspace-store の hydrate / auto-save フックに統合）
+- [x] `POST /api/v1/storage/upload` — メディア用の署名付き PUT URL を発行し、upload 時点で workspace `manifest.json` に `public/...` の storage ref を追記（`get_url` は返さない）
+- [x] public media / audio の復元時に metadata を再取得し、duration / resolution / aspect ratio を補完してメディアパネルへ復元
+- [x] editor playback の `currentTime` を `requestAnimationFrame` で更新し、timecode / playhead を再生中に追従
 
 **成果物**: クライアントサイドで動画プレビューできる編集画面
 
@@ -328,6 +331,9 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 27: Timeline → Remotion コード生成の双方向同期（`generateRemotionCode` 純関数 + `useTimelineToCodeSync` フック + 共有 signature ref でループ防止）
 - [x] Step 28: クリップタイプ別コンポーネント自動生成（`getUsedClipTypes` + `generateCompositionFile` で Composition.tsx を動的生成、`CLIP_COMPONENT_TEMPLATES` で初回のみコンポーネントファイル作成、DEFAULT_TEMPLATE_FILES から静的 Composition/Components を削除）
 - [x] Step 29: メディアインポート時の MinIO 自動アップロード（Blob URL → 署名 PUT URL で MinIO 直接アップロード → プロキシ API 経由で配信、`MediaItem.objectKey` 追加、未認証/ストレージ未設定時は Blob URL フォールバック）
+- [x] Step 30: `storage/upload` 時に workspace manifest へ `public/...` の storage ref を即時追記し、load が manifest 非掲載ファイルを見失う問題を解消（`get_url` は廃止）
+- [x] Step 31: workspace 復元メディアの metadata 再取得を追加し、メディアパネルで duration 0 として復元される問題を修正
+- [x] Step 32: `useEditorPlayback` に `requestAnimationFrame` ベースの再生時計を追加し、timeline の timecode / playhead を実時間で更新
 
 ---
 

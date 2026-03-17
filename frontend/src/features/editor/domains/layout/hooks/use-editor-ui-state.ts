@@ -5,7 +5,7 @@ import type { Marker } from "../../../types";
 import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 const FAVORITES_STORAGE_PREFIX = "vodai-editor-favorites-";
 
@@ -87,16 +87,16 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
   const [isSafeGuidesVisible, setIsSafeGuidesVisible] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
+  const storageKeyRef = useRef(storageKey);
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
-  useEffect(() => {
-    // プロジェクト切替時にそのプロジェクトの localStorage からお気に入りを復元
+  if (storageKeyRef.current !== storageKey) {
+    storageKeyRef.current = storageKey;
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
-    // プロジェクト切替時にそのプロジェクトの localStorage からお気に入りを復元するため
-  }, [storageKey]);
+  }
 
   const toggleFavoriteMedia = useCallback((mediaId: string) => {
     setFavoriteMediaIds((prev) => {

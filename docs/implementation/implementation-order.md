@@ -325,6 +325,9 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 24: CDN import のフォールバック導入（esm.sh → jsDelivr → unpkg）
 - [x] Step 25: `__scratch__` の扱いを明確化（UI 明示、IndexedDB キーのセッション分離、remote save/load 対象外）
 - [x] Step 26: Track.type 廃止 — トラックを汎用コンテナ化（クリップのレンダリングは MediaItem.type + textOverlay で判定、order フィールド必須化）
+- [x] Step 27: Timeline → Remotion コード生成の双方向同期（`generateRemotionCode` 純関数 + `useTimelineToCodeSync` フック + 共有 signature ref でループ防止）
+- [x] Step 28: クリップタイプ別コンポーネント自動生成（`getUsedClipTypes` + `generateCompositionFile` で Composition.tsx を動的生成、`CLIP_COMPONENT_TEMPLATES` で初回のみコンポーネントファイル作成、DEFAULT_TEMPLATE_FILES から静的 Composition/Components を削除）
+- [x] Step 29: メディアインポート時の MinIO 自動アップロード（Blob URL → 署名 PUT URL で MinIO 直接アップロード → プロキシ API 経由で配信、`MediaItem.objectKey` 追加、未認証/ストレージ未設定時は Blob URL フォールバック）
 
 ---
 

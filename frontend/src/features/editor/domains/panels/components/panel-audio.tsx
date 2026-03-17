@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
-import { Frown, Music, Volume2 } from "lucide-react";
+import { AlertCircle, Frown, Loader2, Music, Volume2 } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
@@ -62,15 +62,22 @@ const AudioItem = memo(({
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
   const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
 
+  const isUploading = item.status === "uploading" || item.status === "generating";
+  const isError = item.status === "error";
+
   return (
     <div
-      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass}`}
+      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass} ${isUploading ? "opacity-70" : ""}`}
       onClick={handleSelect}
-      draggable
+      draggable={!isUploading}
       onDragStart={handleDragStart}
     >
-      <div className="flex size-12 shrink-0 items-center justify-center rounded-sm border border-(--border-default) bg-(--surface-1)">
-        <Volume2 className="size-5 text-neutral-500" />
+      <div className="relative flex size-12 shrink-0 items-center justify-center rounded-sm border border-(--border-default) bg-(--surface-1)">
+        {isUploading
+          ? <Loader2 className="size-5 animate-spin text-neutral-400" />
+          : isError
+            ? <AlertCircle className="size-5 text-red-400" />
+            : <Volume2 className="size-5 text-neutral-500" />}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">

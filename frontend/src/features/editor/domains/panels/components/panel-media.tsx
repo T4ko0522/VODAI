@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
-import { Frown, ImagePlus, Star } from "lucide-react";
+import { AlertCircle, Frown, ImagePlus, Loader2, Star } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
@@ -85,21 +85,36 @@ const LibraryItem = memo(({
     e.dataTransfer.effectAllowed = "copy";
   }, [item.id]);
 
+  const isUploading = item.status === "uploading" || item.status === "generating";
+  const isError = item.status === "error";
+
   return (
     <div
-      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass}`}
+      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass} ${isUploading ? "opacity-70" : ""}`}
       onClick={handleSelect}
-      draggable
+      draggable={!isUploading}
       onDragStart={handleDragStart}
     >
-      <MediaThumbnail
-        item={item}
-        width={thumbnailSize}
-        height={height}
-        playOnHover
-        lazy
-        className="shrink-0 shadow-sm"
-      />
+      <div className="relative shrink-0">
+        <MediaThumbnail
+          item={item}
+          width={thumbnailSize}
+          height={height}
+          playOnHover
+          lazy
+          className="shrink-0 shadow-sm"
+        />
+        {isUploading && (
+          <div className="absolute inset-0 flex items-center justify-center rounded-sm bg-black/50">
+            <Loader2 className="size-5 animate-spin text-white" />
+          </div>
+        )}
+        {isError && (
+          <div className="absolute inset-0 flex items-center justify-center rounded-sm bg-red-950/60">
+            <AlertCircle className="size-5 text-red-400" />
+          </div>
+        )}
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
         <p className={`truncate text-[11px] leading-tight font-medium ${labelClass}`}>

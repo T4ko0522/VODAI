@@ -4,11 +4,10 @@ import type * as React from "react";
 
 import type { Track } from "../../../types";
 import { memo, useCallback, useState } from "react";
-import { GripVerticalIcon, LockIcon, MuteIcon, PlusIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
+import { GripVerticalIcon, LockIcon, MuteIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 
 type TimelineTrackHeadersProps = {
   tracks: Track[]
-  hasClips: boolean
   onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
   onAddTrack?: () => string | void
   onReorderTracks?: (trackIds: string[]) => void
@@ -21,7 +20,6 @@ function getTrackLabel(index: number): string {
 
 export const TimelineTrackHeaders = memo(({
   tracks,
-  hasClips,
   onTrackUpdate,
   onAddTrack,
   onReorderTracks,
@@ -81,22 +79,6 @@ export const TimelineTrackHeaders = memo(({
     setDraggedTrackId(null);
     setDragOverTrackId(null);
   }, []);
-
-  if (!hasClips) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center p-3">
-        {onAddTrack && (
-          <button
-            onClick={() => onAddTrack()}
-            className="flex w-full items-center justify-center gap-2 rounded-sm border border-neutral-700 py-1.5 text-[10px] text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-300"
-          >
-            <PlusIcon className="size-3" />
-            Add Track
-          </button>
-        )}
-      </div>
-    );
-  }
 
   return (
     <>

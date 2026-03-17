@@ -3,7 +3,6 @@
 import type * as React from "react";
 import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { FilmIcon } from "../../../shared/components/icons";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
@@ -157,13 +156,26 @@ export const Timeline = memo(({
     }
   }, [currentTime, isPlaying, zoomLevel, viewportWidth]);
 
+  // 表示するトラック: クリップがある最大 index + 2 or デフォルト 5 の大きい方
+  const displayedTracks = useMemo(() => {
+    const DEFAULT_VISIBLE = 5;
+    const usedTrackIds = new Set(clips.map(c => c.trackId));
+    let maxUsedIndex = -1;
+    for (let i = 0; i < tracks.length; i++) {
+      if (usedTrackIds.has(tracks[i].id))
+        maxUsedIndex = i;
+    }
+    const showCount = Math.max(DEFAULT_VISIBLE, maxUsedIndex + 2);
+    return tracks.slice(0, Math.min(showCount, tracks.length));
+  }, [tracks, clips]);
+
   const visibleClipsByTrack = useMemo(() => {
     const buffer = 200;
     const startTime = Math.max(0, (scrollLeft - buffer) / zoomLevel);
     const endTime = (scrollLeft + viewportWidth + buffer) / zoomLevel;
 
     const result: Record<string, TimelineClip[]> = {};
-    for (const track of tracks) {
+    for (const track of displayedTracks) {
       result[track.id] = clips.filter((clip) => {
         if (clip.trackId !== track.id)
           return false;
@@ -172,7 +184,7 @@ export const Timeline = memo(({
       });
     }
     return result;
-  }, [clips, tracks, scrollLeft, viewportWidth, zoomLevel]);
+  }, [clips, displayedTracks, scrollLeft, viewportWidth, zoomLevel]);
 
   const totalWidth = useMemo(() => {
     if (clips.length === 0)
@@ -313,8 +325,6 @@ export const Timeline = memo(({
     }
   }, [contextMenu]);
 
-  const hasNoClips = clips.length === 0;
-
   return (
     <div
       className={`${className || ""} relative z-10 flex shrink-0 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
@@ -381,8 +391,7 @@ export const Timeline = memo(({
           className="z-20 flex w-36 shrink-0 flex-col overflow-y-auto border-r border-neutral-800 bg-neutral-950 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.6)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <TimelineTrackHeaders
-            tracks={tracks}
-            hasClips={!hasNoClips}
+            tracks={displayedTracks}
             onTrackUpdate={onTrackUpdate}
             onAddTrack={onAddTrack}
             onReorderTracks={onReorderTracks}
@@ -488,145 +497,122 @@ export const Timeline = memo(({
             onDropFiles(files, trackId, time);
           }}
         >
-          {hasNoClips
-            ? (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="flex size-12 items-center justify-center rounded-full bg-neutral-900">
-                      <FilmIcon className="size-6 text-neutral-600" />
-                    </div>
-                    <p className="text-sm font-medium text-neutral-600">タイムラインにクリップを追加してください</p>
-                  </div>
-                </div>
-              )
-            : (
-                <>
-                  {/* Canvas Ruler */}
-                  {/* <TimelineRuler
-                    duration={duration}
-                    zoomLevel={zoomLevel}
-                    scrollContainerRef={scrollContainerRef}
-                    onClick={time => onSeek(time)}
-                  /> */}
+          {/* Timeline Markers overlay */}
+          {markers.length > 0 && onMarkerClick && onMarkerDelete && onMarkerUpdate && (
+            <TimelineMarkers
+              markers={markers}
+              zoomLevel={zoomLevel}
+              scrollLeft={scrollLeft}
+              viewportWidth={viewportWidth}
+              onMarkerClick={onMarkerClick}
+              onMarkerDoubleClick={marker => onMarkerUpdate(marker.id, {})}
+              onMarkerDelete={onMarkerDelete}
+              onMarkerUpdate={onMarkerUpdate}
+            />
+          )}
 
-                  {/* Timeline Markers overlay */}
-                  {markers.length > 0 && onMarkerClick && onMarkerDelete && onMarkerUpdate && (
-                    <TimelineMarkers
-                      markers={markers}
-                      zoomLevel={zoomLevel}
-                      scrollLeft={scrollLeft}
-                      viewportWidth={viewportWidth}
-                      onMarkerClick={onMarkerClick}
-                      onMarkerDoubleClick={marker => onMarkerUpdate(marker.id, {})}
-                      onMarkerDelete={onMarkerDelete}
-                      onMarkerUpdate={onMarkerUpdate}
-                    />
-                  )}
+          {/* Tracks Render */}
+          <div className="relative min-w-full" style={{ width: `${totalWidth}px` }}>
+            {/* Playhead Line (Interactive) */}
+            <div
+              className="group/playhead absolute inset-y-0 z-50"
+              style={{ left: `${currentTime * zoomLevel}px` }}
+            >
+              {/* Hit Area */}
+              <div
+                className="absolute -left-2 z-50 h-full w-4 cursor-ew-resize"
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  setIsDraggingPlayhead(true);
+                }}
+              />
+              {/* Visual Line — Premiere blue */}
+              <div
+                className={`pointer-events-none absolute left-0 h-full w-px ${
+                  isDraggingPlayhead ? "bg-blue-300 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-blue-500"
+                }`}
+              />
+              {/* Head/Handle — Premiere inverted triangle */}
+              <div
+                className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
+                  isDraggingPlayhead
+                    ? "border-t-blue-300"
+                    : "border-t-blue-500 group-hover/playhead:border-t-blue-400"
+                }`}
+              />
+            </div>
 
-                  {/* Tracks Render */}
-                  <div className="relative min-w-full" style={{ width: `${totalWidth}px` }}>
-                    {/* Playhead Line (Interactive) */}
-                    <div
-                      className="group/playhead absolute inset-y-0 z-50"
-                      style={{ left: `${currentTime * zoomLevel}px` }}
-                    >
-                      {/* Hit Area */}
-                      <div
-                        className="absolute -left-2 z-50 h-full w-4 cursor-ew-resize"
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
+            {/* Snap Indicator Line */}
+            {snapIndicator !== null && (
+              <div
+                className="pointer-events-none absolute inset-y-0 z-50 w-px bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.5)]"
+                style={{ left: `${snapIndicator * zoomLevel}px` }}
+              />
+            )}
+
+            {/* Marquee Selection Box */}
+            {selectionBox && (
+              <div
+                className="pointer-events-none absolute z-60 border border-blue-400/40 bg-blue-500/15"
+                style={{
+                  left: selectionBox.x,
+                  top: selectionBox.y,
+                  width: selectionBox.w,
+                  height: selectionBox.h,
+                }}
+              />
+            )}
+
+            {/* Track Rows */}
+            {displayedTracks.map((track) => {
+              const trackClips = visibleClipsByTrack[track.id] || [];
+
+              return (
+                <div
+                  key={track.id}
+                  className="group/track relative h-20 border-b border-neutral-800/60 bg-neutral-950"
+                >
+                  {/* Premiere-style subtle grid lines */}
+                  <div
+                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"
+                    style={{ backgroundSize: `${zoomLevel}px 100%` }}
+                  />
+
+                  {trackClips.map((clip, index) => {
+                    const media = mediaMap[clip.mediaId];
+                    const isSelected = selectedClipIds.includes(clip.id);
+
+                    return (
+                      <TimelineClipItem
+                        key={clip.id}
+                        clip={clip}
+                        media={media}
+                        track={track}
+                        zoomLevel={zoomLevel}
+                        isSelected={isSelected}
+                        tool={tool}
+                        onMouseDown={(e, mode) => handleMouseDownClip(e, clip, mode)}
+                        onContextMenu={(e) => {
                           e.preventDefault();
-                          setIsDraggingPlayhead(true);
+                          e.stopPropagation();
+                          setContextMenu({ x: e.clientX, y: e.clientY, clipId: clip.id });
+                          if (!selectedClipIds.includes(clip.id)) {
+                            onSelectClips([clip.id]);
+                          }
                         }}
-                      />
-                      {/* Visual Line — Premiere blue */}
-                      <div
-                        className={`pointer-events-none absolute left-0 h-full w-px ${
-                          isDraggingPlayhead ? "bg-blue-300 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-blue-500"
-                        }`}
-                      />
-                      {/* Head/Handle — Premiere inverted triangle */}
-                      <div
-                        className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
-                          isDraggingPlayhead
-                            ? "border-t-blue-300"
-                            : "border-t-blue-500 group-hover/playhead:border-t-blue-400"
-                        }`}
-                      />
-                    </div>
-
-                    {/* Snap Indicator Line */}
-                    {snapIndicator !== null && (
-                      <div
-                        className="pointer-events-none absolute inset-y-0 z-50 w-px bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.5)]"
-                        style={{ left: `${snapIndicator * zoomLevel}px` }}
-                      />
-                    )}
-
-                    {/* Marquee Selection Box */}
-                    {selectionBox && (
-                      <div
-                        className="pointer-events-none absolute z-60 border border-blue-400/40 bg-blue-500/15"
-                        style={{
-                          left: selectionBox.x,
-                          top: selectionBox.y,
-                          width: selectionBox.w,
-                          height: selectionBox.h,
+                        onKeyDown={(_e) => { // FIXME: unused (existing key handling)
+                          // existing key handling
                         }}
+                        tabIndex={index === 0 ? 0 : -1}
                       />
-                    )}
+                    );
+                  })}
+                </div>
+              );
+            })}
 
-                    {/* Track Rows */}
-                    {tracks.map((track) => {
-                      const trackClips = visibleClipsByTrack[track.id] || [];
-
-                      return (
-                        <div
-                          key={track.id}
-                          className="group/track relative h-20 border-b border-neutral-800/60 bg-neutral-950"
-                        >
-                          {/* Premiere-style subtle grid lines */}
-                          <div
-                            className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"
-                            style={{ backgroundSize: `${zoomLevel}px 100%` }}
-                          />
-
-                          {trackClips.map((clip, index) => {
-                            const media = mediaMap[clip.mediaId];
-                            const isSelected = selectedClipIds.includes(clip.id);
-
-                            return (
-                              <TimelineClipItem
-                                key={clip.id}
-                                clip={clip}
-                                media={media}
-                                track={track}
-                                zoomLevel={zoomLevel}
-                                isSelected={isSelected}
-                                tool={tool}
-                                onMouseDown={(e, mode) => handleMouseDownClip(e, clip, mode)}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setContextMenu({ x: e.clientX, y: e.clientY, clipId: clip.id });
-                                  if (!selectedClipIds.includes(clip.id)) {
-                                    onSelectClips([clip.id]);
-                                  }
-                                }}
-                                onKeyDown={(_e) => { // FIXME: unused (existing key handling)
-                                  // existing key handling
-                                }}
-                                tabIndex={index === 0 ? 0 : -1}
-                              />
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-
-                  </div>
-                </>
-              )}
+          </div>
         </div>
 
         {/* Context Menu */}

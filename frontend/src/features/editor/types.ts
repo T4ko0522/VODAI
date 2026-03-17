@@ -8,6 +8,7 @@ export type MediaItem = {
   status: "generating" | "ready" | "error" | "complete"
   type: "video" | "audio" | "image"
   resolution?: { width: number, height: number }
+  objectKey?: string
 };
 
 export type TransitionType = "none" | "cross-dissolve" | "fade-black" | "fade-white" | "wipe-left" | "wipe-right";

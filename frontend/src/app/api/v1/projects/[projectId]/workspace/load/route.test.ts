@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     return new Response(JSON.stringify(body), { status });
   }),
   verifyBearer: vi.fn(),
+  getMinioSignedUrl: vi.fn(),
   readTextFromMinio: vi.fn(),
   getProjectById: vi.fn(),
   getWorkspaceArtifact: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("@v1/(lib)/auth", () => ({
 }));
 
 vi.mock("@v1/(lib)/minio", () => ({
+  getMinioSignedUrl: mocks.getMinioSignedUrl,
   readTextFromMinio: mocks.readTextFromMinio,
 }));
 
@@ -109,6 +111,7 @@ function makeParams(projectId = PROJECT_ID) {
 
 afterEach(() => {
   vi.clearAllMocks();
+  mocks.getMinioSignedUrl.mockResolvedValue(undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -200,12 +203,36 @@ describe("GET /workspace/load", () => {
       const res = await GET(makeReq(), makeParams());
       expect(res.status).toBe(500);
     });
+
+    it("生バイナリの署名付き URL を生成できない → 500", async () => {
+      const binaryManifest = {
+        ...VALID_MANIFEST,
+        files: [
+          {
+            path: "public/media/test.png",
+            object_key: `artifacts/${USER_ID}/${PROJECT_ID}/${ARTIFACT_ID}/files/public/media/test.png`,
+            language: "binary",
+            bytes: 8,
+            mime_type: "image/png",
+            is_raw_binary: true,
+          },
+        ],
+      };
+      mocks.readTextFromMinio.mockResolvedValueOnce(JSON.stringify(binaryManifest));
+      mocks.getMinioSignedUrl.mockResolvedValueOnce(null);
+
+      const res = await GET(makeReq(), makeParams());
+      expect(res.status).toBe(500);
+    });
   });
 
   describe("正常系", () => {
-    it("全ファイルを取得して 200 を返す", async () => {
+    beforeEach(() => {
       mocks.verifyBearer.mockResolvedValue({ user: { id: USER_ID } });
       mocks.getProjectById.mockResolvedValue({ id: PROJECT_ID });
+    });
+
+    it("全ファイルを取得して 200 を返す", async () => {
       mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
       mocks.readTextFromMinio
         .mockResolvedValueOnce(JSON.stringify(VALID_MANIFEST)) // manifest
@@ -227,9 +254,42 @@ describe("GET /workspace/load", () => {
       expect(body.files[0].language).toBe("typescript");
     });
 
+    it("生バイナリは署名付き URL と objectKey を返す", async () => {
+      const binaryManifest = {
+        ...VALID_MANIFEST,
+        files: [
+          {
+            path: "public/media/test.png",
+            object_key: `artifacts/${USER_ID}/${PROJECT_ID}/${ARTIFACT_ID}/files/public/media/test.png`,
+            language: "binary",
+            bytes: 8,
+            mime_type: "image/png",
+            is_raw_binary: true,
+          },
+        ],
+      };
+      mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
+      mocks.readTextFromMinio.mockResolvedValueOnce(JSON.stringify(binaryManifest));
+      mocks.getMinioSignedUrl.mockResolvedValueOnce("https://signed.example/test.png");
+
+      const res = await GET(makeReq(), makeParams());
+
+      expect(res.status).toBe(200);
+      const body = await res.json() as {
+        files: Array<{ path: string, content: string, language: string, data_url?: string, mime_type?: string, storage_object_key?: string }>
+      };
+      expect(body.files).toHaveLength(1);
+      expect(body.files[0]).toMatchObject({
+        path: "public/media/test.png",
+        content: "",
+        language: "binary",
+        data_url: "https://signed.example/test.png",
+        mime_type: "image/png",
+        storage_object_key: `artifacts/${USER_ID}/${PROJECT_ID}/${ARTIFACT_ID}/files/public/media/test.png`,
+      });
+    });
+
     it("readTextFromMinio を manifest キーで最初に呼び出す", async () => {
-      mocks.verifyBearer.mockResolvedValue({ user: { id: USER_ID } });
-      mocks.getProjectById.mockResolvedValue({ id: PROJECT_ID });
       mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
       mocks.readTextFromMinio
         .mockResolvedValueOnce(JSON.stringify(VALID_MANIFEST))

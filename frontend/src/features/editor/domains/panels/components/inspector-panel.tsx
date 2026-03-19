@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaItem, TimelineClip, Track } from "../../../types";
-import { Copy, RotateCcw, Scissors, Trash2, Zap } from "lucide-react";
+import { Camera, Copy, RotateCcw, Scissors, Snowflake, Trash2, Zap } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import {
@@ -25,6 +25,7 @@ type InspectorPanelProps = {
   onDeleteClip?: (id: string) => void
   onDuplicateClip?: (id: string) => void
   onSplitClip?: (id: string, time: number) => void
+  currentTime?: number
 };
 
 export const InspectorPanel = memo(({
@@ -37,6 +38,7 @@ export const InspectorPanel = memo(({
   onDeleteClip,
   onDuplicateClip,
   onSplitClip,
+  currentTime,
 }: InspectorPanelProps) => {
   const clip = clips.find(c => c.id === selectedClipId);
   const media = clip ? mediaMap[clip.mediaId] : null;
@@ -248,6 +250,7 @@ export const InspectorPanel = memo(({
                                 effects: undefined,
                                 fadeIn: 0,
                                 fadeOut: 0,
+                                freezeAt: undefined,
                               })}
                             disabled={clip.isLocked}
                           />
@@ -311,6 +314,91 @@ export const InspectorPanel = memo(({
                           </span>
                         </div>
                       </PanelSection>
+
+                      {/* Freeze Frame (video only) */}
+                      {media.type === "video" && (
+                        <>
+                          <PanelDivider />
+                          <PanelSection
+                            title="Freeze Frame"
+                            badge={
+                              clip.freezeAt != null
+                                ? (
+                                    <span className="rounded-sm bg-blue-500/20 px-1.5 py-0.5 text-[9px] font-bold text-blue-400">
+                                      <Snowflake className="mr-0.5 inline size-2.5" />
+                                      {clip.freezeAt.toFixed(2)}
+                                      s
+                                    </span>
+                                  )
+                                : null
+                            }
+                          >
+                            <InfoCard className="flex flex-col gap-3">
+                              <div className="flex items-center justify-between text-xs">
+                                <div className="flex items-center gap-2 text-(--text-secondary)">
+                                  <Snowflake className="size-3.5 text-(--text-tertiary)" />
+                                  <span>Enable</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateClip(clip.id, {
+                                      freezeAt: clip.freezeAt != null ? undefined : clip.offset,
+                                    })}
+                                  className={`relative h-5 w-9 rounded-full transition-colors ${
+                                    clip.freezeAt != null
+                                      ? "bg-blue-500"
+                                      : "bg-(--surface-4)"
+                                  }`}
+                                  aria-label="Toggle freeze frame"
+                                >
+                                  <span
+                                    className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform ${
+                                      clip.freezeAt != null ? "translate-x-4" : "translate-x-0"
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                              {clip.freezeAt != null && (
+                                <>
+                                  <div className="flex items-center gap-2">
+                                    <Snowflake className="size-3.5 text-(--text-tertiary)" />
+                                    <input
+                                      type="range"
+                                      min={0}
+                                      max={media.duration}
+                                      step={0.01}
+                                      value={clip.freezeAt}
+                                      onChange={e => onUpdateClip(clip.id, { freezeAt: Number.parseFloat(e.target.value) })}
+                                      className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-400 [&::-webkit-slider-thumb]:shadow-lg"
+                                    />
+                                    <span className="w-12 text-right font-mono text-xs text-(--text-secondary)">
+                                      {clip.freezeAt.toFixed(2)}
+                                      s
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (currentTime == null)
+                                        return;
+                                      const freezeAt = Math.max(0, Math.min(
+                                        currentTime - clip.start + clip.offset,
+                                        media.duration,
+                                      ));
+                                      onUpdateClip(clip.id, { freezeAt });
+                                    }}
+                                    className="flex items-center justify-center gap-1.5 rounded-sm bg-(--hover-overlay) px-3 py-1.5 text-xs font-medium text-(--text-tertiary) transition-all hover:bg-(--active-overlay) hover:text-white"
+                                  >
+                                    <Camera className="size-3.5" />
+                                    Freeze at playhead
+                                  </button>
+                                </>
+                              )}
+                            </InfoCard>
+                          </PanelSection>
+                        </>
+                      )}
 
                       <PanelDivider />
 

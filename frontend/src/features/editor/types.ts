@@ -56,6 +56,7 @@ export type TimelineClip = {
   fadeIn?: number // Duration in seconds for fade-in (0 = no fade)
   fadeOut?: number // Duration in seconds for fade-out (0 = no fade)
   isLocked?: boolean // If true, clip cannot be moved, trimmed, or deleted
+  freezeAt?: number // Source media time in seconds; when set, frame is frozen at this point
 };
 
 export type Track = {

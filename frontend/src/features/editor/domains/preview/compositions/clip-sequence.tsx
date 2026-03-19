@@ -1,5 +1,5 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence } from "remotion";
 
 type ClipSequenceProps = {
   clip: TimelineClip
@@ -41,18 +41,33 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
   const durationFrames = Math.max(1, Math.round(clip.duration * fps));
   const offsetFrame = Math.max(0, Math.round(clip.offset * fps));
   const media = mediaMap[clip.mediaId];
+  const freezeFrame = clip.freezeAt != null ? Math.round(clip.freezeAt * fps) : null;
 
   return (
     <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">
       {media?.type === "video" && !clip.textOverlay && (
         <AbsoluteFill>
-          <OffthreadVideo
-            src={media.url}
-            startFrom={offsetFrame}
-            playbackRate={clip.speed}
-            volume={clip.volume ?? 1}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
-          />
+          {freezeFrame != null
+            ? (
+                <Freeze frame={freezeFrame}>
+                  <OffthreadVideo
+                    src={media.url}
+                    startFrom={offsetFrame}
+                    playbackRate={clip.speed}
+                    volume={clip.volume ?? 1}
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                </Freeze>
+              )
+            : (
+                <OffthreadVideo
+                  src={media.url}
+                  startFrom={offsetFrame}
+                  playbackRate={clip.speed}
+                  volume={clip.volume ?? 1}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              )}
         </AbsoluteFill>
       )}
       {media?.type === "image" && !clip.textOverlay && (

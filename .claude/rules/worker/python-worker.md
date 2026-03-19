@@ -1,6 +1,6 @@
 - **原則**
     worker/.flake8 に準拠したコードのみ生成する。
-    対話状態管理 / 意図抽出 / Whisper / 嗜好抽出が責務
+    ASR + 話者分離（Voxtral） / 感情検出（wav2vec2） / シーン検出（scenedetect） / LLM対話（意図抽出・嗜好更新）が責務
     DBやUI都合の整合性は持たない（必要なデータは "入力" として渡される前提）
     LLM出力・中間結果・最終結果は 必ず構造化（JSON相当）
     情報不足は need_more_info などの明示的状態で返す
@@ -18,17 +18,20 @@
 
 - **LLM制御ルール**
     Python の LLM は 意図理解 / 要件化 / 嗜好更新
-    コード生成は *AIコーディングエージェント*に委譲
+    コード生成は コード生成 LLM（CodeLlama）に委譲
     Python から Remotion コードを直接生成しない
     LLM結果は unknown として受け取り、必ず schema validate
     validate 失敗は"自動リトライ（短い再プロンプト）、それでもダメなら failed として返す（握りつぶし禁止）"
     直書き禁止（差分レビュー不能になる）
     prompts/ 配下に集約し、変数注入のみ許可
 
-- **Whisperルール**
+- **音声・映像解析ルール**
+    ASR は Voxtral（faster-whisper / whisperx を置き換え済み）
+    感情検出は audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim（日本語 FT）
     大容量ファイルをメモリに載せない
     一時ファイルは明確なディレクトリに置き、必ず後始末
-    単一文字列ではなく、時間情報付きのセグメント配列
+    出力は時間情報付きのセグメント配列（単一文字列禁止）
+    分析結果は MinIO に JSON 保存（DB テーブルは作らない）
 
 - **ジョブ実行ワーカー規則**
     すべてのジョブは job_id を受け取り、結果保存/再実行で壊れない設計

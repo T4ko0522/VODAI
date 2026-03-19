@@ -574,6 +574,7 @@ export const Editor: React.FC = () => {
                             onDeleteClip={(id: string) => handleDeleteClip([id])}
                             onDuplicateClip={(id: string) => handleDuplicateClip([id])}
                             onSplitClip={handleSplitClip}
+                            currentTime={currentTime}
                           />
                         </PanelErrorBoundary>
                       )}

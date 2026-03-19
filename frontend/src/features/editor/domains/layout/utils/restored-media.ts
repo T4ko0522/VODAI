@@ -80,7 +80,7 @@ async function resolveMediaMetadata(
     return base;
 
   return await new Promise<MediaItem>((resolve) => {
-    const element = createMediaElement(base.type) as MetadataElement | MetadataVideoElement;
+    const element = createMediaElement(base.type as "video" | "audio") as MetadataElement | MetadataVideoElement;
     const cleanup = () => {
       element.onloadedmetadata = null;
       element.onerror = null;
@@ -91,8 +91,9 @@ async function resolveMediaMetadata(
       cleanup();
       const duration = Number.isFinite(element.duration) && element.duration > 0 ? element.duration : 0;
       if (base.type === "video") {
-        const width = typeof element.videoWidth === "number" ? element.videoWidth : 0;
-        const height = typeof element.videoHeight === "number" ? element.videoHeight : 0;
+        const videoEl = element as MetadataVideoElement;
+        const width = typeof videoEl.videoWidth === "number" ? videoEl.videoWidth : 0;
+        const height = typeof videoEl.videoHeight === "number" ? videoEl.videoHeight : 0;
         resolve({
           ...base,
           duration,

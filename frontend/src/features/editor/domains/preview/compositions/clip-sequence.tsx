@@ -49,6 +49,8 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
           <OffthreadVideo
             src={media.url}
             startFrom={offsetFrame}
+            playbackRate={clip.speed}
+            volume={clip.volume ?? 1}
             style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
         </AbsoluteFill>

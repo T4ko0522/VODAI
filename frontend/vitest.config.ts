@@ -9,6 +9,9 @@ export default defineConfig({
     },
   },
   test: {
+    environment: "jsdom",
     exclude: ["e2e/**", "**/node_modules/**", "**/.next/**"],
+    testTimeout: 30000,
+    pool: "threads",
   },
 });

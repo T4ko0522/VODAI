@@ -9,7 +9,7 @@ export { useWorkspaceRemotionSync } from "./hooks/use-workspace-remotion-sync";
 export type { ApiWorkspaceFile } from "./services/workspace-api";
 export type { FileChange, FileChangeStatus, WorkspaceDiffResult } from "./services/workspace-diff";
 export { computeWorkspaceDiff } from "./services/workspace-diff";
-export { flushPendingRemoteAutoSave, flushPendingWorkspaceSave } from "./state/workspace-autosave";
+export { flushPendingWorkspaceSave } from "./state/workspace-autosave";
 export { useWorkspaceDiffStore } from "./state/workspace-diff-store";
 export { releaseWorkspaceTabLock } from "./state/workspace-lock";
 export { useWorkspaceStore } from "./state/workspace-store";

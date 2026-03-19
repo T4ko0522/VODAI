@@ -2,7 +2,6 @@
 // Auto-save subscription (debounced) + browser lifecycle events
 // ---------------------------------------------------------------------------
 import type { WorkspaceFile } from "./workspace-store";
-import { isScratchProjectId } from "../../project/utils/project-id";
 import { saveWorkspace } from "../services/workspace-persistence";
 import {
   getCurrentLockProjectId,
@@ -15,7 +14,6 @@ import {
 import { useWorkspaceStore } from "./workspace-store";
 
 const DEBOUNCE_MS = 1000;
-const REMOTE_SAVE_DEBOUNCE_MS = 2000;
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** Snapshot for the pending save; used to flush on project switch so we don't lose the previous project's edits. */
@@ -80,70 +78,6 @@ useWorkspaceStore.subscribe((state) => {
 });
 
 // ---------------------------------------------------------------------------
-// Remote (server) auto-save subscription: debounced
-// Triggers when workspace becomes dirty (remoteSaveState === "idle" && lastRemoteSavedAt === null)
-// and the project is not scratch.
-// ---------------------------------------------------------------------------
-
-let remoteSaveTimer: ReturnType<typeof setTimeout> | null = null;
-
-function flushPendingRemoteSave(): void {
-  if (remoteSaveTimer) {
-    clearTimeout(remoteSaveTimer);
-    remoteSaveTimer = null;
-  }
-}
-
-export function flushPendingRemoteAutoSave(): void {
-  if (remoteSaveTimer) {
-    clearTimeout(remoteSaveTimer);
-    remoteSaveTimer = null;
-    const state = useWorkspaceStore.getState();
-    if (state.projectId && !isScratchProjectId(state.projectId) && state.remoteSaveState === "idle") {
-      void state.saveWorkspaceToServer();
-    }
-  }
-}
-
-useWorkspaceStore.subscribe((state) => {
-  const { projectId, hydrationState, hasMultiTabConflict, remoteSaveState, lastRemoteSavedAt } = state;
-
-  // Skip when not ready, no project, scratch, or conflict
-  if (hydrationState !== "ready" || !projectId || isScratchProjectId(projectId) || hasMultiTabConflict) {
-    flushPendingRemoteSave();
-    return;
-  }
-
-  // Detect dirty state: remoteSaveState reset to "idle" with no savedAt (REMOTE_DIRTY_STATE applied)
-  const isDirty = remoteSaveState === "idle" && lastRemoteSavedAt === null;
-
-  if (!isDirty) {
-    // Not dirty or currently saving — don't schedule
-    return;
-  }
-
-  // Already a timer pending — reset debounce with latest state
-  if (remoteSaveTimer) {
-    clearTimeout(remoteSaveTimer);
-  }
-
-  remoteSaveTimer = setTimeout(() => {
-    remoteSaveTimer = null;
-    // Re-check state at execution time
-    const currentState = useWorkspaceStore.getState();
-    if (
-      currentState.projectId === projectId
-      && currentState.hydrationState === "ready"
-      && !currentState.hasMultiTabConflict
-      && currentState.remoteSaveState === "idle"
-      && !isScratchProjectId(projectId)
-    ) {
-      void currentState.saveWorkspaceToServer();
-    }
-  }, REMOTE_SAVE_DEBOUNCE_MS);
-});
-
-// ---------------------------------------------------------------------------
 // Browser lifecycle listeners (registered once)
 // ---------------------------------------------------------------------------
 
@@ -154,7 +88,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   if (!globalState[LIFECYCLE_LISTENER_KEY]) {
     window.addEventListener("beforeunload", () => {
       flushPendingSave();
-      flushPendingRemoteAutoSave();
       const lockProjectId = getCurrentLockProjectId();
       if (lockProjectId) {
         releaseWorkspaceLock(lockProjectId);
@@ -164,7 +97,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         flushPendingSave();
-        flushPendingRemoteAutoSave();
       }
     });
     globalState[LIFECYCLE_LISTENER_KEY] = true;

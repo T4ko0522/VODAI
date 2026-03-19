@@ -4,9 +4,16 @@
 
 ### 1.1 プロダクト概要
 
-Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケーション。簡単な編集は**Reactコードのプリセット**を用意し、それを適度に適用する形で行う。
-ユーザーはLLMと対話しながら「どのような編集をしたいか」を指示し、LLMがその意図をもとに **AIコーディングエージェント** にRemotion用Reactコード生成（またはプリセット適用）を指示する。
-また、対話履歴や編集の採用/却下から **ユーザーの好み（編集嗜好）をメモリとして蓄積**し、継続利用で提案品質を改善する。
+VODAI は、**使うほどに "自分専用の編集者" へ育つ**動画編集 Web アプリケーションである。
+
+ユーザーはまず基本的な編集機能（カット・字幕・トランジション等のプリセット適用、LLM との対話による編集指示）を使って動画を編集する。
+VODAI はその過程で **ユーザーの編集行動を継続的に観察・学習** する。
+具体的には、対話での指示内容、提案の採用/却下、手動での微調整パターンなどから **編集嗜好を構造化プロファイルとして蓄積** し、以降の提案品質を段階的に向上させる。
+
+理想としては、素材をアップロードするだけで AI がユーザー好みの編集を自動で仕上げる — **「編集しなくていい編集ツール」** を掲げる。
+現実的には、学習した嗜好をもとに **高精度な編集ドラフトを自動生成し、ユーザーが微調整するだけで済む** 状態を実用上のゴールとする。
+
+技術的には Remotion × React をコア編集エンジンとし、LLM が意図理解と編集方針策定を、AI コーディングエージェントが Remotion 用 React コード生成を担う。
 
 ### 1.2 主要機能
 
@@ -14,11 +21,11 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 * Remotionプレビュー（クライアント）
 * エクスポート（サーバー側Remotionレンダ）
 * LLM対話による編集指示/提案
-* Whisperによる自動文字起こし（字幕生成）
-* **話者分離による発話者識別**（Speaker A/B…）
+* **編集嗜好の学習と自動提案の最適化**
+* 自動文字起こし + 話者分離 + 感情検出
 * **シーン検出による自動カット点抽出**
-* Reactコードエディタ（手動編集 + IDE連携想定）
 * Reactプリセットの適用（簡単な編集作業用）
+* Reactコードエディタ（デバッグ用。ユーザーが直接編集する想定はない）
 * ユーザーダッシュボード/設定/使用量表示
 
 ---
@@ -27,11 +34,11 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ### 2.1 目的
 
+* **使い続けるほど編集が楽になる**：編集嗜好の学習により提案精度が向上し、最終的にはドラフト自動生成＋微調整で完結する体験を目指す
 * 対話を通じて編集意図を明確化し、短時間で動画編集を完了できる
 * Remotion×Reactの表現力を活かし、テンプレート/演出の拡張性を確保する
 * クライアントで高速にプレビューし、反復（会話→変更→確認）を成立させる
 * エクスポートはサーバー側で安定して再現可能にする
-* 継続利用でユーザー嗜好に最適化される
 
 ### 2.2 非目的（初期）
 
@@ -41,174 +48,112 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ---
 
-## 3. システム構成
-
-## 3.1 技術スタック
+## 3. 技術スタック
 
 * **Frontend**: Next.js, TypeScript, TailwindCSS, Radix UI (shadcn/ui)
-  * **状態管理/フェッチ**: Redux Toolkit + RTK Query + Zustand（Editorローカル状態）
-  * **バリデーション**: Zod
-  * **アニメーション**: framer-motion, GSAP
 * **Backend**: Next.js（CRUD/API）, Go（ジョブ管理/並列/レンダ制御）
-  * **ORM**: Prisma（PostgreSQL adapter）
-  * **API仕様**: OpenAPI + openapi-typescript
-  * **メール送信**: Resend（認証コード送信）
-* **AI Worker**: Python（対話制御、Whisper文字起こし、話者分離）
-  * **ASR**: faster-whisper
-  * **アライン + 話者分離**: whisperx + pyannote
+* **Worker**: Python（音声認識、シーン検出、対話制御）
+  * **ASR + 話者分離**: Voxtral
+  * **感情検出**: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim（AVD 連続値）→ 日本語 FT
   * **シーン検出**: scenedetect
-* **AI Coding Agent**: Claude API（Remotion React生成）
-* **GPU Server**: Vast.ai（Remotionエクスポート、AI関連処理）
+* **LLM / コード生成**: Gemini 2.0 Flash Lite or CodeLlama
 * **DB**: Supabase Postgres（Auth + アプリDB）
 * **Storage**: MinIO（動画素材/生成物）, Supabase Storage（アバター画像）
 * **Queue**: Postgres DB Queue（MVP）, Redis（将来オプション）
 
 ---
 
-## 4. アーキテクチャ設計
+## 4. コンポーネント責務
 
-### 4.1 コンポーネント責務
-
-#### Frontend（Next.js）
+### Frontend（Next.js）
 
 * UI（LP、認証、編集画面、ダッシュボード等）
 * Remotionプレビュー（クライアント側）
-* Reactコード編集（エディタ）
-* Reactプリセット適用UI
 * LLMチャットUI（会話、提案、差分適用、Undo）
+* Reactプリセット適用UI
+* Reactコードエディタ（デバッグ用）
 
-#### Next.js Backend（CRUD/API）
+### Next.js Backend（CRUD/API）
 
 * Supabase SDKで以下を担当（原則CRUD）
-
-  * ユーザー/プロジェクト/アセット/ジョブメタデータ
-  * MinIO署名URL発行（もしくはその委譲）
+  * ユーザー/プロジェクト/ジョブメタデータ
+  * MinIO署名URL発行
   * 認証関連（Signup/Signin/OAuth/Reset）
 * ルール：**基本はCRUDのみ**（ビジネスロジックはGo/Python側へ寄せる）
 
-#### Go Backend（Core）
+### Go Backend（Core）
 
 * ジョブ管理（状態遷移、リトライ、キャンセル）
 * DB Queue制御（並列数、優先度、DLQ。必要時に Redis 併用）
-* Vast.ai上のレンダワーカー制御（エクスポート）
-* AIパイプライン制御（Python/Claude呼び出しを統合）
-* DBアクセス：**アカウント登録関連以外のアプリDBもアクセス可**
-  （ただし、責務を「ジョブ/レンダ/AIパイプライン」に限定し、UI CRUDはNextに寄せる）
+* レンダワーカー制御（エクスポート）
+* AIパイプライン制御（LLM/Worker 呼び出しを統合）
 
-#### Python AI Worker
+### Python AI Worker
 
-* LLM対話の実装（会話状態管理、意図抽出、提案生成）
-* Whisperによる文字起こし → 字幕セグメント生成
-* **話者分離（Diarization）** → 話者ラベル付与（Speaker A/B…）
-* ユーザー嗜好メモリの抽出/更新（構造化）
-
-> 詳細は `docs/todos/voice-recognition-system.md` を参照
-
-#### AIコーディングエージェント
-
-* LLMの意図（編集方針/要件/制約）を受けて、Remotion Reactコード（または差分）を生成
-* 生成物は「テンプレ/コンポーネントAPI」に沿う（後述の安全境界で制御）
+* ASR + 話者分離（Voxtral）
+* 感情検出（wav2vec2 → 日本語 FT）
+* シーン検出（scenedetect）
+* LLM対話（意図抽出、提案生成）
+* ユーザー嗜好メモリの抽出/更新
 
 ---
 
-## 5. 主要データ設計
+## 5. データ設計
 
 ### 5.1 エンティティ（概念）
 
-* User
-* EmailVerification（メール認証OTP）
+* User / EmailVerification（認証）
 * Project（動画編集プロジェクト）
-* Asset（素材：video/audio/image）
-* Transcript（文字起こし）
-* SpeakerTurns（話者区間）
-* SubtitleSegments（字幕セグメント）
-* EditPlan（編集プラン：適用中のプリセット/コード状態）
-* CodeArtifact（Remotion Reactコード/テンプレ・プリセット）
-* RenderJob（エクスポートジョブ）
-* RenderOutput（生成物）
+* CodeArtifact（Remotion Reactコード/プリセット）
+* RenderJob / RenderOutput（エクスポートジョブ/生成物）
 * PreferenceProfile（嗜好プロファイル）
-* Usage（API使用量/課金）
+* Conversation / ChatMessage（チャット）
+* UsageEvent / AuditLog（課金/監査）
+
+> 素材管理は MinIO オブジェクトキーで直接管理（DB テーブルなし）。
+> 文字起こし・字幕・話者区間は MinIO に JSON 保存。
+> 編集状態は workspace-store（Zustand + IndexedDB）でクライアント管理。
 
 ### 5.2 ストレージ（MinIO）キー設計案
 
-* `raw/{userId}/{projectId}/{assetId}/original.mp4`
-* `proxy/{userId}/{projectId}/{assetId}/preview.mp4`（プレビュー軽量版）
-* `audio/{userId}/{projectId}/{assetId}/extracted.wav`
+* `analysis/{userId}/{projectId}/{assetId}/` — scenes.json, transcript.json, speakers.json, merged.json
+* `artifacts/{userId}/{projectId}/{codeId}/manifest.json` + `files/...`
 * `renders/{userId}/{projectId}/{jobId}/output.mp4`
-* `artifacts/{userId}/{projectId}/{codeId}/bundle.zip`（必要なら）
 
 ---
 
-## 6. 編集モデル（React とプリセット）
+## 6. 編集モデル
 
 ### 6.1 方針
 
-* **Reactコード** のみ。
-* **簡単な編集**：あらかじめ用意した **Reactコードのプリセット** を適度に適用する形で行う。
-* **高度な編集**：コードエディタ/AI生成でRemotion Reactを直接更新。
+* **Reactコード** のみ。ユーザーはコードを直接触らない。
+* **簡単な編集**：あらかじめ用意した **Reactコードのプリセット** を UI から適用。
+* **高度な編集**：LLM 対話で意図を伝え、AI がRemotion Reactコードを生成・更新。
+* **コードエディタ**：デバッグ用途でのみ公開。一般ユーザー向け機能ではない。
 
 ### 6.2 統合方針
 
-* “最終的なレンダ入力”は **Projectの現在状態（Reactコード）** として一貫させる。
+* "最終的なレンダ入力"は **Projectの現在状態（Reactコード）** として一貫させる。
 * プリセットは「テンプレ/演出レイヤー」「コンポーネント構成」に沿った再利用可能なコード群。
 * **プレビュー**はクライアントで即時。
 * **エクスポート**はGo → Vast → Remotion SSRで確定。
 
 ---
 
-## 7. 主要フロー
+## 7. ジョブ設計
 
-### 7.1 ユーザー作業フロー（編集ループ）
-
-1. ユーザーが素材アップロード（MinIO）
-2. プロジェクト作成、素材登録（DB）
-3. 編集画面でプレビュー（Remotion）
-4. LLMへ指示（「こう編集して」）
-5. Pythonが意図抽出 → Claudeへコード生成指示
-6. 生成されたReactコード（またはプリセット適用結果）を提示
-7. ユーザーが適用 → 即時プレビューで確認
-8. 反復（会話→差分→プレビュー）
-9. 確定したらエクスポート（Goジョブ投入）
-10. mp4完成 → クライアントで成果物プレビュー/ダウンロード
-
-### 7.2 文字起こし + 話者分離フロー
-
-1. Asset登録後、分析ジョブを投入
-2. **シーン検出**（scenedetect）→ scene list 生成
-3. **音声抽出**（ffmpeg）→ audio.wav（16k/mono）生成
-4. **文字起こし**（faster-whisper）→ segments 生成
-5. **アライメント**（whisperx）→ word/token 単位タイムコード付与
-6. **話者分離**（whisperx + pyannote）→ speaker turns 生成
-7. **マージ処理** → segment に speaker を付与、scene と transcript を紐付け
-8. Reactテンプレ（プリセット）に反映可能な形で保存
-
-> 話者分離は全体音声で一括実行推奨（区間分割すると話者クラスタが別人扱いになる）
-> 詳細は `docs/todos/voice-recognition-system.md` を参照
-
-### 7.3 エクスポートフロー（Go主導）
-
-1. RenderJob作成（queued）
-2. DBキュー（`render_jobs`）を参照してジョブ実行
-3. Go workerが取得し、Vastレンダワーカーへ依頼
-4. Remotion SSRでレンダ → outputをMinIOに保存
-5. DB更新（done + outputURL）
-
----
-
-## 8. ジョブ設計
-
-### 8.1 RenderJob 状態遷移
+### 7.1 RenderJob 状態遷移
 
 * `queued` → `running` → `uploading` → `done`
 * 失敗時：`failed`（リトライ回数を保持）
 * ユーザー操作：`cancel_requested` → `cancelled`
 
-### 8.2 冪等性
+### 7.2 冪等性
 
 * `jobId` を冪等キーにし、再実行でも「同じ出力先 or 新規出力先」の方針を固定
 * 出力を上書きする場合は世代管理が必要（`jobId + attempt`）
 
-### 8.3 リトライ
+### 7.3 リトライ
 
 * 指数バックオフ
 * DLQ（dead letter queue）に移動
@@ -216,88 +161,17 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ---
 
-## 9. LLM/メモリ設計
+<!-- TODO: LLM/メモリ設計（役割分担・嗜好メモリ・安全境界）を再検討 -->
+## 8. LLM/メモリ設計
 
-### 9.1 役割分担
-
-* 対話LLM（Python側）：意図理解、提案、要件整理、嗜好更新
-* Claude（コーディング）：Remotion Reactコード生成（テンプレ規約に従う）
-
-### 9.2 嗜好メモリ（PreferenceProfile）
-
-**“モデルを学習させる”ではなく、構造化プロファイルを蓄積**してプロンプトに注入する方式を前提。
-
-#### 保存項目例
-
-* 字幕：フォント、縁取り、位置、1行文字数、表示タイミング
-* テンポ：平均カット長、無音カット扱い、間の取り方
-* 演出：ズーム頻度、トランジション強度、色味、BGM傾向
-* 画面：縦/横優先、PIP/分割頻度、余白感
-
-#### 更新ソース
-
-* 会話での明示指示（「もっとシンプルに」）
-* 生成案の採用/却下ログ
-* 手動編集の傾向（どこをよく直すか）
-
-### 9.3 安全境界（コード生成）
-
-* 生成するReactコードは「テンプレAPI」に沿う
-* ライブラリimportを固定/禁止（運用で揺れを作らない）
-* 生成コードは静的検査（禁止API、無限ループ要素、危険表現）
-* サーバーで任意コード実行を許容する場合は別途サンドボックス設計が必須
+TBD
 
 ---
 
-## 10. フロントエンド画面設計
-
-### 10.1 ページ一覧
-
-**現状のフロント実装（2026-03-02）**
-
-* `/`: セッション有無で `/landing` または `/home` に rewrite
-* `/landing`: 公開トップ（現状の公開ページ）
-* `/signin`, `/signup`: 認証（メール+パスワード、OAuth、認証コード）
-* `/forgot-password`, `/reset-password`: パスワード再設定
-* `/home`: プロジェクトダッシュボード
-* `/editor/[projectId]`: エディタ画面
-* `/settings/*`: profile / appearance / billing / storage
-
-**今後の予定**
-
-1. **TOP**
-
-* About / Price / Contact / Features
-
-2. **アカウント**
-
-* SignUp / SignIn / Password Reset
-* Google OAuth / GitHub OAuth
-
-3. **動画編集画面**
-
-* LLMチャット
-* Reactプリセット適用
-* Remotionプレビュー（クライアント）
-* Reactコードエディタ（手動編集・AI生成・差分適用）
-* エクスポート（Go backend依存）
-
-4. **ユーザーページ**
-
-* Dashboard：プロジェクト一覧
-* Settings：言語、API使用率、アカウント、ログアウト、セキュリティ、2FA
-
-5. **その他**
-
-* Terms / Privacy / Docs / Status
-
----
-
-## 11. セキュリティ設計
+## 9. セキュリティ設計
 
 * Auth：Supabase（OAuth含む）
 * RLS：ユーザー毎のデータ分離
-* MinIO：署名URLで限定公開（期限付き）
 * 生成コード/テンプレ：安全境界の明確化（Trusted/Untrustedの区別を将来設計に含める）
 * レート制限：LLM/エクスポート APIは必須（濫用対策）
 * 監査ログ：ジョブ実行履歴、生成物、エラー
@@ -305,32 +179,9 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ---
 
-## 12. 運用・監視
+## 10. 運用・監視
 
 * ジョブ監視：queue深さ、処理時間、失敗率、再試行率
 * レンダ監視：平均レンダ時間、エクスポート成功率
-* ストレージ監視：容量、エグレス、proxy生成率
+* ストレージ監視：容量、エグレス
 * LLM監視：トークン使用量、コスト、応答遅延
-
----
-
-## 13. デプロイ構成
-
-* **VPS（Docker）**：Next.js、Go、Python をコンテナで管理
-  * Next.js：フロント/API
-  * Go：常駐ワーカー・API
-  * Python：ワーカー（Goからジョブ起動/DB polling）
-* Vast.ai：レンダ/AI処理用（必要時スケール）
-* Redis：任意（高スループット化時に追加）
-* Supabase：DB/Auth
-* MinIO：素材/生成物
-
----
-
-## 14. 未決事項
-
-* 「Reactコード生成」の許可範囲（テンプレAPIのみ / コンポーネント追加可否）
-* プリセットの種類と適用ルール（どの編集にどのプリセットを紐づけるか）
-* プレビュー品質モード（低負荷/高負荷の切替）
-* エクスポートの並列数と課金・制限
-* 好みメモリの粒度（ユーザー/プロジェクト/セッション）

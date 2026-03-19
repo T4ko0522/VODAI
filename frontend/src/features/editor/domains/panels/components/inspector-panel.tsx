@@ -1,8 +1,8 @@
 "use client";
 
-import type { MediaItem, TimelineClip, Track } from "../../../types";
-import { Camera, Copy, RotateCcw, Scissors, Snowflake, Trash2, Zap } from "lucide-react";
-import { memo, useCallback, useState } from "react";
+import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
+import { Camera, Copy, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import {
   ActionButton,
@@ -14,6 +14,173 @@ import {
   PanelHeader,
   PanelSection,
 } from "../primitives/panel-primitives";
+
+const DEFAULT_STROKE: TextStroke = { color: "#000000", width: 3 };
+const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
+
+type TextDesignSectionProps = {
+  textOverlay: TextOverlayStyle
+  onUpdate: (updated: TextOverlayStyle) => void
+};
+
+function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  const strokes = useMemo(() => textOverlay.strokes ?? [], [textOverlay.strokes]);
+
+  const handleAdd = useCallback(() => {
+    onUpdate({ ...textOverlay, strokes: [...strokes, { ...DEFAULT_STROKE }] });
+  }, [textOverlay, strokes, onUpdate]);
+
+  const handleRemove = useCallback((index: number) => {
+    onUpdate({ ...textOverlay, strokes: strokes.filter((_, i) => i !== index) });
+  }, [textOverlay, strokes, onUpdate]);
+
+  const handleChange = useCallback((index: number, changes: Partial<TextStroke>) => {
+    const updated = strokes.map((s, i) => (i === index ? { ...s, ...changes } : s));
+    onUpdate({ ...textOverlay, strokes: updated });
+  }, [textOverlay, strokes, onUpdate]);
+
+  return (
+    <PanelSection title="Strokes">
+      <div className="flex flex-col gap-2">
+        {strokes.map((stroke, i) => (
+          <div key={`stroke-${i}`} className="flex items-center gap-2 rounded-md bg-(--surface-1) p-2">
+            <input
+              type="color"
+              value={stroke.color}
+              onChange={e => handleChange(i, { color: e.target.value })}
+              className="size-7 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+              aria-label={`フチ ${i + 1} の色`}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 text-[9px] text-(--text-muted)">Width</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={stroke.width}
+                  onChange={e => handleChange(i, { width: Number(e.target.value) })}
+                  className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+                />
+                <span className="w-7 text-right font-mono text-[10px] text-(--text-secondary)">
+                  {stroke.width}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleRemove(i)}
+              className="shrink-0 rounded-sm p-1 text-(--text-muted) hover:bg-(--danger-muted) hover:text-(--danger)"
+              aria-label={`フチ ${i + 1} を削除`}
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-(--border-default) py-2 text-xs text-(--text-tertiary) transition-all hover:border-(--tertiary) hover:text-(--tertiary)"
+        >
+          <Plus className="size-3.5" />
+          フチを追加
+        </button>
+      </div>
+    </PanelSection>
+  );
+}
+
+function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  const shadows = useMemo(() => textOverlay.dropShadows ?? [], [textOverlay.dropShadows]);
+
+  const handleAdd = useCallback(() => {
+    onUpdate({ ...textOverlay, dropShadows: [...shadows, { ...DEFAULT_DROP_SHADOW }] });
+  }, [textOverlay, shadows, onUpdate]);
+
+  const handleRemove = useCallback((index: number) => {
+    onUpdate({ ...textOverlay, dropShadows: shadows.filter((_, i) => i !== index) });
+  }, [textOverlay, shadows, onUpdate]);
+
+  const handleChange = useCallback((index: number, changes: Partial<TextDropShadow>) => {
+    const updated = shadows.map((s, i) => (i === index ? { ...s, ...changes } : s));
+    onUpdate({ ...textOverlay, dropShadows: updated });
+  }, [textOverlay, shadows, onUpdate]);
+
+  return (
+    <PanelSection title="Drop Shadows">
+      <div className="flex flex-col gap-2">
+        {shadows.map((shadow, i) => (
+          <div key={`shadow-${i}`} className="flex flex-col gap-2 rounded-md bg-(--surface-1) p-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={shadow.color}
+                onChange={e => handleChange(i, { color: e.target.value })}
+                className="size-7 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+                aria-label={`シャドウ ${i + 1} の色`}
+              />
+              <span className="flex-1 text-[10px] text-(--text-secondary)">
+                Shadow
+                {" "}
+                {i + 1}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleRemove(i)}
+                className="shrink-0 rounded-sm p-1 text-(--text-muted) hover:bg-(--danger-muted) hover:text-(--danger)"
+                aria-label={`シャドウ ${i + 1} を削除`}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[8px] text-(--text-muted) uppercase">X</span>
+                <input
+                  type="number"
+                  value={shadow.offsetX}
+                  onChange={e => handleChange(i, { offsetX: Number(e.target.value) })}
+                  step={1}
+                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[8px] text-(--text-muted) uppercase">Y</span>
+                <input
+                  type="number"
+                  value={shadow.offsetY}
+                  onChange={e => handleChange(i, { offsetY: Number(e.target.value) })}
+                  step={1}
+                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[8px] text-(--text-muted) uppercase">Blur</span>
+                <input
+                  type="number"
+                  value={shadow.blur}
+                  onChange={e => handleChange(i, { blur: Math.max(0, Number(e.target.value)) })}
+                  min={0}
+                  step={1}
+                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-(--border-default) py-2 text-xs text-(--text-tertiary) transition-all hover:border-(--tertiary) hover:text-(--tertiary)"
+        >
+          <Plus className="size-3.5" />
+          シャドウを追加
+        </button>
+      </div>
+    </PanelSection>
+  );
+}
 
 type InspectorPanelProps = {
   onClose: () => void
@@ -159,6 +326,20 @@ export const InspectorPanel = memo(({
                       </div>
                     </div>
                   </PanelSection>
+
+                  {/* Strokes Section */}
+                  <PanelDivider />
+                  <StrokesSection
+                    textOverlay={clip.textOverlay!}
+                    onUpdate={updated => onUpdateClip(clip.id, { textOverlay: updated })}
+                  />
+
+                  {/* Drop Shadows Section */}
+                  <PanelDivider />
+                  <DropShadowsSection
+                    textOverlay={clip.textOverlay!}
+                    onUpdate={updated => onUpdateClip(clip.id, { textOverlay: updated })}
+                  />
                 </>
               )
             : !media

@@ -1,5 +1,6 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence } from "remotion";
+import { buildDropShadowFilter, buildStrokeLayerStyle } from "../utils/text-overlay-styles";
 
 type ClipSequenceProps = {
   clip: TimelineClip
@@ -11,6 +12,15 @@ type ClipSequenceProps = {
 function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
   const rotation = overlay.rotation ?? 0;
   const transform = `translate(-50%, -50%)${rotation ? ` rotate(${rotation}deg)` : ""}`;
+
+  const strokes = overlay.strokes ?? [];
+  const dropShadows = overlay.dropShadows ?? [];
+
+  // dropShadows が定義されていればそちらを使い、なければ legacy textShadow をフォールバック
+  const hasDropShadows = dropShadows.length > 0;
+  const filterValue = hasDropShadows ? buildDropShadowFilter(dropShadows) : "none";
+  const textShadowValue = hasDropShadows ? "none" : (overlay.textShadow ?? "none");
+
   return (
     <div
       style={{
@@ -18,20 +28,40 @@ function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
         left: `${overlay.position.x}%`,
         top: `${overlay.position.y}%`,
         transform,
-        fontSize: overlay.fontSize,
-        fontFamily: overlay.fontFamily,
-        fontWeight: overlay.fontWeight,
-        color: overlay.color,
-        backgroundColor: overlay.backgroundOpacity > 0
-          ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
-          : "transparent",
-        textAlign: overlay.textAlign,
-        textShadow: overlay.textShadow ?? "none",
-        padding: "0.25em 0.5em",
-        whiteSpace: "pre-wrap",
+        filter: filterValue,
       }}
     >
-      {overlay.text}
+      {/* フチ（ストローク）レイヤー: 外側から内側へ描画（配列先頭 = 最外側 = 最背面） */}
+      <div style={{ position: "relative" }}>
+        {strokes.map((stroke, i) => (
+          <span
+            key={`stroke-${stroke.color}-${stroke.width}-${i}`}
+            style={buildStrokeLayerStyle(overlay, stroke, i)}
+          >
+            {overlay.text}
+          </span>
+        ))}
+        {/* テキスト本体（最前面） */}
+        <span
+          style={{
+            position: "relative",
+            fontSize: overlay.fontSize,
+            fontFamily: overlay.fontFamily,
+            fontWeight: overlay.fontWeight,
+            color: overlay.color,
+            backgroundColor: overlay.backgroundOpacity > 0
+              ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
+              : "transparent",
+            textAlign: overlay.textAlign,
+            textShadow: textShadowValue,
+            padding: "0.25em 0.5em",
+            whiteSpace: "pre-wrap",
+            zIndex: strokes.length,
+          }}
+        >
+          {overlay.text}
+        </span>
+      </div>
     </div>
   );
 }

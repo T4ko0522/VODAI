@@ -38,7 +38,7 @@ import { PanelSourceControl } from "../../workspace/components/panel-source-cont
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
-import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
+import { flushPendingRemoteAutoSave, flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
 import { useWorkspaceDiffStore } from "../../workspace/state/workspace-diff-store";
 import { releaseWorkspaceTabLock } from "../../workspace/state/workspace-lock";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
@@ -84,6 +84,7 @@ export const Editor: React.FC = () => {
       pendingImportObjectUrls.forEach(url => URL.revokeObjectURL(url));
       pendingImportObjectUrls.clear();
       flushPendingWorkspaceSave();
+      flushPendingRemoteAutoSave();
       releaseWorkspaceTabLock();
     };
   }, []);

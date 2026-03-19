@@ -1,6 +1,6 @@
 "use client";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { ArrowLeftFromLine, Home, Keyboard, Loader2, LogOut, PanelLeft, Save, Settings, User } from "lucide-react";
+import { ArrowLeftFromLine, Check, Home, Keyboard, Loader2, LogOut, PanelLeft, Save, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -88,11 +88,13 @@ export const EditorHeader = memo(({
     setUserMenuOpen(false);
     onShowShortcuts();
   }, [onShowShortcuts]);
-  const saveStatusLabel = saveError
-    ? "保存失敗"
-    : savedAt
-      ? `保存済み: ${new Date(savedAt).toLocaleTimeString("ja-JP")}`
-      : "未保存";
+  const saveStatusLabel = isSaving
+    ? "自動保存中..."
+    : saveError
+      ? "保存失敗"
+      : savedAt
+        ? `保存済み: ${new Date(savedAt).toLocaleTimeString("ja-JP")}`
+        : "未保存";
 
   useEffect(() => {
     if (isEditing)
@@ -190,6 +192,37 @@ export const EditorHeader = memo(({
               {saveStatusLabel}
             </TooltipContent>
           </TooltipPrimitive.Root>
+          {!isScratchMode && (
+            <span className={cn(
+              "flex items-center gap-1 text-[11px] transition-opacity duration-300",
+              isSaving
+                ? "text-blue-400 opacity-100"
+                : saveError
+                  ? "text-red-400 opacity-100"
+                  : savedAt
+                    ? "text-(--text-tertiary) opacity-70"
+                    : "text-(--text-tertiary) opacity-50",
+            )}
+            >
+              {isSaving
+                ? (
+                    <>
+                      <Loader2 className="size-3 animate-spin" />
+                      保存中
+                    </>
+                  )
+                : saveError
+                  ? "保存失敗"
+                  : savedAt
+                    ? (
+                        <>
+                          <Check className="size-3" />
+                          保存済み
+                        </>
+                      )
+                    : null}
+            </span>
+          )}
           <DropdownMenu modal={false} open={userMenuOpen} onOpenChange={setUserMenuOpen}>
             <DropdownMenuTrigger asChild>
               <div

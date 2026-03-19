@@ -334,6 +334,7 @@ Go の詳細な実装手順は `docs/implementation/backend-implementation-order
 - [x] Step 30: `storage/upload` 時に workspace manifest へ `public/...` の storage ref を即時追記し、load が manifest 非掲載ファイルを見失う問題を解消（`get_url` は廃止）
 - [x] Step 31: workspace 復元メディアの metadata 再取得を追加し、メディアパネルで duration 0 として復元される問題を修正
 - [x] Step 32: `useEditorPlayback` に `requestAnimationFrame` ベースの再生時計を追加し、timeline の timecode / playhead を実時間で更新
+- [x] Step 33: Workspace リモート自動保存（視覚的変更時の Auto Save）— workspace store の dirty 検知 + 2秒デバウンスで `saveWorkspaceToServer` を自動トリガー、scratch プロジェクトはスキップ、ヘッダーに保存ステータスインジケーター追加
 
 ---
 

@@ -2,8 +2,8 @@
 
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
-import { AlertCircle, Frown, ImagePlus, Loader2, Star } from "lucide-react";
-import { memo, useCallback, useRef, useState } from "react";
+import { AlertCircle, Film, Frown, Image, ImagePlus, Loader2, Music, Star } from "lucide-react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { MediaThumbnail } from "../../../shared/components/media-thumbnail";
@@ -218,31 +218,75 @@ function useFileInput(onImport: (file: File) => void) {
   return { inputRef, handleChange, trigger };
 }
 
+type MediaFilterType = "all" | "video" | "image" | "audio";
+
+const MEDIA_FILTERS: { value: MediaFilterType, label: string, icon: React.FC<{ className?: string }> }[] = [
+  { value: "all", label: "すべて", icon: ImagePlus },
+  { value: "video", label: "動画", icon: Film },
+  { value: "image", label: "画像", icon: Image },
+  { value: "audio", label: "音声", icon: Music },
+];
+
+function MediaFilterBar({
+  activeFilter,
+  onFilterChange,
+}: {
+  activeFilter: MediaFilterType
+  onFilterChange: (filter: MediaFilterType) => void
+}) {
+  return (
+    <div className="flex gap-1 px-3 pt-2 pb-1">
+      {MEDIA_FILTERS.map(({ value, label, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => onFilterChange(value)}
+          className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+            activeFilter === value
+              ? "bg-(--accent-primary)/20 text-(--accent-primary)"
+              : "text-neutral-500 hover:bg-(--hover-overlay) hover:text-neutral-300"
+          }`}
+        >
+          <Icon className="size-3" aria-hidden />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function PanelMediaHeader({
   onImportClick,
   fileInputProps,
+  activeFilter,
+  onFilterChange,
 }: {
   onImportClick: () => void
   fileInputProps: { ref: React.RefObject<HTMLInputElement | null>, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }
+  activeFilter: MediaFilterType
+  onFilterChange: (filter: MediaFilterType) => void
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-center border-b border-(--border-default) p-3">
-      <input
-        type="file"
-        ref={fileInputProps.ref}
-        accept="video/*,audio/*,image/*"
-        onChange={fileInputProps.onChange}
-        hidden
-        aria-hidden
-      />
-      <Button
-        type="button"
-        size="sm"
-        onClick={onImportClick}
-        className="border-0 bg-[linear-gradient(135deg,var(--accent-primary),var(--accent-secondary))] text-white hover:opacity-90"
-      >
-        メディアをインポート
-      </Button>
+    <div className="shrink-0 border-b border-(--border-default)">
+      <div className="flex items-center justify-center p-3">
+        <input
+          type="file"
+          ref={fileInputProps.ref}
+          accept="video/*,audio/*,image/*"
+          onChange={fileInputProps.onChange}
+          hidden
+          aria-hidden
+        />
+        <Button
+          type="button"
+          size="sm"
+          onClick={onImportClick}
+          className="border-0 bg-[linear-gradient(135deg,var(--accent-primary),var(--accent-secondary))] text-white hover:opacity-90"
+        >
+          メディアをインポート
+        </Button>
+      </div>
+      <MediaFilterBar activeFilter={activeFilter} onFilterChange={onFilterChange} />
     </div>
   );
 }
@@ -280,9 +324,16 @@ export const PanelMedia = memo(({
   favoriteMediaIds,
   onToggleFavorite,
 }: PanelMediaProps) => {
+  const [activeFilter, setActiveFilter] = useState<MediaFilterType>("all");
   const syncedImport = useMediaWorkspaceSync(onImport);
   const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
   const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
+
+  const filteredMedia = useMemo(() => {
+    if (activeFilter === "all")
+      return media;
+    return media.filter(m => m.type === activeFilter);
+  }, [media, activeFilter]);
 
   return (
     <div
@@ -291,24 +342,37 @@ export const PanelMedia = memo(({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
     >
-      <PanelMediaHeader onImportClick={trigger} fileInputProps={{ ref: inputRef, onChange: handleChange }} />
+      <PanelMediaHeader
+        onImportClick={trigger}
+        fileInputProps={{ ref: inputRef, onChange: handleChange }}
+        activeFilter={activeFilter}
+        onFilterChange={setActiveFilter}
+      />
 
       <div className="flex-1 space-y-1 overflow-y-auto p-2">
         {media.length === 0
           ? <MediaEmptyState onImportClick={trigger} />
-          : media.map(item => (
-              <LibraryItem
-                key={item.id}
-                item={item}
-                isSelected={selectedId === item.id}
-                onSelect={onSelect}
-                onAddToTimeline={onAddToTimeline}
-                onRemove={onRemove}
-                thumbnailSize={THUMBNAIL_SIZE}
-                isFavorite={favoriteMediaIds?.includes(item.id)}
-                onToggleFavorite={onToggleFavorite}
-              />
-            ))}
+          : filteredMedia.length === 0
+            ? (
+                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-xs text-neutral-500">
+                  <p className="text-center text-neutral-400">
+                    該当するメディアがありません
+                  </p>
+                </div>
+              )
+            : filteredMedia.map(item => (
+                <LibraryItem
+                  key={item.id}
+                  item={item}
+                  isSelected={selectedId === item.id}
+                  onSelect={onSelect}
+                  onAddToTimeline={onAddToTimeline}
+                  onRemove={onRemove}
+                  thumbnailSize={THUMBNAIL_SIZE}
+                  isFavorite={favoriteMediaIds?.includes(item.id)}
+                  onToggleFavorite={onToggleFavorite}
+                />
+              ))}
       </div>
 
       {isDragOver && (

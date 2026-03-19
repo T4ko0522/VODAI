@@ -58,13 +58,13 @@ afterEach(() => {
 
 describe("workspace auto-save lifecycle flush", () => {
   it("beforeunload で未保存スナップショットを即時保存する", async () => {
-    await schedulePendingSave("project-beforeunload");
+    await schedulePendingSave("__scratch__");
 
     window.dispatchEvent(new Event("beforeunload"));
 
     expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
     expect(saveWorkspaceMock).toHaveBeenCalledWith(
-      "project-beforeunload",
+      "__scratch__",
       expect.any(Map),
       expect.any(Set),
       null,
@@ -75,7 +75,7 @@ describe("workspace auto-save lifecycle flush", () => {
   });
 
   it("visibilitychange(hidden) で未保存スナップショットを即時保存する", async () => {
-    await schedulePendingSave("project-visibilitychange");
+    await schedulePendingSave("__scratch__");
     const origHidden = Object.getOwnPropertyDescriptor(document, "hidden")
       ?? Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
     try {
@@ -85,7 +85,7 @@ describe("workspace auto-save lifecycle flush", () => {
 
       expect(saveWorkspaceMock).toHaveBeenCalledTimes(1);
       expect(saveWorkspaceMock).toHaveBeenCalledWith(
-        "project-visibilitychange",
+        "__scratch__",
         expect.any(Map),
         expect.any(Set),
         null,

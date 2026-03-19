@@ -155,7 +155,8 @@ describe("clearWorkspace", () => {
 
     await saveWorkspace("__scratch__", files, directories, "src/a.ts");
 
-    const saved = mockStore.get("workspace:__scratch__:server");
-    expect(saved).toBeTruthy();
+    // jsdom 環境では sessionStorage が利用可能なので __scratch__:<uuid> キーになる
+    const scratchKey = [...mockStore.keys()].find(k => k.startsWith("workspace:__scratch__:"));
+    expect(scratchKey).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
-import { ClipSequence } from "../clip-sequence";
 import type { MediaItem, TimelineClip, Track } from "../../../../types";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ClipSequence } from "../clip-sequence";
 
 vi.mock("remotion", () => ({
   AbsoluteFill: ({ children }: { children: React.ReactNode }) => (

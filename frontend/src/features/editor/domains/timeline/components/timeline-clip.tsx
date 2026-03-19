@@ -90,6 +90,7 @@ export const TimelineClipItem = memo(
         onKeyDown={onKeyDown}
         data-clip="true"
         data-clip-item="true"
+        data-clip-id={clip.id}
         className={`group/item absolute inset-y-1 flex flex-col overflow-hidden rounded-[3px] ${cursorClass} ${bodyBg} ${borderClass} ${lockedClass} transition-[background,box-shadow] duration-100 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${isSelected ? "z-20" : "z-10"}`}
         style={{
           left: `${clip.start * zoomLevel}px`,

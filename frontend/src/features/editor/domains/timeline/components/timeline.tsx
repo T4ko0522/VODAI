@@ -2,11 +2,12 @@
 
 import type * as React from "react";
 import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
+import { ClipPropertyPopover } from "./clip-property-popover";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineContextMenu } from "./timeline-context-menu";
 import { TimelineMarkers } from "./timeline-markers";
@@ -68,6 +69,7 @@ type TimelineProps = {
   onDropFiles?: (files: File[], trackId: string, time: number) => void
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
   onDropTextPreset?: (overlay: Record<string, unknown>, trackId: string, time: number) => void
+  onOpenInspector?: () => void
 };
 
 export const Timeline = memo(({
@@ -125,6 +127,7 @@ export const Timeline = memo(({
   onDropFiles,
   onDropMedia,
   onDropTextPreset,
+  onOpenInspector,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
@@ -132,6 +135,8 @@ export const Timeline = memo(({
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number, y: number, clipId: string } | null>(null);
+  const [isPopoverDismissed, setIsPopoverDismissed] = useState(false);
+  const timelineWrapperRef = useRef<HTMLDivElement>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
 
@@ -325,6 +330,26 @@ export const Timeline = memo(({
     }
   }, [contextMenu]);
 
+  // 選択変更時に popover dismiss 状態をリセット
+  const prevSelectedRef = useRef<string[]>([]);
+  if (prevSelectedRef.current.join(",") !== selectedClipIds.join(",")) {
+    prevSelectedRef.current = selectedClipIds;
+    if (isPopoverDismissed) {
+      setIsPopoverDismissed(false);
+    }
+  }
+
+  const handleClosePopover = useCallback(() => {
+    setIsPopoverDismissed(true);
+  }, []);
+
+  // ポップオーバー表示の派生値: 単一選択 + ドラッグなし + 手動閉じなし
+  const popoverClipId = selectedClipIds.length === 1 && dragState.mode === "none" && !isPopoverDismissed
+    ? selectedClipIds[0]
+    : null;
+  const popoverClip = popoverClipId ? clips.find(c => c.id === popoverClipId) : null;
+  const popoverMedia = popoverClip ? mediaMap[popoverClip.mediaId] : undefined;
+
   return (
     <div
       className={`${className || ""} relative z-10 flex shrink-0 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
@@ -382,6 +407,7 @@ export const Timeline = memo(({
       />
 
       <div
+        ref={timelineWrapperRef}
         className={`relative flex flex-1 overflow-hidden ${tool === "razor" ? "cursor-crosshair" : ""}`}
         id="timeline-wrapper"
       >
@@ -632,6 +658,23 @@ export const Timeline = memo(({
             onDeleteClip={onDeleteClip}
             onExportAudio={onExportAudio}
             onClose={() => setContextMenu(null)}
+          />
+        )}
+
+        {/* Clip Property Popover */}
+        {popoverClip && !contextMenu && (
+          <ClipPropertyPopover
+            clip={popoverClip}
+            media={popoverMedia}
+            clipId={popoverClipId!}
+            scrollContainerRef={scrollContainerRef}
+            wrapperRef={timelineWrapperRef}
+            onUpdateClip={onClipUpdate}
+            onDeleteClip={onDeleteClip}
+            onDuplicateClip={onDuplicateClip}
+            onSplitClip={onSplitClip}
+            onOpenInspector={onOpenInspector ?? (() => {})}
+            onClose={handleClosePopover}
           />
         )}
       </div>

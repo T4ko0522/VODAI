@@ -770,6 +770,7 @@ export const Editor: React.FC = () => {
                             onDropTextPreset={(overlay, trackId, time) => {
                               timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
                             }}
+                            onOpenInspector={() => handleViewChange("inspector")}
                           />
                         </TabsContent>
                         <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">

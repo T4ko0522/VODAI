@@ -22,6 +22,18 @@ export type ClipEffects = {
   opacity: number // 0 to 100, default 100
 };
 
+export type TextStroke = {
+  color: string // フチの色
+  width: number // フチの太さ (px)
+};
+
+export type TextDropShadow = {
+  color: string // 影の色
+  offsetX: number // X オフセット (px)
+  offsetY: number // Y オフセット (px)
+  blur: number // ぼかし (px)
+};
+
 export type TextOverlayStyle = {
   text: string
   fontSize: number // 12-200
@@ -33,7 +45,9 @@ export type TextOverlayStyle = {
   textAlign: "left" | "center" | "right"
   position: { x: number, y: number } // percentage 0-100
   rotation?: number // degrees, default 0
-  textShadow?: string // CSS text-shadow value
+  textShadow?: string // CSS text-shadow value (legacy fallback)
+  strokes?: TextStroke[] // 複数のフチ定義（外側から内側へ順に適用）
+  dropShadows?: TextDropShadow[] // 複数のドロップシャドウ定義
   animation: "none" | "fade-in" | "fade-out" | "slide-up" | "slide-down" | "typewriter"
 };
 

@@ -1,0 +1,63 @@
+import type { TextDropShadow, TextOverlayStyle, TextStroke } from "../../../../types";
+import { describe, expect, it } from "vitest";
+import { buildDropShadowFilter, buildStrokeLayerStyle } from "../text-overlay-styles";
+
+const baseOverlay: TextOverlayStyle = {
+  text: "テスト",
+  fontSize: 48,
+  fontFamily: "Inter, sans-serif",
+  fontWeight: "bold",
+  color: "#ffffff",
+  backgroundColor: "#000000",
+  backgroundOpacity: 0,
+  textAlign: "center",
+  position: { x: 50, y: 50 },
+  animation: "none",
+};
+
+describe("buildDropShadowFilter", () => {
+  it("空配列のとき none を返す", () => {
+    expect(buildDropShadowFilter([])).toBe("none");
+  });
+
+  it("単一シャドウを正しい CSS filter に変換する", () => {
+    const shadows: TextDropShadow[] = [
+      { color: "#000000", offsetX: 2, offsetY: 3, blur: 4 },
+    ];
+    expect(buildDropShadowFilter(shadows)).toBe("drop-shadow(2px 3px 4px #000000)");
+  });
+
+  it("複数シャドウをスペース区切りで連結する", () => {
+    const shadows: TextDropShadow[] = [
+      { color: "#000000", offsetX: 1, offsetY: 1, blur: 0 },
+      { color: "rgba(0,0,0,0.5)", offsetX: 4, offsetY: 4, blur: 2 },
+    ];
+    const result = buildDropShadowFilter(shadows);
+    expect(result).toBe(
+      "drop-shadow(1px 1px 0px #000000) drop-shadow(4px 4px 2px rgba(0,0,0,0.5))",
+    );
+  });
+});
+
+describe("buildStrokeLayerStyle", () => {
+  it("正しいスタイルオブジェクトを返す", () => {
+    const stroke: TextStroke = { color: "#ff0000", width: 5 };
+    const style = buildStrokeLayerStyle(baseOverlay, stroke, 0);
+
+    expect(style.position).toBe("absolute");
+    expect(style.fontSize).toBe(48);
+    expect(style.fontFamily).toBe("Inter, sans-serif");
+    expect(style.fontWeight).toBe("bold");
+    expect(style.color).toBe("#ff0000");
+    expect(style.WebkitTextStroke).toBe("5px #ff0000");
+    expect(style.paintOrder).toBe("stroke fill");
+    expect(style.zIndex).toBe(0);
+    expect(style.pointerEvents).toBe("none");
+  });
+
+  it("zIndex が引数の値を反映する", () => {
+    const stroke: TextStroke = { color: "#000000", width: 3 };
+    const style = buildStrokeLayerStyle(baseOverlay, stroke, 5);
+    expect(style.zIndex).toBe(5);
+  });
+});

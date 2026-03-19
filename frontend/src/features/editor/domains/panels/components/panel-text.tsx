@@ -130,6 +130,55 @@ const DEFAULT_PRESETS: TextPreset[] = [
       animation: "fade-in",
     },
   },
+  {
+    id: "outlined",
+    label: "白文字 + 黒フチ",
+    overlay: {
+      text: "テロップ",
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      textAlign: "center",
+      position: { x: 50, y: 80 },
+      animation: "none",
+      strokes: [{ color: "#000000", width: 4 }],
+    },
+  },
+  {
+    id: "outlined-shadow",
+    label: "赤文字 + 白フチ + 黒シャドウ",
+    overlay: {
+      text: "テロップ",
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ff3333",
+      textAlign: "center",
+      position: { x: 50, y: 80 },
+      animation: "none",
+      strokes: [{ color: "#ffffff", width: 4 }],
+      dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
+    },
+  },
+  {
+    id: "multi-stroke",
+    label: "多重フチ",
+    overlay: {
+      text: "テロップ",
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      textAlign: "center",
+      position: { x: 50, y: 80 },
+      animation: "none",
+      strokes: [
+        { color: "#000000", width: 8 },
+        { color: "#ff6600", width: 4 },
+      ],
+    },
+  },
 ];
 
 /** プレビュー用の固定文言 */

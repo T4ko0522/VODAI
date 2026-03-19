@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,5 +122,135 @@ describe("InspectorPanel - Freeze Frame", () => {
     expect(captureBtn).toBeTruthy();
     await user.click(captureBtn!);
     expect(onUpdateClip).toHaveBeenCalledWith("clip-1", { freezeAt: 3 });
+  });
+});
+
+const defaultTextOverlay: TextOverlayStyle = {
+  text: "テスト",
+  fontSize: 48,
+  fontFamily: "Inter, sans-serif",
+  fontWeight: "bold",
+  color: "#ffffff",
+  backgroundColor: "#000000",
+  backgroundOpacity: 0,
+  textAlign: "center",
+  position: { x: 50, y: 50 },
+  animation: "none",
+};
+
+function renderTextInspector(
+  textOverlay: TextOverlayStyle = defaultTextOverlay,
+  onUpdateClip?: ReturnType<typeof vi.fn>,
+) {
+  const clip = makeClip({
+    mediaId: "",
+    textOverlay,
+  });
+  const updateFn = onUpdateClip ?? vi.fn();
+  return {
+    clip,
+    onUpdateClip: updateFn,
+    ...render(
+      <InspectorPanel
+        onClose={vi.fn()}
+        selectedClipId="clip-1"
+        clips={[clip]}
+        mediaMap={{}}
+        tracks={[track]}
+        onUpdateClip={updateFn}
+      />,
+    ),
+  };
+}
+
+describe("InspectorPanel - Strokes", () => {
+  it("shows Strokes section for text clips", () => {
+    const { container } = renderTextInspector();
+    expect(container.textContent).toContain("Strokes");
+  });
+
+  it("adds a stroke when add button is clicked", async () => {
+    const user = userEvent.setup();
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+
+    const buttons = container.querySelectorAll("button");
+    const addBtn = Array.from(buttons).find(
+      btn => btn.textContent?.includes("フチを追加"),
+    );
+    expect(addBtn).toBeTruthy();
+    await user.click(addBtn!);
+
+    expect(onUpdateClip).toHaveBeenCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({
+        strokes: [{ color: "#000000", width: 3 }],
+      }),
+    });
+  });
+
+  it("removes a stroke when delete button is clicked", async () => {
+    const user = userEvent.setup();
+    const onUpdateClip = vi.fn();
+    const overlayWithStrokes: TextOverlayStyle = {
+      ...defaultTextOverlay,
+      strokes: [{ color: "#ff0000", width: 5 }],
+    };
+    const { container } = renderTextInspector(overlayWithStrokes, onUpdateClip);
+
+    const deleteBtn = container.querySelector("[aria-label='フチ 1 を削除']") as HTMLButtonElement;
+    expect(deleteBtn).toBeTruthy();
+    await user.click(deleteBtn);
+
+    expect(onUpdateClip).toHaveBeenCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({
+        strokes: [],
+      }),
+    });
+  });
+});
+
+describe("InspectorPanel - Drop Shadows", () => {
+  it("shows Drop Shadows section for text clips", () => {
+    const { container } = renderTextInspector();
+    expect(container.textContent).toContain("Drop Shadows");
+  });
+
+  it("adds a shadow when add button is clicked", async () => {
+    const user = userEvent.setup();
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+
+    const buttons = container.querySelectorAll("button");
+    const addBtn = Array.from(buttons).find(
+      btn => btn.textContent?.includes("シャドウを追加"),
+    );
+    expect(addBtn).toBeTruthy();
+    await user.click(addBtn!);
+
+    expect(onUpdateClip).toHaveBeenCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({
+        dropShadows: [{ color: "#000000", offsetX: 2, offsetY: 2, blur: 2 }],
+      }),
+    });
+  });
+
+  it("removes a shadow when delete button is clicked", async () => {
+    const user = userEvent.setup();
+    const onUpdateClip = vi.fn();
+    const overlayWithShadows: TextOverlayStyle = {
+      ...defaultTextOverlay,
+      dropShadows: [{ color: "#000000", offsetX: 2, offsetY: 2, blur: 4 }],
+    };
+    const { container } = renderTextInspector(overlayWithShadows, onUpdateClip);
+
+    const deleteBtn = container.querySelector("[aria-label='シャドウ 1 を削除']") as HTMLButtonElement;
+    expect(deleteBtn).toBeTruthy();
+    await user.click(deleteBtn);
+
+    expect(onUpdateClip).toHaveBeenCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({
+        dropShadows: [],
+      }),
+    });
   });
 });

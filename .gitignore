@@ -6,6 +6,7 @@ Thumbs.db
 *.log
 .cursorrules
 .claude/settings.local.json
+.claude/worktrees/
 
 # envoronment variables
 .env

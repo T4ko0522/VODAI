@@ -3,9 +3,9 @@
 ## リポジトリ責務
 - `frontend/`: Next.js（UI + `/api/v1`）
 - `backend/`: Go（ジョブ制御）
-- `worker/`: Python（AI パイプライン）
+- `worker/`: Python（Voxtral ASR / 感情検出 / シーン検出 / LLM 対話）
 - `supabase/`: DB マイグレーション
-- `docs/`: 設計書
+- `docs/`: 設計書・実装順序
 
 ## Frontend / API パターン
 - API は `frontend/src/app/api/v1/**/route.ts`。
@@ -18,13 +18,13 @@
 
 ## Frontend / Editor パターン
 - 編集機能は `frontend/src/features/editor/` に集約。
-- 責務分割: `components` / `hooks` / `stores` / `utils` / `remotion`。
-- 状態管理拡張の起点:
-  - `stores/workspace-store.ts`
-  - `hooks/use-timeline-state.ts`
-- Remotion 連携変更の起点:
-  - `remotion/`
-  - `utils/remotion-timeline-parser.ts`
+- ドメイン駆動: `domains/layout`, `domains/timeline`, `domains/preview`, `domains/workspace`, `domains/panels`, `domains/project`
+- 状態管理の起点:
+  - `domains/workspace/state/workspace-store.ts`
+  - `domains/timeline/hooks/use-timeline-state.ts`
+- Remotion 連携の起点:
+  - `domains/preview/compositions/`
+  - `domains/preview/utils/remotion-timeline-parser.ts`
 
 ## Worker パターン
 - CLI: `worker/src/cli.py`
@@ -32,7 +32,6 @@
 - フェーズ順序は固定:
   - `extract -> transcript -> shots -> silence -> events -> pattern`
 - 出力先: `runs/<run_id>/`
-  - `meta.json`, `transcript.json`, `shots.json`, `silence.json`, `events.json`, `pattern.json`
 - 失敗時は `logs/error.log` に原因推定とトレースを記録。
 
 ## データ/ジョブ管理パターン
@@ -48,6 +47,8 @@
 - 最小差分で変更し、既存命名/配置を維持。
 - 新規 API は `route.ts` と `schema.ts` をセットで追加。
 - 仕様変更時は `docs/` を先に確認し、実装と整合を取る。
+- 仕様変更・実装変更を行った場合は、対応する `docs/` を同一タスク内で更新する。
 - ジョブ状態遷移、パイプライン順序、出力フォーマットの破壊的変更は避ける。
-- タスク完了時は `docs/go-implementation-order.md` の完了マークを更新。
-- 未記載作業をした場合は `docs/go-implementation-order.md` に追記する。
+- タスク完了時は `docs/implementation/go-lang-backend-implementation-order.md` の完了マークを更新。
+- 未記載作業をした場合は同ファイルに追記する。
+- 一連の実装がひと段落したら `cd frontend && pnpm lint` を実行する。

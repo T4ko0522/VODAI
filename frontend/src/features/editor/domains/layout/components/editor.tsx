@@ -11,7 +11,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
 import { uploadToArtifactStorage } from "../../../services/artifact-storage";
 import { ErrorBoundary } from "../../../shared/components/error-boundary";
@@ -704,75 +703,55 @@ export const Editor: React.FC = () => {
                       >
                         <div className="absolute inset-x-0 top-0 h-px group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
                       </div>
-                      <Tabs
-                        value={bottomPanelTab}
-                        onValueChange={v => setBottomPanelTab(v as "timeline" | "errors")}
-                        className="flex min-h-0 flex-1 flex-col pt-1.5"
+                      <Timeline
+                        tracks={tracks}
+                        clips={timelineClips}
+                        mediaMap={mediaMap}
+                        currentTime={currentTime}
+                        duration={effectiveDuration}
+                        zoomLevel={zoomLevel}
+                        selectedClipIds={selectedClipIds}
+                        tool={tool}
+                        isPlaying={isPlaying}
+                        isLooping={isLooping}
+                        onPlayPause={() => setIsPlaying(p => !p)}
+                        onToggleLoop={() => setIsLooping(l => !l)}
+                        onSeek={handleSeek}
+                        onZoomChange={handleZoomChange}
+                        onToolChange={setTool}
+                        onSelectClips={handleSelectClips}
+                        onClipUpdate={handleClipUpdate}
+                        onTrackUpdate={handleTrackUpdate}
+                        onSplitClip={handleSplitClip}
+                        onDeleteClip={handleDeleteClip}
+                        onDuplicateClip={handleDuplicateClip}
+                        onDragStart={() => {}}
+                        historyCount={history.length}
+                        futureCount={future.length}
+                        onUndo={undo}
+                        onRedo={redo}
+                        onShowShortcuts={() => setIsShortcutsOpen(true)}
+                        markers={markers}
+                        onAddMarker={() => setShowAddMarkerDialog(true)}
+                        onMarkerClick={handleMarkerClick}
+                        onMarkerDelete={handleMarkerDelete}
+                        onMarkerUpdate={handleMarkerUpdate}
+                        onZoomToFit={handleZoomToFit}
+                        onOverwriteClips={handleOverwriteClips}
+                        onDropFiles={handleDropFilesToTimeline}
+                        onDropMedia={handleDropMediaToTimeline}
+                        onDropTextPreset={(overlay, trackId, time) => {
+                          timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
+                        }}
+                        onOpenInspector={() => handleViewChange("inspector")}
+                        activeTab={bottomPanelTab}
+                        onTabChange={v => setBottomPanelTab(v)}
+                        hasErrors={!!buildError?.trim()}
                       >
-                        <TabsList variant="line" className="mx-3 h-0 w-fit shrink-0 gap-0 bg-transparent p-0">
-                          <TabsTrigger value="timeline" className="h-5 px-2.5 text-xs">
-                            タイムライン
-                          </TabsTrigger>
-                          <TabsTrigger value="errors" className="relative h-5 px-2.5 text-xs">
-                            問題
-                            {buildError?.trim() && (
-                              <span
-                                className="ml-1.5 flex size-4 items-center justify-center rounded-full bg-red-500/80 text-[10px] font-bold text-white"
-                                aria-hidden
-                              >
-                                1
-                              </span>
-                            )}
-                          </TabsTrigger>
-                        </TabsList>
-                        <TabsContent value="timeline" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden data-[state=inactive]:hidden">
-                          <Timeline
-                            tracks={tracks}
-                            clips={timelineClips}
-                            mediaMap={mediaMap}
-                            currentTime={currentTime}
-                            duration={effectiveDuration}
-                            zoomLevel={zoomLevel}
-                            selectedClipIds={selectedClipIds}
-                            tool={tool}
-                            isPlaying={isPlaying}
-                            isLooping={isLooping}
-                            onPlayPause={() => setIsPlaying(p => !p)}
-                            onToggleLoop={() => setIsLooping(l => !l)}
-                            onSeek={handleSeek}
-                            onZoomChange={handleZoomChange}
-                            onToolChange={setTool}
-                            onSelectClips={handleSelectClips}
-                            onClipUpdate={handleClipUpdate}
-                            onTrackUpdate={handleTrackUpdate}
-                            onSplitClip={handleSplitClip}
-                            onDeleteClip={handleDeleteClip}
-                            onDuplicateClip={handleDuplicateClip}
-                            onDragStart={() => {}}
-                            historyCount={history.length}
-                            futureCount={future.length}
-                            onUndo={undo}
-                            onRedo={redo}
-                            onShowShortcuts={() => setIsShortcutsOpen(true)}
-                            markers={markers}
-                            onAddMarker={() => setShowAddMarkerDialog(true)}
-                            onMarkerClick={handleMarkerClick}
-                            onMarkerDelete={handleMarkerDelete}
-                            onMarkerUpdate={handleMarkerUpdate}
-                            onZoomToFit={handleZoomToFit}
-                            onOverwriteClips={handleOverwriteClips}
-                            onDropFiles={handleDropFilesToTimeline}
-                            onDropMedia={handleDropMediaToTimeline}
-                            onDropTextPreset={(overlay, trackId, time) => {
-                              timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
-                            }}
-                            onOpenInspector={() => handleViewChange("inspector")}
-                          />
-                        </TabsContent>
-                        <TabsContent value="errors" className="mt-0 flex min-h-0 min-w-0 flex-1 overflow-hidden data-[state=inactive]:hidden">
+                        {bottomPanelTab === "errors" && (
                           <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />
-                        </TabsContent>
-                      </Tabs>
+                        )}
+                      </Timeline>
                     </div>
                   </PanelErrorBoundary>
                 )}

@@ -28,7 +28,7 @@ type TimelineClipItemProps = {
   isSelected: boolean
   tool: "select" | "razor"
   onMouseDown: (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => void
-  onContextMenu: (e: React.MouseEvent) => void
+  onContextMenu?: (e: React.MouseEvent) => void
   onKeyDown?: (e: React.KeyboardEvent) => void
   tabIndex?: number
 };

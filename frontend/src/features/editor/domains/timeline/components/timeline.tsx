@@ -9,7 +9,6 @@ import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
 import { ClipPropertyPopover } from "./clip-property-popover";
 import { TimelineClipItem } from "./timeline-clip";
-import { TimelineContextMenu } from "./timeline-context-menu";
 import { TimelineMarkers } from "./timeline-markers";
 import { TimelineToolbar } from "./timeline-toolbar";
 import { TimelineTrackHeaders } from "./timeline-track-headers";
@@ -35,9 +34,7 @@ type TimelineProps = {
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
   onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
   onSplitClip: (clipId: string, splitTime: number) => void
-  onDetachAudio: (clipId: string) => void
   onDeleteClip: (clipIds: string[]) => void
-  onRippleDeleteClip: (clipIds: string[]) => void
   onDuplicateClip: (clipIds: string[]) => void
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
@@ -52,7 +49,6 @@ type TimelineProps = {
   onCancelRender?: () => void
   isPreviewPlayback?: boolean
   onTogglePreviewPlayback?: () => void
-  onExportAudio?: (clipIds: string[]) => void
   frameRate?: number
   historyCount?: number
   futureCount?: number
@@ -93,9 +89,7 @@ export const Timeline = memo(({
   onClipUpdate,
   onTrackUpdate,
   onSplitClip,
-  onDetachAudio,
   onDeleteClip,
-  onRippleDeleteClip,
   onDuplicateClip,
   onToolChange,
   onDragStart,
@@ -110,7 +104,6 @@ export const Timeline = memo(({
   onCancelRender,
   isPreviewPlayback = false,
   onTogglePreviewPlayback,
-  onExportAudio,
   frameRate = 30,
   historyCount = 0,
   futureCount = 0,
@@ -134,8 +127,7 @@ export const Timeline = memo(({
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{ x: number, y: number, clipId: string } | null>(null);
-  const [isPopoverDismissed, setIsPopoverDismissed] = useState(false);
+  const [popoverClipId, setPopoverClipId] = useState<string | null>(null);
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
@@ -303,50 +295,10 @@ export const Timeline = memo(({
     }
   }, [isSelecting, handleSelectionMove, handleSelectionEnd]);
 
-  useEffect(() => {
-    if (contextMenu) {
-      const handleClickOutside = (_e: MouseEvent) => { // FIXME: unused
-        setContextMenu(null);
-      };
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          setContextMenu(null);
-        }
-      };
-
-      // Use setTimeout to avoid the menu closing immediately from the same click
-      const timer = setTimeout(() => {
-        window.addEventListener("click", handleClickOutside);
-        window.addEventListener("contextmenu", handleClickOutside);
-      }, 0);
-      window.addEventListener("keydown", handleKeyDown);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener("click", handleClickOutside);
-        window.removeEventListener("contextmenu", handleClickOutside);
-        window.removeEventListener("keydown", handleKeyDown);
-      };
-    }
-  }, [contextMenu]);
-
-  // 選択変更時に popover dismiss 状態をリセット
-  const prevSelectedRef = useRef<string[]>([]);
-  if (prevSelectedRef.current.join(",") !== selectedClipIds.join(",")) {
-    prevSelectedRef.current = selectedClipIds;
-    if (isPopoverDismissed) {
-      setIsPopoverDismissed(false);
-    }
-  }
-
   const handleClosePopover = useCallback(() => {
-    setIsPopoverDismissed(true);
+    setPopoverClipId(null);
   }, []);
 
-  // ポップオーバー表示の派生値: 単一選択 + ドラッグなし + 手動閉じなし
-  const popoverClipId = selectedClipIds.length === 1 && dragState.mode === "none" && !isPopoverDismissed
-    ? selectedClipIds[0]
-    : null;
   const popoverClip = popoverClipId ? clips.find(c => c.id === popoverClipId) : null;
   const popoverMedia = popoverClip ? mediaMap[popoverClip.mediaId] : undefined;
 
@@ -621,7 +573,7 @@ export const Timeline = memo(({
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          setContextMenu({ x: e.clientX, y: e.clientY, clipId: clip.id });
+                          setPopoverClipId(clip.id);
                           if (!selectedClipIds.includes(clip.id)) {
                             onSelectClips([clip.id]);
                           }
@@ -640,29 +592,8 @@ export const Timeline = memo(({
           </div>
         </div>
 
-        {/* Context Menu */}
-        {contextMenu && (
-          <TimelineContextMenu
-            x={contextMenu.x}
-            y={contextMenu.y}
-            clipId={contextMenu.clipId}
-            clips={clips}
-            tracks={tracks}
-            mediaMap={mediaMap}
-            currentTime={currentTime}
-            selectedClipIds={selectedClipIds}
-            onSplitClip={onSplitClip}
-            onDuplicateClip={onDuplicateClip}
-            onDetachAudio={onDetachAudio}
-            onRippleDeleteClip={onRippleDeleteClip}
-            onDeleteClip={onDeleteClip}
-            onExportAudio={onExportAudio}
-            onClose={() => setContextMenu(null)}
-          />
-        )}
-
         {/* Clip Property Popover */}
-        {popoverClip && !contextMenu && (
+        {popoverClip && (
           <ClipPropertyPopover
             clip={popoverClip}
             media={popoverMedia}

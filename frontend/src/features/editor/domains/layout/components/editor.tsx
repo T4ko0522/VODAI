@@ -122,9 +122,7 @@ export const Editor: React.FC = () => {
     isMediaUsedInTimeline,
     handleRemoveMedia,
     handleSplitClip,
-    handleDetachAudio,
     handleDeleteClip,
-    handleRippleDeleteClip,
     handleDuplicateClip,
     handleOverwriteClips,
   } = timeline;
@@ -749,10 +747,8 @@ export const Editor: React.FC = () => {
                             onTrackUpdate={handleTrackUpdate}
                             onSplitClip={handleSplitClip}
                             onDeleteClip={handleDeleteClip}
-                            onRippleDeleteClip={handleRippleDeleteClip}
                             onDuplicateClip={handleDuplicateClip}
                             onDragStart={() => {}}
-                            onDetachAudio={handleDetachAudio}
                             historyCount={history.length}
                             futureCount={future.length}
                             onUndo={undo}

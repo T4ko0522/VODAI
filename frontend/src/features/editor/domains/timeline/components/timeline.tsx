@@ -66,6 +66,10 @@ type TimelineProps = {
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
   onDropTextPreset?: (overlay: Record<string, unknown>, trackId: string, time: number) => void
   onOpenInspector?: () => void
+  activeTab: "timeline" | "errors"
+  onTabChange: (tab: "timeline" | "errors") => void
+  hasErrors: boolean
+  children?: React.ReactNode
 };
 
 export const Timeline = memo(({
@@ -109,9 +113,9 @@ export const Timeline = memo(({
   futureCount = 0,
   onUndo,
   onRedo,
-  onShowShortcuts,
+  onShowShortcuts: _onShowShortcuts,
   markers = [],
-  onAddMarker,
+  onAddMarker: _onAddMarker,
   onMarkerClick,
   onMarkerDelete,
   onMarkerUpdate,
@@ -121,6 +125,10 @@ export const Timeline = memo(({
   onDropMedia,
   onDropTextPreset,
   onOpenInspector,
+  activeTab,
+  onTabChange,
+  hasErrors,
+  children,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const headerContainerRef = useRef<HTMLDivElement>(null);
@@ -191,13 +199,13 @@ export const Timeline = memo(({
   }, [clips, zoomLevel]);
 
   const {
-    snapConfig,
-    showSnapMenu,
-    setShowSnapMenu,
+    snapConfig: _snapConfig,
+    showSnapMenu: _showSnapMenu,
+    setShowSnapMenu: _setShowSnapMenu,
     getSnapTime,
-    toggleSnapEnabled,
-    toggleSnapOption,
-    setGridInterval,
+    toggleSnapEnabled: _toggleSnapEnabled,
+    toggleSnapOption: _toggleSnapOption,
+    setGridInterval: _setGridInterval,
   } = useTimelineSnap({
     clips,
     currentTime,
@@ -211,7 +219,7 @@ export const Timeline = memo(({
     selectedClipIds,
     zoomLevel,
     tool,
-    snapEnabled: snapConfig.enabled,
+    snapEnabled: _snapConfig.enabled,
     getSnapTime,
     onClipUpdate,
     onSelectClips,
@@ -304,23 +312,23 @@ export const Timeline = memo(({
 
   return (
     <div
-      className={`${className || ""} relative z-10 flex shrink-0 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
-      style={style || { height: 320 }}
+      className={`${className || ""} relative z-10 flex flex-1 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
+      style={style}
       role="region"
       aria-label="Video timeline"
       aria-description="Multi-track timeline for video, audio, and text editing"
     >
       {/* Toolbar */}
       <TimelineToolbar
+        activeTab={activeTab}
+        onTabChange={onTabChange}
+        hasErrors={hasErrors}
         currentTime={currentTime}
         duration={duration}
         isPlaying={isPlaying}
         isLooping={isLooping}
-        tool={tool}
         zoomLevel={zoomLevel}
         selectedClipCount={selectedClipIds.length}
-        snapConfig={snapConfig}
-        showSnapMenu={showSnapMenu}
         isRendering={isRendering}
         renderProgress={renderProgress}
         renderedPreviewUrl={renderedPreviewUrl}
@@ -331,37 +339,27 @@ export const Timeline = memo(({
         futureCount={futureCount}
         onUndo={onUndo}
         onRedo={onRedo}
-        onShowShortcuts={onShowShortcuts}
         onPlayPause={onPlayPause}
         onSeek={onSeek}
         onToggleLoop={onToggleLoop}
-        onToolChange={onToolChange}
-        onSplitAtPlayhead={() => {
-          if (selectedClipIds.length > 0) {
-            selectedClipIds.forEach((id) => {
-              const clip = clips.find(c => c.id === id);
-              if (clip && currentTime > clip.start && currentTime < clip.start + clip.duration) {
-                onSplitClip(id, currentTime);
-              }
-            });
-          }
-        }}
         onZoomChange={onZoomChange}
-        onToggleSnap={toggleSnapEnabled}
-        onToggleSnapOption={toggleSnapOption}
-        onSetGridInterval={setGridInterval}
-        onSetShowSnapMenu={setShowSnapMenu}
         onRenderPreview={onRenderPreview}
         onCancelRender={onCancelRender}
         onTogglePreviewPlayback={onTogglePreviewPlayback}
-        onAddMarker={onAddMarker}
         onZoomToFit={onZoomToFit}
       />
+
+      {activeTab === "errors" && children
+        ? (
+            <div className="flex min-h-0 flex-1 overflow-hidden">{children}</div>
+          )
+        : null}
 
       <div
         ref={timelineWrapperRef}
         className={`relative flex flex-1 overflow-hidden ${tool === "razor" ? "cursor-crosshair" : ""}`}
         id="timeline-wrapper"
+        style={{ display: activeTab === "timeline" ? undefined : "none" }}
       >
         {/* Track Headers */}
         <div

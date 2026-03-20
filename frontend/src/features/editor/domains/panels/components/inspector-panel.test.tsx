@@ -38,12 +38,12 @@ function renderInspector(
   clipOverrides: Partial<TimelineClip> = {},
   props: {
     media?: MediaItem
-    onUpdateClip?: ReturnType<typeof vi.fn>
+    onUpdateClip?: (id: string, changes: Partial<TimelineClip>) => void
     currentTime?: number
   } = {},
 ) {
   const clip = makeClip(clipOverrides);
-  const onUpdateClip = props.onUpdateClip ?? vi.fn();
+  const onUpdateClip = props.onUpdateClip ?? vi.fn<(id: string, changes: Partial<TimelineClip>) => void>();
   return {
     clip,
     onUpdateClip,
@@ -140,13 +140,13 @@ const defaultTextOverlay: TextOverlayStyle = {
 
 function renderTextInspector(
   textOverlay: TextOverlayStyle = defaultTextOverlay,
-  onUpdateClip?: ReturnType<typeof vi.fn>,
+  onUpdateClip?: (id: string, changes: Partial<TimelineClip>) => void,
 ) {
   const clip = makeClip({
     mediaId: "",
     textOverlay,
   });
-  const updateFn = onUpdateClip ?? vi.fn();
+  const updateFn = onUpdateClip ?? vi.fn<(id: string, changes: Partial<TimelineClip>) => void>();
   return {
     clip,
     onUpdateClip: updateFn,

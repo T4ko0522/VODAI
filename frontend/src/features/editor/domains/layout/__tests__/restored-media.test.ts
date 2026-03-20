@@ -3,8 +3,9 @@ import { getMediaRestoreIdentity, restoreWorkspaceAssets } from "../utils/restor
 
 describe("restoreWorkspaceAssets", () => {
   it("video の metadata を読んで duration と resolution を復元する", async () => {
-    const createMediaElement = vi.fn(() => {
+    const createMediaElement = vi.fn((_tag: "video" | "audio") => {
       const element = {
+        src: "",
         duration: 12.5,
         videoWidth: 1920,
         videoHeight: 1080,

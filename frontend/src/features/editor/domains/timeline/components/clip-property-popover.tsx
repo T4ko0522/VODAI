@@ -60,7 +60,7 @@ function computePosition(
 export const ClipPropertyPopover = memo(({
   clip,
   media,
-  clipId,
+  clipId: _clipId,
   anchorPoint,
   scrollContainerRef,
   wrapperRef,

@@ -1,10 +1,12 @@
 "use client";
 
 import type * as React from "react";
+import type { TextPreset } from "./panel-presets";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon } from "../../../shared/components/icons";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
+
 import { GOOGLE_FONTS_URL } from "../constants/google-fonts";
 
 export type { TextPreset } from "./panel-presets";

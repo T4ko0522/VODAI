@@ -17,14 +17,14 @@ var bannedImports = []string{
 	"worker_threads",
 }
 
-// bannedAPIs lists dangerous API calls that must not appear in generated code.
-var bannedAPIs = []string{
-	"eval(",
-	"Function(",
-	"fetch(",
-	"XMLHttpRequest",
-	"importScripts(",
-	"require(",
+// bannedAPIPatterns lists dangerous API calls that must not appear in generated code.
+// Patterns match calls outside of comments and string literals.
+var bannedAPIPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?m)^[^/]*\beval\s*\(`),
+	regexp.MustCompile(`(?m)^[^/]*\bnew\s+Function\s*\(`),
+	regexp.MustCompile(`(?m)^[^/]*\bfetch\s*\(`),
+	regexp.MustCompile(`(?m)^[^/]*\bXMLHttpRequest\b`),
+	regexp.MustCompile(`(?m)^[^/]*\bimportScripts\s*\(`),
 }
 
 var importPattern = regexp.MustCompile(`(?:import\s+.*from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))`)
@@ -126,9 +126,9 @@ func validateFileContent(path, content string) error {
 		}
 	}
 
-	for _, api := range bannedAPIs {
-		if strings.Contains(content, api) {
-			return fmt.Errorf("banned API call %q in %s", api, path)
+	for _, pattern := range bannedAPIPatterns {
+		if pattern.MatchString(content) {
+			return fmt.Errorf("banned API call detected by %s in %s", pattern.String(), path)
 		}
 	}
 

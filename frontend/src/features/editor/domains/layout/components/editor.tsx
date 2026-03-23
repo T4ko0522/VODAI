@@ -170,6 +170,7 @@ export const Editor: React.FC = () => {
     favoriteMediaIds,
     toggleFavoriteMedia,
     chatMessages,
+    isChatLoading,
     markers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,
@@ -786,6 +787,7 @@ export const Editor: React.FC = () => {
                   <EditorChat
                     messages={chatMessages}
                     onSendMessage={handleSendChatMessage}
+                    isLoading={isChatLoading}
                   />
                 </div>
               </PanelErrorBoundary>

@@ -155,7 +155,7 @@ const defaultTextOverlay: TextOverlayStyle = {
   fontWeight: "bold",
   color: "#ffffff",
   backgroundColor: "#000000",
-  backgroundOpacity: 50,
+  backgroundOpacity: 0,
   textAlign: "center",
   position: { x: 50, y: 50 },
   animation: "fade-in",

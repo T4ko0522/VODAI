@@ -10,7 +10,7 @@ export type TextPreset = {
   overlay: Partial<TextOverlayStyle>
 };
 
-type PanelTextPresetsProps = {
+type PanelPresetsProps = {
   presets?: TextPreset[]
   onAddToTimeline: (preset: TextPreset) => void
 };
@@ -127,10 +127,10 @@ const DEFAULT_PRESETS: TextPreset[] = [
   },
 ];
 
-export const PanelTextPresets = memo(({
+export const PanelPresets = memo(({
   presets = DEFAULT_PRESETS,
   onAddToTimeline,
-}: PanelTextPresetsProps) => {
+}: PanelPresetsProps) => {
   const list = presets.length > 0 ? presets : DEFAULT_PRESETS;
 
   const handleAddPreset = useCallback(
@@ -180,4 +180,4 @@ export const PanelTextPresets = memo(({
     </div>
   );
 });
-PanelTextPresets.displayName = "PanelTextPresets";
+PanelPresets.displayName = "PanelPresets";

@@ -24,6 +24,7 @@ import { PanelErrors } from "../../panels/components/panel-errors";
 import { PanelFavorites } from "../../panels/components/panel-favorites";
 import { PanelMedia } from "../../panels/components/panel-media";
 import { PanelText } from "../../panels/components/panel-text";
+import { PanelPresets } from "../../panels/components/panel-presets";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
@@ -507,6 +508,16 @@ export const Editor: React.FC = () => {
                             selectedId={selectedTextPresetId}
                             initialCustomFonts={restoredFonts}
                             onSelect={p => setSelectedTextPresetId(p.id)}
+                            onAddToTimeline={(preset) => {
+                              const trackId = timeline.tracks[0]?.id ?? "v1";
+                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
+                            }}
+                          />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "presets" && (
+                        <PanelErrorBoundary fallbackTitle="Text Presets Error" componentName="PanelPresets" projectId={logProjectId}>
+                          <PanelPresets
                             onAddToTimeline={(preset) => {
                               const trackId = timeline.tracks[0]?.id ?? "v1";
                               timeline.handleAddTextClip(trackId, currentTime, preset.overlay);

@@ -2,7 +2,6 @@
 
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
-import Image from "next/image";
 import { memo } from "react";
 import { LockIcon } from "../../../shared/components/icons";
 
@@ -216,7 +215,8 @@ export const TimelineClipItem = memo(
               : media.type === "image"
                 ? (
                     <div className="pointer-events-none absolute inset-0 opacity-25">
-                      <Image src={media.url || "/placeholder.svg"} fill className="object-cover" alt="" sizes="(max-width: 60px) 60px" />
+                      {/* eslint-disable-next-line next/no-img-element -- small decorative thumbnail, no optimization needed */}
+                      <img src={media.url || "/placeholder.svg"} className="absolute inset-0 size-full object-cover" alt="" />
                     </div>
                   )
                 : null)}

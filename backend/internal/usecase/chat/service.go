@@ -54,7 +54,9 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 	if err != nil {
 		// Retry once with a correction prompt
 		s.log.Warn("chat response validation failed, retrying", "error", err)
-		retryMessages := append(chatMessages,
+		retryMessages := make([]llm.Message, len(chatMessages), len(chatMessages)+2)
+		copy(retryMessages, chatMessages)
+		retryMessages = append(retryMessages,
 			llm.Message{Role: "assistant", Content: raw},
 			llm.Message{Role: "user", Content: "出力が不正です。有効なJSONのみを出力してください。前後に説明文を含めないでください。"},
 		)
@@ -90,7 +92,9 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 	if err != nil {
 		// Retry once
 		s.log.Warn("code response validation failed, retrying", "error", err)
-		retryMessages := append(codeMessages,
+		retryMessages := make([]llm.Message, len(codeMessages), len(codeMessages)+2)
+		copy(retryMessages, codeMessages)
+		retryMessages = append(retryMessages,
 			llm.Message{Role: "assistant", Content: codeRaw},
 			llm.Message{Role: "user", Content: "出力が不正です。有効なJSONのみを出力してください。禁止APIを使わないでください。"},
 		)

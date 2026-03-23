@@ -1,0 +1,109 @@
+package llm
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// bannedImports lists patterns that must not appear in generated Remotion code.
+var bannedImports = []string{
+	"fs",
+	"child_process",
+	"net",
+	"dgram",
+	"cluster",
+	"worker_threads",
+}
+
+// bannedAPIs lists dangerous API calls that must not appear in generated code.
+var bannedAPIs = []string{
+	"eval(",
+	"Function(",
+	"fetch(",
+	"XMLHttpRequest",
+	"importScripts(",
+	"require(",
+}
+
+var importPattern = regexp.MustCompile(`(?:import\s+.*from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))`)
+
+// ValidateCodeResponse checks that a raw JSON string is a valid CodeResponse
+// and that generated code does not contain banned imports or APIs.
+func ValidateCodeResponse(raw string) (*CodeResponse, error) {
+	var resp CodeResponse
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+		return nil, fmt.Errorf("parse code response: %w", err)
+	}
+
+	if len(resp.Files) == 0 {
+		return nil, fmt.Errorf("code response contains no files")
+	}
+
+	for i, f := range resp.Files {
+		if f.Path == "" {
+			return nil, fmt.Errorf("file[%d]: path is empty", i)
+		}
+		if f.Action != "create" && f.Action != "update" && f.Action != "delete" {
+			return nil, fmt.Errorf("file[%d]: invalid action %q", i, f.Action)
+		}
+		if f.Action == "delete" {
+			continue
+		}
+		if err := validateFileContent(f.Path, f.Content); err != nil {
+			return nil, fmt.Errorf("file[%d] %q: %w", i, f.Path, err)
+		}
+	}
+
+	return &resp, nil
+}
+
+// ValidateChatResponse checks that a raw JSON string is a valid ChatResponse.
+func ValidateChatResponse(raw string) (*ChatResponse, error) {
+	var resp ChatResponse
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+		return nil, fmt.Errorf("parse chat response: %w", err)
+	}
+
+	switch resp.ResponseType {
+	case ResponseTypeChatReply, ResponseTypeNeedsClarification:
+		if resp.Content == "" {
+			return nil, fmt.Errorf("content is empty for response_type %q", resp.ResponseType)
+		}
+	case ResponseTypeCodeRequest:
+		if resp.Requirements == nil {
+			return nil, fmt.Errorf("requirements is required for code_request")
+		}
+		if resp.Requirements.Summary == "" {
+			return nil, fmt.Errorf("requirements.summary is empty")
+		}
+	default:
+		return nil, fmt.Errorf("unknown response_type %q", resp.ResponseType)
+	}
+
+	return &resp, nil
+}
+
+func validateFileContent(path, content string) error {
+	matches := importPattern.FindAllStringSubmatch(content, -1)
+	for _, m := range matches {
+		mod := m[1]
+		if mod == "" {
+			mod = m[2]
+		}
+		for _, banned := range bannedImports {
+			if mod == banned || strings.HasPrefix(mod, banned+"/") {
+				return fmt.Errorf("banned import %q", mod)
+			}
+		}
+	}
+
+	for _, api := range bannedAPIs {
+		if strings.Contains(content, api) {
+			return fmt.Errorf("banned API call %q in %s", api, path)
+		}
+	}
+
+	return nil
+}

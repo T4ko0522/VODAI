@@ -560,16 +560,18 @@ function PreviewOverlayInner({
                 )
               : (
                   <div
-                    className={`cursor-move rounded-sm border-2 px-2 py-1 text-center transition-colors select-none ${
+                    className={`cursor-move rounded-sm transition-colors select-none ${
                       isSelected
-                        ? "border-blue-500 bg-blue-500/10"
-                        : "border-transparent hover:border-white/30"
+                        ? "bg-blue-500/10 ring-2 ring-blue-500"
+                        : "hover:ring-2 hover:ring-white/30"
                     }`}
                     style={{
                       fontSize: scaledFontSize(overlay.fontSize),
                       fontFamily: overlay.fontFamily,
                       fontWeight: overlay.fontWeight,
                       color: "transparent",
+                      textAlign: overlay.textAlign,
+                      padding: "0.25em 0.5em",
                       whiteSpace: "nowrap",
                     }}
                     onClick={(e) => {

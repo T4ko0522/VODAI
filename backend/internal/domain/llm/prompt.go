@@ -34,22 +34,24 @@ Rules:
 - Respond in Japanese for content fields`
 
 // codeSystemPrompt is the system prompt for the code generation LLM.
-const codeSystemPrompt = `あなたはRemotionコード生成の専門家です。
-要件に基づいてRemotion (React) のコードを生成・修正してください。
+const codeSystemPrompt = `You are a Remotion code editor. Modify ONLY the provided files.
+Output ONLY a JSON object. No markdown, no explanation, no code blocks.
 
-重要: 出力はJSONオブジェクトのみです。マークダウン、コードブロック、説明文は一切含めないでください。
+Output format:
+{"files":[{"path":"file path","content":"full file content","action":"update"}],"explanation":"description in Japanese"}
 
-出力形式:
-{"files":[{"path":"ファイルパス","content":"ファイル内容","action":"create|update|delete"}],"explanation":"変更内容の説明"}
+CRITICAL RULES:
+- Output valid JSON only (no backticks, no prefix/suffix)
+- ONLY import from: "remotion", "./timeline-data", existing relative paths shown in the workspace
+- DO NOT invent new files or modules that are not in the workspace
+- DO NOT add imports for files that do not exist (no ../style/*, no external packages)
+- Use inline styles only (no CSS modules, no external stylesheets)
+- Keep the existing code structure, just make the requested change
+- The "content" field must contain the COMPLETE file content (not a diff)
+- Forbidden: fs, child_process, net, eval, fetch, require
 
-ルール:
-- JSONオブジェクトだけを出力する（前後に何も付けない）
-- バッククォートで囲まない
-- Remotion の API を使用する（AbsoluteFill, Sequence, useCurrentFrame 等）
-- 禁止: fs, child_process, net, eval, fetch, require 等の危険なAPI
-- timeline-data.ts の TIMELINE_DATA_BEGIN/END マーカーを壊さない
-- 既存のコード構造・命名を尊重する
-- 日本語でexplanationを書く`
+Example:
+{"files":[{"path":"src/Composition.tsx","content":"import { AbsoluteFill } from 'remotion';\nexport const MainComposition = () => (\n  <AbsoluteFill style={{ backgroundColor: 'blue' }}>\n    <h1 style={{ color: 'white' }}>Hello</h1>\n  </AbsoluteFill>\n);","action":"update"}],"explanation":"背景色を青に変更"}`
 
 // BuildChatMessages constructs the message list for the conversation understanding LLM.
 func BuildChatMessages(workspace WorkspaceContext, userMessage string) []Message {
@@ -61,9 +63,17 @@ func BuildChatMessages(workspace WorkspaceContext, userMessage string) []Message
 	}
 }
 
+// coreFiles are always included in the code generation context.
+var coreFiles = map[string]bool{
+	"src/Composition.tsx":   true,
+	"src/timeline-data.ts":  true,
+	"src/Root.tsx":           true,
+}
+
 // BuildCodeMessages constructs the message list for the code generation LLM.
+// Only includes core files to keep the prompt small and fast.
 func BuildCodeMessages(workspace WorkspaceContext, requirements *Requirements) []Message {
-	contextBlock := buildWorkspaceBlock(workspace)
+	contextBlock := buildCodeWorkspaceBlock(workspace)
 
 	var rb strings.Builder
 	fmt.Fprintf(&rb, "## 要件\n\n概要: %s\n", requirements.Summary)
@@ -76,6 +86,23 @@ func BuildCodeMessages(workspace WorkspaceContext, requirements *Requirements) [
 		{Role: "system", Content: codeSystemPrompt},
 		{Role: "user", Content: fmt.Sprintf("## 現在のワークスペース\n\n%s\n\n%s", contextBlock, reqText)},
 	}
+}
+
+// buildCodeWorkspaceBlock builds a minimal context for code generation.
+func buildCodeWorkspaceBlock(ws WorkspaceContext) string {
+	var b strings.Builder
+
+	for _, f := range ws.Files {
+		if !coreFiles[f.Path] {
+			continue
+		}
+		fmt.Fprintf(&b, "### %s\n```%s\n%s\n```\n\n", f.Path, f.Language, f.Content)
+	}
+
+	if b.Len() == 0 {
+		return "(ワークスペースにファイルがありません)"
+	}
+	return b.String()
 }
 
 // buildWorkspaceBlock formats workspace files into a prompt-friendly text block.

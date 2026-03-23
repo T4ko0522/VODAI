@@ -46,6 +46,11 @@ export function PreviewIFrame({ collectedStyles, tailwindConfig, children }: Pre
       fontLink.href = GOOGLE_FONTS_URL;
       doc.head.appendChild(fontLink);
 
+      // Hide text overlays in Player — preview-overlay renders them instead
+      const hideTextStyle = doc.createElement("style");
+      hideTextStyle.textContent = "[data-vodai-text-overlay] { visibility: hidden !important; }";
+      doc.head.appendChild(hideTextStyle);
+
       // Defer state update to satisfy react-hooks-extra/no-direct-set-state-in-use-effect
       queueMicrotask(() => setMountNode(doc.body));
     };

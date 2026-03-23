@@ -59,7 +59,7 @@ func main() {
 		os.Exit(1)
 	}
 	chatSvc := chat.NewService(llmClient, log)
-	chatHandler := appapi.NewChatHandler(chatSvc)
+	chatHandler := appapi.NewChatHandler(chatSvc, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
 
 	server := &http.Server{

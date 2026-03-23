@@ -2,7 +2,7 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -13,11 +13,12 @@ import (
 // ChatHandler handles chat API requests using the LLM pipeline.
 type ChatHandler struct {
 	svc *chat.Service
+	log *slog.Logger
 }
 
 // NewChatHandler creates a new chat handler.
-func NewChatHandler(svc *chat.Service) *ChatHandler {
-	return &ChatHandler{svc: svc}
+func NewChatHandler(svc *chat.Service, log *slog.Logger) *ChatHandler {
+	return &ChatHandler{svc: svc, log: log}
 }
 
 // Register registers the chat endpoint on the mux.
@@ -51,8 +52,13 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 
 	result, err := h.svc.Run(r.Context(), req)
 	if err != nil {
+		h.log.Error("chat pipeline failed",
+			"error", err,
+			"user_id", req.UserID,
+			"project_id", req.ProjectID,
+		)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": fmt.Sprintf("chat pipeline failed: %v", err),
+			"error": "chat pipeline failed",
 		})
 		return
 	}

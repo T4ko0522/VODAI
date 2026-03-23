@@ -49,6 +49,8 @@ export type BuildCacheStats = {
   transpileCacheMisses: number
   cssCacheHits: number
   cssCacheMisses: number
+  executionCacheHits: number
+  executionCacheMisses: number
 };
 
 // ---------------------------------------------------------------------------
@@ -197,11 +199,22 @@ type CachedCssModule = {
 
 const transpiledModuleCache = new Map<string, CachedTranspiledModule>();
 const cssModuleCache = new Map<string, CachedCssModule>();
+
+type CachedExecutionModule = {
+  hash: string
+  exports: Record<string, unknown>
+  dependencies: string[]
+};
+
+const executionCache = new Map<string, CachedExecutionModule>();
+
 let lastBuildCacheStats: BuildCacheStats = {
   transpileCacheHits: 0,
   transpileCacheMisses: 0,
   cssCacheHits: 0,
   cssCacheMisses: 0,
+  executionCacheHits: 0,
+  executionCacheMisses: 0,
 };
 
 function resetBuildCacheStats(): void {
@@ -210,6 +223,8 @@ function resetBuildCacheStats(): void {
     transpileCacheMisses: 0,
     cssCacheHits: 0,
     cssCacheMisses: 0,
+    executionCacheHits: 0,
+    executionCacheMisses: 0,
   };
 }
 
@@ -225,6 +240,110 @@ function pruneBuildCaches(files: Map<string, WorkspaceFile>): void {
       cssModuleCache.delete(key);
     }
   }
+  for (const key of executionCache.keys()) {
+    if (!existingPaths.has(key)) {
+      executionCache.delete(key);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Incremental execution — invalidation computation
+// ---------------------------------------------------------------------------
+
+function computeInvalidatedModules(files: Map<string, WorkspaceFile>): Set<string> {
+  const invalidated = new Set<string>();
+
+  // Detect changed or new files
+  for (const [path, file] of files) {
+    if (path.endsWith(".css"))
+      continue;
+    const cached = executionCache.get(path);
+    if (!cached || cached.hash !== contentHash(file.content)) {
+      invalidated.add(path);
+    }
+  }
+
+  // Detect removed files
+  for (const path of executionCache.keys()) {
+    if (!files.has(path)) {
+      invalidated.add(path);
+    }
+  }
+
+  // CSS changes also invalidate their importers
+  for (const [path, file] of files) {
+    if (!path.endsWith(".css"))
+      continue;
+    const cached = cssModuleCache.get(path);
+    if (!cached || cached.hash !== contentHash(file.content)) {
+      invalidated.add(path);
+    }
+  }
+
+  // Propagate invalidation through reverse dependencies
+  const reverseDeps = new Map<string, string[]>();
+  for (const [path, cached] of executionCache) {
+    for (const dep of cached.dependencies) {
+      const arr = reverseDeps.get(dep);
+      if (arr) {
+        arr.push(path);
+      }
+      else {
+        reverseDeps.set(dep, [path]);
+      }
+    }
+  }
+
+  const queue = [...invalidated];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    const dependents = reverseDeps.get(current);
+    if (dependents) {
+      for (const dep of dependents) {
+        if (!invalidated.has(dep)) {
+          invalidated.add(dep);
+          queue.push(dep);
+        }
+      }
+    }
+  }
+
+  return invalidated;
+}
+
+// ---------------------------------------------------------------------------
+// CSS module loading (shared helper)
+// ---------------------------------------------------------------------------
+
+function loadCssModule(
+  resolved: string,
+  file: WorkspaceFile,
+): Record<string, unknown> {
+  const hash = contentHash(file.content);
+  const cachedCss = cssModuleCache.get(resolved);
+  if (cachedCss && cachedCss.hash === hash) {
+    lastBuildCacheStats.cssCacheHits++;
+    collectStyle(resolved, cachedCss.collectedCss);
+    return cachedCss.exports;
+  }
+
+  lastBuildCacheStats.cssCacheMisses++;
+  const strippedCss = stripTailwindDirectives(file.content);
+  let exports: Record<string, unknown>;
+  let collectedCss = strippedCss;
+  if (resolved.includes(".module.")) {
+    const cssModule = processCssModules(strippedCss, resolved);
+    collectedCss = cssModule.scopedCss;
+    exports = { default: cssModule.classMap, __esModule: true };
+  }
+  else {
+    exports = { default: {}, __esModule: true };
+  }
+
+  collectStyle(resolved, collectedCss);
+  cssModuleCache.set(resolved, { hash, exports, collectedCss });
+  return exports;
 }
 
 export function getWorkspaceBuildCacheStatsForTest(): BuildCacheStats {
@@ -234,6 +353,7 @@ export function getWorkspaceBuildCacheStatsForTest(): BuildCacheStats {
 export function resetWorkspaceBuildCacheForTest(): void {
   transpiledModuleCache.clear();
   cssModuleCache.clear();
+  executionCache.clear();
   resetBuildCacheStats();
 }
 
@@ -423,68 +543,49 @@ function executeModules(
   entryExports: Record<string, unknown>
   moduleCache: Map<string, Record<string, unknown>>
 } {
+  const invalidated = computeInvalidatedModules(files);
   const moduleCache = new Map<string, Record<string, unknown>>();
+  const dependencyTracker = new Map<string, string[]>();
 
-  function localRequire(specifier: string, importerPath: string): Record<string, unknown> {
-    // External module
-    if (externalModules[specifier]) {
-      return externalModules[specifier];
-    }
-
-    const resolved = resolveModulePath(specifier, importerPath, files, externalModules);
-    if (!resolved) {
-      throw new Error(`Module not found: "${specifier}" (imported from ${importerPath})`);
-    }
-
-    // External module (resolved via path)
-    if (externalModules[resolved]) {
-      return externalModules[resolved];
-    }
-
-    // Check cache
+  /**
+   * Load a module by its already-resolved path.
+   * Used both by localRequire (after resolution) and for replaying cached dependencies.
+   */
+  function loadResolved(resolved: string): Record<string, unknown> {
+    // Already loaded this build (circular dep protection + dedup)
     if (moduleCache.has(resolved)) {
       return moduleCache.get(resolved)!;
     }
 
     const file = files.get(resolved);
     if (!file) {
-      throw new Error(`File not found: "${resolved}" (imported from ${importerPath})`);
+      throw new Error(`File not found: "${resolved}"`);
     }
 
-    // CSS file — collect styles instead of injecting into host document
+    // CSS file — delegate to shared helper
     if (resolved.endsWith(".css")) {
-      const hash = contentHash(file.content);
-      const cachedCss = cssModuleCache.get(resolved);
-      if (cachedCss && cachedCss.hash === hash) {
-        lastBuildCacheStats.cssCacheHits++;
-        collectStyle(resolved, cachedCss.collectedCss);
-        moduleCache.set(resolved, cachedCss.exports);
-        return cachedCss.exports;
-      }
-
-      lastBuildCacheStats.cssCacheMisses++;
-      // Strip @theme / @import "tailwindcss" — handled by Play CDN
-      const strippedCss = stripTailwindDirectives(file.content);
-      let exports: Record<string, unknown>;
-      let collectedCss = strippedCss;
-      if (resolved.includes(".module.")) {
-        const cssModule = processCssModules(strippedCss, resolved);
-        collectedCss = cssModule.scopedCss;
-        exports = { default: cssModule.classMap, __esModule: true };
-      }
-      else {
-        exports = { default: {}, __esModule: true };
-      }
-
-      collectStyle(resolved, collectedCss);
-      cssModuleCache.set(resolved, {
-        hash,
-        exports,
-        collectedCss,
-      });
+      const exports = loadCssModule(resolved, file);
       moduleCache.set(resolved, exports);
       return exports;
     }
+
+    // Check execution cache for non-invalidated modules
+    const cachedExec = executionCache.get(resolved);
+    if (cachedExec && !invalidated.has(resolved)) {
+      lastBuildCacheStats.executionCacheHits++;
+      moduleCache.set(resolved, cachedExec.exports);
+      // Restore dependency tracking from cache
+      dependencyTracker.set(resolved, [...cachedExec.dependencies]);
+      // Walk cached dependencies for side effects (CSS collection, cache population)
+      for (const dep of cachedExec.dependencies) {
+        if (!moduleCache.has(dep) && !externalModules[dep]) {
+          loadResolved(dep);
+        }
+      }
+      return cachedExec.exports;
+    }
+
+    lastBuildCacheStats.executionCacheMisses++;
 
     // JS/TS file — transpile and execute
     const moduleObj = { exports: {} as Record<string, unknown> };
@@ -495,7 +596,31 @@ function executeModules(
 
     const transpiledCode = transpileModule(file.content, resolved);
 
-    const requireFn = (spec: string) => localRequire(spec, resolved);
+    const requireFn = (spec: string) => {
+      // External module (bare specifier)
+      if (externalModules[spec]) {
+        return externalModules[spec];
+      }
+
+      const depResolved = resolveModulePath(spec, resolved, files, externalModules);
+      if (!depResolved) {
+        throw new Error(`Module not found: "${spec}" (imported from ${resolved})`);
+      }
+      if (externalModules[depResolved]) {
+        return externalModules[depResolved];
+      }
+
+      // Track dependency (resolved path)
+      const deps = dependencyTracker.get(resolved);
+      if (deps) {
+        deps.push(depResolved);
+      }
+      else {
+        dependencyTracker.set(resolved, [depResolved]);
+      }
+
+      return loadResolved(depResolved);
+    };
 
     // eslint-disable-next-line no-new-func
     const factory = new Function(
@@ -513,7 +638,41 @@ function executeModules(
     return moduleObj.exports;
   }
 
+  function localRequire(specifier: string, importerPath: string): Record<string, unknown> {
+    // External module
+    if (externalModules[specifier]) {
+      return externalModules[specifier];
+    }
+
+    const resolved = resolveModulePath(specifier, importerPath, files, externalModules);
+    if (!resolved) {
+      throw new Error(`Module not found: "${specifier}" (imported from ${importerPath})`);
+    }
+
+    // External module (resolved via path)
+    if (externalModules[resolved]) {
+      return externalModules[resolved];
+    }
+
+    return loadResolved(resolved);
+  }
+
   const entryExports = localRequire(`./${entryPath}`, "");
+
+  // Update execution cache with results from this build
+  for (const [path, exports] of moduleCache) {
+    if (!path.endsWith(".css")) {
+      const file = files.get(path);
+      if (file) {
+        executionCache.set(path, {
+          hash: contentHash(file.content),
+          exports,
+          dependencies: dependencyTracker.get(path) ?? [],
+        });
+      }
+    }
+  }
+
   return { entryExports, moduleCache };
 }
 

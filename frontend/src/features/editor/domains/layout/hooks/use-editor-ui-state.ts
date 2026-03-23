@@ -6,6 +6,8 @@ import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
 import { useCallback, useRef, useState } from "react";
+import { applyChatCodeChanges, sendChatMessage } from "../../workspace/services/chat-api";
+import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
 const FAVORITES_STORAGE_PREFIX = "vodai-editor-favorites-";
 
@@ -66,6 +68,7 @@ type UseEditorUiStateResult = {
   favoriteMediaIds: string[]
   toggleFavoriteMedia: (mediaId: string) => void
   chatMessages: ChatMessage[]
+  isChatLoading: boolean
   markers: Marker[]
   showAddMarkerDialog: boolean
   setShowAddMarkerDialog: React.Dispatch<React.SetStateAction<boolean>>
@@ -90,6 +93,7 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
   const storageKeyRef = useRef(storageKey);
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [isChatLoading, setIsChatLoading] = useState(false);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
@@ -116,11 +120,55 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
   }, []);
 
   const handleSendChatMessage = useCallback((content: string) => {
+    const projectId = useWorkspaceStore.getState().projectId;
+    if (!projectId)
+      return;
+
     setChatMessages(prev => [
       ...prev,
       { id: `user-${Date.now()}`, role: "user", content },
     ]);
-    // TODO: ここで LLM API を呼び、応答を assistant として追加する
+    setIsChatLoading(true);
+
+    const files = useWorkspaceStore.getState().files;
+    sendChatMessage(projectId, content, files)
+      .then((response) => {
+        // アシスタント応答を追加
+        setChatMessages(prev => [
+          ...prev,
+          { id: `assistant-${Date.now()}`, role: "assistant", content: response.content },
+        ]);
+
+        // コード変更がある場合は workspace に適用
+        if (response.code) {
+          const store = useWorkspaceStore.getState();
+          const applied = applyChatCodeChanges(response, {
+            createFile: store.createFile,
+            updateFile: store.updateFile,
+            deleteFile: store.deleteFile,
+          });
+          if (applied > 0) {
+            setChatMessages(prev => [
+              ...prev,
+              {
+                id: `system-${Date.now()}`,
+                role: "assistant",
+                content: `${applied}個のファイルを更新しました: ${response.code!.explanation}`,
+              },
+            ]);
+          }
+        }
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "エラーが発生しました";
+        setChatMessages(prev => [
+          ...prev,
+          { id: `error-${Date.now()}`, role: "assistant", content: `エラー: ${message}` },
+        ]);
+      })
+      .finally(() => {
+        setIsChatLoading(false);
+      });
   }, []);
 
   const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {
@@ -164,6 +212,7 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
     favoriteMediaIds,
     toggleFavoriteMedia,
     chatMessages,
+    isChatLoading,
     markers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,

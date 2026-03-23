@@ -33,12 +33,12 @@ func NewServer(log *slog.Logger, jobs *postgres.JobRepository, tokens []string) 
 }
 
 func (s *Server) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /jobs/render", s.withAuth(s.handleCreateJob(job.TypeRender)))
-	mux.HandleFunc("POST /jobs/plan", s.withAuth(s.handleCreateJob(job.TypePlan)))
-	mux.HandleFunc("POST /jobs/codegen", s.withAuth(s.handleCreateJob(job.TypeCodegen)))
-	mux.HandleFunc("GET /jobs/{jobId}", s.withAuth(s.handleGetJob))
-	mux.HandleFunc("POST /jobs/{jobId}/cancel", s.withAuth(s.handleCancelJob))
-	mux.HandleFunc("POST /jobs/{jobId}/retry", s.withAuth(s.handleRetryJob))
+	mux.HandleFunc("POST /jobs/render", s.WithAuth(s.handleCreateJob(job.TypeRender)))
+	mux.HandleFunc("POST /jobs/plan", s.WithAuth(s.handleCreateJob(job.TypePlan)))
+	mux.HandleFunc("POST /jobs/codegen", s.WithAuth(s.handleCreateJob(job.TypeCodegen)))
+	mux.HandleFunc("GET /jobs/{jobId}", s.WithAuth(s.handleGetJob))
+	mux.HandleFunc("POST /jobs/{jobId}/cancel", s.WithAuth(s.handleCancelJob))
+	mux.HandleFunc("POST /jobs/{jobId}/retry", s.WithAuth(s.handleRetryJob))
 }
 
 type createJobRequest struct {
@@ -165,7 +165,8 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
 }
 
-func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
+// WithAuth wraps a handler with service token authentication.
+func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearerToken(r.Header.Get("Authorization"))
 		if token == "" {

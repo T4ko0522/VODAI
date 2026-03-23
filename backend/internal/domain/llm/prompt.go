@@ -65,9 +65,9 @@ func BuildChatMessages(workspace WorkspaceContext, userMessage string) []Message
 
 // coreFiles are always included in the code generation context.
 var coreFiles = map[string]bool{
-	"src/Composition.tsx":   true,
-	"src/timeline-data.ts":  true,
-	"src/Root.tsx":           true,
+	"src/Composition.tsx":  true,
+	"src/timeline-data.ts": true,
+	"src/Root.tsx":         true,
 }
 
 // BuildCodeMessages constructs the message list for the code generation LLM.

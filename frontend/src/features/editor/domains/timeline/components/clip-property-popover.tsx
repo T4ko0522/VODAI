@@ -10,12 +10,14 @@ type ClipPropertyPopoverProps = {
   clip: TimelineClip
   media: MediaItem | undefined
   clipId: string
+  anchorPoint: { x: number, y: number }
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   wrapperRef: React.RefObject<HTMLDivElement | null>
   onUpdateClip: (clipId: string, changes: Partial<TimelineClip>) => void
   onDeleteClip: (clipIds: string[]) => void
   onDuplicateClip: (clipIds: string[]) => void
   onSplitClip: (clipId: string, time: number) => void
+  currentTime: number
   onOpenInspector: () => void
   onClose: () => void
 };
@@ -23,31 +25,33 @@ type ClipPropertyPopoverProps = {
 const SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
 
 /**
- * クリップの DOM 要素と wrapper rect からポップオーバー位置を計算する。
- * クリップ上部中央に配置し、画面外にはみ出さないよう制約する。
+ * 右クリック座標を基準にポップオーバー位置を計算する。
+ * wrapper のローカル座標に変換し、画面外にはみ出さないよう制約する。
  */
 function computePosition(
   popoverEl: HTMLDivElement,
-  clipEl: Element,
+  anchor: { x: number, y: number },
   wrapperEl: HTMLDivElement,
 ): { left: number, top: number } {
-  const anchorRect = clipEl.getBoundingClientRect();
   const containerRect = wrapperEl.getBoundingClientRect();
   const popoverWidth = popoverEl.offsetWidth;
   const popoverHeight = popoverEl.offsetHeight;
 
-  const clipCenterX = anchorRect.left + anchorRect.width / 2 - containerRect.left;
-  let left = clipCenterX - popoverWidth / 2;
-  let top = anchorRect.top - containerRect.top - popoverHeight - 8;
+  let left = anchor.x - containerRect.left;
+  let top = anchor.y - containerRect.top;
 
-  if (left < 8)
-    left = 8;
+  // 右端からはみ出す場合は左にずらす
   if (left + popoverWidth > containerRect.width - 8) {
     left = containerRect.width - popoverWidth - 8;
   }
-  if (top < 8) {
-    top = anchorRect.bottom - containerRect.top + 8;
+  // 下端からはみ出す場合は上に表示
+  if (top + popoverHeight > containerRect.height - 8) {
+    top = anchor.y - containerRect.top - popoverHeight - 4;
   }
+  if (left < 8)
+    left = 8;
+  if (top < 8)
+    top = 8;
 
   return { left, top };
 }
@@ -57,12 +61,14 @@ export const ClipPropertyPopover = memo(({
   clip,
   media,
   clipId,
+  anchorPoint,
   scrollContainerRef,
   wrapperRef,
   onUpdateClip,
   onDeleteClip,
   onDuplicateClip,
   onSplitClip,
+  currentTime,
   onOpenInspector,
   onClose,
 }: ClipPropertyPopoverProps) => {
@@ -71,53 +77,34 @@ export const ClipPropertyPopover = memo(({
   const isTextClip = !!clip.textOverlay;
   const isLocked = !!clip.isLocked;
 
-  // 初回マウント時 + clip 変更時にレイアウト位置を反映
+  // 初回マウント時に右クリック位置でレイアウト
   useLayoutEffect(() => {
     const popoverEl = popoverRef.current;
     const wrapperEl = wrapperRef.current;
-    const scrollEl = scrollContainerRef.current;
-    if (!popoverEl || !wrapperEl || !scrollEl)
+    if (!popoverEl || !wrapperEl)
       return;
 
-    const clipEl = scrollEl.querySelector(`[data-clip-id="${clipId}"]`);
-    if (!clipEl)
-      return;
-
-    const pos = computePosition(popoverEl, clipEl, wrapperEl);
+    const pos = computePosition(popoverEl, anchorPoint, wrapperEl);
     popoverEl.style.left = `${pos.left}px`;
     popoverEl.style.top = `${pos.top}px`;
     popoverEl.style.visibility = "visible";
-  }, [clipId, scrollContainerRef, wrapperRef]);
+  }, [anchorPoint, wrapperRef]);
 
-  // スクロール時に位置を再計算（RAF で throttle）
+  // スクロール時にポップオーバーを閉じる
   useEffect(() => {
     const scrollEl = scrollContainerRef.current;
     if (!scrollEl)
       return;
 
-    let rafId = 0;
     const handleScroll = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        const popoverEl = popoverRef.current;
-        const wrapperEl = wrapperRef.current;
-        if (!popoverEl || !wrapperEl)
-          return;
-        const clipEl = scrollEl.querySelector(`[data-clip-id="${clipId}"]`);
-        if (!clipEl)
-          return;
-        const pos = computePosition(popoverEl, clipEl, wrapperEl);
-        popoverEl.style.left = `${pos.left}px`;
-        popoverEl.style.top = `${pos.top}px`;
-      });
+      onClose();
     };
 
     scrollEl.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
       scrollEl.removeEventListener("scroll", handleScroll);
-      cancelAnimationFrame(rafId);
     };
-  }, [clipId, scrollContainerRef, wrapperRef]);
+  }, [scrollContainerRef, onClose]);
 
   // 外部クリックで閉じる
   useEffect(() => {
@@ -260,13 +247,13 @@ export const ClipPropertyPopover = memo(({
         <div className="flex gap-1 border-t border-neutral-700/60 pt-2">
           <button
             type="button"
-            onClick={() => onSplitClip(clip.id, clip.start + clip.duration / 2)}
-            disabled={isLocked}
+            onClick={() => onSplitClip(clip.id, currentTime)}
+            disabled={isLocked || currentTime <= clip.start || currentTime >= clip.start + clip.duration}
             className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="クリップを分割"
+            aria-label="再生位置でカット"
           >
             <Scissors className="size-3" />
-            分割
+            カット
           </button>
           <button
             type="button"

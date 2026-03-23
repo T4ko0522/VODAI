@@ -135,7 +135,8 @@ export const Timeline = memo(({
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [popoverClipId, setPopoverClipId] = useState<string | null>(null);
+  const [popoverState, setPopoverState] = useState<{ clipId: string, anchor: { x: number, y: number } } | null>(null);
+  const popoverClipId = popoverState?.clipId ?? null;
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
@@ -304,7 +305,7 @@ export const Timeline = memo(({
   }, [isSelecting, handleSelectionMove, handleSelectionEnd]);
 
   const handleClosePopover = useCallback(() => {
-    setPopoverClipId(null);
+    setPopoverState(null);
   }, []);
 
   const popoverClip = popoverClipId ? clips.find(c => c.id === popoverClipId) : null;
@@ -571,7 +572,7 @@ export const Timeline = memo(({
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          setPopoverClipId(clip.id);
+                          setPopoverState({ clipId: clip.id, anchor: { x: e.clientX, y: e.clientY } });
                           if (!selectedClipIds.includes(clip.id)) {
                             onSelectClips([clip.id]);
                           }
@@ -596,12 +597,14 @@ export const Timeline = memo(({
             clip={popoverClip}
             media={popoverMedia}
             clipId={popoverClipId!}
+            anchorPoint={popoverState!.anchor}
             scrollContainerRef={scrollContainerRef}
             wrapperRef={timelineWrapperRef}
             onUpdateClip={onClipUpdate}
             onDeleteClip={onDeleteClip}
             onDuplicateClip={onDuplicateClip}
             onSplitClip={onSplitClip}
+            currentTime={currentTime}
             onOpenInspector={onOpenInspector ?? (() => {})}
             onClose={handleClosePopover}
           />

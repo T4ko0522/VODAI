@@ -29,11 +29,37 @@ var bannedAPIs = []string{
 
 var importPattern = regexp.MustCompile(`(?:import\s+.*from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))`)
 
+// extractJSON attempts to find a JSON object in the raw string.
+// LLMs sometimes wrap JSON in markdown code blocks like ```json ... ```.
+func extractJSON(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+
+	// Already valid JSON start
+	if strings.HasPrefix(trimmed, "{") {
+		return trimmed
+	}
+
+	// Extract from markdown code block: ```json\n{...}\n``` or ```\n{...}\n```
+	start := strings.Index(trimmed, "{")
+	if start == -1 {
+		return trimmed
+	}
+
+	// Find the last closing brace
+	end := strings.LastIndex(trimmed, "}")
+	if end == -1 || end < start {
+		return trimmed
+	}
+
+	return trimmed[start : end+1]
+}
+
 // ValidateCodeResponse checks that a raw JSON string is a valid CodeResponse
 // and that generated code does not contain banned imports or APIs.
 func ValidateCodeResponse(raw string) (*CodeResponse, error) {
+	cleaned := extractJSON(raw)
 	var resp CodeResponse
-	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+	if err := json.Unmarshal([]byte(cleaned), &resp); err != nil {
 		return nil, fmt.Errorf("parse code response: %w", err)
 	}
 
@@ -61,8 +87,9 @@ func ValidateCodeResponse(raw string) (*CodeResponse, error) {
 
 // ValidateChatResponse checks that a raw JSON string is a valid ChatResponse.
 func ValidateChatResponse(raw string) (*ChatResponse, error) {
+	cleaned := extractJSON(raw)
 	var resp ChatResponse
-	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+	if err := json.Unmarshal([]byte(cleaned), &resp); err != nil {
 		return nil, fmt.Errorf("parse chat response: %w", err)
 	}
 

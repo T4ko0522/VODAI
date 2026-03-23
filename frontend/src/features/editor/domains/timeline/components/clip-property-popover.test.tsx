@@ -96,12 +96,14 @@ function renderPopover(
       clip={clip}
       media={mediaOverride ?? videoMedia}
       clipId={clip.id}
+      anchorPoint={{ x: 200, y: 150 }}
       scrollContainerRef={refs.scrollContainerRef}
       wrapperRef={refs.wrapperRef}
       onUpdateClip={onUpdateClip}
       onDeleteClip={onDeleteClip}
       onDuplicateClip={onDuplicateClip}
       onSplitClip={onSplitClip}
+      currentTime={5}
       onOpenInspector={onOpenInspector}
       onClose={onClose}
     />,
@@ -200,13 +202,13 @@ describe("ClipPropertyPopover", () => {
     cleanupAll();
   });
 
-  it("分割ボタンをクリックすると onSplitClip が呼ばれる", async () => {
+  it("カットボタンをクリックすると再生位置で onSplitClip が呼ばれる", async () => {
     const user = userEvent.setup();
     const { onSplitClip, cleanup: cleanupAll } = renderPopover();
 
-    await user.click(screen.getByLabelText("クリップを分割"));
-    // clip.start + clip.duration / 2 = 2 + 5/2 = 4.5
-    expect(onSplitClip).toHaveBeenCalledWith("clip-1", 4.5);
+    await user.click(screen.getByLabelText("再生位置でカット"));
+    // currentTime=5, clip.start=2, clip.end=7 → 再生位置がクリップ内なのでカット可能
+    expect(onSplitClip).toHaveBeenCalledWith("clip-1", 5);
     cleanupAll();
   });
 

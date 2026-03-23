@@ -149,17 +149,20 @@ describe("buildWorkspace — collectedStyles", () => {
     expect(globalStyles2.length).toBe(1);
   });
 
-  it("同一入力で再ビルドした場合はトランスパイルキャッシュを利用する", () => {
+  it("同一入力で再ビルドした場合はキャッシュを利用する", () => {
     resetWorkspaceBuildCacheForTest();
     const files = makeWorkspaceFiles();
 
     buildWorkspace(files);
     const firstStats = getWorkspaceBuildCacheStatsForTest();
     expect(firstStats.transpileCacheMisses).toBeGreaterThan(0);
+    expect(firstStats.executionCacheMisses).toBeGreaterThan(0);
 
     buildWorkspace(files);
     const secondStats = getWorkspaceBuildCacheStatsForTest();
-    expect(secondStats.transpileCacheHits).toBeGreaterThan(0);
+    // 同一入力なので実行キャッシュがヒットし、トランスパイルもスキップされる
+    expect(secondStats.executionCacheHits).toBeGreaterThan(0);
+    expect(secondStats.executionCacheMisses).toBe(0);
     expect(secondStats.transpileCacheMisses).toBe(0);
   });
 

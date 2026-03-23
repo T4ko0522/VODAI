@@ -20,10 +20,11 @@ import (
 
 // OpenAIClient implements domain.Client using the OpenAI chat completions API format.
 type OpenAIClient struct {
-	httpClient *http.Client
-	log        *slog.Logger
-	chat       modelConfig
-	code       modelConfig
+	httpClient       *http.Client // non-streaming (with timeout)
+	streamHTTPClient *http.Client // streaming (no timeout; controlled by ctx)
+	log              *slog.Logger
+	chat             modelConfig
+	code             modelConfig
 }
 
 type modelConfig struct {
@@ -43,8 +44,9 @@ func NewOpenAIClient(cfg config.LLMConfig, log *slog.Logger) (*OpenAIClient, err
 
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
 	return &OpenAIClient{
-		httpClient: &http.Client{Timeout: timeout},
-		log:        log,
+		httpClient:       &http.Client{Timeout: timeout},
+		streamHTTPClient: &http.Client{}, // no timeout; streaming duration is controlled by ctx
+		log:              log,
 		chat: modelConfig{
 			endpoint: strings.TrimRight(cfg.ChatEndpoint, "/"),
 			model:    cfg.ChatModel,
@@ -173,7 +175,7 @@ func (c *OpenAIClient) Stream(ctx context.Context, role domain.Role, messages []
 		req.Header.Set("Authorization", "Bearer "+mc.apiKey)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.streamHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("send stream request to %s: %w", url, err)
 	}

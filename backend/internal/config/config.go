@@ -19,11 +19,29 @@ type Config struct {
 
 	GoServiceTokens []string
 
+	LLM LLMConfig
+
 	Env                    string
 	LogLevel               string
 	APIPort                string
 	Concurrency            int
 	ShutdownTimeoutSeconds int
+}
+
+// LLMConfig holds configuration for LLM providers.
+// Chat = conversation understanding (Gemma dev / Gemini prod).
+// Code = code generation (CodeLlama dev / Gemini prod).
+// Both use OpenAI-compatible API format.
+type LLMConfig struct {
+	ChatEndpoint string
+	ChatModel    string
+	ChatAPIKey   string
+
+	CodeEndpoint string
+	CodeModel    string
+	CodeAPIKey   string
+
+	TimeoutSeconds int
 }
 
 func Load() (Config, error) {
@@ -48,6 +66,16 @@ func Load() (Config, error) {
 	cfg.GoServiceTokens = splitCSV(tokens)
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
+
+	cfg.LLM = LLMConfig{
+		ChatEndpoint:   getenvOrDefault("LLM_CHAT_ENDPOINT", "http://localhost:11434/v1"),
+		ChatModel:      getenvOrDefault("LLM_CHAT_MODEL", "gemma3:4b"),
+		ChatAPIKey:     strings.TrimSpace(os.Getenv("LLM_CHAT_API_KEY")),
+		CodeEndpoint:   getenvOrDefault("LLM_CODE_ENDPOINT", "http://localhost:11434/v1"),
+		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "codellama:13b"),
+		CodeAPIKey:     strings.TrimSpace(os.Getenv("LLM_CODE_API_KEY")),
+		TimeoutSeconds: getenvInt("LLM_TIMEOUT_SECONDS", 180),
+	}
 
 	if err := validateRequired(cfg); err != nil {
 		return Config{}, err
@@ -116,17 +144,25 @@ func splitCSV(raw string) []string {
 	return out
 }
 
-func (c Config) LogSafe() map[string]any {
-	return map[string]any{
-		"database_url":             maskURL(c.DatabaseURL),
-		"minio_endpoint":           c.MinIOEndpoint,
-		"minio_bucket":             c.MinIOBucket,
-		"go_service_tokens_count":  len(c.GoServiceTokens),
-		"env":                      c.Env,
-		"log_level":                c.LogLevel,
-		"api_port":                 c.APIPort,
-		"concurrency":              c.Concurrency,
-		"shutdown_timeout_seconds": c.ShutdownTimeoutSeconds,
+// LogSafe returns config as slog key-value pairs with secrets masked.
+func (c Config) LogSafe() []any {
+	return []any{
+		"database_url", maskURL(c.DatabaseURL),
+		"minio_endpoint", c.MinIOEndpoint,
+		"minio_bucket", c.MinIOBucket,
+		"go_service_tokens_count", len(c.GoServiceTokens),
+		"env", c.Env,
+		"log_level", c.LogLevel,
+		"api_port", c.APIPort,
+		"concurrency", c.Concurrency,
+		"shutdown_timeout_seconds", c.ShutdownTimeoutSeconds,
+		"llm_chat_endpoint", c.LLM.ChatEndpoint,
+		"llm_chat_model", c.LLM.ChatModel,
+		"llm_chat_api_key_set", c.LLM.ChatAPIKey != "",
+		"llm_code_endpoint", c.LLM.CodeEndpoint,
+		"llm_code_model", c.LLM.CodeModel,
+		"llm_code_api_key_set", c.LLM.CodeAPIKey != "",
+		"llm_timeout_seconds", c.LLM.TimeoutSeconds,
 	}
 }
 

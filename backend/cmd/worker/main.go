@@ -19,7 +19,7 @@ func main() {
 	}
 
 	log := logger.New(cfg.Env, cfg.LogLevel, "go-worker")
-	log.Info("config loaded", "config", cfg.LogSafe())
+	log.Info("config loaded", cfg.LogSafe()...)
 	log.Info("worker started", "concurrency", cfg.Concurrency, "env", cfg.Env)
 	db, err := postgres.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {

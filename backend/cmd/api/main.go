@@ -13,7 +13,9 @@ import (
 	appapi "github.com/T4ko0522/VODAI/backend/internal/app/api"
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	"github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 )
 
 func main() {
@@ -25,7 +27,7 @@ func main() {
 	}
 
 	log := logger.New(cfg.Env, cfg.LogLevel, "go-api")
-	log.Info("config loaded", "config", cfg.LogSafe())
+	log.Info("config loaded", cfg.LogSafe()...)
 	db, err := postgres.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		log.Error("failed to open database", "error", err)
@@ -49,6 +51,16 @@ func main() {
 	jobs := postgres.NewJobRepository(db)
 	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens)
 	apiServer.Register(mux)
+
+	// Chat (LLM) endpoint
+	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
+	if err != nil {
+		log.Error("failed to create llm client", "error", err)
+		os.Exit(1)
+	}
+	chatSvc := chat.NewService(llmClient, log)
+	chatHandler := appapi.NewChatHandler(chatSvc)
+	chatHandler.Register(mux, apiServer.WithAuth)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.APIPort,

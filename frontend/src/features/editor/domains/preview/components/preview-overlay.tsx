@@ -3,6 +3,7 @@
 import type { TextOverlayStyle, TimelineClip } from "../../../types";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { buildDropShadowFilter } from "../utils/text-overlay-styles";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -536,6 +537,14 @@ function PreviewOverlayInner({
         const x = overlay.position.x;
         const y = overlay.position.y;
         const rotation = overlay.rotation ?? 0;
+        const strokes = overlay.strokes ?? [];
+        const dropShadows = overlay.dropShadows ?? [];
+        const hasDropShadows = dropShadows.length > 0;
+        const filterValue = hasDropShadows ? buildDropShadowFilter(dropShadows) : undefined;
+        const textShadowValue = hasDropShadows ? "none" : (overlay.textShadow ?? "none");
+        const bgColor = overlay.backgroundOpacity > 0
+          ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
+          : "transparent";
 
         return (
           <div
@@ -560,20 +569,12 @@ function PreviewOverlayInner({
                 )
               : (
                   <div
-                    className={`cursor-move rounded-sm transition-colors select-none ${
+                    className={`cursor-move rounded-sm select-none ${
                       isSelected
                         ? "bg-blue-500/10 ring-2 ring-blue-500"
                         : "hover:ring-2 hover:ring-white/30"
                     }`}
-                    style={{
-                      fontSize: scaledFontSize(overlay.fontSize),
-                      fontFamily: overlay.fontFamily,
-                      fontWeight: overlay.fontWeight,
-                      color: "transparent",
-                      textAlign: overlay.textAlign,
-                      padding: "0.25em 0.5em",
-                      whiteSpace: "nowrap",
-                    }}
+                    style={{ filter: filterValue }}
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectClip(clip.id);
@@ -608,7 +609,47 @@ function PreviewOverlayInner({
                       catch { /* invalid JSON */ }
                     }}
                   >
-                    <span style={{ visibility: "hidden" }}>{overlay.text}</span>
+                    <div style={{ position: "relative" }}>
+                      {strokes.map((stroke, i) => (
+                        <span
+                          key={`stroke-${stroke.color}-${stroke.width}-${i}`}
+                          style={{
+                            position: "absolute",
+                            inset: 0,
+                            fontSize: scaledFontSize(overlay.fontSize),
+                            fontFamily: overlay.fontFamily,
+                            fontWeight: overlay.fontWeight,
+                            textAlign: overlay.textAlign,
+                            padding: "0.25em 0.5em",
+                            whiteSpace: "nowrap",
+                            color: stroke.color,
+                            WebkitTextStroke: `${stroke.width}px ${stroke.color}`,
+                            paintOrder: "stroke fill",
+                            zIndex: i,
+                            pointerEvents: "none",
+                          }}
+                        >
+                          {overlay.text}
+                        </span>
+                      ))}
+                      <span
+                        style={{
+                          position: "relative",
+                          fontSize: scaledFontSize(overlay.fontSize),
+                          fontFamily: overlay.fontFamily,
+                          fontWeight: overlay.fontWeight,
+                          color: overlay.color,
+                          backgroundColor: bgColor,
+                          textAlign: overlay.textAlign,
+                          textShadow: textShadowValue,
+                          padding: "0.25em 0.5em",
+                          whiteSpace: "nowrap",
+                          zIndex: strokes.length,
+                        }}
+                      >
+                        {overlay.text}
+                      </span>
+                    </div>
                   </div>
                 )}
 

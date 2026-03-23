@@ -209,6 +209,8 @@ export const PreviewPlayer = memo(({
           className="relative aspect-video max-h-full w-full overflow-hidden rounded-sm border border-white/4 bg-black shadow-2xl"
           style={{ transform: `scale(${playerZoom})`, background: "#000" }}
         >
+          {/* Hide text overlays in Player — overlay renders them instead for accurate positioning */}
+          <style>{"[data-vodai-text-overlay] { visibility: hidden !important; }"}</style>
           {/* Remotion Player — fills entire container, no controls (controlled via timeline) */}
           {userComponent
             ? (

@@ -74,7 +74,7 @@ func Load() (Config, error) {
 		CodeEndpoint:   getenvOrDefault("LLM_CODE_ENDPOINT", "http://localhost:11434/v1"),
 		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "codellama:13b"),
 		CodeAPIKey:     strings.TrimSpace(os.Getenv("LLM_CODE_API_KEY")),
-		TimeoutSeconds: getenvInt("LLM_TIMEOUT_SECONDS", 180),
+		TimeoutSeconds: getenvInt("LLM_TIMEOUT_SECONDS", 600),
 	}
 
 	if err := validateRequired(cfg); err != nil {

@@ -62,8 +62,17 @@ export const AudioClip = ({ src, startFrom }) => {
     content: `export const TextClip = ({ overlay }) => {
   const pos = overlay.position ?? { x: 50, y: 50 };
   const rotation = overlay.rotation ?? 0;
+  const strokes = overlay.strokes ?? [];
+  const dropShadows = overlay.dropShadows ?? [];
+  const hasDropShadows = dropShadows.length > 0;
+  const filterValue = hasDropShadows
+    ? dropShadows.map(s => "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 4) + "px " + (s.color ?? "rgba(0,0,0,0.5)") + ")").join(" ")
+    : "none";
+  const textShadowValue = hasDropShadows ? "none" : (overlay.textShadow || "none");
+
   return (
     <div
+      data-vodai-text-overlay
       style={{
         position: "absolute",
         width: "100%",
@@ -76,16 +85,53 @@ export const AudioClip = ({ src, startFrom }) => {
           left: pos.x + "%",
           top: pos.y + "%",
           transform: "translate(-50%, -50%)" + (rotation ? " rotate(" + rotation + "deg)" : ""),
-          fontSize: overlay.fontSize,
-          fontFamily: overlay.fontFamily,
-          fontWeight: overlay.fontWeight,
-          color: overlay.color,
-          textAlign: overlay.textAlign,
-          textShadow: overlay.textShadow || "none",
-          whiteSpace: "nowrap",
+          filter: filterValue,
         }}
       >
-        {overlay.text}
+        <div style={{ position: "relative" }}>
+          {strokes.map(function (stroke, i) {
+            return (
+              <span
+                key={"stroke-" + i}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  fontSize: overlay.fontSize,
+                  fontFamily: overlay.fontFamily,
+                  fontWeight: overlay.fontWeight,
+                  color: "transparent",
+                  WebkitTextStroke: stroke.width + "px " + stroke.color,
+                  textAlign: overlay.textAlign,
+                  padding: "0.25em 0.5em",
+                  whiteSpace: "nowrap",
+                  zIndex: i,
+                }}
+              >
+                {overlay.text}
+              </span>
+            );
+          })}
+          <span
+            style={{
+              position: "relative",
+              fontSize: overlay.fontSize,
+              fontFamily: overlay.fontFamily,
+              fontWeight: overlay.fontWeight,
+              color: overlay.color,
+              backgroundColor: overlay.backgroundOpacity > 0
+                ? overlay.backgroundColor + Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")
+                : "transparent",
+              textAlign: overlay.textAlign,
+              textShadow: textShadowValue,
+              padding: "0.25em 0.5em",
+              whiteSpace: "nowrap",
+              zIndex: strokes.length,
+            }}
+          >
+            {overlay.text}
+          </span>
+        </div>
       </div>
     </div>
   );

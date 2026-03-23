@@ -112,7 +112,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
         <Audio src={media.url} startFrom={offsetFrame} volume={clip.volume ?? 1} />
       )}
       {clip.textOverlay && (
-        <AbsoluteFill>
+        <AbsoluteFill data-vodai-text-overlay>
           <TextOverlayRenderer overlay={clip.textOverlay} />
         </AbsoluteFill>
       )}

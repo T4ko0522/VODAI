@@ -49,7 +49,6 @@ function renderInspector(
     onUpdateClip,
     ...render(
       <InspectorPanel
-        onClose={vi.fn()}
         selectedClipId="clip-1"
         clips={[clip]}
         mediaMap={{ "media-1": props.media ?? videoMedia }}
@@ -66,7 +65,7 @@ describe("InspectorPanel - Freeze Frame", () => {
     const { container } = renderInspector();
     const spans = container.querySelectorAll("span");
     const hasFreezeFrame = Array.from(spans).some(
-      el => el.textContent?.trim() === "Freeze Frame",
+      el => el.textContent?.trim() === "フリーズフレーム",
     );
     expect(hasFreezeFrame).toBe(true);
   });
@@ -76,7 +75,7 @@ describe("InspectorPanel - Freeze Frame", () => {
     const { container } = renderInspector({}, { media: audioMedia });
     const spans = container.querySelectorAll("span");
     const hasFreezeFrame = Array.from(spans).some(
-      el => el.textContent?.trim() === "Freeze Frame",
+      el => el.textContent?.trim() === "フリーズフレーム",
     );
     expect(hasFreezeFrame).toBe(false);
   });
@@ -105,7 +104,7 @@ describe("InspectorPanel - Freeze Frame", () => {
 
   it("shows capture button when freeze is enabled", () => {
     const { container } = renderInspector({ freezeAt: 2.5 });
-    expect(container.textContent).toContain("Freeze at playhead");
+    expect(container.textContent).toContain("再生位置でフリーズ");
   });
 
   it("captures freeze at playhead position", async () => {
@@ -117,7 +116,7 @@ describe("InspectorPanel - Freeze Frame", () => {
 
     const buttons = container.querySelectorAll("button");
     const captureBtn = Array.from(buttons).find(
-      btn => btn.textContent?.includes("Freeze at playhead"),
+      btn => btn.textContent?.includes("再生位置でフリーズ"),
     );
     expect(captureBtn).toBeTruthy();
     await user.click(captureBtn!);
@@ -152,7 +151,6 @@ function renderTextInspector(
     onUpdateClip: updateFn,
     ...render(
       <InspectorPanel
-        onClose={vi.fn()}
         selectedClipId="clip-1"
         clips={[clip]}
         mediaMap={{}}
@@ -166,7 +164,7 @@ function renderTextInspector(
 describe("InspectorPanel - Strokes", () => {
   it("shows Strokes section for text clips", () => {
     const { container } = renderTextInspector();
-    expect(container.textContent).toContain("Strokes");
+    expect(container.textContent).toContain("アウトライン（フチ）");
   });
 
   it("adds a stroke when add button is clicked", async () => {
@@ -212,7 +210,7 @@ describe("InspectorPanel - Strokes", () => {
 describe("InspectorPanel - Drop Shadows", () => {
   it("shows Drop Shadows section for text clips", () => {
     const { container } = renderTextInspector();
-    expect(container.textContent).toContain("Drop Shadows");
+    expect(container.textContent).toContain("ドロップシャドウ");
   });
 
   it("adds a shadow when add button is clicked", async () => {

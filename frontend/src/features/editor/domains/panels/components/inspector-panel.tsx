@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
-import { Camera, Copy, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
+import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import {
@@ -11,17 +11,159 @@ import {
   PanelContainer,
   PanelContent,
   PanelDivider,
-  PanelHeader,
   PanelSection,
 } from "../primitives/panel-primitives";
 
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
 const DEFAULT_STROKE: TextStroke = { color: "#000000", width: 3 };
 const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
+
+const COLOR_PRESETS = [
+  "#ffffff",
+  "#000000",
+  "#ff0000",
+  "#ff6600",
+  "#ffcc00",
+  "#00ff00",
+  "#00ccff",
+  "#0066ff",
+  "#9933ff",
+  "#ff33cc",
+];
+
+const SHADOW_PRESETS: Array<{ label: string, value: string }> = [
+  { label: "なし", value: "none" },
+  { label: "ドロップシャドウ", value: "2px 2px 4px rgba(0,0,0,0.8)" },
+  { label: "グロー", value: "0 0 8px rgba(255,255,255,0.8)" },
+  { label: "アウトライン", value: "1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000" },
+  { label: "ネオン", value: "0 0 7px #fff, 0 0 10px #fff, 0 0 21px #fff, 0 0 42px #0fa, 0 0 82px #0fa" },
+  { label: "強い影", value: "3px 3px 6px rgba(0,0,0,0.9)" },
+];
+
+const SPEED_PRESETS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
+
+const CANVAS_W = 1920;
+const CANVAS_H = 1080;
+
+// ---------------------------------------------------------------------------
+// Sub-components — テキストクリップ用
+// ---------------------------------------------------------------------------
 
 type TextDesignSectionProps = {
   textOverlay: TextOverlayStyle
   onUpdate: (updated: TextOverlayStyle) => void
 };
+
+function TextColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  return (
+    <PanelSection title="テキスト色">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {COLOR_PRESETS.map(color => (
+            <button
+              key={color}
+              type="button"
+              className={`size-6 rounded-full border-2 transition-transform hover:scale-110 ${textOverlay.color === color ? "border-(--accent-primary) ring-1 ring-(--accent-primary)/40" : "border-white/20"}`}
+              style={{ backgroundColor: color }}
+              onClick={() => onUpdate({ ...textOverlay, color })}
+              aria-label={`テキスト色: ${color}`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={textOverlay.color}
+            onChange={e => onUpdate({ ...textOverlay, color: e.target.value })}
+            className="size-6 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+            aria-label="カスタムテキスト色"
+          />
+          <span className="font-mono text-[10px] text-(--text-muted)">{textOverlay.color}</span>
+        </div>
+      </div>
+    </PanelSection>
+  );
+}
+
+function BackgroundColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  return (
+    <PanelSection title="背景色">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={textOverlay.backgroundColor}
+            onChange={e => onUpdate({ ...textOverlay, backgroundColor: e.target.value })}
+            className="size-6 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+            aria-label="背景色"
+          />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={textOverlay.backgroundOpacity}
+            onChange={e => onUpdate({ ...textOverlay, backgroundOpacity: Number(e.target.value) })}
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <span className="w-10 text-right font-mono text-[10px] text-(--text-muted)">
+            {textOverlay.backgroundOpacity}
+            %
+          </span>
+        </div>
+      </div>
+    </PanelSection>
+  );
+}
+
+function TextShadowSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  return (
+    <PanelSection title="テキストシャドウ">
+      <div className="flex flex-col gap-1">
+        {SHADOW_PRESETS.map(preset => (
+          <button
+            key={preset.label}
+            type="button"
+            className={`rounded-sm px-2.5 py-1.5 text-left text-xs transition-colors ${
+              (textOverlay.textShadow ?? "none") === preset.value
+                ? "bg-(--accent-primary)/15 text-(--accent-primary)"
+                : "text-(--text-secondary) hover:bg-(--hover-overlay)"
+            }`}
+            onClick={() => onUpdate({ ...textOverlay, textShadow: preset.value })}
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+    </PanelSection>
+  );
+}
+
+function FontWeightSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  return (
+    <PanelSection title="フォントの太さ">
+      <div className="flex gap-1.5">
+        {(["normal", "bold"] as const).map(w => (
+          <button
+            key={w}
+            type="button"
+            className={`flex-1 rounded-sm px-3 py-1.5 text-xs font-medium transition-colors ${
+              textOverlay.fontWeight === w
+                ? "bg-(--accent-primary)/15 text-(--accent-primary)"
+                : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-(--text-secondary)"
+            }`}
+            style={{ fontWeight: w }}
+            onClick={() => onUpdate({ ...textOverlay, fontWeight: w })}
+          >
+            {w === "normal" ? "標準" : "太字"}
+          </button>
+        ))}
+      </div>
+    </PanelSection>
+  );
+}
 
 function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   const strokes = useMemo(() => textOverlay.strokes ?? [], [textOverlay.strokes]);
@@ -40,42 +182,59 @@ function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   }, [textOverlay, strokes, onUpdate]);
 
   return (
-    <PanelSection title="Strokes">
+    <PanelSection title="アウトライン（フチ）">
       <div className="flex flex-col gap-2">
         {strokes.map((stroke, i) => (
-          <div key={`stroke-${i}`} className="flex items-center gap-2 rounded-md bg-(--surface-1) p-2">
-            <input
-              type="color"
-              value={stroke.color}
-              onChange={e => handleChange(i, { color: e.target.value })}
-              className="size-7 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
-              aria-label={`フチ ${i + 1} の色`}
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div key={`stroke-${i}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="shrink-0 text-[9px] text-(--text-muted)">Width</span>
                 <input
-                  type="range"
+                  type="color"
+                  value={stroke.color}
+                  onChange={e => handleChange(i, { color: e.target.value })}
+                  className="size-6 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+                  aria-label={`フチ ${i + 1} の色`}
+                />
+                <span className="text-[11px] font-medium text-(--text-secondary)">
+                  フチ
+                  {" "}
+                  {i + 1}
+                </span>
+                <span className="font-mono text-[10px] text-(--text-muted)">{stroke.color}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemove(i)}
+                className="shrink-0 rounded-sm p-1 text-(--text-muted) hover:bg-(--danger-muted) hover:text-(--danger)"
+                aria-label={`フチ ${i + 1} を削除`}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-[10px] text-(--text-muted)">太さ</span>
+              <input
+                type="range"
+                min={1}
+                max={20}
+                step={1}
+                value={stroke.width}
+                onChange={e => handleChange(i, { width: Number(e.target.value) })}
+                className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+              />
+              <div className="relative w-14 shrink-0">
+                <input
+                  type="number"
                   min={1}
                   max={20}
                   step={1}
                   value={stroke.width}
-                  onChange={e => handleChange(i, { width: Number(e.target.value) })}
-                  className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+                  onChange={e => handleChange(i, { width: Math.max(1, Math.min(20, Number(e.target.value))) })}
+                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-1.5 py-1 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
                 />
-                <span className="w-7 text-right font-mono text-[10px] text-(--text-secondary)">
-                  {stroke.width}
-                </span>
+                <span className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] text-(--text-muted)">px</span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => handleRemove(i)}
-              className="shrink-0 rounded-sm p-1 text-(--text-muted) hover:bg-(--danger-muted) hover:text-(--danger)"
-              aria-label={`フチ ${i + 1} を削除`}
-            >
-              <X className="size-3.5" />
-            </button>
           </div>
         ))}
         <button
@@ -108,23 +267,26 @@ function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   }, [textOverlay, shadows, onUpdate]);
 
   return (
-    <PanelSection title="Drop Shadows">
+    <PanelSection title="ドロップシャドウ">
       <div className="flex flex-col gap-2">
         {shadows.map((shadow, i) => (
-          <div key={`shadow-${i}`} className="flex flex-col gap-2 rounded-md bg-(--surface-1) p-2">
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={shadow.color}
-                onChange={e => handleChange(i, { color: e.target.value })}
-                className="size-7 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
-                aria-label={`シャドウ ${i + 1} の色`}
-              />
-              <span className="flex-1 text-[10px] text-(--text-secondary)">
-                Shadow
-                {" "}
-                {i + 1}
-              </span>
+          <div key={`shadow-${i}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={shadow.color}
+                  onChange={e => handleChange(i, { color: e.target.value })}
+                  className="size-6 shrink-0 cursor-pointer rounded-sm border border-(--border-default) bg-transparent"
+                  aria-label={`シャドウ ${i + 1} の色`}
+                />
+                <span className="text-[11px] font-medium text-(--text-secondary)">
+                  シャドウ
+                  {" "}
+                  {i + 1}
+                </span>
+                <span className="font-mono text-[10px] text-(--text-muted)">{shadow.color}</span>
+              </div>
               <button
                 type="button"
                 onClick={() => handleRemove(i)}
@@ -134,38 +296,57 @@ function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
                 <X className="size-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[8px] text-(--text-muted) uppercase">X</span>
-                <input
-                  type="number"
-                  value={shadow.offsetX}
-                  onChange={e => handleChange(i, { offsetX: Number(e.target.value) })}
-                  step={1}
-                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
-                />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] text-(--text-muted)">X オフセット</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="range"
+                    min={-20}
+                    max={20}
+                    step={1}
+                    value={shadow.offsetX}
+                    onChange={e => handleChange(i, { offsetX: Number(e.target.value) })}
+                    className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+                  />
+                  <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
+                    {shadow.offsetX}
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[8px] text-(--text-muted) uppercase">Y</span>
-                <input
-                  type="number"
-                  value={shadow.offsetY}
-                  onChange={e => handleChange(i, { offsetY: Number(e.target.value) })}
-                  step={1}
-                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
-                />
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] text-(--text-muted)">Y オフセット</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="range"
+                    min={-20}
+                    max={20}
+                    step={1}
+                    value={shadow.offsetY}
+                    onChange={e => handleChange(i, { offsetY: Number(e.target.value) })}
+                    className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+                  />
+                  <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
+                    {shadow.offsetY}
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[8px] text-(--text-muted) uppercase">Blur</span>
-                <input
-                  type="number"
-                  value={shadow.blur}
-                  onChange={e => handleChange(i, { blur: Math.max(0, Number(e.target.value)) })}
-                  min={0}
-                  step={1}
-                  className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-1.5 font-mono text-[10px] text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
-                />
-              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 text-[10px] text-(--text-muted)">ぼかし</span>
+              <input
+                type="range"
+                min={0}
+                max={20}
+                step={1}
+                value={shadow.blur}
+                onChange={e => handleChange(i, { blur: Number(e.target.value) })}
+                className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+              />
+              <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
+                {shadow.blur}
+                px
+              </span>
             </div>
           </div>
         ))}
@@ -182,8 +363,122 @@ function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Sub-components — 位置
+// ---------------------------------------------------------------------------
+
+type PositionSectionProps = {
+  clip: TimelineClip
+  onUpdateClip: (id: string, changes: Partial<TimelineClip>) => void
+};
+
+function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
+  const [unit, setUnit] = useState<"%" | "px">("%");
+  const pos = clip.textOverlay!.position;
+
+  const updatePos = useCallback((axis: "x" | "y", raw: number) => {
+    let pct: number;
+    if (unit === "px") {
+      const max = axis === "x" ? CANVAS_W : CANVAS_H;
+      pct = Math.max(0, Math.min(100, (raw / max) * 100));
+    }
+    else {
+      pct = Math.max(0, Math.min(100, raw));
+    }
+    onUpdateClip(clip.id, {
+      textOverlay: {
+        ...clip.textOverlay!,
+        position: { ...pos, [axis]: Math.round(pct * 10) / 10 },
+      },
+    });
+  }, [clip, pos, unit, onUpdateClip]);
+
+  const displayVal = useCallback((pct: number, axis: "x" | "y") => {
+    if (unit === "px") {
+      const max = axis === "x" ? CANVAS_W : CANVAS_H;
+      return Math.round(pct * max / 100);
+    }
+    return Math.round(pct * 10) / 10;
+  }, [unit]);
+
+  const inputProps = useCallback((axis: "x" | "y") => {
+    if (unit === "px") {
+      const max = axis === "x" ? CANVAS_W : CANVAS_H;
+      return { min: 0, max, step: 1 };
+    }
+    return { min: 0, max: 100, step: 0.1 };
+  }, [unit]);
+
+  return (
+    <PanelSection title="位置">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-1 rounded-md bg-(--surface-1) p-0.5">
+          {(["%", "px"] as const).map(u => (
+            <button
+              key={u}
+              type="button"
+              onClick={() => setUnit(u)}
+              className={`flex-1 rounded-sm py-1 text-xs font-medium transition-all ${
+                unit === u
+                  ? "bg-(--tertiary) text-white"
+                  : "text-(--text-tertiary) hover:text-(--text-secondary)"
+              }`}
+            >
+              {u === "%" ? "パーセント (%)" : `ピクセル (${CANVAS_W}x${CANVAS_H})`}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] text-(--text-muted)">X（横）</label>
+            <div className="relative">
+              <input
+                type="number"
+                value={displayVal(pos.x, "x")}
+                onChange={e => updatePos("x", Number(e.target.value))}
+                {...inputProps("x")}
+                className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+              />
+              <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">{unit}</span>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] text-(--text-muted)">Y（縦）</label>
+            <div className="relative">
+              <input
+                type="number"
+                value={displayVal(pos.y, "y")}
+                onChange={e => updatePos("y", Number(e.target.value))}
+                {...inputProps("y")}
+                className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+              />
+              <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">{unit}</span>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onUpdateClip(clip.id, {
+            textOverlay: {
+              ...clip.textOverlay!,
+              position: { x: 50, y: 50 },
+            },
+          })}
+          className="flex items-center justify-center gap-1.5 rounded-sm bg-(--hover-overlay) px-3 py-1.5 text-xs font-medium text-(--text-tertiary) transition-all hover:bg-(--active-overlay) hover:text-white"
+        >
+          <Crosshair className="size-3.5" />
+          中央に配置
+        </button>
+      </div>
+    </PanelSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// InspectorPanel
+// ---------------------------------------------------------------------------
+
 type InspectorPanelProps = {
-  onClose: () => void
   selectedClipId: string | null
   clips: TimelineClip[]
   mediaMap: Record<string, MediaItem>
@@ -196,7 +491,6 @@ type InspectorPanelProps = {
 };
 
 export const InspectorPanel = memo(({
-  onClose,
   selectedClipId,
   clips,
   mediaMap,
@@ -213,8 +507,7 @@ export const InspectorPanel = memo(({
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
 
   const isTextClip = !!clip?.textOverlay;
-
-  const speedPresets = [0.25, 0.5, 1, 1.5, 2, 4];
+  const isLocked = !!clip?.isLocked;
 
   const handleSpeedChange = useCallback(
     (speed: number) => {
@@ -225,45 +518,54 @@ export const InspectorPanel = memo(({
     [clip, onUpdateClip],
   );
 
+  const handleTextOverlayUpdate = useCallback(
+    (updated: TextOverlayStyle) => {
+      if (clip) {
+        onUpdateClip(clip.id, { textOverlay: updated });
+      }
+    },
+    [clip, onUpdateClip],
+  );
+
   return (
     <PanelContainer>
-      <PanelHeader title="Inspector" onClose={onClose} />
-
       <PanelContent>
         {!clip
           ? (
               <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
                 <InfoIcon className="size-8 text-(--text-muted)" />
-                <p className="text-xs text-(--text-tertiary)">Select a clip to view properties</p>
+                <p className="text-xs text-(--text-tertiary)">クリップを選択してプロパティを表示</p>
               </div>
             )
           : isTextClip
             ? (
                 <>
-                  {/* Text Clip Header */}
+                  {/* テキストクリップ ヘッダー */}
                   <div className="flex items-center gap-3 border-b border-(--border-default) pb-3">
                     <div className="flex size-10 items-center justify-center rounded-lg bg-(--tertiary-muted)">
                       <TypeIcon className="size-5 text-(--tertiary)" />
                     </div>
-                    <div className="flex flex-col">
-                      <h3 className="text-sm font-semibold text-(--text-primary)">Text Overlay</h3>
+                    <div className="flex min-w-0 flex-col">
+                      <h3 className="truncate text-sm font-semibold text-(--text-primary)">
+                        {clip.textOverlay?.text || "テキスト"}
+                      </h3>
                       <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
                     </div>
                   </div>
 
-                  {/* Quick Actions for Text */}
+                  {/* アクション */}
                   <PanelDivider />
-                  <PanelSection title="Quick Actions">
+                  <PanelSection title="アクション">
                     <div className="grid grid-cols-3 gap-2">
                       <ActionButton
                         icon={<Copy className="size-4" />}
-                        label="Duplicate"
+                        label="複製"
                         onClick={() => onDuplicateClip?.(clip.id)}
                         disabled={!onDuplicateClip}
                       />
                       <ActionButton
                         icon={<RotateCcw className="size-4" />}
-                        label="Reset"
+                        label="リセット"
                         onClick={() =>
                           onUpdateClip(clip.id, {
                             textOverlay: {
@@ -275,12 +577,13 @@ export const InspectorPanel = memo(({
                               backgroundOpacity: 0,
                               position: { x: 50, y: 50 },
                               animation: "none",
+                              textShadow: undefined,
                             },
                           })}
                       />
                       <ActionButton
                         icon={<Trash2 className="size-4" />}
-                        label="Delete"
+                        label="削除"
                         onClick={() => onDeleteClip?.(clip.id)}
                         variant="danger"
                         disabled={!onDeleteClip}
@@ -288,12 +591,12 @@ export const InspectorPanel = memo(({
                     </div>
                   </PanelSection>
 
-                  {/* Timing for Text */}
+                  {/* タイミング */}
                   <PanelDivider />
-                  <PanelSection title="Timing">
+                  <PanelSection title="タイミング">
                     <div className="grid grid-cols-2 gap-3">
                       <div className="flex flex-col gap-1">
-                        <label className="text-[9px] text-(--text-muted) uppercase">Start</label>
+                        <label className="text-[9px] text-(--text-muted) uppercase">開始</label>
                         <div className="relative">
                           <input
                             type="number"
@@ -303,13 +606,11 @@ export const InspectorPanel = memo(({
                             step={0.01}
                             className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
                           />
-                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">
-                            s
-                          </span>
+                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
                         </div>
                       </div>
                       <div className="flex flex-col gap-1">
-                        <label className="text-[9px] text-(--text-muted) uppercase">Duration</label>
+                        <label className="text-[9px] text-(--text-muted) uppercase">長さ</label>
                         <div className="relative">
                           <input
                             type="number"
@@ -319,39 +620,51 @@ export const InspectorPanel = memo(({
                             step={0.01}
                             className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
                           />
-                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">
-                            s
-                          </span>
+                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
                         </div>
                       </div>
                     </div>
                   </PanelSection>
 
-                  {/* Strokes Section */}
+                  {/* テキスト色 */}
                   <PanelDivider />
-                  <StrokesSection
-                    textOverlay={clip.textOverlay!}
-                    onUpdate={updated => onUpdateClip(clip.id, { textOverlay: updated })}
-                  />
+                  <TextColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
 
-                  {/* Drop Shadows Section */}
+                  {/* 背景色 */}
                   <PanelDivider />
-                  <DropShadowsSection
-                    textOverlay={clip.textOverlay!}
-                    onUpdate={updated => onUpdateClip(clip.id, { textOverlay: updated })}
-                  />
+                  <BackgroundColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                  {/* フォント太さ */}
+                  <PanelDivider />
+                  <FontWeightSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                  {/* テキストシャドウ */}
+                  <PanelDivider />
+                  <TextShadowSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                  {/* 位置 */}
+                  <PanelDivider />
+                  <PositionSection clip={clip} onUpdateClip={onUpdateClip} />
+
+                  {/* アウトライン（フチ） */}
+                  <PanelDivider />
+                  <StrokesSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                  {/* ドロップシャドウ */}
+                  <PanelDivider />
+                  <DropShadowsSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
                 </>
               )
             : !media
                 ? (
                     <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
                       <InfoIcon className="size-8 text-(--text-muted)" />
-                      <p className="text-xs text-(--text-tertiary)">Media not found</p>
+                      <p className="text-xs text-(--text-tertiary)">メディアが見つかりません</p>
                     </div>
                   )
                 : (
                     <>
-                      {/* Media Identity with Preview */}
+                      {/* メディア プレビュー */}
                       <div className="flex flex-col gap-3">
                         <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
                           {media.type === "video"
@@ -377,12 +690,8 @@ export const InspectorPanel = memo(({
                                     className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
                                   >
                                     {isPreviewPlaying
-                                      ? (
-                                          <PauseIcon className="size-10 text-white/80" />
-                                        )
-                                      : (
-                                          <PlayIcon className="size-10 text-white/80" />
-                                        )}
+                                      ? <PauseIcon className="size-10 text-white/80" />
+                                      : <PlayIcon className="size-10 text-white/80" />}
                                   </button>
                                 </>
                               )
@@ -394,35 +703,35 @@ export const InspectorPanel = memo(({
                         </div>
                         <div className="flex flex-col gap-1">
                           <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
-                            {media.prompt || "Untitled Clip"}
+                            {media.prompt || "無題のクリップ"}
                           </h3>
                           <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
                         </div>
                       </div>
 
-                      {/* Quick Actions */}
-                      <PanelSection title="Quick Actions">
+                      {/* アクション */}
+                      <PanelSection title="アクション">
                         <div className="grid grid-cols-5 gap-2">
                           <ActionButton
                             icon={<Scissors className="size-4" />}
-                            label="Split"
+                            label="カット"
                             onClick={() => onSplitClip?.(clip.id, clip.start + clip.duration / 2)}
-                            disabled={!onSplitClip || clip.isLocked}
+                            disabled={!onSplitClip || isLocked}
                           />
                           <ActionButton
                             icon={<Copy className="size-4" />}
-                            label="Duplicate"
+                            label="複製"
                             onClick={() => onDuplicateClip?.(clip.id)}
                             disabled={!onDuplicateClip}
                           />
                           <ActionButton
-                            icon={clip.isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
-                            label={clip.isLocked ? "Unlock" : "Lock"}
+                            icon={isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
+                            label={isLocked ? "解除" : "ロック"}
                             onClick={() => onUpdateClip(clip.id, { isLocked: !clip.isLocked })}
                           />
                           <ActionButton
                             icon={<RotateCcw className="size-4" />}
-                            label="Reset"
+                            label="リセット"
                             onClick={() =>
                               onUpdateClip(clip.id, {
                                 volume: 1,
@@ -433,23 +742,23 @@ export const InspectorPanel = memo(({
                                 fadeOut: 0,
                                 freezeAt: undefined,
                               })}
-                            disabled={clip.isLocked}
+                            disabled={isLocked}
                           />
                           <ActionButton
                             icon={<Trash2 className="size-4" />}
-                            label="Delete"
+                            label="削除"
                             onClick={() => onDeleteClip?.(clip.id)}
                             variant="danger"
-                            disabled={!onDeleteClip || clip.isLocked}
+                            disabled={!onDeleteClip || isLocked}
                           />
                         </div>
                       </PanelSection>
 
                       <PanelDivider />
 
-                      {/* Speed Control */}
+                      {/* 速度 */}
                       <PanelSection
-                        title="Speed"
+                        title="速度"
                         badge={
                           clip.speed !== 1
                             ? (
@@ -462,16 +771,17 @@ export const InspectorPanel = memo(({
                         }
                       >
                         <div className="flex flex-wrap gap-1.5">
-                          {speedPresets.map(speed => (
+                          {SPEED_PRESETS.map(speed => (
                             <button
                               key={speed}
                               type="button"
                               onClick={() => handleSpeedChange(speed)}
+                              disabled={isLocked}
                               className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
                                 (clip.speed ?? 1) === speed
                                   ? "bg-(--tertiary) text-white"
                                   : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                              }`}
+                              } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                             >
                               {speed}
                               x
@@ -487,6 +797,7 @@ export const InspectorPanel = memo(({
                             step="0.1"
                             value={clip.speed ?? 1}
                             onChange={e => handleSpeedChange(Number.parseFloat(e.target.value))}
+                            disabled={isLocked}
                             className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
                           />
                           <span className="w-10 text-right font-mono text-xs text-(--text-secondary)">
@@ -496,19 +807,19 @@ export const InspectorPanel = memo(({
                         </div>
                       </PanelSection>
 
-                      {/* Freeze Frame (video only) */}
+                      {/* フリーズフレーム (動画のみ) */}
                       {media.type === "video" && (
                         <>
                           <PanelDivider />
                           <PanelSection
-                            title="Freeze Frame"
+                            title="フリーズフレーム"
                             badge={
                               clip.freezeAt != null
                                 ? (
                                     <span className="rounded-sm bg-blue-500/20 px-1.5 py-0.5 text-[9px] font-bold text-blue-400">
                                       <Snowflake className="mr-0.5 inline size-2.5" />
                                       {clip.freezeAt.toFixed(2)}
-                                      s
+                                      秒
                                     </span>
                                   )
                                 : null
@@ -518,7 +829,7 @@ export const InspectorPanel = memo(({
                               <div className="flex items-center justify-between text-xs">
                                 <div className="flex items-center gap-2 text-(--text-secondary)">
                                   <Snowflake className="size-3.5 text-(--text-tertiary)" />
-                                  <span>Enable</span>
+                                  <span>有効化</span>
                                 </div>
                                 <button
                                   type="button"
@@ -555,7 +866,7 @@ export const InspectorPanel = memo(({
                                     />
                                     <span className="w-12 text-right font-mono text-xs text-(--text-secondary)">
                                       {clip.freezeAt.toFixed(2)}
-                                      s
+                                      秒
                                     </span>
                                   </div>
                                   <button
@@ -572,7 +883,7 @@ export const InspectorPanel = memo(({
                                     className="flex items-center justify-center gap-1.5 rounded-sm bg-(--hover-overlay) px-3 py-1.5 text-xs font-medium text-(--text-tertiary) transition-all hover:bg-(--active-overlay) hover:text-white"
                                   >
                                     <Camera className="size-3.5" />
-                                    Freeze at playhead
+                                    再生位置でフリーズ
                                   </button>
                                 </>
                               )}
@@ -583,13 +894,13 @@ export const InspectorPanel = memo(({
 
                       <PanelDivider />
 
-                      {/* Audio */}
-                      <PanelSection title="Audio">
+                      {/* 音声 */}
+                      <PanelSection title="音声">
                         <InfoCard className="flex flex-col gap-3">
                           <div className="flex items-center justify-between text-xs">
                             <div className="flex items-center gap-2 text-(--text-secondary)">
                               <VolumeIcon className="size-3.5 text-(--text-tertiary)" />
-                              <span>Volume</span>
+                              <span>音量</span>
                             </div>
                             <span className="font-mono text-(--text-secondary)">
                               {Math.round((clip.volume ?? 1) * 100)}
@@ -603,6 +914,7 @@ export const InspectorPanel = memo(({
                             step="0.01"
                             value={clip.volume ?? 1}
                             onChange={e => onUpdateClip(clip.id, { volume: Number.parseFloat(e.target.value) })}
+                            disabled={isLocked}
                             className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
                           />
                           <div className="flex gap-1.5">
@@ -611,21 +923,22 @@ export const InspectorPanel = memo(({
                                 key={vol}
                                 type="button"
                                 onClick={() => onUpdateClip(clip.id, { volume: vol })}
+                                disabled={isLocked}
                                 className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
                                   (clip.volume ?? 1) === vol
                                     ? "bg-white text-black"
                                     : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                                }`}
+                                } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                               >
-                                {vol === 0 ? "Mute" : `${Math.round(vol * 100)}%`}
+                                {vol === 0 ? "ミュート" : `${Math.round(vol * 100)}%`}
                               </button>
                             ))}
                           </div>
 
-                          {/* Fade In/Out Controls */}
+                          {/* フェード */}
                           <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
                             <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-(--text-tertiary)">Fade In</span>
+                              <span className="text-[10px] text-(--text-tertiary)">フェードイン</span>
                               <div className="flex items-center gap-2">
                                 <input
                                   type="range"
@@ -634,16 +947,17 @@ export const InspectorPanel = memo(({
                                   step="0.1"
                                   value={clip.fadeIn ?? 0}
                                   onChange={e => onUpdateClip(clip.id, { fadeIn: Number.parseFloat(e.target.value) })}
+                                  disabled={isLocked}
                                   className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
                                 />
                                 <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
                                   {(clip.fadeIn ?? 0).toFixed(1)}
-                                  s
+                                  秒
                                 </span>
                               </div>
                             </div>
                             <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-(--text-tertiary)">Fade Out</span>
+                              <span className="text-[10px] text-(--text-tertiary)">フェードアウト</span>
                               <div className="flex items-center gap-2">
                                 <input
                                   type="range"
@@ -652,11 +966,12 @@ export const InspectorPanel = memo(({
                                   step="0.1"
                                   value={clip.fadeOut ?? 0}
                                   onChange={e => onUpdateClip(clip.id, { fadeOut: Number.parseFloat(e.target.value) })}
+                                  disabled={isLocked}
                                   className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
                                 />
                                 <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
                                   {(clip.fadeOut ?? 0).toFixed(1)}
-                                  s
+                                  秒
                                 </span>
                               </div>
                             </div>
@@ -666,13 +981,14 @@ export const InspectorPanel = memo(({
                                   key={val}
                                   type="button"
                                   onClick={() => onUpdateClip(clip.id, { fadeIn: val, fadeOut: val })}
+                                  disabled={isLocked}
                                   className={`flex-1 rounded-sm py-1 text-[9px] font-medium transition-all ${
                                     (clip.fadeIn ?? 0) === val && (clip.fadeOut ?? 0) === val
                                       ? "bg-white text-black"
                                       : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                                  }`}
+                                  } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                                 >
-                                  {val === 0 ? "None" : `${val}s`}
+                                  {val === 0 ? "なし" : `${val}秒`}
                                 </button>
                               ))}
                             </div>
@@ -682,53 +998,49 @@ export const InspectorPanel = memo(({
 
                       <PanelDivider />
 
-                      {/* Track & Media Info */}
-                      <PanelSection title="Info" defaultOpen={false}>
+                      {/* 情報 */}
+                      <PanelSection title="情報" defaultOpen={false}>
                         <div className="grid grid-cols-2 gap-3">
                           <div className="flex flex-col gap-1">
-                            <label className="text-[9px] text-(--text-muted) uppercase">Track</label>
+                            <label className="text-[9px] text-(--text-muted) uppercase">トラック</label>
                             <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
                               {track?.name || clip.trackId}
                             </div>
                           </div>
                           <div className="flex flex-col gap-1">
-                            <label className="text-[9px] text-(--text-muted) uppercase">Type</label>
+                            <label className="text-[9px] text-(--text-muted) uppercase">種類</label>
                             <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
                               {media.type === "video"
-                                ? (
-                                    <FilmIcon className="size-3 text-(--tertiary)" />
-                                  )
-                                : (
-                                    <MusicIcon className="size-3 text-(--success)" />
-                                  )}
-                              <span className="capitalize">{media.type}</span>
+                                ? <FilmIcon className="size-3 text-(--tertiary)" />
+                                : <MusicIcon className="size-3 text-(--success)" />}
+                              <span className="capitalize">{media.type === "video" ? "動画" : "音声"}</span>
                             </div>
                           </div>
                         </div>
                         {media.type === "video" && media.resolution && (
                           <InfoCard className="mt-1 space-y-2">
-                            <InfoRow label="Resolution" value={`${media.resolution.width} x ${media.resolution.height}`} />
-                            <InfoRow label="Aspect" value={media.aspectRatio} />
-                            <InfoRow label="Source Length" value={`${media.duration.toFixed(2)}s`} />
+                            <InfoRow label="解像度" value={`${media.resolution.width} x ${media.resolution.height}`} />
+                            <InfoRow label="アスペクト比" value={media.aspectRatio} />
+                            <InfoRow label="元の長さ" value={`${media.duration.toFixed(2)}秒`} />
                           </InfoCard>
                         )}
                       </PanelSection>
 
-                      {/* Transition Info */}
+                      {/* トランジション */}
                       {clip.transition && clip.transition.type !== "none" && (
                         <>
                           <PanelDivider />
-                          <PanelSection title="Transition">
+                          <PanelSection title="トランジション">
                             <div className="flex items-center justify-between rounded-lg border border-(--tertiary)/30 bg-(--tertiary-muted) p-3">
                               <div className="flex flex-col">
                                 <span className="text-xs font-medium text-(--tertiary) capitalize">
                                   {clip.transition.type.replace("-", " ")}
                                 </span>
-                                <span className="text-[10px] text-(--text-tertiary)">Applied to this clip</span>
+                                <span className="text-[10px] text-(--text-tertiary)">このクリップに適用中</span>
                               </div>
                               <div className="font-mono text-xs text-(--tertiary)">
                                 {clip.transition.duration}
-                                s
+                                秒
                               </div>
                             </div>
                           </PanelSection>

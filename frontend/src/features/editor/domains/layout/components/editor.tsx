@@ -5,6 +5,7 @@ import type { UploadSubDir } from "../../../services/artifact-storage";
 import type { MediaItem } from "../../../types";
 import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { EditorTab } from "../hooks/use-editor-tab";
+import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -169,6 +170,8 @@ export const Editor: React.FC = () => {
     setSelectedTextPresetId,
     favoriteMediaIds,
     toggleFavoriteMedia,
+    rightPanelTab,
+    setRightPanelTab,
     chatMessages,
     isChatLoading,
     markers,
@@ -571,22 +574,6 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "inspector" && (
-                        <PanelErrorBoundary fallbackTitle="Inspector Error" componentName="PanelInspector" projectId={logProjectId}>
-                          <InspectorPanel
-                            selectedClipId={selectedClipIds[0] ?? null}
-                            clips={timelineClips}
-                            mediaMap={mediaMap}
-                            onUpdateClip={handleClipUpdate}
-                            onClose={() => setIsPanelOpen(false)}
-                            tracks={tracks}
-                            onDeleteClip={(id: string) => handleDeleteClip([id])}
-                            onDuplicateClip={(id: string) => handleDuplicateClip([id])}
-                            onSplitClip={handleSplitClip}
-                            currentTime={currentTime}
-                          />
-                        </PanelErrorBoundary>
-                      )}
                     </ErrorBoundary>
                   </>
                 )}
@@ -755,7 +742,7 @@ export const Editor: React.FC = () => {
                         onDropTextPreset={(overlay, trackId, time) => {
                           timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
                         }}
-                        onOpenInspector={() => handleViewChange("inspector")}
+                        onOpenInspector={() => setRightPanelTab("inspector")}
                         activeTab={bottomPanelTab}
                         onTabChange={v => setBottomPanelTab(v)}
                         hasErrors={!!buildError?.trim()}
@@ -769,8 +756,8 @@ export const Editor: React.FC = () => {
                 )}
               </div>
 
-              {/* Right: LLM Chat (resizable) */}
-              <PanelErrorBoundary fallbackTitle="Chat Error" componentName="EditorChat" projectId={logProjectId}>
+              {/* Right: Chat + Inspector (tab-switched, resizable) */}
+              <PanelErrorBoundary fallbackTitle="Right Panel Error" componentName="RightPanel" projectId={logProjectId}>
                 <div
                   className="relative flex h-full shrink-0 flex-col"
                   style={{ width: chatPanelWidth }}
@@ -778,17 +765,67 @@ export const Editor: React.FC = () => {
                   <div
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="チャットパネル幅を変更"
+                    aria-label="右パネル幅を変更"
                     className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
                     onMouseDown={e => startChatResize(e.clientX)}
                   >
                     <div className="absolute inset-y-0 left-0 w-px bg-(--border-default) group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
                   </div>
-                  <EditorChat
-                    messages={chatMessages}
-                    onSendMessage={handleSendChatMessage}
-                    isLoading={isChatLoading}
-                  />
+                  {/* Tab bar — Timeline toolbar 統一スタイル */}
+                  <div className="flex h-9 shrink-0 items-center gap-1 border-b border-(--border-default) bg-(--surface-0) px-2">
+                    <button
+                      type="button"
+                      onClick={() => setRightPanelTab("chat")}
+                      className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                        rightPanelTab === "chat"
+                          ? "bg-neutral-800 text-white"
+                          : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                      }`}
+                    >
+                      <MessageSquare className="size-3.5" aria-hidden />
+                      チャット
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRightPanelTab("inspector")}
+                      className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                        rightPanelTab === "inspector"
+                          ? "bg-neutral-800 text-white"
+                          : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                      }`}
+                    >
+                      <Info className="size-3.5" aria-hidden />
+                      詳細
+                      {selectedClipIds.length > 0 && (
+                        <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-[10px] font-semibold text-(--accent-primary)">
+                          {selectedClipIds.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                  {/* Tab content */}
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    {rightPanelTab === "chat" && (
+                      <EditorChat
+                        messages={chatMessages}
+                        onSendMessage={handleSendChatMessage}
+                        isLoading={isChatLoading}
+                      />
+                    )}
+                    {rightPanelTab === "inspector" && (
+                      <InspectorPanel
+                        selectedClipId={selectedClipIds[0] ?? null}
+                        clips={timelineClips}
+                        mediaMap={mediaMap}
+                        onUpdateClip={handleClipUpdate}
+                        tracks={tracks}
+                        onDeleteClip={(id: string) => handleDeleteClip([id])}
+                        onDuplicateClip={(id: string) => handleDuplicateClip([id])}
+                        onSplitClip={handleSplitClip}
+                        currentTime={currentTime}
+                      />
+                    )}
+                  </div>
                 </div>
               </PanelErrorBoundary>
             </div>

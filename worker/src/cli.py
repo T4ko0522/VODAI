@@ -22,51 +22,29 @@ def parse_args() -> argparse.Namespace:
         help="Output directory (default: runs/<run_id>)",
     )
 
-    # ASR options
+    # ASR options (Voxtral)
     run_parser.add_argument(
-        "--asr-backend",
-        default="faster-whisper",
-        choices=["whisperx", "faster-whisper"],
-        help="ASR backend (default: faster-whisper)",
+        "--no-diarize",
+        action="store_true",
+        help="Disable speaker diarization",
     )
     run_parser.add_argument(
-        "--whisper-model",
-        default="large-v3",
-        help="Whisper model name (default: large-v3)",
+        "--context-bias",
+        nargs="*",
+        help="Context bias terms for domain-specific vocabulary (max 100)",
+    )
+
+    # Emotion detection options
+    run_parser.add_argument(
+        "--emotion-model",
+        default="audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+        help="Emotion model name or local path (default: audeering base model)",
     )
     run_parser.add_argument(
-        "--whisper-device",
+        "--emotion-device",
         default="cpu",
         choices=["cpu", "cuda"],
-        help="Device for inference (default: cpu)",
-    )
-    run_parser.add_argument(
-        "--whisper-compute-type",
-        default="float32",
-        help="Compute type: float32/float16/int8 (default: float32)",
-    )
-    run_parser.add_argument(
-        "--whisper-beam-size",
-        type=int,
-        default=5,
-        help="Beam size for faster-whisper (default: 5)",
-    )
-    run_parser.add_argument(
-        "--whisper-temperature",
-        type=float,
-        default=0.0,
-        help="Temperature for decoding (default: 0.0)",
-    )
-    run_parser.add_argument(
-        "--whisper-vad-filter",
-        action="store_true",
-        help="Enable VAD filter",
-    )
-    run_parser.add_argument(
-        "--whisperx-batch-size",
-        type=int,
-        default=4,
-        help="Batch size for whisperx (default: 4)",
+        help="Device for emotion inference (default: cpu)",
     )
 
     # Scene detection options
@@ -104,14 +82,10 @@ def main() -> int:
     config = create_config(
         input_file=args.input,
         out_dir=args.out,
-        asr_backend=args.asr_backend,
-        whisper_model=args.whisper_model,
-        whisper_device=args.whisper_device,
-        whisper_compute_type=args.whisper_compute_type,
-        whisper_beam_size=args.whisper_beam_size,
-        whisper_temperature=args.whisper_temperature,
-        whisper_vad_filter=args.whisper_vad_filter,
-        whisperx_batch_size=args.whisperx_batch_size,
+        voxtral_diarize=not args.no_diarize,
+        voxtral_context_bias=args.context_bias,
+        emotion_model=args.emotion_model,
+        emotion_device=args.emotion_device,
         scene_threshold=args.scene_threshold,
         silence_db=args.silence_db,
         silence_min_duration_sec=args.silence_min_duration_sec,

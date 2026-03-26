@@ -29,8 +29,8 @@ type Config struct {
 }
 
 // LLMConfig holds configuration for LLM providers.
-// Chat = conversation understanding (Gemma dev / Gemini prod).
-// Code = code generation (CodeLlama dev / Gemini prod).
+// Chat = conversation understanding (Gemma dev / Gemma prod on GPU server).
+// Code = code generation (Gemini API).
 // Both use OpenAI-compatible API format.
 type LLMConfig struct {
 	ChatEndpoint string
@@ -71,8 +71,8 @@ func Load() (Config, error) {
 		ChatEndpoint:   getenvOrDefault("LLM_CHAT_ENDPOINT", "http://localhost:11434/v1"),
 		ChatModel:      getenvOrDefault("LLM_CHAT_MODEL", "gemma3:4b"),
 		ChatAPIKey:     strings.TrimSpace(os.Getenv("LLM_CHAT_API_KEY")),
-		CodeEndpoint:   getenvOrDefault("LLM_CODE_ENDPOINT", "http://localhost:11434/v1"),
-		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "codellama:13b"),
+		CodeEndpoint:   getenvOrDefault("LLM_CODE_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta/openai"),
+		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "gemini-3.1-flash-lite-preview"),
 		CodeAPIKey:     strings.TrimSpace(os.Getenv("LLM_CODE_API_KEY")),
 		TimeoutSeconds: getenvInt("LLM_TIMEOUT_SECONDS", 600),
 	}

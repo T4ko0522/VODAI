@@ -49,10 +49,14 @@ type UseEditorUiStateParams = {
   storageKey: string
 };
 
+export type RightPanelTab = "chat" | "inspector";
+
 type UseEditorUiStateResult = {
   activeView: SidebarView
   isPanelOpen: boolean
   setIsPanelOpen: React.Dispatch<React.SetStateAction<boolean>>
+  rightPanelTab: RightPanelTab
+  setRightPanelTab: React.Dispatch<React.SetStateAction<RightPanelTab>>
   playerZoom: number
   setPlayerZoom: React.Dispatch<React.SetStateAction<number>>
   isCinemaMode: boolean
@@ -92,6 +96,7 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
   const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
   const storageKeyRef = useRef(storageKey);
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
+  const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [markers, setMarkers] = useState<Marker[]>([]);
@@ -197,6 +202,8 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
     activeView,
     isPanelOpen,
     setIsPanelOpen,
+    rightPanelTab,
+    setRightPanelTab,
     playerZoom,
     setPlayerZoom,
     isCinemaMode,

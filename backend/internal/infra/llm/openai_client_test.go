@@ -59,7 +59,7 @@ func TestComplete(t *testing.T) {
 		ChatModel:      "gemma:7b",
 		ChatAPIKey:     "test-key",
 		CodeEndpoint:   server.URL,
-		CodeModel:      "codellama:13b",
+		CodeModel:      "gemini-3.1-flash-lite-preview",
 		CodeAPIKey:     "test-key",
 		TimeoutSeconds: 10,
 	}, slog.Default())
@@ -91,7 +91,7 @@ func TestCompleteErrorStatus(t *testing.T) {
 		ChatEndpoint:   server.URL,
 		ChatModel:      "gemma:7b",
 		CodeEndpoint:   server.URL,
-		CodeModel:      "codellama:13b",
+		CodeModel:      "gemini-3.1-flash-lite-preview",
 		TimeoutSeconds: 10,
 	}, slog.Default())
 	if err != nil {
@@ -118,8 +118,8 @@ func TestStream(t *testing.T) {
 			Stream bool   `json:"stream"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if req.Model != "codellama:13b" {
-			t.Errorf("expected model codellama:13b, got %s", req.Model)
+		if req.Model != "gemini-3.1-flash-lite-preview" {
+			t.Errorf("expected model gemini-3.1-flash-lite-preview, got %s", req.Model)
 		}
 		if !req.Stream {
 			t.Error("expected stream=true")
@@ -147,7 +147,7 @@ func TestStream(t *testing.T) {
 		ChatEndpoint:   server.URL,
 		ChatModel:      "gemma:7b",
 		CodeEndpoint:   server.URL,
-		CodeModel:      "codellama:13b",
+		CodeModel:      "gemini-3.1-flash-lite-preview",
 		TimeoutSeconds: 10,
 	}, slog.Default())
 	if err != nil {

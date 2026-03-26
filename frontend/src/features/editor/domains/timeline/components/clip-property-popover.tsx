@@ -170,7 +170,7 @@ export const ClipPropertyPopover = memo(({
         <button
           type="button"
           onClick={onOpenInspector}
-          className="rounded-sm px-2 py-0.5 text-[10px] font-medium text-blue-400 transition-colors hover:bg-blue-500/15 hover:text-blue-300"
+          className="rounded-sm px-2 py-0.5 text-[10px] font-medium text-(--accent-primary) transition-colors hover:bg-(--accent-primary)/15 hover:text-(--accent-primary)"
         >
           詳細
         </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { ArrowUp, Bot, MessageSquare, User } from "lucide-react";
+import { ArrowUp, Bot, User } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -15,7 +15,6 @@ export type EditorChatProps = {
   messages: ChatMessage[]
   onSendMessage: (content: string) => void
   isLoading?: boolean
-  onClose?: () => void
 };
 
 const CHAT_INPUT_MIN_HEIGHT = 44;
@@ -25,7 +24,6 @@ export const EditorChat = memo(({
   messages,
   onSendMessage,
   isLoading = false,
-  onClose,
 }: EditorChatProps) => {
   const [input, setInput] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -77,26 +75,6 @@ export const EditorChat = memo(({
 
   return (
     <div className="flex h-full flex-col bg-(--surface-0)">
-      {/* Header: Cursor 風ミニマル */}
-      <div className="flex shrink-0 items-center justify-between border-b border-(--border-default) px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="size-4 text-(--text-muted)" aria-hidden />
-          <span className="text-xs font-medium text-(--text-secondary)">
-            Chat
-          </span>
-        </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-(--text-muted) transition-colors hover:bg-(--hover-overlay) hover:text-(--text-primary)"
-            aria-label="チャットを閉じる"
-          >
-            <span className="text-base leading-none">×</span>
-          </button>
-        )}
-      </div>
-
       {/* Messages: ユーザー右・アシスタント左のバブル */}
       <div
         ref={listRef}

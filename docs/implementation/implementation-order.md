@@ -59,8 +59,8 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 - [ ] Go: Supabase JWT 検証ミドルウェア + CORS
 - [ ] Go: チャット API（conversations CRUD + メッセージ送信 SSE）
 - [ ] Go ↔ Worker: Redis タスクキュー + Pub/Sub ストリーミング
-- [ ] Worker: 会話理解 LLM 統合（Gemini 2.0 Flash Lite）— 意図分類 + 要件構造化
-- [ ] Worker: コード生成 LLM 統合（CodeLlama）— Remotion React コード生成
+- [ ] Worker: 会話理解 LLM 統合（Gemini 3.1 Flash Lite）— 意図分類 + 要件構造化
+- [ ] Worker: コード生成 LLM 統合（Gemini 3.1 Flash Lite）— Remotion React コード生成
 - [ ] Worker: LLM 出力スキーマ検証 + コード静的検査
 - [ ] Frontend: use-chat.ts hook + EditorChat 拡張（SSE 受信、コードブロック表示、適用）
 

@@ -1,12 +1,13 @@
 [project]
 name = "vodai-worker"
 version = "0.1.0"
-description = "VODAI Python worker - LLM/Whisper/AI pipeline"
+description = "VODAI Python worker - ASR/AI pipeline"
 requires-python = ">=3.12.9"
 dependencies = [
-  "whisperx",
-  "faster-whisper",
+  "mistralai",
   "scenedetect",
+  "torch",
+  "transformers",
 ]
 
 [project.scripts]
@@ -34,4 +35,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src"]
+packages = ["src", "training"]

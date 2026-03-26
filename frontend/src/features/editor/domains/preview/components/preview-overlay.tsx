@@ -35,12 +35,6 @@ type DragState = {
   centerY: number
 };
 
-type ContextMenuState = {
-  clipId: string
-  x: number
-  y: number
-} | null;
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -53,28 +47,6 @@ const CORNER_CURSORS: Record<string, string> = {
   "resize-br": "nwse-resize",
   "resize-bl": "nesw-resize",
 };
-
-const SHADOW_PRESETS: Array<{ label: string, value: string }> = [
-  { label: "なし", value: "none" },
-  { label: "ドロップシャドウ", value: "2px 2px 4px rgba(0,0,0,0.8)" },
-  { label: "グロー", value: "0 0 8px rgba(255,255,255,0.8)" },
-  { label: "アウトライン", value: "1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000" },
-  { label: "ネオン", value: "0 0 7px #fff, 0 0 10px #fff, 0 0 21px #fff, 0 0 42px #0fa, 0 0 82px #0fa" },
-  { label: "強い影", value: "3px 3px 6px rgba(0,0,0,0.9)" },
-];
-
-const COLOR_PRESETS = [
-  "#ffffff",
-  "#000000",
-  "#ff0000",
-  "#ff6600",
-  "#ffcc00",
-  "#00ff00",
-  "#00ccff",
-  "#0066ff",
-  "#9933ff",
-  "#ff33cc",
-];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -138,144 +110,6 @@ function updateOverlay(
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
-
-function ContextMenu({
-  menu,
-  clips,
-  onClipUpdate,
-  onClose,
-}: {
-  menu: NonNullable<ContextMenuState>
-  clips: TimelineClip[]
-  onClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
-  onClose: () => void
-}) {
-  const clip = clips.find(c => c.id === menu.clipId);
-  const overlay = clip?.textOverlay;
-  if (!overlay)
-    return null;
-
-  const update = (patch: Partial<TextOverlayStyle>) => {
-    updateOverlay(clips, menu.clipId, patch, onClipUpdate);
-  };
-
-  return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-100"
-        onClick={onClose}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-      />
-      <div
-        className="fixed z-101 w-56 rounded-lg border border-white/10 bg-neutral-900/95 p-1.5 shadow-2xl backdrop-blur-sm"
-        style={{ left: menu.x, top: menu.y }}
-      >
-        {/* Text color */}
-        <div className="px-2 py-1.5">
-          <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">テキスト色</p>
-          <div className="flex flex-wrap gap-1">
-            {COLOR_PRESETS.map(color => (
-              <button
-                key={color}
-                type="button"
-                className={`size-5 rounded-full border-2 transition-transform hover:scale-110 ${overlay.color === color ? "border-blue-500" : "border-white/20"}`}
-                style={{ backgroundColor: color }}
-                onClick={() => update({ color })}
-              />
-            ))}
-          </div>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <input
-              type="color"
-              value={overlay.color}
-              onChange={e => update({ color: e.target.value })}
-              className="size-5 cursor-pointer rounded-sm border-0 bg-transparent p-0"
-            />
-            <span className="font-mono text-[10px] text-neutral-400">{overlay.color}</span>
-          </div>
-        </div>
-
-        <div className="mx-1 my-0.5 h-px bg-white/10" />
-
-        {/* Background color */}
-        <div className="px-2 py-1.5">
-          <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">背景色</p>
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={overlay.backgroundColor}
-              onChange={e => update({ backgroundColor: e.target.value })}
-              className="size-5 cursor-pointer rounded-sm border-0 bg-transparent p-0"
-            />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={overlay.backgroundOpacity}
-              onChange={e => update({ backgroundOpacity: Number(e.target.value) })}
-              className="h-1 flex-1 cursor-pointer appearance-none rounded-full bg-neutral-700 accent-blue-500"
-            />
-            <span className="w-8 text-right font-mono text-[10px] text-neutral-400">
-              {overlay.backgroundOpacity}
-              %
-            </span>
-          </div>
-        </div>
-
-        <div className="mx-1 my-0.5 h-px bg-white/10" />
-
-        {/* Text shadow */}
-        <div className="px-2 py-1.5">
-          <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">テキストシャドウ</p>
-          <div className="flex flex-col gap-0.5">
-            {SHADOW_PRESETS.map(preset => (
-              <button
-                key={preset.label}
-                type="button"
-                className={`rounded-sm px-2 py-1 text-left text-[11px] transition-colors ${
-                  (overlay.textShadow ?? "none") === preset.value
-                    ? "bg-blue-500/20 text-blue-300"
-                    : "text-neutral-300 hover:bg-white/5"
-                }`}
-                onClick={() => update({ textShadow: preset.value })}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mx-1 my-0.5 h-px bg-white/10" />
-
-        {/* Font weight */}
-        <div className="px-2 py-1.5">
-          <p className="mb-1.5 text-[10px] font-semibold tracking-wider text-neutral-400 uppercase">太さ</p>
-          <div className="flex gap-1">
-            {(["normal", "bold"] as const).map(w => (
-              <button
-                key={w}
-                type="button"
-                className={`flex-1 rounded-sm px-2 py-1 text-[11px] transition-colors ${
-                  overlay.fontWeight === w
-                    ? "bg-blue-500/20 text-blue-300"
-                    : "text-neutral-300 hover:bg-white/5"
-                }`}
-                style={{ fontWeight: w }}
-                onClick={() => update({ fontWeight: w })}
-              >
-                {w === "normal" ? "標準" : "太字"}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
 
 function InlineTextEditor({
   clipId,
@@ -352,7 +186,7 @@ function PreviewOverlayInner({
   const dragRef = useRef<DragState | null>(null);
   const [, forceRender] = useState(0);
   const [editingClipId, setEditingClipId] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+
   const [containerHeight, setContainerHeight] = useState(0);
 
   // Track actual rendered height for accurate font size scaling
@@ -392,7 +226,6 @@ function PreviewOverlayInner({
         return;
 
       onSelectClip(clipId);
-      setContextMenu(null);
 
       const rect = container.getBoundingClientRect();
       const posX = clip.textOverlay.position.x;
@@ -473,27 +306,12 @@ function PreviewOverlayInner({
     (e: React.MouseEvent, clipId: string) => {
       e.stopPropagation();
       setEditingClipId(clipId);
-      setContextMenu(null);
     },
     [],
   );
 
-  // --- Right click for context menu ---
-
-  const handleContextMenu = useCallback(
-    (e: React.MouseEvent, clipId: string) => {
-      e.preventDefault();
-      e.stopPropagation();
-      onSelectClip(clipId);
-      setEditingClipId(null);
-      setContextMenu({ clipId, x: e.clientX, y: e.clientY });
-    },
-    [onSelectClip],
-  );
-
   const handleBackgroundClick = useCallback(() => {
     onSelectClip("");
-    setContextMenu(null);
     setEditingClipId(null);
   }, [onSelectClip]);
 
@@ -580,7 +398,6 @@ function PreviewOverlayInner({
                       onSelectClip(clip.id);
                     }}
                     onDoubleClick={e => handleDoubleClick(e, clip.id)}
-                    onContextMenu={e => handleContextMenu(e, clip.id)}
                     onPointerDown={e => handlePointerDown(e, clip.id, "move")}
                     onDragOver={(e) => {
                       if (e.dataTransfer.types.includes("application/vnd.vodai.text-font")
@@ -710,15 +527,6 @@ function PreviewOverlayInner({
         );
       })}
 
-      {/* Context menu */}
-      {contextMenu && (
-        <ContextMenu
-          menu={contextMenu}
-          clips={clips}
-          onClipUpdate={onClipUpdate}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
     </div>
   );
 }

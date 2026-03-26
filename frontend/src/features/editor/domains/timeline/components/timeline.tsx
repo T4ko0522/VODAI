@@ -2,12 +2,11 @@
 
 import type * as React from "react";
 import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
-import { ClipPropertyPopover } from "./clip-property-popover";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineMarkers } from "./timeline-markers";
 import { TimelineToolbar } from "./timeline-toolbar";
@@ -93,8 +92,8 @@ export const Timeline = memo(({
   onClipUpdate,
   onTrackUpdate,
   onSplitClip,
-  onDeleteClip,
-  onDuplicateClip,
+  onDeleteClip: _onDeleteClip,
+  onDuplicateClip: _onDuplicateClip,
   onToolChange,
   onDragStart,
   onAddTrack,
@@ -135,8 +134,6 @@ export const Timeline = memo(({
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [popoverState, setPopoverState] = useState<{ clipId: string, anchor: { x: number, y: number } } | null>(null);
-  const popoverClipId = popoverState?.clipId ?? null;
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
@@ -303,13 +300,6 @@ export const Timeline = memo(({
       };
     }
   }, [isSelecting, handleSelectionMove, handleSelectionEnd]);
-
-  const handleClosePopover = useCallback(() => {
-    setPopoverState(null);
-  }, []);
-
-  const popoverClip = popoverClipId ? clips.find(c => c.id === popoverClipId) : null;
-  const popoverMedia = popoverClip ? mediaMap[popoverClip.mediaId] : undefined;
 
   return (
     <div
@@ -572,10 +562,10 @@ export const Timeline = memo(({
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          setPopoverState({ clipId: clip.id, anchor: { x: e.clientX, y: e.clientY } });
                           if (!selectedClipIds.includes(clip.id)) {
                             onSelectClips([clip.id]);
                           }
+                          onOpenInspector?.();
                         }}
                         onKeyDown={(_e) => { // FIXME: unused (existing key handling)
                           // existing key handling
@@ -591,24 +581,6 @@ export const Timeline = memo(({
           </div>
         </div>
 
-        {/* Clip Property Popover */}
-        {popoverClip && (
-          <ClipPropertyPopover
-            clip={popoverClip}
-            media={popoverMedia}
-            clipId={popoverClipId!}
-            anchorPoint={popoverState!.anchor}
-            scrollContainerRef={scrollContainerRef}
-            wrapperRef={timelineWrapperRef}
-            onUpdateClip={onClipUpdate}
-            onDeleteClip={onDeleteClip}
-            onDuplicateClip={onDuplicateClip}
-            onSplitClip={onSplitClip}
-            currentTime={currentTime}
-            onOpenInspector={onOpenInspector ?? (() => {})}
-            onClose={handleClosePopover}
-          />
-        )}
       </div>
     </div>
   );

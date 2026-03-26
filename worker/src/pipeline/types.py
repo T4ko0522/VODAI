@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 
 @dataclass
@@ -55,15 +55,13 @@ class RunnerConfig:
     input_file: Path
     out_dir: Path
 
-    # ASR settings
-    asr_backend: Literal["whisperx", "faster-whisper"] = "faster-whisper"
-    whisper_model: str = "large-v3"
-    whisper_device: Literal["cpu", "cuda"] = "cpu"
-    whisper_compute_type: str = "float32"
-    whisper_beam_size: int = 5
-    whisper_temperature: float = 0.0
-    whisper_vad_filter: bool = False
-    whisperx_batch_size: int = 4
+    # ASR settings (Voxtral API)
+    voxtral_diarize: bool = True
+    voxtral_context_bias: list[str] | None = None
+
+    # Emotion detection settings
+    emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
+    emotion_device: str = "cpu"
 
     # Scene detection settings
     scene_threshold: float = 27.0

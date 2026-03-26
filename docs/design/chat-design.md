@@ -21,19 +21,20 @@
 ```
 ユーザー発話
     ↓
-  会話理解 LLM（Gemini 2.0 Flash Lite）
+  会話理解 LLM（開発: Gemma / 本番: Gemini）
     ├─ chat_reply → 通常の会話応答
     ├─ needs_clarification → 追加質問
     └─ code_request → 要件要約を生成
                         ↓
-                  コード生成 LLM（CodeLlama）
+                  コード生成 LLM（Gemini API）
                         ↓
                   バリデーション → code_artifacts 保存
 ```
 
 - **会話理解 LLM**: 意図分類、要件構造化、嗜好メモリ参照。コードは生成しない
 - **コード生成 LLM**: 構造化された要件からRemotionコードを生成。会話は行わない
-- OpenAI互換APIで統一（Ollama / vLLM / TGI で切り替え可能）
+- OpenAI互換APIで統一（Ollama / vLLM / TGI / Gemini で切り替え可能）
+- **Go が LLM を直接呼び出す**（Redis 中継不要。SSE ストリーミングが効率的）
 
 ### 2.3 通信アーキテクチャ
 
@@ -42,19 +43,19 @@ Frontend (Next.js)
     │ POST /chat/conversations/{id}/messages (Bearer JWT)
     │ SSE 応答受信
     ▼
-Go API (JWT 検証 → DB 保存 → Redis → SSE 中継)
+Go API (JWT 検証 → DB 保存 → LLM 呼び出し → SSE 返却)
     │                              │
-    │ Redis (go-redis)              │ MinIO (minio-go)
+    │ OpenAI互換 API               │ MinIO (minio-go)
     ▼                              ▼
-Python Worker (Redis Consumer)    MinIO (code_artifacts)
-    │ BRPOP chat:tasks
-    │ → 意図分類 → (要件要約 → コード生成 → バリデーション)
-    │ → PUBLISH chat:stream:{id}
+LLM Provider                     MinIO (code_artifacts)
+  (Ollama / Gemini / vLLM)
 ```
 
 - Frontend → Go: Supabase JWT で直接認証（Next.js を経由しない）
-- Go → Worker: Redis（`LPUSH` / `BRPOP`）でタスク配信
-- Worker → Go: Redis Pub/Sub（`PUBLISH` / `SUBSCRIBE`）でストリーミング返却
+- Go → LLM: OpenAI互換 HTTP API（`/v1/chat/completions`）で直接通信
+- 環境変数で開発/本番のモデル・エンドポイントを切り替え
+
+**注**: Python Worker は ASR・感情検出・シーン検出（ML処理）に専念。LLM チャットパイプラインには関与しない。
 
 ---
 

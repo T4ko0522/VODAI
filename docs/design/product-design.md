@@ -56,7 +56,7 @@ VODAI はその過程で **ユーザーの編集行動を継続的に観察・�
   * **ASR + 話者分離**: Voxtral
   * **感情検出**: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim（AVD 連続値）→ 日本語 FT
   * **シーン検出**: scenedetect
-* **LLM / コード生成**: Gemini 2.0 Flash Lite or CodeLlama
+* **LLM**: 会話理解 Gemma3（dev: Ollama / prod: GPU server）、コード生成 Gemini 3.1 Flash Lite（API）
 * **DB**: Supabase Postgres（Auth + アプリDB）
 * **Storage**: MinIO（動画素材/生成物）, Supabase Storage（アバター画像）
 * **Queue**: Postgres DB Queue（MVP）, Redis（将来オプション）

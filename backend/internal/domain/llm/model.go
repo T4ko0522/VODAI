@@ -6,7 +6,7 @@ type Role string
 
 const (
 	RoleChat Role = "chat" // Conversation understanding (Gemma / Gemini)
-	RoleCode Role = "code" // Code generation (CodeLlama / Gemini)
+	RoleCode Role = "code" // Code generation (Gemini)
 )
 
 // Message represents a single message in a chat completion request.

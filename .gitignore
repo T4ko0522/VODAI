@@ -54,3 +54,5 @@ docker/infra/minio/data/
 docker/infra/secrets/
 
 worker/data/jvnv/
+
+.stfolder/

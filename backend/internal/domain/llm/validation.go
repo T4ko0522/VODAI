@@ -105,6 +105,14 @@ func ValidateChatResponse(raw string) (*ChatResponse, error) {
 		if resp.Requirements.Summary == "" {
 			return nil, fmt.Errorf("requirements.summary is empty")
 		}
+		for i, path := range resp.RelevantFiles {
+			if strings.Contains(path, "..") {
+				return nil, fmt.Errorf("relevant_files[%d]: path traversal detected %q", i, path)
+			}
+			if !strings.HasPrefix(path, "src/") {
+				return nil, fmt.Errorf("relevant_files[%d]: must start with src/ but got %q", i, path)
+			}
+		}
 	default:
 		return nil, fmt.Errorf("unknown response_type %q", resp.ResponseType)
 	}

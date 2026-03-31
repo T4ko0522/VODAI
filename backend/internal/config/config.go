@@ -31,10 +31,10 @@ type Config struct {
 // LLMConfig holds configuration for the Gemini LLM provider.
 // Both Chat and Code use the same endpoint/API key with different models.
 type LLMConfig struct {
-	Endpoint   string // LLM_ENDPOINT (shared)
-	APIKey     string // LLM_API_KEY (shared)
-	ChatModel  string // LLM_CHAT_MODEL
-	CodeModel  string // LLM_CODE_MODEL
+	Endpoint       string // LLM_ENDPOINT (shared)
+	APIKey         string // LLM_API_KEY (shared)
+	ChatModel      string // LLM_CHAT_MODEL
+	CodeModel      string // LLM_CODE_MODEL
 	TimeoutSeconds int
 }
 

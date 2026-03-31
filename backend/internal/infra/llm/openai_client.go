@@ -23,8 +23,8 @@ type OpenAIClient struct {
 	httpClient       *http.Client // non-streaming (with timeout)
 	streamHTTPClient *http.Client // streaming (no timeout; controlled by ctx)
 	log              *slog.Logger
-	endpoint         string       // shared endpoint
-	apiKey           string       // shared API key
+	endpoint         string // shared endpoint
+	apiKey           string // shared API key
 	chatModel        string
 	codeModel        string
 }

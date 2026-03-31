@@ -28,19 +28,13 @@ type Config struct {
 	ShutdownTimeoutSeconds int
 }
 
-// LLMConfig holds configuration for LLM providers.
-// Chat = conversation understanding (Gemma dev / Gemma prod on GPU server).
-// Code = code generation (Gemini API).
-// Both use OpenAI-compatible API format.
+// LLMConfig holds configuration for the Gemini LLM provider.
+// Both Chat and Code use the same endpoint/API key with different models.
 type LLMConfig struct {
-	ChatEndpoint string
-	ChatModel    string
-	ChatAPIKey   string
-
-	CodeEndpoint string
-	CodeModel    string
-	CodeAPIKey   string
-
+	Endpoint   string // LLM_ENDPOINT (shared)
+	APIKey     string // LLM_API_KEY (shared)
+	ChatModel  string // LLM_CHAT_MODEL
+	CodeModel  string // LLM_CODE_MODEL
 	TimeoutSeconds int
 }
 
@@ -68,12 +62,10 @@ func Load() (Config, error) {
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
 
 	cfg.LLM = LLMConfig{
-		ChatEndpoint:   getenvOrDefault("LLM_CHAT_ENDPOINT", "http://localhost:11434/v1"),
-		ChatModel:      getenvOrDefault("LLM_CHAT_MODEL", "gemma3:4b"),
-		ChatAPIKey:     strings.TrimSpace(os.Getenv("LLM_CHAT_API_KEY")),
-		CodeEndpoint:   getenvOrDefault("LLM_CODE_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta/openai"),
-		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "gemini-3.1-flash-lite-preview"),
-		CodeAPIKey:     strings.TrimSpace(os.Getenv("LLM_CODE_API_KEY")),
+		Endpoint:       getenvOrDefault("LLM_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta/openai"),
+		APIKey:         strings.TrimSpace(os.Getenv("LLM_API_KEY")),
+		ChatModel:      getenvOrDefault("LLM_CHAT_MODEL", "gemini-2.0-flash"),
+		CodeModel:      getenvOrDefault("LLM_CODE_MODEL", "gemini-2.5-flash"),
 		TimeoutSeconds: getenvInt("LLM_TIMEOUT_SECONDS", 600),
 	}
 
@@ -84,7 +76,7 @@ func Load() (Config, error) {
 }
 
 func validateRequired(cfg Config) error {
-	missing := make([]string, 0, 6)
+	missing := make([]string, 0, 7)
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
@@ -102,6 +94,9 @@ func validateRequired(cfg Config) error {
 	}
 	if len(cfg.GoServiceTokens) == 0 {
 		missing = append(missing, "GO_SERVICE_TOKEN or GO_SERVICE_TOKENS")
+	}
+	if cfg.LLM.APIKey == "" {
+		missing = append(missing, "LLM_API_KEY")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
@@ -156,12 +151,10 @@ func (c Config) LogSafe() []any {
 		"api_port", c.APIPort,
 		"concurrency", c.Concurrency,
 		"shutdown_timeout_seconds", c.ShutdownTimeoutSeconds,
-		"llm_chat_endpoint", c.LLM.ChatEndpoint,
+		"llm_endpoint", c.LLM.Endpoint,
+		"llm_api_key_set", c.LLM.APIKey != "",
 		"llm_chat_model", c.LLM.ChatModel,
-		"llm_chat_api_key_set", c.LLM.ChatAPIKey != "",
-		"llm_code_endpoint", c.LLM.CodeEndpoint,
 		"llm_code_model", c.LLM.CodeModel,
-		"llm_code_api_key_set", c.LLM.CodeAPIKey != "",
 		"llm_timeout_seconds", c.LLM.TimeoutSeconds,
 	}
 }

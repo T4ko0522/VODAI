@@ -26,9 +26,10 @@ const (
 
 // ChatResponse is the structured output from the conversation understanding LLM.
 type ChatResponse struct {
-	ResponseType ResponseType  `json:"response_type"`
-	Content      string        `json:"content"`
-	Requirements *Requirements `json:"requirements,omitempty"`
+	ResponseType  ResponseType  `json:"response_type"`
+	Content       string        `json:"content"`
+	Requirements  *Requirements `json:"requirements,omitempty"`
+	RelevantFiles []string      `json:"relevant_files,omitempty"`
 }
 
 // Requirements describes what code changes are needed (only for code_request).

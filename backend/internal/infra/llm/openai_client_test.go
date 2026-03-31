@@ -37,8 +37,8 @@ func TestComplete(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatalf("decode request: %v", err)
 		}
-		if req.Model != "gemma:7b" {
-			t.Errorf("expected model gemma:7b, got %s", req.Model)
+		if req.Model != "gemini-2.0-flash" {
+			t.Errorf("expected model gemini-2.0-flash, got %s", req.Model)
 		}
 		if req.Stream {
 			t.Error("expected stream=false")
@@ -55,12 +55,10 @@ func TestComplete(t *testing.T) {
 	defer server.Close()
 
 	client, err := infrallm.NewOpenAIClient(config.LLMConfig{
-		ChatEndpoint:   server.URL,
-		ChatModel:      "gemma:7b",
-		ChatAPIKey:     "test-key",
-		CodeEndpoint:   server.URL,
-		CodeModel:      "gemini-3.1-flash-lite-preview",
-		CodeAPIKey:     "test-key",
+		Endpoint:       server.URL,
+		APIKey:         "test-key",
+		ChatModel:      "gemini-2.0-flash",
+		CodeModel:      "gemini-2.5-flash",
 		TimeoutSeconds: 10,
 	}, slog.Default())
 	if err != nil {
@@ -88,10 +86,10 @@ func TestCompleteErrorStatus(t *testing.T) {
 	defer server.Close()
 
 	client, err := infrallm.NewOpenAIClient(config.LLMConfig{
-		ChatEndpoint:   server.URL,
-		ChatModel:      "gemma:7b",
-		CodeEndpoint:   server.URL,
-		CodeModel:      "gemini-3.1-flash-lite-preview",
+		Endpoint:       server.URL,
+		APIKey:         "test-key",
+		ChatModel:      "gemini-2.0-flash",
+		CodeModel:      "gemini-2.5-flash",
 		TimeoutSeconds: 10,
 	}, slog.Default())
 	if err != nil {
@@ -118,8 +116,8 @@ func TestStream(t *testing.T) {
 			Stream bool   `json:"stream"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if req.Model != "gemini-3.1-flash-lite-preview" {
-			t.Errorf("expected model gemini-3.1-flash-lite-preview, got %s", req.Model)
+		if req.Model != "gemini-2.5-flash" {
+			t.Errorf("expected model gemini-2.5-flash, got %s", req.Model)
 		}
 		if !req.Stream {
 			t.Error("expected stream=true")
@@ -144,10 +142,10 @@ func TestStream(t *testing.T) {
 	defer server.Close()
 
 	client, err := infrallm.NewOpenAIClient(config.LLMConfig{
-		ChatEndpoint:   server.URL,
-		ChatModel:      "gemma:7b",
-		CodeEndpoint:   server.URL,
-		CodeModel:      "gemini-3.1-flash-lite-preview",
+		Endpoint:       server.URL,
+		APIKey:         "test-key",
+		ChatModel:      "gemini-2.0-flash",
+		CodeModel:      "gemini-2.5-flash",
 		TimeoutSeconds: 10,
 	}, slog.Default())
 	if err != nil {
@@ -182,20 +180,20 @@ func TestNewOpenAIClientValidation(t *testing.T) {
 		cfg  config.LLMConfig
 	}{
 		{
-			name: "missing chat endpoint",
-			cfg:  config.LLMConfig{ChatModel: "x", CodeEndpoint: "http://x", CodeModel: "y"},
+			name: "missing endpoint",
+			cfg:  config.LLMConfig{APIKey: "k", ChatModel: "x", CodeModel: "y"},
+		},
+		{
+			name: "missing api key",
+			cfg:  config.LLMConfig{Endpoint: "http://x", ChatModel: "x", CodeModel: "y"},
 		},
 		{
 			name: "missing chat model",
-			cfg:  config.LLMConfig{ChatEndpoint: "http://x", CodeEndpoint: "http://x", CodeModel: "y"},
-		},
-		{
-			name: "missing code endpoint",
-			cfg:  config.LLMConfig{ChatEndpoint: "http://x", ChatModel: "x", CodeModel: "y"},
+			cfg:  config.LLMConfig{Endpoint: "http://x", APIKey: "k", CodeModel: "y"},
 		},
 		{
 			name: "missing code model",
-			cfg:  config.LLMConfig{ChatEndpoint: "http://x", ChatModel: "x", CodeEndpoint: "http://x"},
+			cfg:  config.LLMConfig{Endpoint: "http://x", APIKey: "k", ChatModel: "x"},
 		},
 	}
 

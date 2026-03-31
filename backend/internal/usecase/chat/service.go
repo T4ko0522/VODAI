@@ -11,6 +11,14 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 )
 
+// defaultCoreFiles are used when the chat LLM does not return relevant_files
+// or when all returned paths are filtered out.
+var defaultCoreFiles = []string{
+	"src/Composition.tsx",
+	"src/timeline-data.ts",
+	"src/Root.tsx",
+}
+
 // Result holds the outcome of a chat interaction.
 type Result struct {
 	// Chat is always present (the understanding LLM response).
@@ -82,7 +90,14 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 		return result, nil
 	}
 
-	codeMessages := llm.BuildCodeMessages(req.Workspace, chatResp.Requirements)
+	// Determine relevant files with fallback
+	relevantFiles := resolveRelevantFiles(chatResp.RelevantFiles, req.Workspace)
+	s.log.Info("relevant files resolved",
+		"relevant_files_count", len(relevantFiles),
+		"relevant_files", relevantFiles,
+	)
+
+	codeMessages := llm.BuildCodeMessages(req.Workspace, chatResp.Requirements, relevantFiles)
 	codeRaw, err := s.client.Complete(ctx, llm.RoleCode, codeMessages)
 	if err != nil {
 		return nil, fmt.Errorf("code llm call: %w", err)
@@ -116,4 +131,36 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 	)
 
 	return result, nil
+}
+
+// resolveRelevantFiles applies fallback strategy for relevant files selection.
+// 1. If chatRelevantFiles is empty → use defaultCoreFiles
+// 2. Filter to only files that exist in the workspace
+// 3. If filtered result is empty → use defaultCoreFiles
+func resolveRelevantFiles(chatRelevantFiles []string, ws llm.WorkspaceContext) []string {
+	if len(chatRelevantFiles) == 0 {
+		return defaultCoreFiles
+	}
+
+	filtered := filterExistingFiles(ws, chatRelevantFiles)
+	if len(filtered) == 0 {
+		return defaultCoreFiles
+	}
+	return filtered
+}
+
+// filterExistingFiles returns only the paths that exist in the workspace.
+func filterExistingFiles(ws llm.WorkspaceContext, paths []string) []string {
+	existing := make(map[string]bool, len(ws.Files))
+	for _, f := range ws.Files {
+		existing[f.Path] = true
+	}
+
+	result := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if existing[p] {
+			result = append(result, p)
+		}
+	}
+	return result
 }

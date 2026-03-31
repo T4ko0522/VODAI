@@ -23,23 +23,25 @@ type OpenAIClient struct {
 	httpClient       *http.Client // non-streaming (with timeout)
 	streamHTTPClient *http.Client // streaming (no timeout; controlled by ctx)
 	log              *slog.Logger
-	chat             modelConfig
-	code             modelConfig
-}
-
-type modelConfig struct {
-	endpoint string
-	model    string
-	apiKey   string
+	endpoint         string       // shared endpoint
+	apiKey           string       // shared API key
+	chatModel        string
+	codeModel        string
 }
 
 // NewOpenAIClient creates a new OpenAI-compatible client from config.
 func NewOpenAIClient(cfg config.LLMConfig, log *slog.Logger) (*OpenAIClient, error) {
-	if cfg.ChatEndpoint == "" || cfg.ChatModel == "" {
-		return nil, fmt.Errorf("LLM_CHAT_ENDPOINT and LLM_CHAT_MODEL are required")
+	if cfg.Endpoint == "" {
+		return nil, fmt.Errorf("LLM_ENDPOINT is required")
 	}
-	if cfg.CodeEndpoint == "" || cfg.CodeModel == "" {
-		return nil, fmt.Errorf("LLM_CODE_ENDPOINT and LLM_CODE_MODEL are required")
+	if cfg.APIKey == "" {
+		return nil, fmt.Errorf("LLM_API_KEY is required")
+	}
+	if cfg.ChatModel == "" {
+		return nil, fmt.Errorf("LLM_CHAT_MODEL is required")
+	}
+	if cfg.CodeModel == "" {
+		return nil, fmt.Errorf("LLM_CODE_MODEL is required")
 	}
 
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
@@ -47,16 +49,10 @@ func NewOpenAIClient(cfg config.LLMConfig, log *slog.Logger) (*OpenAIClient, err
 		httpClient:       &http.Client{Timeout: timeout},
 		streamHTTPClient: &http.Client{}, // no timeout; streaming duration is controlled by ctx
 		log:              log,
-		chat: modelConfig{
-			endpoint: strings.TrimRight(cfg.ChatEndpoint, "/"),
-			model:    cfg.ChatModel,
-			apiKey:   cfg.ChatAPIKey,
-		},
-		code: modelConfig{
-			endpoint: strings.TrimRight(cfg.CodeEndpoint, "/"),
-			model:    cfg.CodeModel,
-			apiKey:   cfg.CodeAPIKey,
-		},
+		endpoint:         strings.TrimRight(cfg.Endpoint, "/"),
+		apiKey:           cfg.APIKey,
+		chatModel:        cfg.ChatModel,
+		codeModel:        cfg.CodeModel,
 	}, nil
 }
 
@@ -250,9 +246,20 @@ func (c *OpenAIClient) readStream(ctx context.Context, body io.ReadCloser, ch ch
 	ch <- domain.StreamEvent{Done: true}
 }
 
-func (c *OpenAIClient) configFor(role domain.Role) modelConfig {
+type resolvedConfig struct {
+	endpoint string
+	model    string
+	apiKey   string
+}
+
+func (c *OpenAIClient) configFor(role domain.Role) resolvedConfig {
+	model := c.chatModel
 	if role == domain.RoleCode {
-		return c.code
+		model = c.codeModel
 	}
-	return c.chat
+	return resolvedConfig{
+		endpoint: c.endpoint,
+		model:    model,
+		apiKey:   c.apiKey,
+	}
 }

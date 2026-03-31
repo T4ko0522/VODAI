@@ -30,6 +30,26 @@ func TestValidateChatResponse(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "valid code_request with relevant_files",
+			input:   `{"response_type":"code_request","content":"","requirements":{"summary":"字幕追加","actions":[{"type":"add_subtitle","description":"冒頭に字幕"}]},"relevant_files":["src/Composition.tsx","src/timeline-data.ts"]}`,
+			wantErr: false,
+		},
+		{
+			name:    "code_request with empty relevant_files",
+			input:   `{"response_type":"code_request","content":"","requirements":{"summary":"字幕追加","actions":[{"type":"add_subtitle","description":"冒頭に字幕"}]},"relevant_files":[]}`,
+			wantErr: false,
+		},
+		{
+			name:    "relevant_files with path traversal",
+			input:   `{"response_type":"code_request","content":"","requirements":{"summary":"字幕追加","actions":[{"type":"add_subtitle","description":"冒頭に字幕"}]},"relevant_files":["src/../etc/passwd"]}`,
+			wantErr: true,
+		},
+		{
+			name:    "relevant_files outside src/",
+			input:   `{"response_type":"code_request","content":"","requirements":{"summary":"字幕追加","actions":[{"type":"add_subtitle","description":"冒頭に字幕"}]},"relevant_files":["public/index.html"]}`,
+			wantErr: true,
+		},
+		{
 			name:    "code_request missing requirements",
 			input:   `{"response_type":"code_request","content":"ok"}`,
 			wantErr: true,

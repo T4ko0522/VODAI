@@ -21,15 +21,32 @@ export type WorkspaceTemplateFile = {
 export const CLIP_COMPONENT_TEMPLATES: Record<ClipType, { path: string, content: string }> = {
   video: {
     path: "src/components/VideoClip.tsx",
-    content: `import { OffthreadVideo } from "remotion";
+    content: `import { Freeze, OffthreadVideo } from "remotion";
 
-export const VideoClip = ({ src, startFrom }) => {
-  return (
+export const VideoClip = ({ src, startFrom, speed = 1, scale = 100, volume = 1, freezeAt }) => {
+  const scaleValue = scale / 100;
+  const style = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    ...(scaleValue !== 1 && { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" }),
+  };
+  const fps = 30;
+  const video = (
     <OffthreadVideo
       src={src}
       startFrom={startFrom}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+      playbackRate={speed}
+      volume={volume}
+      style={style}
     />
+  );
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+      {freezeAt != null
+        ? <Freeze frame={Math.round(freezeAt * fps)}>{video}</Freeze>
+        : video}
+    </div>
   );
 };
 `,
@@ -38,12 +55,18 @@ export const VideoClip = ({ src, startFrom }) => {
     path: "src/components/ImageClip.tsx",
     content: `import { Img } from "remotion";
 
-export const ImageClip = ({ src }) => {
+export const ImageClip = ({ src, scale = 100 }) => {
+  const scaleValue = scale / 100;
+  const style = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    ...(scaleValue !== 1 && { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" }),
+  };
   return (
-    <Img
-      src={src}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-    />
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+      <Img src={src} style={style} />
+    </div>
   );
 };
 `,
@@ -52,8 +75,8 @@ export const ImageClip = ({ src }) => {
     path: "src/components/AudioClip.tsx",
     content: `import { Audio } from "remotion";
 
-export const AudioClip = ({ src, startFrom }) => {
-  return <Audio src={src} startFrom={startFrom} />;
+export const AudioClip = ({ src, startFrom, volume = 1 }) => {
+  return <Audio src={src} startFrom={startFrom} volume={volume} />;
 };
 `,
   },

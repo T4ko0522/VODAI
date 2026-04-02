@@ -140,13 +140,13 @@ export function generateCompositionFile(usedTypes: Set<ClipType>): string {
   if (hasMediaTypes) {
     const mediaCases: string[] = [];
     if (usedTypes.has("video")) {
-      mediaCases.push("            {m.type === \"video\" && <VideoClip src={m.url} startFrom={startFrom} />}");
+      mediaCases.push("            {m.type === \"video\" && <VideoClip src={m.url} startFrom={startFrom} speed={clip.speed ?? 1} scale={clip.scale ?? 100} volume={clip.volume ?? 1} freezeAt={clip.freezeAt} />}");
     }
     if (usedTypes.has("image")) {
-      mediaCases.push("            {m.type === \"image\" && <ImageClip src={m.url} />}");
+      mediaCases.push("            {m.type === \"image\" && <ImageClip src={m.url} scale={clip.scale ?? 100} />}");
     }
     if (usedTypes.has("audio")) {
-      mediaCases.push("            {m.type === \"audio\" && <AudioClip src={m.url} startFrom={startFrom} />}");
+      mediaCases.push("            {m.type === \"audio\" && <AudioClip src={m.url} startFrom={startFrom} volume={clip.volume ?? 1} />}");
     }
 
     renderCases.push(`        const m = mediaMap.get(clip.mediaId);

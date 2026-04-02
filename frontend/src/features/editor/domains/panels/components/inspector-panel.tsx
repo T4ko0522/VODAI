@@ -165,6 +165,56 @@ function FontWeightSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   );
 }
 
+function FontSizeSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  const fontSize = textOverlay.fontSize;
+  return (
+    <PanelSection title="フォントサイズ">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min={12}
+            max={200}
+            step={1}
+            value={fontSize}
+            onChange={e => onUpdate({ ...textOverlay, fontSize: Number(e.target.value) })}
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <div className="relative w-16 shrink-0">
+            <input
+              type="number"
+              min={12}
+              max={200}
+              step={1}
+              value={fontSize}
+              onChange={e => onUpdate({ ...textOverlay, fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })}
+              className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-1.5 py-1 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+            />
+            <span className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] text-(--text-muted)">px</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {[24, 36, 48, 64, 72, 96].map(size => (
+            <button
+              key={size}
+              type="button"
+              onClick={() => onUpdate({ ...textOverlay, fontSize: size })}
+              className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-all ${
+                fontSize === size
+                  ? "bg-(--tertiary) text-white"
+                  : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+              }`}
+            >
+              {size}
+              px
+            </button>
+          ))}
+        </div>
+      </div>
+    </PanelSection>
+  );
+}
+
 function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   const strokes = useMemo(() => textOverlay.strokes ?? [], [textOverlay.strokes]);
 
@@ -475,6 +525,80 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Sub-components — メディアクリップ用
+// ---------------------------------------------------------------------------
+
+type ScaleSectionProps = {
+  clip: TimelineClip
+  onUpdateClip: (id: string, changes: Partial<TimelineClip>) => void
+};
+
+function ScaleSection({ clip, onUpdateClip }: ScaleSectionProps) {
+  const scale = clip.scale ?? 100;
+  return (
+    <PanelSection
+      title="スケール"
+      badge={
+        scale !== 100
+          ? (
+              <span className="rounded-sm bg-(--tertiary-muted) px-1.5 py-0.5 text-[9px] font-bold text-(--tertiary)">
+                {scale}
+                %
+              </span>
+            )
+          : null
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min={10}
+            max={400}
+            step={1}
+            value={scale}
+            onChange={e => onUpdateClip(clip.id, { scale: Number(e.target.value) })}
+            disabled={!!clip.isLocked}
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <div className="relative w-16 shrink-0">
+            <input
+              type="number"
+              min={10}
+              max={400}
+              step={1}
+              value={scale}
+              onChange={e => onUpdateClip(clip.id, { scale: Math.max(10, Math.min(400, Number(e.target.value))) })}
+              disabled={!!clip.isLocked}
+              className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-1.5 py-1 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+            />
+            <span className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] text-(--text-muted)">%</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {[50, 75, 100, 125, 150, 200].map(s => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onUpdateClip(clip.id, { scale: s })}
+              disabled={!!clip.isLocked}
+              className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-all ${
+                scale === s
+                  ? "bg-(--tertiary) text-white"
+                  : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+              } ${clip.isLocked ? "cursor-not-allowed opacity-40" : ""}`}
+            >
+              {s}
+              %
+            </button>
+          ))}
+        </div>
+      </div>
+    </PanelSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // InspectorPanel
 // ---------------------------------------------------------------------------
 
@@ -626,6 +750,10 @@ export const InspectorPanel = memo(({
                     </div>
                   </PanelSection>
 
+                  {/* フォントサイズ */}
+                  <PanelDivider />
+                  <FontSizeSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
                   {/* テキスト色 */}
                   <PanelDivider />
                   <TextColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
@@ -737,6 +865,7 @@ export const InspectorPanel = memo(({
                                 volume: 1,
                                 speed: 1,
                                 offset: 0,
+                                scale: 100,
                                 effects: undefined,
                                 fadeIn: 0,
                                 fadeOut: 0,
@@ -806,6 +935,14 @@ export const InspectorPanel = memo(({
                           </span>
                         </div>
                       </PanelSection>
+
+                      {/* スケール (動画・画像のみ) */}
+                      {(media.type === "video" || media.type === "image") && (
+                        <>
+                          <PanelDivider />
+                          <ScaleSection clip={clip} onUpdateClip={onUpdateClip} />
+                        </>
+                      )}
 
                       {/* フリーズフレーム (動画のみ) */}
                       {media.type === "video" && (

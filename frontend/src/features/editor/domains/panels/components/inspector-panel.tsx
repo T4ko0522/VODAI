@@ -2,7 +2,7 @@
 
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import {
   ActionButton,
@@ -300,6 +300,110 @@ function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   );
 }
 
+const SHADOW_PAD_RADIUS = 40;
+const SHADOW_MAX_OFFSET = 20;
+
+function ShadowDirectionPad({
+  offsetX,
+  offsetY,
+  onChange,
+}: {
+  offsetX: number
+  offsetY: number
+  onChange: (x: number, y: number) => void
+}) {
+  const padRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+
+  const toOffset = useCallback((clientX: number, clientY: number) => {
+    const el = padRef.current;
+    if (!el)
+      return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = ((clientX - cx) / SHADOW_PAD_RADIUS) * SHADOW_MAX_OFFSET;
+    let dy = ((clientY - cy) / SHADOW_PAD_RADIUS) * SHADOW_MAX_OFFSET;
+    dx = Math.round(Math.max(-SHADOW_MAX_OFFSET, Math.min(SHADOW_MAX_OFFSET, dx)));
+    dy = Math.round(Math.max(-SHADOW_MAX_OFFSET, Math.min(SHADOW_MAX_OFFSET, dy)));
+    onChange(dx, dy);
+  }, [onChange]);
+
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    draggingRef.current = true;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    toOffset(e.clientX, e.clientY);
+  }, [toOffset]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (!draggingRef.current)
+      return;
+    toOffset(e.clientX, e.clientY);
+  }, [toOffset]);
+
+  const handlePointerUp = useCallback(() => {
+    draggingRef.current = false;
+  }, []);
+
+  const knobX = (offsetX / SHADOW_MAX_OFFSET) * SHADOW_PAD_RADIUS;
+  const knobY = (offsetY / SHADOW_MAX_OFFSET) * SHADOW_PAD_RADIUS;
+
+  return (
+    <div className="flex items-center gap-3">
+      <div
+        ref={padRef}
+        className="relative shrink-0 cursor-crosshair rounded-full border border-(--border-default) bg-(--surface-0)"
+        style={{ width: SHADOW_PAD_RADIUS * 2 + 8, height: SHADOW_PAD_RADIUS * 2 + 8 }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        aria-label="シャドウ方向パッド"
+      >
+        {/* クロスヘアガイド */}
+        <div className="absolute inset-x-1 top-1/2 h-px -translate-y-1/2 bg-white/8" />
+        <div className="absolute inset-y-1 left-1/2 w-px -translate-x-1/2 bg-white/8" />
+        {/* 中心点 */}
+        <div className="absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-white/20" />
+        {/* 方向線 */}
+        {(offsetX !== 0 || offsetY !== 0) && (
+          <svg
+            className="pointer-events-none absolute inset-0"
+            viewBox={`0 0 ${SHADOW_PAD_RADIUS * 2 + 8} ${SHADOW_PAD_RADIUS * 2 + 8}`}
+          >
+            <line
+              x1={SHADOW_PAD_RADIUS + 4}
+              y1={SHADOW_PAD_RADIUS + 4}
+              x2={SHADOW_PAD_RADIUS + 4 + knobX}
+              y2={SHADOW_PAD_RADIUS + 4 + knobY}
+              stroke="var(--tertiary)"
+              strokeWidth={1.5}
+              strokeOpacity={0.5}
+            />
+          </svg>
+        )}
+        {/* ドラッグノブ */}
+        <div
+          className="absolute size-4 -translate-1/2 rounded-full border-2 border-(--tertiary) bg-white shadow-md transition-shadow hover:shadow-lg"
+          style={{ left: SHADOW_PAD_RADIUS + 4 + knobX, top: SHADOW_PAD_RADIUS + 4 + knobY }}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5 text-[10px]">
+        <div className="flex items-center gap-1">
+          <span className="w-5 text-(--text-muted)">X</span>
+          <span className="w-8 text-right font-mono text-(--text-secondary)">{offsetX}</span>
+          <span className="text-(--text-muted)">px</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="w-5 text-(--text-muted)">Y</span>
+          <span className="w-8 text-right font-mono text-(--text-secondary)">{offsetY}</span>
+          <span className="text-(--text-muted)">px</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   const shadows = useMemo(() => textOverlay.dropShadows ?? [], [textOverlay.dropShadows]);
 
@@ -346,42 +450,11 @@ function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
                 <X className="size-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] text-(--text-muted)">X オフセット</span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="range"
-                    min={-20}
-                    max={20}
-                    step={1}
-                    value={shadow.offsetX}
-                    onChange={e => handleChange(i, { offsetX: Number(e.target.value) })}
-                    className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
-                  />
-                  <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
-                    {shadow.offsetX}
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] text-(--text-muted)">Y オフセット</span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="range"
-                    min={-20}
-                    max={20}
-                    step={1}
-                    value={shadow.offsetY}
-                    onChange={e => handleChange(i, { offsetY: Number(e.target.value) })}
-                    className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
-                  />
-                  <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
-                    {shadow.offsetY}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <ShadowDirectionPad
+              offsetX={shadow.offsetX}
+              offsetY={shadow.offsetY}
+              onChange={(x, y) => handleChange(i, { offsetX: x, offsetY: y })}
+            />
             <div className="flex items-center gap-2">
               <span className="shrink-0 text-[10px] text-(--text-muted)">ぼかし</span>
               <input

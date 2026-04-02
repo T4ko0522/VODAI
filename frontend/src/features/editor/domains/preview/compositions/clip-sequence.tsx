@@ -73,10 +73,18 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
   const media = mediaMap[clip.mediaId];
   const freezeFrame = clip.freezeAt != null ? Math.round(clip.freezeAt * fps) : null;
 
+  const scaleValue = (clip.scale ?? 100) / 100;
+  const mediaStyle: React.CSSProperties = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    ...(scaleValue !== 1 && { transform: `scale(${scaleValue})`, transformOrigin: "center center" }),
+  };
+
   return (
     <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">
       {media?.type === "video" && !clip.textOverlay && (
-        <AbsoluteFill>
+        <AbsoluteFill style={{ overflow: "hidden" }}>
           {freezeFrame != null
             ? (
                 <Freeze frame={freezeFrame}>
@@ -85,7 +93,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
                     startFrom={offsetFrame}
                     playbackRate={clip.speed}
                     volume={clip.volume ?? 1}
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    style={mediaStyle}
                   />
                 </Freeze>
               )
@@ -95,16 +103,16 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
                   startFrom={offsetFrame}
                   playbackRate={clip.speed}
                   volume={clip.volume ?? 1}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  style={mediaStyle}
                 />
               )}
         </AbsoluteFill>
       )}
       {media?.type === "image" && !clip.textOverlay && (
-        <AbsoluteFill>
+        <AbsoluteFill style={{ overflow: "hidden" }}>
           <Img
             src={media.url}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            style={mediaStyle}
           />
         </AbsoluteFill>
       )}

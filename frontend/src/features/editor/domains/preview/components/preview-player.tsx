@@ -82,24 +82,10 @@ export const PreviewPlayer = memo(({
   const hasClips = timelineClips.length > 0;
   const playerInputProps = useMemo(() => ({ clips: timelineClips, tracks, mediaMap }), [timelineClips, tracks, mediaMap]);
 
-  // Remotion Player がキャッシュされたフレームを返し inputProps の変更を無視する場合があるため、
-  // クリップのプロパティ変更時に Player を強制再マウントさせるキーを生成する
-  const playerKey = useMemo(() => {
-    const sig = timelineClips.map(c =>
-      `${c.id}:${c.speed}:${c.scale ?? 100}:${c.freezeAt ?? ""}:${c.volume ?? 1}:${c.offset}`,
-    ).join("|");
-    return sig;
-  }, [timelineClips]);
-
-  // Player が key 変更で再マウントされた場合にイベントリスナーを再登録し、再生位置を復元する
   useEffect(() => {
     const player = playerRef.current;
     if (!player)
       return;
-
-    // 再マウント後に再生位置を復元
-    const targetFrame = Math.max(0, Math.round(currentTime * fps));
-    player.seekTo(targetFrame);
 
     const onFrameUpdate: CallbackListener<"frameupdate"> = ({ detail }) => {
       lastSyncedFrameRef.current = detail.frame;
@@ -129,8 +115,16 @@ export const PreviewPlayer = memo(({
       player.removeEventListener("pause", onPause);
       player.removeEventListener("ended", onEnded);
     };
-  // playerKey を依存に含めることで、Player 再マウント時にリスナーを再登録する
-  }, [fps, onPlayStateChange, onTimeChange, playerKey, currentTime]);
+  }, [fps, onPlayStateChange, onTimeChange]);
+
+  // inputProps 変更時に Player を破棄せず現在フレームを再シークしてキャッシュを無効化する
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player || isPlaying)
+      return;
+    const frame = player.getCurrentFrame();
+    player.seekTo(frame);
+  }, [playerInputProps, isPlaying]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -250,7 +244,6 @@ export const PreviewPlayer = memo(({
               )
             : (
                 <Player
-                  key={playerKey}
                   ref={playerRef}
                   component={MainComposition}
                   inputProps={playerInputProps}

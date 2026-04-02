@@ -69,11 +69,15 @@ export function useTimelineToCodeSync({
     const usedTypes = getUsedClipTypes(clips, media);
     writeFileOrCreate(store, COMPOSITION_PATH, generateCompositionFile(usedTypes));
 
-    // ③ コンポーネントファイル（存在しない場合のみ作成）
+    // ③ コンポーネントファイル（存在しない場合は作成、古い場合は更新）
     for (const type of usedTypes) {
       const tmpl = CLIP_COMPONENT_TEMPLATES[type];
-      if (!store.files.has(tmpl.path)) {
+      const existing = store.files.get(tmpl.path);
+      if (!existing) {
         store.createFile(tmpl.path, tmpl.content);
+      }
+      else if (existing.content !== tmpl.content) {
+        store.updateFile(tmpl.path, tmpl.content);
       }
     }
   }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState]);

@@ -69,6 +69,7 @@ export type TimelineClip = {
   textOverlay?: TextOverlayStyle
   fadeIn?: number // Duration in seconds for fade-in (0 = no fade)
   fadeOut?: number // Duration in seconds for fade-out (0 = no fade)
+  scale?: number // 10-400 (percentage), default 100
   isLocked?: boolean // If true, clip cannot be moved, trimmed, or deleted
   freezeAt?: number // Source media time in seconds; when set, frame is frozen at this point
 };

@@ -243,8 +243,10 @@ function generateTextClipFile(clip: TimelineClip): string {
     textAlign: o.textAlign,
     position: o.position,
     rotation: o.rotation ?? 0,
+    textShadow: o.textShadow ?? "none",
     strokes: o.strokes ?? [],
     dropShadows: o.dropShadows ?? [],
+    animation: o.animation ?? "none",
   };
   return `// Clip: ${clip.id} | Type: text — LLM はこのファイルを編集できます
 

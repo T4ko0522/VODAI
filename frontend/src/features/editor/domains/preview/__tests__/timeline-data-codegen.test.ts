@@ -47,7 +47,7 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     expect(parsed!.fps).toBe(FPS);
   });
 
-  it("round-trip: generate → parse が完全一致", () => {
+  it("round-trip: generate → parse で構造情報が保持される", () => {
     const media = [
       makeMedia({ id: "m1", url: "https://example.com/video.mp4", type: "video", duration: 5 }),
       makeMedia({ id: "m2", url: "https://example.com/audio.mp3", type: "audio", duration: 3 }),
@@ -65,24 +65,34 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     expect(parsed!.fps).toBe(FPS);
     expect(parsed!.media).toEqual(media);
     expect(parsed!.tracks).toEqual(tracks);
-    expect(parsed!.clips).toEqual(clips);
+    // timeline-data.ts は構造情報のみ（プロパティは per-clip ファイルが正本）
+    for (const pc of parsed!.clips) {
+      expect(pc.id).toBeDefined();
+      expect(pc.mediaId).toBeDefined();
+      expect(pc.trackId).toBeDefined();
+      expect(typeof pc.start).toBe("number");
+      expect(typeof pc.duration).toBe("number");
+      expect(typeof pc.offset).toBe("number");
+    }
   });
 
-  it("textOverlay の全プロパティが保持される", () => {
+  it("timeline-data.ts にはプロパティ情報（textOverlay, speed, effects 等）が含まれない", () => {
     const tracks = makeTracks(0);
     const clips: TimelineClip[] = [{
-      speed: 1,
+      speed: 2,
       id: "c1",
-      mediaId: "",
+      mediaId: "m1",
       trackId: "t1",
       start: 0,
-      duration: 2,
+      duration: 5,
       offset: 0,
-      volume: 1,
+      volume: 0.8,
+      scale: 150,
+      effects: { brightness: 10, contrast: 0, saturation: 0, hue: 0, blur: 0, opacity: 100 },
       textOverlay: {
-        text: "Hello World",
+        text: "Hello",
         fontSize: 48,
-        fontFamily: "Inter, sans-serif",
+        fontFamily: "Inter",
         fontWeight: "bold",
         color: "#ff0000",
         backgroundColor: "#000000",
@@ -97,42 +107,16 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     const parsed = parseTimelineDataFile(content);
     expect(parsed).not.toBeNull();
 
-    const parsedClip = parsed!.clips[0];
-    expect(parsedClip.textOverlay).toEqual(clips[0].textOverlay);
-    expect(parsedClip.textOverlay!.color).toBe("#ff0000");
-    expect(parsedClip.textOverlay!.backgroundOpacity).toBe(50);
-    expect(parsedClip.textOverlay!.position).toEqual({ x: 50, y: 30 });
-    expect(parsedClip.textOverlay!.animation).toBe("fade-in");
-  });
-
-  it("effects が保持される", () => {
-    const clips: TimelineClip[] = [{
-      speed: 1,
-      id: "c1",
-      mediaId: "m1",
-      trackId: "t1",
-      start: 0,
-      duration: 5,
-      offset: 0,
-      volume: 0.8,
-      effects: {
-        brightness: 10,
-        contrast: -5,
-        saturation: 20,
-        hue: 45,
-        blur: 2,
-        opacity: 80,
-      },
-      fadeIn: 0.5,
-      fadeOut: 1,
-    }];
-
-    const content = generateTimelineDataFile(clips, makeTracks(0), [], FPS);
-    const parsed = parseTimelineDataFile(content);
-    expect(parsed!.clips[0].effects).toEqual(clips[0].effects);
-    expect(parsed!.clips[0].fadeIn).toBe(0.5);
-    expect(parsed!.clips[0].fadeOut).toBe(1);
-    expect(parsed!.clips[0].volume).toBe(0.8);
+    const pc = parsed!.clips[0];
+    // 構造情報のみ
+    expect(pc.id).toBe("c1");
+    expect(pc.start).toBe(0);
+    expect(pc.duration).toBe(5);
+    // プロパティは含まれない
+    expect(pc.textOverlay).toBeUndefined();
+    expect(pc.effects).toBeUndefined();
+    expect(pc.scale).toBeUndefined();
+    expect((pc as Record<string, unknown>).volume).toBeUndefined();
   });
 
   it("objectKey がある場合は storage proxy URL に置換される", () => {

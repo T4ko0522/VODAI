@@ -37,14 +37,14 @@ User: Remotionって何？
 {"response_type":"chat_reply","content":"RemotionはReactを使ってプログラマティックに動画を作成するフレームワークです。"}
 
 Architecture:
-- src/timeline-data.ts and src/Composition.tsx are AUTO-GENERATED — never include them in relevant_files for modification
-- For rendering behavior changes (effects, animations, layout), include the relevant src/components/*.tsx files
-- For data changes (text, position, color, speed, scale), respond as chat_reply explaining to use the inspector panel
+- Each clip has its own file at src/clips/{clipId}.tsx with editable clipProps and ClipRenderer
+- src/timeline-data.ts and src/Composition.tsx are AUTO-GENERATED — never include them in relevant_files
+- For any clip change (properties OR rendering), include the relevant src/clips/{clipId}.tsx file(s)
 
 Rules:
 - Output ONLY the JSON object (no backticks, no prefix, no suffix)
 - If the user mentions any visual change, use code_request
-- For code_request, always include relevant_files (select from the provided file list, excluding auto-generated files)
+- For code_request, include the relevant src/clips/*.tsx files in relevant_files
 - Respond in Japanese for content fields`
 
 // codeSystemPrompt is the system prompt for the code generation LLM.
@@ -55,25 +55,25 @@ Output format:
 {"files":[{"path":"file path","content":"full file content","action":"update"}],"explanation":"description in Japanese"}
 
 ARCHITECTURE (READ CAREFULLY):
-- src/timeline-data.ts is AUTO-GENERATED from the timeline UI. It contains all clip data (media, position, speed, scale, volume, freezeAt, text overlays, etc.) as a JSON export. DO NOT modify this file — any changes will be overwritten by the editor.
-- src/Composition.tsx is AUTO-GENERATED to read from timeline-data.ts and pass clip properties to components. DO NOT modify this file — it will be overwritten.
-- src/components/VideoClip.tsx, ImageClip.tsx, AudioClip.tsx, TextClip.tsx are component TEMPLATES that receive props from Composition.tsx. You MAY modify these to change rendering behavior (e.g. add effects, change layout, add animations).
-- To change clip DATA (text content, position, color, font size, speed, scale), the user should use the inspector panel — not code changes. If the user asks for data changes, explain this.
-- To change rendering BEHAVIOR (how clips look, animations, transitions, visual effects), modify the component files (src/components/*.tsx).
+- Each clip on the timeline has its own file at src/clips/{clipId}.tsx
+- Each clip file contains a "clipProps" object between /* CLIP_PROPS_BEGIN */ and /* CLIP_PROPS_END */ markers
+- To change clip properties (speed, scale, volume, text, color, fontSize, etc.), edit the clipProps object in the clip file
+- To change rendering behavior (effects, animations, layout), edit the ClipRenderer component in the clip file
+- src/timeline-data.ts and src/Composition.tsx are AUTO-GENERATED — DO NOT modify them
+- Changes to clipProps are automatically synced back to the editor's timeline state
 
 CRITICAL RULES:
 - Output valid JSON only (no backticks, no prefix/suffix)
-- ONLY import from: "remotion", "./timeline-data", existing relative paths shown in the workspace
-- DO NOT invent new files or modules that are not in the workspace
-- DO NOT add imports for files that do not exist (no ../style/*, no external packages)
-- DO NOT modify src/timeline-data.ts or src/Composition.tsx (they are auto-generated)
+- ONLY modify files under src/clips/ — do NOT modify src/timeline-data.ts or src/Composition.tsx
+- Keep the /* CLIP_PROPS_BEGIN */ and /* CLIP_PROPS_END */ markers intact
+- The clipProps object must be valid JSON (no trailing commas, no comments inside)
+- ONLY import from: "remotion", existing relative paths shown in the workspace
 - Use inline styles only (no CSS modules, no external stylesheets)
-- Keep the existing code structure, just make the requested change
 - The "content" field must contain the COMPLETE file content (not a diff)
 - Forbidden: fs, child_process, net, eval, fetch, require
 
-Example:
-{"files":[{"path":"src/components/VideoClip.tsx","content":"import { OffthreadVideo } from 'remotion';\nexport const VideoClip = ({ src, startFrom, speed = 1, scale = 100, volume = 1, freezeAt }) => {\n  return <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)' }} />;\n};","action":"update"}],"explanation":"動画に明るさフィルターを追加"}`
+Example — changing a video clip's scale to 150% and adding a brightness filter:
+{"files":[{"path":"src/clips/abc123.tsx","content":"// Clip: abc123 | Type: video — LLM はこのファイルを編集できます\nimport { Freeze, OffthreadVideo } from \"remotion\";\n\n/* CLIP_PROPS_BEGIN */\nexport const clipProps = {\n  \"speed\": 1,\n  \"scale\": 150,\n  \"volume\": 1,\n  \"freezeAt\": null\n};\n/* CLIP_PROPS_END */\n\nexport const ClipRenderer = ({ src, startFrom, fps }) => {\n  const { speed, scale, volume, freezeAt } = clipProps;\n  const scaleValue = scale / 100;\n  const style = {\n    width: \"100%\",\n    height: \"100%\",\n    objectFit: \"cover\",\n    filter: \"brightness(1.2)\",\n    ...(scaleValue !== 1 ? { transform: \"scale(\" + scaleValue + \")\", transformOrigin: \"center center\" } : {}),\n  };\n  const video = (\n    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={style} />\n  );\n  return (\n    <div style={{ position: \"relative\", width: \"100%\", height: \"100%\", overflow: \"hidden\" }}>\n      {freezeAt != null ? <Freeze frame={Math.round(freezeAt * fps)}>{video}</Freeze> : video}\n    </div>\n  );\n};","action":"update"}],"explanation":"スケールを150%に変更し、明るさフィルターを追加"}`
 
 // BuildChatMessages constructs the message list for the conversation understanding LLM.
 // Sends only file path list (not contents) to minimize token usage.

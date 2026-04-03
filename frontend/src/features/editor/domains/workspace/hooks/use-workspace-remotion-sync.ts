@@ -6,7 +6,7 @@ import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
 import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
-import { computeDataSignature, parseTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
+import { clipFilePath, computeDataSignature, parseClipProps, parseTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
 
 const DATA_PATH = "src/timeline-data.ts";
@@ -98,11 +98,63 @@ export function useWorkspaceRemotionSync({
 
         lastAppliedSignatureRef.current = signature;
 
+        // per-clip ファイルから clipProps を読み取り、タイムラインクリップにマージする
+        const mergedClips = parsed.clips.map((clip) => {
+          const clipFile = workspaceFiles.get(clipFilePath(clip.id));
+          if (!clipFile?.content)
+            return clip;
+          const props = parseClipProps(clipFile.content);
+          if (!props)
+            return clip;
+
+          const merged = { ...clip };
+          // メディアクリップ props
+          if (typeof props.speed === "number")
+            merged.speed = props.speed;
+          if (typeof props.scale === "number")
+            merged.scale = props.scale;
+          if (typeof props.volume === "number")
+            merged.volume = props.volume;
+          if (props.freezeAt === null)
+            merged.freezeAt = undefined;
+          else if (typeof props.freezeAt === "number")
+            merged.freezeAt = props.freezeAt;
+
+          // テキストクリップ props
+          if (clip.textOverlay && typeof props.text === "string") {
+            const overlay = { ...clip.textOverlay };
+            if (typeof props.text === "string")
+              overlay.text = props.text;
+            if (typeof props.fontSize === "number")
+              overlay.fontSize = props.fontSize;
+            if (typeof props.fontFamily === "string")
+              overlay.fontFamily = props.fontFamily;
+            if (typeof props.color === "string")
+              overlay.color = props.color;
+            if (typeof props.backgroundColor === "string")
+              overlay.backgroundColor = props.backgroundColor;
+            if (typeof props.backgroundOpacity === "number")
+              overlay.backgroundOpacity = props.backgroundOpacity;
+            if (typeof props.textAlign === "string")
+              overlay.textAlign = props.textAlign as "left" | "center" | "right";
+            if (props.position && typeof props.position === "object")
+              overlay.position = props.position as { x: number, y: number };
+            if (typeof props.rotation === "number")
+              overlay.rotation = props.rotation;
+            if (Array.isArray(props.strokes))
+              overlay.strokes = props.strokes;
+            if (Array.isArray(props.dropShadows))
+              overlay.dropShadows = props.dropShadows;
+            merged.textOverlay = overlay;
+          }
+          return merged;
+        });
+
         // ワークスペースファイルの新鮮な署名付き URL でメディア URL を更新
         const refreshedMedia = refreshMediaUrlsFromWorkspace(parsed.media, workspaceFiles);
         setMedia(refreshedMedia);
         setTracks(parsed.tracks);
-        setTimelineClips(parsed.clips);
+        setTimelineClips(mergedClips);
         resetCurrentTime();
 
         // objectKey を持つメディアのワークスペースバイナリエントリを再構築

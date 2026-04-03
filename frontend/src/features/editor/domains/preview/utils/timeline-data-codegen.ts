@@ -34,7 +34,9 @@ export function generateTimelineDataFile(
   fps: number,
 ): string {
   const sanitizedMedia = media.map(sanitizeMediaUrl);
-  const payload: TimelineDataPayload = { fps, media: sanitizedMedia, tracks, clips };
+  const usedTrackIds = new Set(clips.map(c => c.trackId));
+  const usedTracks = tracks.filter(t => usedTrackIds.has(t.id));
+  const payload: TimelineDataPayload = { fps, media: sanitizedMedia, tracks: usedTracks, clips };
   const json = JSON.stringify(payload, null, 2);
 
   return [
@@ -107,62 +109,286 @@ export function getUsedClipTypes(
   return types;
 }
 
-const COMPONENT_IMPORTS: Record<ClipType, string> = {
-  video: "import { VideoClip } from \"./components/VideoClip\";",
-  image: "import { ImageClip } from \"./components/ImageClip\";",
-  audio: "import { AudioClip } from \"./components/AudioClip\";",
-  text: "import { TextClip } from \"./components/TextClip\";",
-};
+// ---------------------------------------------------------------------------
+// Per-clip file generation
+// ---------------------------------------------------------------------------
+
+const CLIP_PROPS_BEGIN = "/* CLIP_PROPS_BEGIN */";
+const CLIP_PROPS_END = "/* CLIP_PROPS_END */";
+
+export function clipFilePath(clipId: string): string {
+  return `src/clips/${clipId}.tsx`;
+}
 
 /**
- * Generate `src/Composition.tsx` with imports matching the used clip types.
+ * Generate per-clip file content for a video clip.
  */
-export function generateCompositionFile(usedTypes: Set<ClipType>): string {
-  const sorted: ClipType[] = ["audio", "image", "text", "video"];
-  const imports = sorted
-    .filter(t => usedTypes.has(t))
-    .map(t => COMPONENT_IMPORTS[t]);
+function generateVideoClipFile(clip: TimelineClip): string {
+  const props = {
+    speed: clip.speed ?? 1,
+    scale: clip.scale ?? 100,
+    volume: clip.volume ?? 1,
+    freezeAt: clip.freezeAt ?? null,
+  };
+  return `// Clip: ${clip.id} | Type: video — LLM はこのファイルを編集できます
+import { Freeze, OffthreadVideo } from "remotion";
 
-  const renderCases: string[] = [];
+${CLIP_PROPS_BEGIN}
+export const clipProps = ${JSON.stringify(props, null, 2)};
+${CLIP_PROPS_END}
 
-  if (usedTypes.has("text")) {
-    renderCases.push(`        if (clip.textOverlay) {
+export const ClipRenderer = ({ src, startFrom, fps }) => {
+  const { speed, scale, volume, freezeAt } = clipProps;
+  const scaleValue = scale / 100;
+  const style = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    ...(scaleValue !== 1 ? { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" } : {}),
+  };
+  const video = (
+    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={style} />
+  );
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+      {freezeAt != null ? <Freeze frame={Math.round(freezeAt * fps)}>{video}</Freeze> : video}
+    </div>
+  );
+};
+`;
+}
+
+/**
+ * Generate per-clip file content for an image clip.
+ */
+function generateImageClipFile(clip: TimelineClip): string {
+  const props = {
+    scale: clip.scale ?? 100,
+  };
+  return `// Clip: ${clip.id} | Type: image — LLM はこのファイルを編集できます
+import { Img } from "remotion";
+
+${CLIP_PROPS_BEGIN}
+export const clipProps = ${JSON.stringify(props, null, 2)};
+${CLIP_PROPS_END}
+
+export const ClipRenderer = ({ src }) => {
+  const { scale } = clipProps;
+  const scaleValue = scale / 100;
+  const style = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    ...(scaleValue !== 1 ? { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" } : {}),
+  };
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+      <Img src={src} style={style} />
+    </div>
+  );
+};
+`;
+}
+
+/**
+ * Generate per-clip file content for an audio clip.
+ */
+function generateAudioClipFile(clip: TimelineClip): string {
+  const props = {
+    volume: clip.volume ?? 1,
+  };
+  return `// Clip: ${clip.id} | Type: audio — LLM はこのファイルを編集できます
+import { Audio } from "remotion";
+
+${CLIP_PROPS_BEGIN}
+export const clipProps = ${JSON.stringify(props, null, 2)};
+${CLIP_PROPS_END}
+
+export const ClipRenderer = ({ src, startFrom }) => {
+  const { volume } = clipProps;
+  return <Audio src={src} startFrom={startFrom} volume={volume} />;
+};
+`;
+}
+
+/**
+ * Generate per-clip file content for a text clip.
+ */
+function generateTextClipFile(clip: TimelineClip): string {
+  const o = clip.textOverlay!;
+  const props = {
+    text: o.text,
+    fontSize: o.fontSize,
+    fontFamily: o.fontFamily,
+    fontWeight: o.fontWeight,
+    color: o.color,
+    backgroundColor: o.backgroundColor,
+    backgroundOpacity: o.backgroundOpacity,
+    textAlign: o.textAlign,
+    position: o.position,
+    rotation: o.rotation ?? 0,
+    strokes: o.strokes ?? [],
+    dropShadows: o.dropShadows ?? [],
+  };
+  return `// Clip: ${clip.id} | Type: text — LLM はこのファイルを編集できます
+
+${CLIP_PROPS_BEGIN}
+export const clipProps = ${JSON.stringify(props, null, 2)};
+${CLIP_PROPS_END}
+
+export const ClipRenderer = () => {
+  const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, textAlign, position, rotation, strokes, dropShadows } = clipProps;
+  const hasDropShadows = dropShadows.length > 0;
+  const filterValue = hasDropShadows
+    ? dropShadows.map(function (s) { return "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 4) + "px " + (s.color ?? "rgba(0,0,0,0.5)") + ")"; }).join(" ")
+    : "none";
+  const bgColor = backgroundOpacity > 0
+    ? backgroundColor + Math.round(backgroundOpacity * 2.55).toString(16).padStart(2, "0")
+    : "transparent";
+
+  return (
+    <div data-vodai-text-overlay style={{ position: "absolute", width: "100%", height: "100%" }}>
+      <div style={{
+        position: "absolute",
+        left: position.x + "%",
+        top: position.y + "%",
+        transform: "translate(-50%, -50%)" + (rotation ? " rotate(" + rotation + "deg)" : ""),
+        filter: filterValue,
+      }}>
+        <div style={{ position: "relative" }}>
+          {strokes.map(function (stroke, i) {
+            return (
+              <span key={"stroke-" + i} style={{
+                position: "absolute", top: 0, left: 0,
+                fontSize, fontFamily, fontWeight, color: "transparent",
+                WebkitTextStroke: stroke.width + "px " + stroke.color,
+                textAlign, padding: "0.25em 0.5em", whiteSpace: "nowrap", zIndex: i,
+              }}>{text}</span>
+            );
+          })}
+          <span style={{
+            position: "relative", fontSize, fontFamily, fontWeight, color,
+            backgroundColor: bgColor, textAlign, padding: "0.25em 0.5em",
+            whiteSpace: "nowrap", zIndex: strokes.length,
+          }}>{text}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+`;
+}
+
+/**
+ * Generate a per-clip file for any clip type.
+ */
+export function generateClipFile(
+  clip: TimelineClip,
+  media: MediaItem | undefined,
+): string {
+  if (clip.textOverlay)
+    return generateTextClipFile(clip);
+  if (!media)
+    return generateVideoClipFile(clip); // fallback
+  switch (media.type) {
+    case "video": return generateVideoClipFile(clip);
+    case "image": return generateImageClipFile(clip);
+    case "audio": return generateAudioClipFile(clip);
+    default: return generateVideoClipFile(clip);
+  }
+}
+
+/**
+ * Parse clipProps from a per-clip file.
+ * Returns null if markers are missing or JSON is invalid.
+ */
+export function parseClipProps(content: string): Record<string, unknown> | null {
+  const beginIdx = content.indexOf(CLIP_PROPS_BEGIN);
+  const endIdx = content.indexOf(CLIP_PROPS_END);
+  if (beginIdx < 0 || endIdx < 0 || endIdx <= beginIdx)
+    return null;
+
+  const inner = content.slice(beginIdx + CLIP_PROPS_BEGIN.length, endIdx);
+  const eqIdx = inner.indexOf("= ");
+  if (eqIdx < 0)
+    return null;
+
+  let jsonStr = inner.slice(eqIdx + 2).trim();
+  if (jsonStr.endsWith(";"))
+    jsonStr = jsonStr.slice(0, -1).trim();
+
+  try {
+    return JSON.parse(jsonStr) as Record<string, unknown>;
+  }
+  catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Composition.tsx generation (per-clip import style)
+// ---------------------------------------------------------------------------
+
+/**
+ * Generate `src/Composition.tsx` that imports per-clip components.
+ */
+export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[]): string {
+  const mediaMap = new Map(media.map(m => [m.id, m]));
+
+  const imports = clips.map((clip) => {
+    const safeName = clip.id.replace(/[^a-z0-9]/gi, "_");
+    return `import { ClipRenderer as Clip_${safeName} } from "./clips/${clip.id}";`;
+  });
+
+  const mapEntries = clips.map((clip) => {
+    const safeName = clip.id.replace(/[^a-z0-9]/gi, "_");
+    return `  "${clip.id}": Clip_${safeName},`;
+  });
+
+  // Determine if we need text overlay check (for data-vodai-text-overlay)
+  const hasText = clips.some(c => !!c.textOverlay);
+  const hasMedia = clips.some(c => !c.textOverlay && mediaMap.has(c.mediaId));
+
+  let renderBody = "";
+  if (hasMedia && hasText) {
+    renderBody = `        const Comp = clipComponents[clip.id];
+        if (!Comp) return null;
+        if (clip.textOverlay) {
           return (
             <Sequence key={clip.id} from={from} durationInFrames={dur}>
-              <TextClip overlay={clip.textOverlay} />
+              <Comp />
             </Sequence>
           );
-        }`);
-  }
-
-  // Media-based clips need mediaMap lookup
-  const hasMediaTypes = usedTypes.has("video") || usedTypes.has("image") || usedTypes.has("audio");
-  if (hasMediaTypes) {
-    const mediaCases: string[] = [];
-    if (usedTypes.has("video")) {
-      mediaCases.push("            {m.type === \"video\" && <VideoClip src={m.url} startFrom={startFrom} speed={clip.speed ?? 1} scale={clip.scale ?? 100} volume={clip.volume ?? 1} freezeAt={clip.freezeAt} />}");
-    }
-    if (usedTypes.has("image")) {
-      mediaCases.push("            {m.type === \"image\" && <ImageClip src={m.url} scale={clip.scale ?? 100} />}");
-    }
-    if (usedTypes.has("audio")) {
-      mediaCases.push("            {m.type === \"audio\" && <AudioClip src={m.url} startFrom={startFrom} volume={clip.volume ?? 1} />}");
-    }
-
-    renderCases.push(`        const m = mediaMap.get(clip.mediaId);
+        }
+        const m = mediaMap.get(clip.mediaId);
         if (!m) return null;
         const startFrom = Math.round((clip.offset ?? 0) * fps);
-
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-${mediaCases.join("\n")}
+            <Comp src={m.url} startFrom={startFrom} fps={fps} />
           </Sequence>
-        );`);
+        );`;
   }
-
-  // If only text type, add a fallback return null
-  if (!hasMediaTypes) {
-    renderCases.push("        return null;");
+  else if (hasText) {
+    renderBody = `        const Comp = clipComponents[clip.id];
+        if (!Comp) return null;
+        return (
+          <Sequence key={clip.id} from={from} durationInFrames={dur}>
+            <Comp />
+          </Sequence>
+        );`;
+  }
+  else {
+    renderBody = `        const Comp = clipComponents[clip.id];
+        if (!Comp) return null;
+        const m = mediaMap.get(clip.mediaId);
+        if (!m) return null;
+        const startFrom = Math.round((clip.offset ?? 0) * fps);
+        return (
+          <Sequence key={clip.id} from={from} durationInFrames={dur}>
+            <Comp src={m.url} startFrom={startFrom} fps={fps} />
+          </Sequence>
+        );`;
   }
 
   return `// Auto-generated from timeline — do not edit manually
@@ -171,11 +397,14 @@ import "./styles/global.css";
 import { timelineData } from "./timeline-data";
 ${imports.join("\n")}
 
+const clipComponents = {
+${mapEntries.join("\n")}
+};
+
 export const MainComposition = () => {
   const { clips, tracks, media, fps } = timelineData;
   const mediaMap = new Map(media.map((m) => [m.id, m]));
 
-  // Sort clips by track order descending: lower tracks (higher order) render first (background).
   const trackOrder = new Map(tracks.map((t) => [t.id, t.order ?? 0]));
   const sorted = [...clips].sort((a, b) => (trackOrder.get(b.trackId) ?? 0) - (trackOrder.get(a.trackId) ?? 0));
 
@@ -185,7 +414,7 @@ export const MainComposition = () => {
         const from = Math.round(clip.start * fps);
         const dur = Math.max(1, Math.round(clip.duration * fps));
 
-${renderCases.join("\n\n")}
+${renderBody}
       })}
     </AbsoluteFill>
   );

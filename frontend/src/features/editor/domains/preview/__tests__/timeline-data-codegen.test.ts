@@ -239,40 +239,34 @@ describe("getUsedClipTypes", () => {
 });
 
 describe("generateCompositionFile", () => {
-  it("text のみ → TextClip import + textOverlay 分岐", () => {
-    const code = generateCompositionFile(new Set(["text"]));
-    expect(code).toContain("import { TextClip } from \"./components/TextClip\"");
-    expect(code).toContain("clip.textOverlay");
-    expect(code).not.toContain("VideoClip");
-    expect(code).not.toContain("ImageClip");
-    expect(code).not.toContain("AudioClip");
+  const textClip = { id: "t1", mediaId: "m1", trackId: "v1", start: 0, duration: 5, offset: 0, speed: 1, textOverlay: { text: "Hello", fontSize: 48, fontFamily: "Inter", fontWeight: "bold" as const, color: "#fff", backgroundColor: "#000", backgroundOpacity: 0, textAlign: "center" as const, position: { x: 50, y: 50 }, animation: "none" as const } };
+  const videoMedia = { id: "m1", url: "test.mp4", prompt: "", duration: 10, aspectRatio: "16:9", status: "ready" as const, type: "video" as const };
+  const videoClip = { id: "v1", mediaId: "m1", trackId: "v1", start: 0, duration: 5, offset: 0, speed: 1 };
+
+  it("text のみ → per-clip import", () => {
+    const code = generateCompositionFile([textClip], []);
+    expect(code).toContain("Clip_t1");
+    expect(code).toContain("./clips/t1");
   });
 
-  it("video + image → 両方 import、text なし", () => {
-    const code = generateCompositionFile(new Set(["video", "image"]));
-    expect(code).toContain("import { VideoClip } from \"./components/VideoClip\"");
-    expect(code).toContain("import { ImageClip } from \"./components/ImageClip\"");
-    expect(code).not.toContain("TextClip");
-    expect(code).not.toContain("AudioClip");
-    expect(code).toContain("m.type === \"video\"");
-    expect(code).toContain("m.type === \"image\"");
-  });
-
-  it("全タイプ → 全 import", () => {
-    const code = generateCompositionFile(new Set(["video", "image", "audio", "text"]));
-    expect(code).toContain("VideoClip");
-    expect(code).toContain("ImageClip");
-    expect(code).toContain("AudioClip");
-    expect(code).toContain("TextClip");
+  it("video → per-clip import", () => {
+    const code = generateCompositionFile([videoClip], [videoMedia]);
+    expect(code).toContain("Clip_v1");
+    expect(code).toContain("./clips/v1");
   });
 
   it("auto-generated コメントが含まれる", () => {
-    const code = generateCompositionFile(new Set(["video"]));
+    const code = generateCompositionFile([videoClip], [videoMedia]);
     expect(code).toContain("Auto-generated from timeline");
   });
 
   it("global.css import が含まれる", () => {
-    const code = generateCompositionFile(new Set(["video"]));
+    const code = generateCompositionFile([videoClip], [videoMedia]);
     expect(code).toContain("./styles/global.css");
+  });
+
+  it("空のクリップ → clipComponents が空", () => {
+    const code = generateCompositionFile([], []);
+    expect(code).toContain("clipComponents");
   });
 });

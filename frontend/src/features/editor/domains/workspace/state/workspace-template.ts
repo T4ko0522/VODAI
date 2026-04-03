@@ -1,4 +1,3 @@
-import type { ClipType } from "../../preview/utils/timeline-data-codegen";
 import { GOOGLE_FONTS_URL } from "../../panels/constants/google-fonts";
 import { generateCompositionFile } from "../../preview/utils/timeline-data-codegen";
 import { TEMPLATE_ASSET_PATHS } from "./workspace-template-assets";
@@ -18,7 +17,8 @@ export type WorkspaceTemplateFile = {
 /**
  * Per-clip-type component templates. Created once when the type first appears.
  */
-export const CLIP_COMPONENT_TEMPLATES: Record<ClipType, { path: string, content: string }> = {
+/** @deprecated per-clip 方式移行後は使用しない。互換性のためにのみ残す。 */
+export const CLIP_COMPONENT_TEMPLATES: Record<string, { path: string, content: string }> = {
   video: {
     path: "src/components/VideoClip.tsx",
     content: `import { Freeze, OffthreadVideo } from "remotion";
@@ -261,7 +261,7 @@ export const timelineData = {
   // Empty Composition.tsx — overwritten by useTimelineToCodeSync when clips are added.
   {
     path: "src/Composition.tsx",
-    content: generateCompositionFile(new Set<ClipType>()),
+    content: generateCompositionFile([], []),
     language: "typescript",
   },
   {

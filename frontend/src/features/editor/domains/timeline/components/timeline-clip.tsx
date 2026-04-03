@@ -3,7 +3,7 @@
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { memo } from "react";
-import { LockIcon } from "../../../shared/components/icons";
+import { LockIcon, MuteIcon, VolumeIcon } from "../../../shared/components/icons";
 
 /** Premiere-style clip color bar hex */
 function getClipBarColor(media: MediaItem | undefined, isText: boolean): string {
@@ -27,6 +27,7 @@ type TimelineClipItemProps = {
   isSelected: boolean
   tool: "select" | "razor"
   onMouseDown: (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => void
+  onToggleMute?: (clipId: string) => void
   onContextMenu?: (e: React.MouseEvent) => void
   onKeyDown?: (e: React.KeyboardEvent) => void
   tabIndex?: number
@@ -40,6 +41,7 @@ export const TimelineClipItem = memo(
     zoomLevel,
     isSelected,
     tool,
+    onToggleMute,
     onMouseDown,
     onContextMenu,
     onKeyDown,
@@ -104,6 +106,23 @@ export const TimelineClipItem = memo(
           className="h-[3px] w-full shrink-0"
           style={{ backgroundColor: barColor }}
         />
+
+        {/* Mute toggle — left center */}
+        {onToggleMute && (
+          <button
+            type="button"
+            aria-label={clip.volume === 0 ? "Unmute clip" : "Mute clip"}
+            className="absolute top-1/2 left-1 z-40 -translate-y-1/2 rounded-sm bg-black/60 p-0.5 opacity-0 transition-opacity group-hover/item:opacity-100 hover:bg-black/80"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleMute(clip.id);
+            }}
+          >
+            {clip.volume === 0
+              ? <MuteIcon className="size-3 text-red-400" />
+              : <VolumeIcon className="size-3 text-neutral-400" />}
+          </button>
+        )}
 
         {isLocked && (
           <div className="absolute top-1.5 right-1 z-40 rounded-sm bg-black/60 p-0.5" title="Clip is locked">

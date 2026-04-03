@@ -1,51 +1,32 @@
 /** @vitest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useEditorPlayback } from "./use-editor-playback";
 
 describe("useEditorPlayback", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      return window.setTimeout(() => callback(performance.now()), 16) as unknown as number;
-    });
-    vi.stubGlobal("cancelAnimationFrame", (handle: number) => {
-      window.clearTimeout(handle);
-    });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("再生中は currentTime が進む", () => {
+  it("setCurrentTime で外部（Player frameupdate）から時刻を更新できる", () => {
     const { result } = renderHook(() => useEditorPlayback(10));
 
     act(() => {
-      result.current.setIsPlaying(true);
+      result.current.setCurrentTime(3.5);
     });
 
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-
-    expect(result.current.currentTime).toBeGreaterThan(0);
-    expect(result.current.isPlaying).toBe(true);
+    expect(result.current.currentTime).toBe(3.5);
   });
 
-  it("duration に到達すると停止して clamp される", () => {
-    const { result } = renderHook(() => useEditorPlayback(0.05));
+  it("setIsPlaying で再生状態を切り替えられる", () => {
+    const { result } = renderHook(() => useEditorPlayback(10));
+
+    expect(result.current.isPlaying).toBe(false);
 
     act(() => {
       result.current.setIsPlaying(true);
     });
+    expect(result.current.isPlaying).toBe(true);
 
     act(() => {
-      vi.advanceTimersByTime(200);
+      result.current.setIsPlaying(false);
     });
-
-    expect(result.current.currentTime).toBe(0.05);
     expect(result.current.isPlaying).toBe(false);
   });
 

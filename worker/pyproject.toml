@@ -19,6 +19,12 @@ dev = [
   "ty",
   "pytest>=8.0.0",
 ]
+training = [
+  "soundfile",
+  "datasets",
+  "pyarrow",
+  "librosa",
+]
 
 [tool.uv]
 package = true

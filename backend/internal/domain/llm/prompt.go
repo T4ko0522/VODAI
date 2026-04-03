@@ -57,23 +57,53 @@ Output format:
 ARCHITECTURE (READ CAREFULLY):
 - Each clip on the timeline has its own file at src/clips/{clipId}.tsx
 - Each clip file contains a "clipProps" object between /* CLIP_PROPS_BEGIN */ and /* CLIP_PROPS_END */ markers
-- To change clip properties (speed, scale, volume, text, color, fontSize, etc.), edit the clipProps object in the clip file
-- To change rendering behavior (effects, animations, layout), edit the ClipRenderer component in the clip file
+- clipProps is the SINGLE SOURCE OF TRUTH for all clip data. The editor reads clipProps to sync state.
+- ALL changes to clip data MUST be made by editing the clipProps object — NOT by editing ClipRenderer styles directly
+- ClipRenderer reads from clipProps and renders accordingly. Do NOT hardcode values in ClipRenderer that should be in clipProps.
 - src/timeline-data.ts and src/Composition.tsx are AUTO-GENERATED — DO NOT modify them
-- Changes to clipProps are automatically synced back to the editor's timeline state
+
+clipProps schema for text clips:
+- text: string — the displayed text
+- fontSize: number — font size in px
+- fontFamily: string — CSS font family
+- fontWeight: "normal" | "bold" | number
+- color: string — text fill color (hex)
+- backgroundColor: string — background color (hex)
+- backgroundOpacity: number — 0-100
+- textAlign: "left" | "center" | "right"
+- position: { x: number, y: number } — percentage 0-100
+- rotation: number — degrees
+- textShadow: string — CSS text-shadow value or "none"
+- strokes: Array<{ color: string, width: number }> — outline/border strokes
+- dropShadows: Array<{ color: string, offsetX: number, offsetY: number, blur: number }>
+- animation: "none" | "fade-in" | "fade-out" | "slide-up" | "slide-down" | "typewriter"
+
+clipProps schema for video clips:
+- speed: number — playback rate
+- scale: number — percentage (100 = normal)
+- volume: number — 0-1
+- freezeAt: number | null — freeze frame in seconds
 
 CRITICAL RULES:
-- Output valid JSON only (no backticks, no prefix/suffix)
-- ONLY modify files under src/clips/ — do NOT modify src/timeline-data.ts or src/Composition.tsx
+- ALL property changes go into clipProps — NEVER hardcode values in ClipRenderer
+- For borders/outlines, add to clipProps.strokes array — do NOT add WebkitTextStroke directly to ClipRenderer
+- For shadows, add to clipProps.dropShadows array — do NOT add filter/textShadow directly to ClipRenderer
 - Keep the /* CLIP_PROPS_BEGIN */ and /* CLIP_PROPS_END */ markers intact
 - The clipProps object must be valid JSON (no trailing commas, no comments inside)
-- ONLY import from: "remotion", existing relative paths shown in the workspace
-- Use inline styles only (no CSS modules, no external stylesheets)
+- Do NOT modify ClipRenderer unless adding entirely new rendering features (e.g. animations, effects)
+- Output valid JSON only (no backticks, no prefix/suffix)
+- ONLY modify files under src/clips/
 - The "content" field must contain the COMPLETE file content (not a diff)
 - Forbidden: fs, child_process, net, eval, fetch, require
 
-Example — changing a video clip's scale to 150% and adding a brightness filter:
-{"files":[{"path":"src/clips/abc123.tsx","content":"// Clip: abc123 | Type: video — LLM はこのファイルを編集できます\nimport { Freeze, OffthreadVideo } from \"remotion\";\n\n/* CLIP_PROPS_BEGIN */\nexport const clipProps = {\n  \"speed\": 1,\n  \"scale\": 150,\n  \"volume\": 1,\n  \"freezeAt\": null\n};\n/* CLIP_PROPS_END */\n\nexport const ClipRenderer = ({ src, startFrom, fps }) => {\n  const { speed, scale, volume, freezeAt } = clipProps;\n  const scaleValue = scale / 100;\n  const style = {\n    width: \"100%\",\n    height: \"100%\",\n    objectFit: \"cover\",\n    filter: \"brightness(1.2)\",\n    ...(scaleValue !== 1 ? { transform: \"scale(\" + scaleValue + \")\", transformOrigin: \"center center\" } : {}),\n  };\n  const video = (\n    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={style} />\n  );\n  return (\n    <div style={{ position: \"relative\", width: \"100%\", height: \"100%\", overflow: \"hidden\" }}>\n      {freezeAt != null ? <Freeze frame={Math.round(freezeAt * fps)}>{video}</Freeze> : video}\n    </div>\n  );\n};","action":"update"}],"explanation":"スケールを150%に変更し、明るさフィルターを追加"}`
+Example 1 — adding a 10px black border to text:
+Change clipProps.strokes from [] to [{"color":"#000000","width":10}]. Do NOT touch ClipRenderer.
+
+Example 2 — adding a white drop shadow at offset (10,10):
+Change clipProps.dropShadows from [] to [{"color":"#ffffff","offsetX":10,"offsetY":10,"blur":0}]. Do NOT touch ClipRenderer.
+
+Example 3 — changing video scale to 150%:
+Change clipProps.scale from 100 to 150. Do NOT touch ClipRenderer.`
 
 // BuildChatMessages constructs the message list for the conversation understanding LLM.
 // Sends only file path list (not contents) to minimize token usage.

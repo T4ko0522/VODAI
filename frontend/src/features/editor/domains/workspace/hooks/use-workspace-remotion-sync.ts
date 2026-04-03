@@ -92,60 +92,52 @@ export function useWorkspaceRemotionSync({
     if (dataFile?.content) {
       const parsed = parseTimelineDataFile(dataFile.content);
       if (parsed && parsed.clips.length > 0) {
-        const signature = computeDataSignature(parsed.media, parsed.clips);
+        // per-clip ファイルの内容も署名に含める（LLM が clipProps を変更した場合に検知するため）
+        const clipFileSignatures = parsed.clips.map((clip) => {
+          const f = workspaceFiles.get(clipFilePath(clip.id));
+          return f?.content ?? "";
+        }).join("|");
+        const signature = computeDataSignature(parsed.media, parsed.clips) + clipFileSignatures;
         if (lastAppliedSignatureRef.current === signature)
           return;
 
         lastAppliedSignatureRef.current = signature;
 
-        // per-clip ファイルから clipProps を読み取り、タイムラインクリップにマージする
+        // per-clip ファイルから clipProps を読み取りクリップを復元する
+        // timeline-data.ts は構造情報のみ、プロパティは per-clip ファイルが正本
         const mergedClips = parsed.clips.map((clip) => {
           const clipFile = workspaceFiles.get(clipFilePath(clip.id));
           if (!clipFile?.content)
-            return clip;
+            return { ...clip, speed: 1 };
           const props = parseClipProps(clipFile.content);
           if (!props)
-            return clip;
+            return { ...clip, speed: 1 };
 
-          const merged = { ...clip };
-          // メディアクリップ props
-          if (typeof props.speed === "number")
-            merged.speed = props.speed;
-          if (typeof props.scale === "number")
-            merged.scale = props.scale;
-          if (typeof props.volume === "number")
-            merged.volume = props.volume;
-          if (props.freezeAt === null)
-            merged.freezeAt = undefined;
-          else if (typeof props.freezeAt === "number")
-            merged.freezeAt = props.freezeAt;
+          const merged: TimelineClip = {
+            ...clip,
+            speed: typeof props.speed === "number" ? props.speed : 1,
+            scale: typeof props.scale === "number" ? props.scale : undefined,
+            volume: typeof props.volume === "number" ? props.volume : undefined,
+            freezeAt: typeof props.freezeAt === "number" ? props.freezeAt : undefined,
+          };
 
-          // テキストクリップ props
-          if (clip.textOverlay && typeof props.text === "string") {
-            const overlay = { ...clip.textOverlay };
-            if (typeof props.text === "string")
-              overlay.text = props.text;
-            if (typeof props.fontSize === "number")
-              overlay.fontSize = props.fontSize;
-            if (typeof props.fontFamily === "string")
-              overlay.fontFamily = props.fontFamily;
-            if (typeof props.color === "string")
-              overlay.color = props.color;
-            if (typeof props.backgroundColor === "string")
-              overlay.backgroundColor = props.backgroundColor;
-            if (typeof props.backgroundOpacity === "number")
-              overlay.backgroundOpacity = props.backgroundOpacity;
-            if (typeof props.textAlign === "string")
-              overlay.textAlign = props.textAlign as "left" | "center" | "right";
-            if (props.position && typeof props.position === "object")
-              overlay.position = props.position as { x: number, y: number };
-            if (typeof props.rotation === "number")
-              overlay.rotation = props.rotation;
-            if (Array.isArray(props.strokes))
-              overlay.strokes = props.strokes;
-            if (Array.isArray(props.dropShadows))
-              overlay.dropShadows = props.dropShadows;
-            merged.textOverlay = overlay;
+          // テキストクリップ: clipProps にテキスト情報があれば textOverlay を復元
+          if (typeof props.text === "string") {
+            merged.textOverlay = {
+              text: props.text as string,
+              fontSize: (typeof props.fontSize === "number" ? props.fontSize : 48),
+              fontFamily: (typeof props.fontFamily === "string" ? props.fontFamily : "Inter, sans-serif"),
+              fontWeight: (props.fontWeight as "normal" | "bold" | number) ?? "bold",
+              color: (typeof props.color === "string" ? props.color : "#ffffff"),
+              backgroundColor: (typeof props.backgroundColor === "string" ? props.backgroundColor : "#000000"),
+              backgroundOpacity: (typeof props.backgroundOpacity === "number" ? props.backgroundOpacity : 0),
+              textAlign: (typeof props.textAlign === "string" ? props.textAlign as "left" | "center" | "right" : "center"),
+              position: (props.position && typeof props.position === "object" ? props.position as { x: number, y: number } : { x: 50, y: 50 }),
+              rotation: (typeof props.rotation === "number" ? props.rotation : 0),
+              strokes: (Array.isArray(props.strokes) ? props.strokes : []),
+              dropShadows: (Array.isArray(props.dropShadows) ? props.dropShadows : []),
+              animation: (clip as Record<string, unknown>).animation as string ?? "none",
+            } as TimelineClip["textOverlay"];
           }
           return merged;
         });

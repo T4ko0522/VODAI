@@ -27,6 +27,21 @@ function sanitizeMediaUrl(m: MediaItem): MediaItem {
  * Generate `src/timeline-data.ts` content.
  * The JSON is embedded between markers so it can be extracted losslessly.
  */
+/**
+ * timeline-data.ts に書き出すクリップは構造情報のみ。
+ * プロパティ（speed, scale, volume, freezeAt, textOverlay 等）は per-clip ファイルで管理する。
+ */
+function toStructuralClip(c: TimelineClip) {
+  return {
+    id: c.id,
+    mediaId: c.mediaId,
+    trackId: c.trackId,
+    start: c.start,
+    duration: c.duration,
+    offset: c.offset,
+  };
+}
+
 export function generateTimelineDataFile(
   clips: TimelineClip[],
   tracks: Track[],
@@ -36,7 +51,8 @@ export function generateTimelineDataFile(
   const sanitizedMedia = media.map(sanitizeMediaUrl);
   const usedTrackIds = new Set(clips.map(c => c.trackId));
   const usedTracks = tracks.filter(t => usedTrackIds.has(t.id));
-  const payload: TimelineDataPayload = { fps, media: sanitizedMedia, tracks: usedTracks, clips };
+  const structuralClips = clips.map(toStructuralClip);
+  const payload = { fps, media: sanitizedMedia, tracks: usedTracks, clips: structuralClips };
   const json = JSON.stringify(payload, null, 2);
 
   return [

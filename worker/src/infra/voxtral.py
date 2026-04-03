@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from mistralai import Mistral
+from mistralai import Mistral  # ty: ignore[unresolved-import]
 
 from src.domain.asr import (
     Segment,

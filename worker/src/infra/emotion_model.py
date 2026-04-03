@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import torch
 import torch.nn as nn
-from transformers import Wav2Vec2Processor
+from transformers import Wav2Vec2Config, Wav2Vec2Processor
 from transformers.models.wav2vec2.modeling_wav2vec2 import (
     Wav2Vec2Model,
     Wav2Vec2PreTrainedModel,
@@ -20,7 +22,7 @@ _SAMPLING_RATE = 16000
 class _RegressionHead(nn.Module):
     """Regression head for AVD prediction."""
 
-    def __init__(self, config: object) -> None:
+    def __init__(self, config: Wav2Vec2Config) -> None:
         super().__init__()
         self.dense = nn.Linear(config.hidden_size, config.hidden_size)
         self.dropout = nn.Dropout(config.final_dropout)
@@ -39,7 +41,7 @@ class _EmotionModel(Wav2Vec2PreTrainedModel):
 
     _tied_weights_keys: list[str] = []
 
-    def __init__(self, config: object) -> None:
+    def __init__(self, config: Wav2Vec2Config) -> None:
         super().__init__(config)
         self.wav2vec2 = Wav2Vec2Model(config)
         self.classifier = _RegressionHead(config)
@@ -64,7 +66,8 @@ class EmotionPredictor:
         self._device = device
         self._model_name = model_name
         self._processor = Wav2Vec2Processor.from_pretrained(model_name)
-        self._model = _EmotionModel.from_pretrained(model_name).to(device)
+        _loaded = _EmotionModel.from_pretrained(model_name)
+        self._model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
         self._model.eval()
 
     @property

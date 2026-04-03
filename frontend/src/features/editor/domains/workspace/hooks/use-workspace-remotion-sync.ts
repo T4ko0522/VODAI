@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
@@ -70,7 +70,7 @@ type UseWorkspaceRemotionSyncParams = {
   workspaceFiles: Map<string, WorkspaceFile>
   fps: number
   setMedia: React.Dispatch<React.SetStateAction<MediaItem[]>>
-  setTracks: React.Dispatch<React.SetStateAction<Track[]>>
+
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
   resetCurrentTime: () => void
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
@@ -81,7 +81,7 @@ export function useWorkspaceRemotionSync({
   workspaceFiles,
   fps,
   setMedia,
-  setTracks,
+
   setTimelineClips,
   resetCurrentTime,
   lastAppliedSignatureRef,
@@ -123,21 +123,49 @@ export function useWorkspaceRemotionSync({
 
           // テキストクリップ: clipProps にテキスト情報があれば textOverlay を復元
           if (typeof props.text === "string") {
-            merged.textOverlay = {
-              text: props.text as string,
-              fontSize: (typeof props.fontSize === "number" ? props.fontSize : 48),
-              fontFamily: (typeof props.fontFamily === "string" ? props.fontFamily : "Inter, sans-serif"),
-              fontWeight: (props.fontWeight as "normal" | "bold" | number) ?? "bold",
-              color: (typeof props.color === "string" ? props.color : "#ffffff"),
-              backgroundColor: (typeof props.backgroundColor === "string" ? props.backgroundColor : "#000000"),
-              backgroundOpacity: (typeof props.backgroundOpacity === "number" ? props.backgroundOpacity : 0),
-              textAlign: (typeof props.textAlign === "string" ? props.textAlign as "left" | "center" | "right" : "center"),
-              position: (props.position && typeof props.position === "object" ? props.position as { x: number, y: number } : { x: 50, y: 50 }),
-              rotation: (typeof props.rotation === "number" ? props.rotation : 0),
-              strokes: (Array.isArray(props.strokes) ? props.strokes : []),
-              dropShadows: (Array.isArray(props.dropShadows) ? props.dropShadows : []),
-              animation: (clip as Record<string, unknown>).animation as string ?? "none",
-            } as TimelineClip["textOverlay"];
+            const strokes: TextStroke[] = Array.isArray(props.strokes)
+              ? (props.strokes as Array<Record<string, unknown>>).filter(
+                  s => typeof s.color === "string" && typeof s.width === "number",
+                ).map(s => ({ color: s.color as string, width: s.width as number }))
+              : [];
+
+            const dropShadows: TextDropShadow[] = Array.isArray(props.dropShadows)
+              ? (props.dropShadows as Array<Record<string, unknown>>).filter(
+                  s => typeof s.color === "string",
+                ).map(s => ({
+                  color: s.color as string,
+                  offsetX: typeof s.offsetX === "number" ? s.offsetX : 2,
+                  offsetY: typeof s.offsetY === "number" ? s.offsetY : 2,
+                  blur: typeof s.blur === "number" ? s.blur : 2,
+                }))
+              : [];
+
+            const pos = props.position && typeof props.position === "object"
+              ? props.position as { x: number, y: number }
+              : { x: 50, y: 50 };
+
+            const fontWeight = (typeof props.fontWeight === "number" || typeof props.fontWeight === "string")
+              ? props.fontWeight as TextOverlayStyle["fontWeight"]
+              : "bold";
+
+            const overlay: TextOverlayStyle = {
+              text: props.text,
+              fontSize: typeof props.fontSize === "number" ? props.fontSize : 48,
+              fontFamily: typeof props.fontFamily === "string" ? props.fontFamily : "Inter, sans-serif",
+              fontWeight,
+              color: typeof props.color === "string" ? props.color : "#ffffff",
+              backgroundColor: typeof props.backgroundColor === "string" ? props.backgroundColor : "#000000",
+              backgroundOpacity: typeof props.backgroundOpacity === "number" ? props.backgroundOpacity : 0,
+              textAlign: typeof props.textAlign === "string" ? props.textAlign as TextOverlayStyle["textAlign"] : "center",
+              position: pos,
+              rotation: typeof props.rotation === "number" ? props.rotation : 0,
+              textShadow: typeof props.textShadow === "string" ? props.textShadow : undefined,
+              strokes,
+              dropShadows,
+              animation: typeof props.animation === "string" ? props.animation as TextOverlayStyle["animation"] : "none",
+            };
+
+            merged.textOverlay = overlay;
           }
           return merged;
         });
@@ -145,7 +173,8 @@ export function useWorkspaceRemotionSync({
         // ワークスペースファイルの新鮮な署名付き URL でメディア URL を更新
         const refreshedMedia = refreshMediaUrlsFromWorkspace(parsed.media, workspaceFiles);
         setMedia(refreshedMedia);
-        setTracks(parsed.tracks);
+        // timeline-data.ts にはクリップが存在するトラックのみ出力されるため、
+        // トラック state を上書きしない（INITIAL_TRACKS の全トラックを維持する）
         setTimelineClips(mergedClips);
         resetCurrentTime();
 
@@ -185,10 +214,9 @@ export function useWorkspaceRemotionSync({
 
       lastAppliedSignatureRef.current = signature;
       setMedia(parsed.media);
-      setTracks(parsed.tracks);
       setTimelineClips(parsed.clips);
       resetCurrentTime();
       return;
     }
-  }, [fps, resetCurrentTime, setMedia, setTimelineClips, setTracks, workspaceFiles, lastAppliedSignatureRef]);
+  }, [fps, resetCurrentTime, setMedia, setTimelineClips, workspaceFiles, lastAppliedSignatureRef]);
 }

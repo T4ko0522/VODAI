@@ -103,7 +103,7 @@ export const Editor: React.FC = () => {
     setMedia,
     mediaMap,
     tracks,
-    setTracks,
+
     timelineClips,
     setTimelineClips,
     timelineDuration,
@@ -257,7 +257,6 @@ export const Editor: React.FC = () => {
     workspaceFiles,
     fps,
     setMedia,
-    setTracks,
     setTimelineClips,
     resetCurrentTime,
     lastAppliedSignatureRef,

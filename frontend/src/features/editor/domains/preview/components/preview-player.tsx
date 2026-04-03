@@ -5,7 +5,7 @@ import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import type { CollectedStyle, TailwindConfig } from "../../workspace/services/workspace-bundler";
 import { Player } from "@remotion/player";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -13,7 +13,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
-import { MainComposition } from "../compositions/main-composition";
 import { PreviewIFrame } from "./preview-iframe";
 import { PreviewOverlay } from "./preview-overlay";
 
@@ -55,8 +54,8 @@ export const PreviewPlayer = memo(({
   playerZoom,
   isSafeGuidesVisible,
   timelineClips,
-  tracks,
-  mediaMap,
+  tracks: _tracks,
+  mediaMap: _mediaMap,
   compositionWidth,
   compositionHeight,
   fps,
@@ -80,7 +79,6 @@ export const PreviewPlayer = memo(({
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
-  const playerInputProps = useMemo(() => ({ clips: timelineClips, tracks, mediaMap }), [timelineClips, tracks, mediaMap]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -118,14 +116,14 @@ export const PreviewPlayer = memo(({
   // userComponent が変わると Player インスタンスが再作成されるため、リスナーを再登録する
   }, [fps, onPlayStateChange, onTimeChange, userComponent]);
 
-  // inputProps 変更時に Player を破棄せず現在フレームを再シークしてキャッシュを無効化する
+  // userComponent 変更（ビルド完了）時に現在フレームを再シークしてキャッシュを無効化する
   useEffect(() => {
     const player = playerRef.current;
     if (!player || isPlaying)
       return;
     const frame = player.getCurrentFrame();
     player.seekTo(frame);
-  }, [playerInputProps, isPlaying]);
+  }, [userComponent, isPlaying]);
 
   // isPlaying 状態と Player の実際の再生状態を同期する。
   // userComponent の変更で Player が再作成された場合にも再同期するよう依存に含める。
@@ -245,21 +243,7 @@ export const PreviewPlayer = memo(({
                   />
                 </PreviewIFrame>
               )
-            : (
-                <Player
-                  ref={playerRef}
-                  component={MainComposition}
-                  inputProps={playerInputProps}
-                  compositionWidth={compositionWidth}
-                  compositionHeight={compositionHeight}
-                  durationInFrames={Math.max(1, durationInFrames)}
-                  fps={fps}
-                  style={{ width: "100%", height: "100%" }}
-                  clickToPlay
-                  loop
-                  acknowledgeRemotionLicense
-                />
-              )}
+            : null}
 
           {/* Visual editing overlay — exact same area as Player */}
           {onSelectClips && onClipUpdate && (

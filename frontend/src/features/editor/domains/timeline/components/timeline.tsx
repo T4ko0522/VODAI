@@ -157,18 +157,8 @@ export const Timeline = memo(({
     }
   }, [currentTime, isPlaying, zoomLevel, viewportWidth]);
 
-  // 表示するトラック: クリップがある最大 index + 2 or デフォルト 5 の大きい方
-  const displayedTracks = useMemo(() => {
-    const DEFAULT_VISIBLE = 5;
-    const usedTrackIds = new Set(clips.map(c => c.trackId));
-    let maxUsedIndex = -1;
-    for (let i = 0; i < tracks.length; i++) {
-      if (usedTrackIds.has(tracks[i].id))
-        maxUsedIndex = i;
-    }
-    const showCount = Math.max(DEFAULT_VISIBLE, maxUsedIndex + 2);
-    return tracks.slice(0, Math.min(showCount, tracks.length));
-  }, [tracks, clips]);
+  // 全トラックを表示（内部データ生成はクリップ配置時のみ）
+  const displayedTracks = tracks;
 
   const visibleClipsByTrack = useMemo(() => {
     const buffer = 200;
@@ -520,7 +510,7 @@ export const Timeline = memo(({
               return (
                 <div
                   key={track.id}
-                  className="group/track relative h-20 border-b border-neutral-800/60 bg-neutral-950"
+                  className="group/track relative h-20 border-b border-neutral-700/40 bg-neutral-950"
                 >
                   {/* Premiere-style subtle grid lines */}
                   <div

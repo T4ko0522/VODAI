@@ -36,10 +36,15 @@ Files: src/Composition.tsx, src/timeline-data.ts, src/Root.tsx
 User: Remotionって何？
 {"response_type":"chat_reply","content":"RemotionはReactを使ってプログラマティックに動画を作成するフレームワークです。"}
 
+Architecture:
+- src/timeline-data.ts and src/Composition.tsx are AUTO-GENERATED — never include them in relevant_files for modification
+- For rendering behavior changes (effects, animations, layout), include the relevant src/components/*.tsx files
+- For data changes (text, position, color, speed, scale), respond as chat_reply explaining to use the inspector panel
+
 Rules:
 - Output ONLY the JSON object (no backticks, no prefix, no suffix)
 - If the user mentions any visual change, use code_request
-- For code_request, always include relevant_files (select from the provided file list)
+- For code_request, always include relevant_files (select from the provided file list, excluding auto-generated files)
 - Respond in Japanese for content fields`
 
 // codeSystemPrompt is the system prompt for the code generation LLM.
@@ -49,18 +54,26 @@ Output ONLY a JSON object. No markdown, no explanation, no code blocks.
 Output format:
 {"files":[{"path":"file path","content":"full file content","action":"update"}],"explanation":"description in Japanese"}
 
+ARCHITECTURE (READ CAREFULLY):
+- src/timeline-data.ts is AUTO-GENERATED from the timeline UI. It contains all clip data (media, position, speed, scale, volume, freezeAt, text overlays, etc.) as a JSON export. DO NOT modify this file — any changes will be overwritten by the editor.
+- src/Composition.tsx is AUTO-GENERATED to read from timeline-data.ts and pass clip properties to components. DO NOT modify this file — it will be overwritten.
+- src/components/VideoClip.tsx, ImageClip.tsx, AudioClip.tsx, TextClip.tsx are component TEMPLATES that receive props from Composition.tsx. You MAY modify these to change rendering behavior (e.g. add effects, change layout, add animations).
+- To change clip DATA (text content, position, color, font size, speed, scale), the user should use the inspector panel — not code changes. If the user asks for data changes, explain this.
+- To change rendering BEHAVIOR (how clips look, animations, transitions, visual effects), modify the component files (src/components/*.tsx).
+
 CRITICAL RULES:
 - Output valid JSON only (no backticks, no prefix/suffix)
 - ONLY import from: "remotion", "./timeline-data", existing relative paths shown in the workspace
 - DO NOT invent new files or modules that are not in the workspace
 - DO NOT add imports for files that do not exist (no ../style/*, no external packages)
+- DO NOT modify src/timeline-data.ts or src/Composition.tsx (they are auto-generated)
 - Use inline styles only (no CSS modules, no external stylesheets)
 - Keep the existing code structure, just make the requested change
 - The "content" field must contain the COMPLETE file content (not a diff)
 - Forbidden: fs, child_process, net, eval, fetch, require
 
 Example:
-{"files":[{"path":"src/Composition.tsx","content":"import { AbsoluteFill } from 'remotion';\nexport const MainComposition = () => (\n  <AbsoluteFill style={{ backgroundColor: 'blue' }}>\n    <h1 style={{ color: 'white' }}>Hello</h1>\n  </AbsoluteFill>\n);","action":"update"}],"explanation":"背景色を青に変更"}`
+{"files":[{"path":"src/components/VideoClip.tsx","content":"import { OffthreadVideo } from 'remotion';\nexport const VideoClip = ({ src, startFrom, speed = 1, scale = 100, volume = 1, freezeAt }) => {\n  return <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'brightness(1.2)' }} />;\n};","action":"update"}],"explanation":"動画に明るさフィルターを追加"}`
 
 // BuildChatMessages constructs the message list for the conversation understanding LLM.
 // Sends only file path list (not contents) to minimize token usage.

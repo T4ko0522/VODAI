@@ -442,6 +442,11 @@ ${renderBody}
  * Compute a signature for loop prevention.
  * Uses a stable JSON representation of the meaningful timeline state.
  */
+/**
+ * Compute a signature for loop prevention.
+ * timeline-data.ts の構造情報のみを対象とする。
+ * プロパティ（speed, scale, textOverlay 等）は per-clip ファイルの署名でカバーする。
+ */
 export function computeDataSignature(
   media: MediaItem[],
   clips: TimelineClip[],
@@ -456,15 +461,6 @@ export function computeDataSignature(
       start: c.start,
       duration: c.duration,
       offset: c.offset,
-      speed: c.speed,
-      scale: c.scale,
-      volume: c.volume,
-      freezeAt: c.freezeAt,
-      fadeIn: c.fadeIn,
-      fadeOut: c.fadeOut,
-      isLocked: c.isLocked,
-      isAudioDetached: c.isAudioDetached,
-      textOverlay: c.textOverlay,
     })),
   });
 }

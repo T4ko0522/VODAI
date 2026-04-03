@@ -115,7 +115,8 @@ export const PreviewPlayer = memo(({
       player.removeEventListener("pause", onPause);
       player.removeEventListener("ended", onEnded);
     };
-  }, [fps, onPlayStateChange, onTimeChange]);
+  // userComponent が変わると Player インスタンスが再作成されるため、リスナーを再登録する
+  }, [fps, onPlayStateChange, onTimeChange, userComponent]);
 
   // inputProps 変更時に Player を破棄せず現在フレームを再シークしてキャッシュを無効化する
   useEffect(() => {
@@ -126,6 +127,8 @@ export const PreviewPlayer = memo(({
     player.seekTo(frame);
   }, [playerInputProps, isPlaying]);
 
+  // isPlaying 状態と Player の実際の再生状態を同期する。
+  // userComponent の変更で Player が再作成された場合にも再同期するよう依存に含める。
   useEffect(() => {
     const player = playerRef.current;
     if (!player)
@@ -137,7 +140,7 @@ export const PreviewPlayer = memo(({
     else if (!isPlaying && player.isPlaying()) {
       player.pause();
     }
-  }, [isPlaying]);
+  }, [isPlaying, userComponent]);
 
   useEffect(() => {
     const player = playerRef.current;

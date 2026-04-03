@@ -68,6 +68,7 @@ export const Editor: React.FC = () => {
   const logProjectId = toEditorProjectId(projectId);
   const isScratchMode = !projectId;
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
+  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
   const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
   const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
   const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
@@ -194,6 +195,11 @@ export const Editor: React.FC = () => {
     tailwindConfig,
     stopBuild,
   } = useEditorRuntime(workspaceFiles, logProjectId);
+
+  // userComponent が変わる（ビルド完了）と Player が再作成されるため、再生状態をリセットする
+  useEffect(() => {
+    setIsPlaying(false);
+  }, [userComponent, setIsPlaying]);
 
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
@@ -372,6 +378,13 @@ export const Editor: React.FC = () => {
     importFile(file);
   }, [importFile]);
 
+  const handleImportFileWithWorkspaceSync = useCallback((file: File) => {
+    importFile(file);
+    const subDir = file.type.startsWith("audio/") ? "audio" : "media";
+    const blobUrl = URL.createObjectURL(file);
+    createBinaryFile(`public/${subDir}/${file.name}`, blobUrl, file.type);
+  }, [importFile, createBinaryFile]);
+
   const { handleAddToTimelineAt } = timeline;
 
   const handleDropFilesToTimeline = useCallback((files: File[], trackId: string, dropTime: number) => {
@@ -454,6 +467,7 @@ export const Editor: React.FC = () => {
             isPanelOpen={isPanelOpen}
             onViewChange={handleViewChange}
             onTogglePanel={handleTogglePanel}
+            onMediaFileDrop={handleImportFileWithWorkspaceSync}
           />
 
           {/* Main Content Area */}

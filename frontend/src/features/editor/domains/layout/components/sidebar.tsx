@@ -1,10 +1,10 @@
 "use client";
 
-import type { ComponentType } from "react";
+import type { ComponentType, DragEvent } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { FileCode, FolderClosed, GitCompareArrows, LayoutList, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import { LogoIcon } from "@/components/icons";
 import {
   Sidebar,
@@ -36,6 +36,8 @@ export type EditorSidebarProps
     isPanelOpen: boolean
     onViewChange: (view: SidebarView) => void
     onTogglePanel: () => void
+    /** メディアアイコンへのファイルドロップ時のコールバック */
+    onMediaFileDrop?: (file: File) => void
   };
 
 // --- Config (single source of truth) ---
@@ -67,6 +69,8 @@ type SidebarNavItemProps = {
   isActive: boolean
   isCollapsed: boolean
   onSelect: () => void
+  /** ファイルドロップを受け付ける場合のコールバック */
+  onFileDrop?: (file: File) => void
 };
 
 function SidebarNavItem({
@@ -76,7 +80,35 @@ function SidebarNavItem({
   isActive,
   isCollapsed,
   onSelect,
+  onFileDrop,
 }: SidebarNavItemProps) {
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const handleDragOver = useCallback((e: DragEvent) => {
+    if (!onFileDrop)
+      return;
+    if (!e.dataTransfer.types.includes("Files"))
+      return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setIsDragOver(true);
+  }, [onFileDrop]);
+
+  const handleDragLeave = useCallback(() => {
+    setIsDragOver(false);
+  }, []);
+
+  const handleDrop = useCallback((e: DragEvent) => {
+    if (!onFileDrop)
+      return;
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      onFileDrop(file);
+    }
+  }, [onFileDrop]);
+
   return (
     <SidebarMenuItem>
       <TooltipPrimitive.Root>
@@ -84,27 +116,33 @@ function SidebarNavItem({
           <SidebarMenuButton
             type="button"
             onClick={onSelect}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
             isActive={isActive}
             aria-label={label}
             className={cn(
               "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-[10px] leading-tight font-semibold",
               "hover:bg-transparent focus:bg-transparent active:bg-transparent data-[active=true]:bg-transparent",
+              isDragOver && "rounded-lg ring-2 ring-(--accent-primary) ring-inset",
             )}
           >
             <span
               className={cn(
                 "rounded-md p-1.5 transition-colors group-hover/sidebar-item:bg-(--hover-overlay)",
                 isActive && "bg-(--hover-overlay)",
+                isDragOver && "bg-(--accent-primary)/20",
               )}
             >
               <Icon
                 className={cn(
                   "size-4 shrink-0",
                   isActive ? "text-primary" : "text-(--text-tertiary) group-hover/sidebar-item:text-primary/70",
+                  isDragOver && "text-(--accent-primary)",
                 )}
               />
             </span>
-            <span className={cn(isActive ? "text-primary" : "text-(--text-tertiary)")}>{label}</span>
+            <span className={cn(isActive ? "text-primary" : "text-(--text-tertiary)", isDragOver && "text-(--accent-primary)")}>{label}</span>
           </SidebarMenuButton>
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={8} hidden={!isCollapsed}>
@@ -126,7 +164,7 @@ function SidebarNavItem({
 
 // --- Container: nav list + sidebar context ---
 
-function EditorSidebarInner({ activeView, isPanelOpen, onViewChange, onTogglePanel }: EditorSidebarProps) {
+function EditorSidebarInner({ activeView, isPanelOpen, onViewChange, onTogglePanel, onMediaFileDrop }: EditorSidebarProps) {
   const { state } = useSidebar();
   const isCollapsed = state === "collapsed";
 
@@ -168,6 +206,7 @@ function EditorSidebarInner({ activeView, isPanelOpen, onViewChange, onTogglePan
                   isActive={activeView === item.id && isPanelOpen}
                   isCollapsed={isCollapsed}
                   onSelect={() => handleItemSelect(item.id)}
+                  onFileDrop={item.id === "media" ? onMediaFileDrop : undefined}
                 />
               ))}
             </SidebarMenu>

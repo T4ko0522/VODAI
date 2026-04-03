@@ -10,7 +10,6 @@ import { useScrollPosition } from "../hooks/use-virtualized-clips";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineMarkers } from "./timeline-markers";
 import { TimelineToolbar } from "./timeline-toolbar";
-import { TimelineTrackHeaders } from "./timeline-track-headers";
 
 type TimelineProps = {
   tracks: Track[]
@@ -31,14 +30,14 @@ type TimelineProps = {
   onSelectClips: (clipIds: string[]) => void
   onZoomChange: (zoom: number) => void
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
-  onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
+
   onSplitClip: (clipId: string, splitTime: number) => void
   onDeleteClip: (clipIds: string[]) => void
   onDuplicateClip: (clipIds: string[]) => void
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
   onAddTrack?: () => string
-  onReorderTracks?: (trackIds: string[]) => void
+
   onAddTextClip?: (trackId: string, start: number) => void
   isRendering?: boolean
   renderProgress?: number
@@ -90,14 +89,14 @@ export const Timeline = memo(({
   onSelectClips,
   onZoomChange,
   onClipUpdate,
-  onTrackUpdate,
+
   onSplitClip,
   onDeleteClip: _onDeleteClip,
   onDuplicateClip: _onDuplicateClip,
   onToolChange,
   onDragStart,
   onAddTrack,
-  onReorderTracks,
+
   onAddTextClip: _onAddTextClip,
   isRendering = false,
   renderProgress = 0,
@@ -130,7 +129,6 @@ export const Timeline = memo(({
   children,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const headerContainerRef = useRef<HTMLDivElement>(null);
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -352,26 +350,11 @@ export const Timeline = memo(({
         id="timeline-wrapper"
         style={{ display: activeTab === "timeline" ? undefined : "none" }}
       >
-        {/* Track Headers */}
-        <div
-          ref={headerContainerRef}
-          className="z-20 flex w-36 shrink-0 flex-col overflow-y-auto border-r border-neutral-800 bg-neutral-950 shadow-[4px_0_12px_-4px_rgba(0,0,0,0.6)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          <TimelineTrackHeaders
-            tracks={displayedTracks}
-            onTrackUpdate={onTrackUpdate}
-            onReorderTracks={onReorderTracks}
-          />
-        </div>
 
         {/* Scrollable Timeline */}
         <div
           ref={scrollContainerRef}
-          onScroll={() => {
-            if (headerContainerRef.current && scrollContainerRef.current) {
-              headerContainerRef.current.scrollTop = scrollContainerRef.current.scrollTop;
-            }
-          }}
+
           className={`relative flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
           onMouseDown={(e) => {
             const target = e.target as HTMLElement;
@@ -558,6 +541,10 @@ export const Timeline = memo(({
                         zoomLevel={zoomLevel}
                         isSelected={isSelected}
                         tool={tool}
+                        onToggleMute={(clipId) => {
+                          const current = clip.volume ?? 1;
+                          onClipUpdate(clipId, { volume: current === 0 ? 1 : 0 });
+                        }}
                         onMouseDown={(e, mode) => handleMouseDownClip(e, clip, mode)}
                         onContextMenu={(e) => {
                           e.preventDefault();

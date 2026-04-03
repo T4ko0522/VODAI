@@ -117,7 +117,7 @@ export const Editor: React.FC = () => {
     undo,
     redo,
     handleClipUpdate,
-    handleTrackUpdate,
+
     handleSelectClips,
     handleZoomChange,
     handleAddToTimeline,
@@ -734,7 +734,7 @@ export const Editor: React.FC = () => {
                         onToolChange={setTool}
                         onSelectClips={handleSelectClips}
                         onClipUpdate={handleClipUpdate}
-                        onTrackUpdate={handleTrackUpdate}
+
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}
                         onDuplicateClip={handleDuplicateClip}

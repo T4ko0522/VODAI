@@ -186,9 +186,3 @@ export const ASPECT_RATIOS = [
   { value: "4:3", label: "4:3 (Standard)", width: 1440, height: 1080 },
   { value: "21:9", label: "21:9 (Cinematic)", width: 2560, height: 1080 },
 ] as const;
-
-// Initial tracks configuration
-export const INITIAL_TRACKS = [
-  { id: "v1", name: "Track 1", volume: 1, order: 0 },
-  { id: "a1", name: "Track 2", volume: 1, order: 1 },
-] as const;

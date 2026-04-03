@@ -22,6 +22,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import torch
@@ -36,7 +37,7 @@ _BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
 _SAMPLING_RATE = 16000
 
 
-class _EmotionDataset(Dataset):
+class _EmotionDataset(Dataset[dict[str, torch.Tensor]]):
     """PyTorch dataset wrapper for emotion samples."""
 
     def __init__(
@@ -52,7 +53,7 @@ class _EmotionDataset(Dataset):
     def __len__(self) -> int:
         return len(self._samples)
 
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:  # ty: ignore[invalid-method-override]
         sample = self._samples[idx]
         signal = load_wav_signal(sample.audio_path)
 
@@ -92,8 +93,9 @@ def _freeze_encoder_layers(model: _EmotionModel, unfreeze_top_n: int = 2) -> Non
         param.requires_grad = False
 
     # Unfreeze top N layers
-    total_layers = len(model.wav2vec2.encoder.layers)
-    for layer in model.wav2vec2.encoder.layers[total_layers - unfreeze_top_n :]:
+    layers = model.wav2vec2.encoder.layers
+    total_layers = len(layers)
+    for layer in cast(list, layers[total_layers - unfreeze_top_n :]):
         for param in layer.parameters():
             param.requires_grad = True
 
@@ -147,7 +149,8 @@ def train(
         sys.exit(1)
 
     processor = Wav2Vec2Processor.from_pretrained(_BASE_MODEL)
-    model = _EmotionModel.from_pretrained(_BASE_MODEL).to(device)
+    _loaded = _EmotionModel.from_pretrained(_BASE_MODEL)
+    model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
     _freeze_encoder_layers(model, unfreeze_top_n=unfreeze_top_n)
 
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)

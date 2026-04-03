@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
+import soundfile as sf  # ty: ignore[unresolved-import]
 
 
 def main() -> None:
@@ -28,7 +28,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        from datasets import load_dataset
+        from datasets import load_dataset  # ty: ignore[unresolved-import]
     except ImportError:
         print("ERROR: 'datasets' required. Install: uv pip install datasets", file=sys.stderr)
         sys.exit(1)
@@ -53,7 +53,7 @@ def main() -> None:
     print(f"  Emotion labels: {sorted(labels)}")
 
     # Access raw parquet audio bytes via arrow table
-    import pyarrow as pa
+    import pyarrow as pa  # ty: ignore[unresolved-import]
 
     table: pa.Table = ds.data
     audio_column = table.column("audio")
@@ -94,7 +94,7 @@ def main() -> None:
             # Resample to 16kHz if needed
             if sr != 16000:
                 try:
-                    import librosa
+                    import librosa  # ty: ignore[unresolved-import]
 
                     signal = librosa.resample(signal, orig_sr=sr, target_sr=16000)
                 except ImportError:

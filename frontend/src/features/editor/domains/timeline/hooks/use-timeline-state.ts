@@ -563,11 +563,11 @@ export function useTimelineState({
         // Remove deleted clips and add new split clips
         updatedClips = updatedClips.filter(c => !clipsToDelete.includes(c.id));
         updatedClips = [...updatedClips, ...clipsToAdd];
-        setTimelineClips(updatedClips);
+        commitTimelineChange(() => updatedClips);
         markPreviewStale();
       }
     },
-    [timelineClips, markPreviewStale],
+    [timelineClips, commitTimelineChange, markPreviewStale],
   );
 
   const handleAddTextClip = useCallback(

@@ -158,7 +158,6 @@ export const KEYBOARD_SHORTCUTS = {
   cut: "x",
   split: "s",
   export: "e",
-  save: "s",
 } as const;
 
 // Transitions

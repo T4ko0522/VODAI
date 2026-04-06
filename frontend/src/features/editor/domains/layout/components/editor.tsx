@@ -89,11 +89,6 @@ export const Editor: React.FC = () => {
       releaseWorkspaceTabLock();
     };
   }, []);
-  useShortcuts({
-    onSave: () => {
-      void saveWorkspaceToServer();
-    },
-  });
 
   const [defaultDuration, setDefaultDuration] = useState(5);
   const [bottomPanelTab, setBottomPanelTab] = useState<"timeline" | "errors">("timeline");
@@ -385,10 +380,10 @@ export const Editor: React.FC = () => {
   }, [importFile]);
 
   const handleImportFileWithWorkspaceSync = useCallback((file: File) => {
-    importFile(file);
     const subDir = file.type.startsWith("audio/") ? "audio" : "media";
-    const blobUrl = URL.createObjectURL(file);
-    createBinaryFile(`public/${subDir}/${file.name}`, blobUrl, file.type);
+    importFile(file, (item) => {
+      createBinaryFile(`public/${subDir}/${file.name}`, item.url, file.type);
+    });
   }, [importFile, createBinaryFile]);
 
   const { handleAddToTimelineAt } = timeline;

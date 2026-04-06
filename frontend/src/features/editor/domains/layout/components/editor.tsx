@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { UploadSubDir } from "../../../services/artifact-storage";
-import type { MediaItem } from "../../../types";
+import type { MediaItem, TimelineClip } from "../../../types";
 import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { EditorTab } from "../hooks/use-editor-tab";
 import { Info, MessageSquare } from "lucide-react";
@@ -116,6 +116,7 @@ export const Editor: React.FC = () => {
     future,
     undo,
     redo,
+    commitTimelineChange,
     handleClipUpdate,
 
     handleSelectClips,
@@ -181,11 +182,17 @@ export const Editor: React.FC = () => {
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
+    handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,
     handleMarkerDelete,
     handleMarkerUpdate,
-  } = useEditorUiState({ onSeek: handleSeek, storageKey: logProjectId });
+  } = useEditorUiState({
+    onSeek: handleSeek,
+    storageKey: logProjectId,
+    getTimelineClips: () => timelineClips,
+    restoreTimelineClips: (clips: TimelineClip[]) => commitTimelineChange(() => clips),
+  });
   const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
   const {
     userComponent,
@@ -822,6 +829,7 @@ export const Editor: React.FC = () => {
                       <EditorChat
                         messages={chatMessages}
                         onSendMessage={handleSendChatMessage}
+                        onRestoreSnapshot={handleRestoreSnapshot}
                         isLoading={isChatLoading}
                       />
                     )}

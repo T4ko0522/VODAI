@@ -78,8 +78,6 @@ export const PreviewPlayer = memo(({
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
-  // seek 中の pause→play 振動を抑制するフラグ
-  const isSeekingRef = useRef(false);
   const hasClips = timelineClips.length > 0;
 
   // コールバックを ref に保持して、イベントリスナーの再登録を防ぐ
@@ -108,12 +106,10 @@ export const PreviewPlayer = memo(({
       }
     };
     const onPlayerPlay: CallbackListener<"play"> = () => {
-      if (!isSeekingRef.current)
-        onPlayStateChangeRef.current(true);
+      onPlayStateChangeRef.current(true);
     };
     const onPlayerPause: CallbackListener<"pause"> = () => {
-      if (!isSeekingRef.current)
-        onPlayStateChangeRef.current(false);
+      onPlayStateChangeRef.current(false);
     };
     const onPlayerEnded: CallbackListener<"ended"> = () => {
       onPlayStateChangeRef.current(false);
@@ -156,8 +152,8 @@ export const PreviewPlayer = memo(({
     }
   }, [isPlaying]);
 
-  // seek 処理: 再生中の seek は pause → seek → play で確実に反映する。
-  // isSeekingRef で pause/play イベントの振動を抑制する。
+  // seek 処理: Remotion Player は再生中でも seekTo を受け付けて再生を継続する。
+  // pause→seekTo→play の振動を避けるため、seekTo のみを呼ぶ。
   const seekToTime = useCallback((time: number) => {
     const player = playerRef.current;
     if (!player)
@@ -169,17 +165,7 @@ export const PreviewPlayer = memo(({
       return;
 
     lastSyncedFrameRef.current = targetFrame;
-
-    if (player.isPlaying()) {
-      isSeekingRef.current = true;
-      player.pause();
-      player.seekTo(targetFrame);
-      player.play();
-      isSeekingRef.current = false;
-    }
-    else {
-      player.seekTo(targetFrame);
-    }
+    player.seekTo(targetFrame);
   }, []);
 
   useEffect(() => {

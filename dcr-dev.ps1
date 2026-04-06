@@ -1,5 +1,16 @@
 $root = $PSScriptRoot
 $composeDir = Join-Path $root "docker\infra"
+
+# Docker Desktop が起動していなければ起動して待機
+if (-not (Get-Process "Docker Desktop" -ErrorAction SilentlyContinue)) {
+    Write-Host "Docker Desktop is starting..." -ForegroundColor Yellow
+    Start-Process "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"
+    while (-not (docker info 2>$null)) {
+        Start-Sleep -Seconds 2
+    }
+    Write-Host "Docker Desktop has started." -ForegroundColor Green
+}
+
 $options = @("1.down", "2.up -d")
 $selected = 0
 

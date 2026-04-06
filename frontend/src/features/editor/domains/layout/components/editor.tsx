@@ -46,7 +46,6 @@ import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
 import { useEditorUiState } from "../hooks/use-editor-ui-state";
-import { useShortcuts } from "../hooks/use-shortcuts";
 import { getMediaRestoreIdentity, restoreWorkspaceAssets } from "../utils/restored-media";
 import { EditorHeader } from "./header";
 import { EditorSidebar } from "./sidebar";

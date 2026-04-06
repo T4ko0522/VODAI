@@ -1,0 +1,207 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+)
+
+// PickRenderJob は queued 状態の render ジョブを 1 件取得し、running に遷移する。
+// FOR UPDATE SKIP LOCKED で排他制御。ジョブがなければ (job.Job{}, false, nil) を返す。
+func (r *JobRepository) PickRenderJob(ctx context.Context, workerID string) (job.Job, bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return job.Job{}, false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const pickQ = `
+SELECT
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+FROM render_jobs
+WHERE type = 'render'
+  AND status = 'queued'
+  AND next_run_at <= now()
+ORDER BY priority DESC, next_run_at ASC
+LIMIT 1
+FOR UPDATE SKIP LOCKED
+`
+	picked, err := scanJob(tx.QueryRowContext(ctx, pickQ))
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return job.Job{}, false, nil
+		}
+		return job.Job{}, false, fmt.Errorf("pick render job: %w", err)
+	}
+
+	const updateQ = `
+UPDATE render_jobs
+SET status = 'running', locked_by = $1, locked_at = now(), started_at = now(), updated_at = now()
+WHERE id = $2 AND status = 'queued'
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(tx.QueryRowContext(ctx, updateQ, workerID, picked.ID))
+	if err != nil {
+		return job.Job{}, false, fmt.Errorf("lock render job: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return job.Job{}, false, fmt.Errorf("commit pick: %w", err)
+	}
+	return out, true, nil
+}
+
+// MarkUploading は running → uploading に遷移する。
+func (r *JobRepository) MarkUploading(ctx context.Context, id string) error {
+	return r.transitionStatus(ctx, id, job.StatusRunning, job.StatusUploading)
+}
+
+// MarkDone は uploading → done に遷移する。
+func (r *JobRepository) MarkDone(ctx context.Context, id string) error {
+	const q = `
+UPDATE render_jobs
+SET status = 'done', finished_at = now(), updated_at = now()
+WHERE id = $1 AND status = 'uploading'
+`
+	res, err := r.db.ExecContext(ctx, q, id)
+	if err != nil {
+		return fmt.Errorf("mark done: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("mark done: job %s not in uploading status", id)
+	}
+	return nil
+}
+
+// MarkFailed は running/uploading → failed に遷移する。
+func (r *JobRepository) MarkFailed(ctx context.Context, id, errorCode, errorMessage string) error {
+	const q = `
+UPDATE render_jobs
+SET status = 'failed', error_code = $2, error = $3, finished_at = now(), updated_at = now()
+WHERE id = $1 AND status IN ('running', 'uploading')
+`
+	res, err := r.db.ExecContext(ctx, q, id, errorCode, errorMessage)
+	if err != nil {
+		return fmt.Errorf("mark failed: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("mark failed: job %s not in running/uploading status", id)
+	}
+	return nil
+}
+
+// MarkDLQ は running/uploading → dlq に遷移する（permanent エラー用）。
+func (r *JobRepository) MarkDLQ(ctx context.Context, id, errorCode, errorMessage string) error {
+	const q = `
+UPDATE render_jobs
+SET status = 'dlq', error_code = $2, error = $3, finished_at = now(), updated_at = now()
+WHERE id = $1 AND status IN ('running', 'uploading')
+`
+	res, err := r.db.ExecContext(ctx, q, id, errorCode, errorMessage)
+	if err != nil {
+		return fmt.Errorf("mark dlq: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("mark dlq: job %s not in running/uploading status", id)
+	}
+	return nil
+}
+
+// MarkCancelled は cancel_requested → cancelled に遷移する。
+func (r *JobRepository) MarkCancelled(ctx context.Context, id string) error {
+	const q = `
+UPDATE render_jobs
+SET status = 'cancelled', finished_at = now(), updated_at = now()
+WHERE id = $1 AND status = 'cancel_requested'
+`
+	_, err := r.db.ExecContext(ctx, q, id)
+	return err
+}
+
+// RefreshLock は locked_at を更新する（stale lock 防止用 heartbeat）。
+func (r *JobRepository) RefreshLock(ctx context.Context, id, workerID string) error {
+	const q = `
+UPDATE render_jobs SET locked_at = now(), updated_at = now()
+WHERE id = $1 AND locked_by = $2
+`
+	_, err := r.db.ExecContext(ctx, q, id, workerID)
+	return err
+}
+
+// GetJobStatus は指定ジョブの現在のステータスを返す。
+func (r *JobRepository) GetJobStatus(ctx context.Context, id string) (job.Status, error) {
+	var s string
+	err := r.db.QueryRowContext(ctx, `SELECT status FROM render_jobs WHERE id = $1`, id).Scan(&s)
+	if err != nil {
+		return "", fmt.Errorf("get job status: %w", err)
+	}
+	return job.Status(s), nil
+}
+
+// InsertRenderOutput は render_outputs にレコードを挿入する。
+func (r *JobRepository) InsertRenderOutput(
+	ctx context.Context,
+	id, userID, projectID, jobID, kind, objectKey string,
+	bytes int64,
+	durationMs *int,
+) error {
+	const q = `
+INSERT INTO render_outputs (id, user_id, project_id, job_id, kind, object_key, bytes, duration_ms)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+	_, err := r.db.ExecContext(ctx, q, id, userID, projectID, jobID, kind, objectKey, bytes, durationMs)
+	if err != nil {
+		return fmt.Errorf("insert render output: %w", err)
+	}
+	return nil
+}
+
+func (r *JobRepository) transitionStatus(ctx context.Context, id string, from, to job.Status) error {
+	if err := job.ValidateTransition(from, to); err != nil {
+		return err
+	}
+	const q = `UPDATE render_jobs SET status = $3, updated_at = now() WHERE id = $1 AND status = $2`
+	res, err := r.db.ExecContext(ctx, q, id, from, to)
+	if err != nil {
+		return fmt.Errorf("transition %s→%s: %w", from, to, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("transition %s→%s: job %s not in expected status", from, to, id)
+	}
+	return nil
+}
+
+// StaleLockHeartbeat は長時間処理中にロックを更新するタイマーを起動する。
+// 返された cancel を呼ぶとタイマーが停止する。
+func (r *JobRepository) StaleLockHeartbeat(
+	ctx context.Context,
+	id, workerID string,
+	interval time.Duration,
+) (cancel func()) {
+	ctx, cancelFn := context.WithCancel(ctx)
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = r.RefreshLock(ctx, id, workerID)
+			}
+		}
+	}()
+	return cancelFn
+}

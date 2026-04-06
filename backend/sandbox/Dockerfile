@@ -24,9 +24,10 @@ ENV CHROMIUM_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
-# 依存インストール
-COPY package.json ./
-RUN npm install --production && npm cache clean --force
+# 依存インストール (lockfile 固定)
+RUN corepack enable && corepack prepare pnpm@latest --activate
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --prod
 
 # エントリポイントスクリプト
 COPY render-entrypoint.ts tsconfig.json ./

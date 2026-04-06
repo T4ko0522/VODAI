@@ -58,6 +58,7 @@ func main() {
 		MemoryBytes: cfg.SandboxMemoryBytes,
 		NanoCPUs:    cfg.SandboxNanoCPUs,
 		PidsLimit:   cfg.SandboxPidsLimit,
+		NetworkName: cfg.SandboxNetwork,
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -149,26 +150,12 @@ func processOneJob(
 		return true, nil
 	}
 
-	// 2. Rewrite media URLs (sandbox has no network)
-	tdPath := filepath.Join(inputDir, "src", "timeline-data.ts")
-	if content, err := os.ReadFile(tdPath); err == nil {
-		objectKeys := renderworker.ExtractMediaObjectKeys(string(content))
-		if len(objectKeys) > 0 {
-			jobLog.Info("downloading media files", "count", len(objectKeys))
-			downloaded, err := renderworker.DownloadMediaFiles(ctx, mc, cfg.MinIOBucket, objectKeys, inputDir)
-			if err != nil {
-				msg := renderworker.SanitizeLogForUser(err.Error())
-				_ = repo.MarkFailed(ctx, job.ID, renderworker.ErrTransientNetwork, msg)
-				jobLog.Error("download media failed", "error", err)
-				return true, nil
-			}
-			if err := renderworker.RewriteMediaURLs(inputDir, downloaded); err != nil {
-				msg := renderworker.SanitizeLogForUser(err.Error())
-				_ = repo.MarkFailed(ctx, job.ID, renderworker.ErrTransientNetwork, msg)
-				jobLog.Error("rewrite media URLs failed", "error", err)
-				return true, nil
-			}
-		}
+	// 2. Rewrite media proxy URLs to MinIO presigned URLs
+	if err := renderworker.RewriteMediaToSignedURLs(ctx, mc, cfg.MinIOBucket, inputDir); err != nil {
+		msg := renderworker.SanitizeLogForUser(err.Error())
+		_ = repo.MarkFailed(ctx, job.ID, renderworker.ErrTransientNetwork, msg)
+		jobLog.Error("rewrite media URLs failed", "error", err)
+		return true, nil
 	}
 
 	// 3. Create Remotion entry

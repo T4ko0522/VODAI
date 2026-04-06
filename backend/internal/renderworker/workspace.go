@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 )
@@ -102,60 +103,32 @@ func ExtractMediaObjectKeys(content string) []string {
 	return keys
 }
 
-// DownloadedMedia describes a media file downloaded from MinIO to the local filesystem.
-type DownloadedMedia struct {
-	ObjectKey     string
-	LocalFileName string
-}
-
-// DownloadMediaFiles downloads media from MinIO into inputDir/public/media/.
-func DownloadMediaFiles(
+// RewriteMediaToSignedURLs replaces proxy URLs in timeline-data.ts with
+// MinIO presigned URLs so the sandbox can fetch media directly from MinIO.
+func RewriteMediaToSignedURLs(
 	ctx context.Context,
 	mc *minio.Client,
-	bucket string,
-	objectKeys []string,
-	inputDir string,
-) ([]DownloadedMedia, error) {
-	mediaDir := filepath.Join(inputDir, "public", "media")
-	if err := os.MkdirAll(mediaDir, 0o755); err != nil {
-		return nil, fmt.Errorf("mkdir media: %w", err)
-	}
-
-	results := make([]DownloadedMedia, 0, len(objectKeys))
-	for i, key := range objectKeys {
-		ext := filepath.Ext(key)
-		localName := fmt.Sprintf("media-%d%s", i, ext)
-		localPath := filepath.Join(mediaDir, localName)
-
-		obj, err := mc.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
-		if err != nil {
-			return nil, fmt.Errorf("get media %s: %w", key, err)
-		}
-		data, err := readAll(obj)
-		obj.Close()
-		if err != nil {
-			return nil, fmt.Errorf("read media %s: %w", key, err)
-		}
-		if err := os.WriteFile(localPath, data, 0o644); err != nil {
-			return nil, fmt.Errorf("write media %s: %w", localPath, err)
-		}
-		results = append(results, DownloadedMedia{ObjectKey: key, LocalFileName: localName})
-	}
-	return results, nil
-}
-
-// RewriteMediaURLs replaces proxy URLs in timeline-data.ts with local file paths.
-func RewriteMediaURLs(inputDir string, downloaded []DownloadedMedia) error {
+	bucket, inputDir string,
+) error {
 	tdPath := filepath.Join(inputDir, "src", "timeline-data.ts")
 	content, err := os.ReadFile(tdPath)
 	if err != nil {
 		return fmt.Errorf("read timeline-data.ts: %w", err)
 	}
 
+	objectKeys := ExtractMediaObjectKeys(string(content))
+	if len(objectKeys) == 0 {
+		return nil
+	}
+
 	s := string(content)
-	for _, m := range downloaded {
-		proxyURL := "/api/v1/storage/media?key=" + url.QueryEscape(m.ObjectKey)
-		s = strings.ReplaceAll(s, proxyURL, "media/"+m.LocalFileName)
+	for _, key := range objectKeys {
+		signed, err := mc.PresignedGetObject(ctx, bucket, key, 24*time.Hour, nil)
+		if err != nil {
+			return fmt.Errorf("presign %s: %w", key, err)
+		}
+		proxyURL := "/api/v1/storage/media?key=" + url.QueryEscape(key)
+		s = strings.ReplaceAll(s, proxyURL, signed.String())
 	}
 
 	return os.WriteFile(tdPath, []byte(s), 0o644)

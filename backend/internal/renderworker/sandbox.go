@@ -22,6 +22,17 @@ type SandboxPolicy struct {
 	MemoryBytes int64
 	NanoCPUs    int64
 	PidsLimit   int64
+	// NetworkName is the Docker network to attach the sandbox to.
+	// This should be a dedicated network that only reaches MinIO.
+	// If empty, defaults to "none" (no network).
+	NetworkName string
+}
+
+func (p SandboxPolicy) networkMode() string {
+	if p.NetworkName != "" {
+		return p.NetworkName
+	}
+	return "none"
 }
 
 // SandboxResult holds the outcome of a sandbox execution.
@@ -55,7 +66,7 @@ func RunSandbox(
 		ReadonlyRootfs: true,
 		SecurityOpt:    []string{"no-new-privileges"},
 		CapDrop:        []string{"ALL"},
-		NetworkMode:    "none",
+		NetworkMode:    container.NetworkMode(policy.networkMode()),
 		Resources: container.Resources{
 			NanoCPUs:  policy.NanoCPUs,
 			Memory:    policy.MemoryBytes,

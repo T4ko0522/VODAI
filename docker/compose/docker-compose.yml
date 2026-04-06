@@ -29,6 +29,7 @@ services:
       SANDBOX_TIMEOUT_MS: "600000"
       SANDBOX_MEMORY: "4294967296"
       SANDBOX_CPUS: "2000000000"
+      SANDBOX_NETWORK: vodai-sandbox
       ENV: ${ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
@@ -39,3 +40,7 @@ services:
 networks:
   vodai-internal:
     external: true
+  # サンドボックス専用ネットワーク: MinIO のみ到達可能
+  vodai-sandbox:
+    driver: bridge
+    internal: true

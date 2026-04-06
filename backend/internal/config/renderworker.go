@@ -27,6 +27,7 @@ type RenderWorkerConfig struct {
 	SandboxMemoryBytes int64
 	SandboxNanoCPUs    int64
 	SandboxPidsLimit   int64
+	SandboxNetwork     string
 }
 
 // LoadRenderWorker loads render worker configuration from environment variables.
@@ -49,6 +50,7 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		SandboxMemoryBytes: int64(getenvInt("SANDBOX_MEMORY", 4*1024*1024*1024)),
 		SandboxNanoCPUs:    int64(getenvInt("SANDBOX_CPUS", 2000000000)),
 		SandboxPidsLimit:   int64(getenvInt("SANDBOX_PIDS_LIMIT", 256)),
+		SandboxNetwork:     getenvOrDefault("SANDBOX_NETWORK", "vodai-sandbox"),
 	}
 
 	missing := make([]string, 0, 5)
@@ -83,5 +85,6 @@ func (c *RenderWorkerConfig) LogSafe() []any {
 		"sandbox_memory_bytes", c.SandboxMemoryBytes,
 		"sandbox_nano_cpus", c.SandboxNanoCPUs,
 		"sandbox_pids_limit", c.SandboxPidsLimit,
+		"sandbox_network", c.SandboxNetwork,
 	}
 }

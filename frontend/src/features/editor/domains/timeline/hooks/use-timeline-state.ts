@@ -67,6 +67,7 @@ export type UseTimelineStateResult = {
   pushToHistory: () => void
   undo: () => void
   redo: () => void
+  commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
 
   // Handlers
   handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
@@ -620,6 +621,7 @@ export function useTimelineState({
     pushToHistory,
     undo,
     redo,
+    commitTimelineChange,
     handleClipUpdate,
     handleTrackUpdate,
     handleAddTrack,

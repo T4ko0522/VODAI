@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker } from "../../../types";
+import type { Marker, TimelineClip } from "../../../types";
 import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
@@ -47,6 +47,10 @@ type UseEditorUiStateParams = {
   onSeek: (time: number) => void
   /** プロジェクトごとのストレージキー（例: toEditorProjectId(projectId)）。お気に入りを localStorage に永続化するために使用 */
   storageKey: string
+  /** チャットメッセージ送信時にタイムラインの現在状態を取得するコールバック */
+  getTimelineClips: () => TimelineClip[]
+  /** スナップショットからタイムライン状態を復元するコールバック */
+  restoreTimelineClips: (clips: TimelineClip[]) => void
 };
 
 export type RightPanelTab = "chat" | "inspector";
@@ -79,13 +83,14 @@ type UseEditorUiStateResult = {
   handleViewChange: (view: SidebarView) => void
   handleTogglePanel: () => void
   handleSendChatMessage: (content: string) => void
+  handleRestoreSnapshot: (snapshot: TimelineClip[]) => void
   handleAddMarker: (marker: Omit<Marker, "id">) => void
   handleMarkerClick: (marker: Marker) => void
   handleMarkerDelete: (markerId: string) => void
   handleMarkerUpdate: (markerId: string, changes: Partial<Marker>) => void
 };
 
-export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams): UseEditorUiStateResult {
+export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restoreTimelineClips }: UseEditorUiStateParams): UseEditorUiStateResult {
   const [activeView, setActiveView] = useState<SidebarView>("media");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [playerZoom, setPlayerZoom] = useState(1);
@@ -95,6 +100,10 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
   const [isLooping, setIsLooping] = useState(false);
   const [selectedTextPresetId, setSelectedTextPresetId] = useState<string | null>(null);
   const storageKeyRef = useRef(storageKey);
+  const getTimelineClipsRef = useRef(getTimelineClips);
+  getTimelineClipsRef.current = getTimelineClips;
+  const restoreTimelineClipsRef = useRef(restoreTimelineClips);
+  restoreTimelineClipsRef.current = restoreTimelineClips;
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -129,9 +138,11 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
     if (!projectId)
       return;
 
+    const snapshot = structuredClone(getTimelineClipsRef.current());
+
     setChatMessages(prev => [
       ...prev,
-      { id: `user-${Date.now()}`, role: "user", content },
+      { id: `user-${Date.now()}`, role: "user", content, timelineSnapshot: snapshot },
     ]);
     setIsChatLoading(true);
 
@@ -174,6 +185,10 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
       .finally(() => {
         setIsChatLoading(false);
       });
+  }, []);
+
+  const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
+    restoreTimelineClipsRef.current(structuredClone(snapshot));
   }, []);
 
   const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {
@@ -226,6 +241,7 @@ export function useEditorUiState({ onSeek, storageKey }: UseEditorUiStateParams)
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
+    handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,
     handleMarkerDelete,

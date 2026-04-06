@@ -11,7 +11,6 @@ type ShortcutHandlers = {
   onDelete?: () => void
   onRippleDelete?: () => void
   onEscape?: () => void
-  onSave?: () => void
 };
 
 export function useShortcuts(handlers: ShortcutHandlers) {
@@ -55,10 +54,9 @@ export function useShortcuts(handlers: ShortcutHandlers) {
         h.onCut();
       }
 
-      // Ctrl/Cmd + S: Save
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS" && h.onSave) {
+      // Ctrl/Cmd + S: ブラウザデフォルトの保存ダイアログを抑制（auto save 済み）
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
         e.preventDefault();
-        h.onSave();
       }
 
       // Ctrl/Cmd + D: Duplicate

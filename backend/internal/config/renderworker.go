@@ -1,0 +1,87 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+// RenderWorkerConfig holds configuration specific to the render worker orchestrator.
+type RenderWorkerConfig struct {
+	DatabaseURL string
+
+	MinIOEndpoint  string
+	MinIOAccessKey string
+	MinIOSecretKey string
+	MinIOBucket    string
+	MinIOUseSSL    bool
+
+	Env      string
+	LogLevel string
+
+	WorkerID       string
+	PollIntervalMs int
+
+	SandboxImage       string
+	SandboxTimeoutMs   int
+	SandboxMemoryBytes int64
+	SandboxNanoCPUs    int64
+	SandboxPidsLimit   int64
+}
+
+// LoadRenderWorker loads render worker configuration from environment variables.
+func LoadRenderWorker() (*RenderWorkerConfig, error) {
+	cfg := &RenderWorkerConfig{
+		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		MinIOEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
+		MinIOAccessKey: strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
+		MinIOSecretKey: strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
+		MinIOBucket:    getenvOrDefault("MINIO_BUCKET", "vodai"),
+		MinIOUseSSL:    os.Getenv("MINIO_USE_SSL") == "true",
+		Env:            getenvOrDefault("ENV", "development"),
+		LogLevel:       getenvOrDefault("LOG_LEVEL", "info"),
+
+		WorkerID:       getenvOrDefault("WORKER_ID", fmt.Sprintf("renderworker-%d", os.Getpid())),
+		PollIntervalMs: getenvInt("POLL_INTERVAL_MS", 5000),
+
+		SandboxImage:       getenvOrDefault("SANDBOX_IMAGE", "vodai-render-sandbox:latest"),
+		SandboxTimeoutMs:   getenvInt("SANDBOX_TIMEOUT_MS", 600000),
+		SandboxMemoryBytes: int64(getenvInt("SANDBOX_MEMORY", 4*1024*1024*1024)),
+		SandboxNanoCPUs:    int64(getenvInt("SANDBOX_CPUS", 2000000000)),
+		SandboxPidsLimit:   int64(getenvInt("SANDBOX_PIDS_LIMIT", 256)),
+	}
+
+	missing := make([]string, 0, 5)
+	if cfg.DatabaseURL == "" {
+		missing = append(missing, "DATABASE_URL")
+	}
+	if cfg.MinIOEndpoint == "" {
+		missing = append(missing, "MINIO_ENDPOINT")
+	}
+	if cfg.MinIOAccessKey == "" {
+		missing = append(missing, "MINIO_ACCESS_KEY")
+	}
+	if cfg.MinIOSecretKey == "" {
+		missing = append(missing, "MINIO_SECRET_KEY")
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
+	}
+	return cfg, nil
+}
+
+// LogSafe returns config as slog key-value pairs with secrets masked.
+func (c *RenderWorkerConfig) LogSafe() []any {
+	return []any{
+		"database_url", maskURL(c.DatabaseURL),
+		"minio_endpoint", c.MinIOEndpoint,
+		"minio_bucket", c.MinIOBucket,
+		"worker_id", c.WorkerID,
+		"poll_interval_ms", c.PollIntervalMs,
+		"sandbox_image", c.SandboxImage,
+		"sandbox_timeout_ms", c.SandboxTimeoutMs,
+		"sandbox_memory_bytes", c.SandboxMemoryBytes,
+		"sandbox_nano_cpus", c.SandboxNanoCPUs,
+		"sandbox_pids_limit", c.SandboxPidsLimit,
+	}
+}

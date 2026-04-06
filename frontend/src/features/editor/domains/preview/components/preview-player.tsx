@@ -5,7 +5,7 @@ import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import type { CollectedStyle, TailwindConfig } from "../../workspace/services/workspace-bundler";
 import { Player } from "@remotion/player";
-import { memo, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -78,8 +78,23 @@ export const PreviewPlayer = memo(({
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
+  // seek 中の pause→play 振動を抑制するフラグ
+  const isSeekingRef = useRef(false);
   const hasClips = timelineClips.length > 0;
 
+  // コールバックを ref に保持して、イベントリスナーの再登録を防ぐ
+  const onTimeChangeRef = useRef(onTimeChange);
+  onTimeChangeRef.current = onTimeChange;
+  const onPlayStateChangeRef = useRef(onPlayStateChange);
+  onPlayStateChangeRef.current = onPlayStateChange;
+  const fpsRef = useRef(fps);
+  fpsRef.current = fps;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+
+  // Player イベントリスナーの登録。
+  // userComponent が変わると Player DOM が再マウントされるため再登録が必要。
+  // コールバックは ref 経由で呼ぶので、依存配列は userComponent のみ。
   useEffect(() => {
     const player = playerRef.current;
     if (!player)
@@ -89,44 +104,45 @@ export const PreviewPlayer = memo(({
       lastSyncedFrameRef.current = detail.frame;
       if (lastEmittedFrameRef.current !== detail.frame) {
         lastEmittedFrameRef.current = detail.frame;
-        onTimeChange(detail.frame / fps);
+        onTimeChangeRef.current(detail.frame / fpsRef.current);
       }
     };
-    const onPlay: CallbackListener<"play"> = () => {
-      onPlayStateChange(true);
+    const onPlayerPlay: CallbackListener<"play"> = () => {
+      if (!isSeekingRef.current)
+        onPlayStateChangeRef.current(true);
     };
-    const onPause: CallbackListener<"pause"> = () => {
-      onPlayStateChange(false);
+    const onPlayerPause: CallbackListener<"pause"> = () => {
+      if (!isSeekingRef.current)
+        onPlayStateChangeRef.current(false);
     };
-    const onEnded: CallbackListener<"ended"> = () => {
-      onPlayStateChange(false);
+    const onPlayerEnded: CallbackListener<"ended"> = () => {
+      onPlayStateChangeRef.current(false);
     };
 
     player.addEventListener("frameupdate", onFrameUpdate);
-    player.addEventListener("play", onPlay);
-    player.addEventListener("pause", onPause);
-    player.addEventListener("ended", onEnded);
+    player.addEventListener("play", onPlayerPlay);
+    player.addEventListener("pause", onPlayerPause);
+    player.addEventListener("ended", onPlayerEnded);
+
+    // Player 再マウント直後: 現在フレームを再シークしてキャッシュを無効化し、
+    // isPlaying 状態と Player 状態を一致させる
+    if (isPlayingRef.current && !player.isPlaying()) {
+      player.play();
+    }
+    else if (!isPlayingRef.current) {
+      const frame = player.getCurrentFrame();
+      player.seekTo(frame);
+    }
 
     return () => {
       player.removeEventListener("frameupdate", onFrameUpdate);
-      player.removeEventListener("play", onPlay);
-      player.removeEventListener("pause", onPause);
-      player.removeEventListener("ended", onEnded);
+      player.removeEventListener("play", onPlayerPlay);
+      player.removeEventListener("pause", onPlayerPause);
+      player.removeEventListener("ended", onPlayerEnded);
     };
-  // userComponent が変わると Player インスタンスが再作成されるため、リスナーを再登録する
-  }, [fps, onPlayStateChange, onTimeChange, userComponent]);
+  }, [userComponent]);
 
-  // userComponent 変更（ビルド完了）時に現在フレームを再シークしてキャッシュを無効化する
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!player || isPlaying)
-      return;
-    const frame = player.getCurrentFrame();
-    player.seekTo(frame);
-  }, [userComponent, isPlaying]);
-
-  // isPlaying 状態と Player の実際の再生状態を同期する。
-  // userComponent の変更で Player が再作成された場合にも再同期するよう依存に含める。
+  // isPlaying 状態と Player の実際の再生状態を同期する
   useEffect(() => {
     const player = playerRef.current;
     if (!player)
@@ -138,23 +154,37 @@ export const PreviewPlayer = memo(({
     else if (!isPlaying && player.isPlaying()) {
       player.pause();
     }
-  }, [isPlaying, userComponent]);
+  }, [isPlaying]);
 
-  useEffect(() => {
+  // seek 処理: 再生中の seek は pause → seek → play で確実に反映する。
+  // isSeekingRef で pause/play イベントの振動を抑制する。
+  const seekToTime = useCallback((time: number) => {
     const player = playerRef.current;
     if (!player)
       return;
 
-    if (isPlaying)
+    const targetFrame = Math.max(0, Math.round(time * fpsRef.current));
+    const currentFrame = lastSyncedFrameRef.current ?? player.getCurrentFrame();
+    if (Math.abs(targetFrame - currentFrame) <= 1)
       return;
 
-    const targetFrame = Math.max(0, Math.round(currentTime * fps));
-    const currentFrame = lastSyncedFrameRef.current ?? player.getCurrentFrame();
-    if (Math.abs(targetFrame - currentFrame) > 1) {
-      lastSyncedFrameRef.current = targetFrame;
+    lastSyncedFrameRef.current = targetFrame;
+
+    if (player.isPlaying()) {
+      isSeekingRef.current = true;
+      player.pause();
+      player.seekTo(targetFrame);
+      player.play();
+      isSeekingRef.current = false;
+    }
+    else {
       player.seekTo(targetFrame);
     }
-  }, [currentTime, fps, isPlaying]);
+  }, []);
+
+  useEffect(() => {
+    seekToTime(currentTime);
+  }, [currentTime, seekToTime]);
 
   return (
     <TooltipProvider delayDuration={300}>

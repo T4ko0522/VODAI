@@ -27,6 +27,7 @@ Thumbs.db
 *.out
 backend/dist/
 backend/build/
+backend/sandbox/node_modules/
 
 # frontend
 frontend/node_modules/

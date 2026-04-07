@@ -18,6 +18,9 @@ import { ErrorBoundary } from "../../../shared/components/error-boundary";
 import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
 import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
+import { ExportDialog } from "../../export/components/export-dialog";
+import { useExportActions, useExportPolling } from "../../export/hooks/use-export";
+import { useExportStore } from "../../export/state/export-store";
 import { EditorChat } from "../../panels/components/editor-chat";
 import { InspectorPanel } from "../../panels/components/inspector-panel";
 import { PanelAudio } from "../../panels/components/panel-audio";
@@ -66,6 +69,13 @@ export const Editor: React.FC = () => {
   const projectId = useEditorProjectId();
   const logProjectId = toEditorProjectId(projectId);
   const isScratchMode = !projectId;
+
+  // Export
+  const exportStatus = useExportStore(s => s.status);
+  const exportActions = useExportActions(projectId);
+  useExportPolling();
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
+
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
   const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
   const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
@@ -481,6 +491,8 @@ export const Editor: React.FC = () => {
               savedAt={lastRemoteSavedAt}
               saveError={remoteSaveError}
               isScratchMode={isScratchMode}
+              onExport={() => setIsExportDialogOpen(true)}
+              isExporting={exportStatus !== "idle" && exportStatus !== "done" && exportStatus !== "failed" && exportStatus !== "cancelled" && exportStatus !== "dlq"}
             />
 
             <div className="relative flex flex-1 overflow-hidden">
@@ -855,6 +867,20 @@ export const Editor: React.FC = () => {
           uploadingCount={media.filter(m => m.status === "uploading").length}
           isSaving={remoteSaveState === "saving"}
           isBuilding={isBuilding}
+        />
+
+        {/* Export dialog */}
+        <ExportDialog
+          open={isExportDialogOpen}
+          onOpenChange={setIsExportDialogOpen}
+          onStartExport={async () => {
+            if (remoteSaveState !== "success" && remoteSaveState !== "idle") {
+              await saveWorkspaceToServer();
+            }
+            await exportActions.startExport();
+          }}
+          onCancel={exportActions.cancelExport}
+          onRetry={exportActions.retryExport}
         />
 
         {/* Add marker dialog */}

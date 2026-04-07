@@ -1,6 +1,6 @@
 "use client";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { ArrowLeftFromLine, Home, Keyboard, Loader2, LogOut, PanelLeft, Save, Settings, User } from "lucide-react";
+import { ArrowLeftFromLine, Download, Home, Keyboard, Loader2, LogOut, PanelLeft, Save, Settings, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,6 +42,8 @@ export type EditorHeaderProps = {
   savedAt: string | null
   saveError: string | null
   isScratchMode: boolean
+  onExport: () => void
+  isExporting: boolean
 };
 
 export const EditorHeader = memo(({
@@ -53,6 +55,8 @@ export const EditorHeader = memo(({
   savedAt,
   saveError,
   isScratchMode,
+  onExport,
+  isExporting,
 }: EditorHeaderProps) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -188,6 +192,22 @@ export const EditorHeader = memo(({
             </TooltipTrigger>
             <TooltipContent side="bottom" className="text-xs">
               {saveStatusLabel}
+            </TooltipContent>
+          </TooltipPrimitive.Root>
+          <TooltipPrimitive.Root>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                onClick={onExport}
+                disabled={isScratchMode || isExporting}
+                className="h-8 gap-1.5 bg-(--surface-2) px-2.5 text-xs text-(--text-secondary) hover:bg-(--surface-3) hover:text-white disabled:opacity-60"
+              >
+                {isExporting ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                エクスポート
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              {isScratchMode ? "Scratch モードではエクスポートできません" : "動画をエクスポート"}
             </TooltipContent>
           </TooltipPrimitive.Root>
           <DropdownMenu modal={false} open={userMenuOpen} onOpenChange={setUserMenuOpen}>

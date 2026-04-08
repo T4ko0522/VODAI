@@ -88,8 +88,15 @@ export function useScrollPosition(scrollContainerRef: React.RefObject<HTMLElemen
     if (!el)
       return;
 
-    // Trigger initial measurement via rAF
-    handleScroll();
+    // 初期測定。rAF 経由だと、その間に発生したユーザースクロールが
+    // 後から到着する初期 rAF コールバックで上書きされるレースが起きるため microtask で実行する。
+    queueMicrotask(() => {
+      const cur = scrollContainerRef.current;
+      if (cur) {
+        setScrollLeft(cur.scrollLeft);
+        setViewportWidth(cur.clientWidth);
+      }
+    });
 
     el.addEventListener("scroll", handleScroll, { passive: true });
 

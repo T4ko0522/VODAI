@@ -28,7 +28,6 @@ type ProjectSettings = {
 };
 
 type SettingsPanelProps = {
-  onClose: () => void
   defaultDuration: number
   onDurationChange: (val: number) => void
   projectSettings?: Partial<ProjectSettings>

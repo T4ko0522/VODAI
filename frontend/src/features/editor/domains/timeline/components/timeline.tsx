@@ -36,6 +36,7 @@ type TimelineProps = {
   onDuplicateClip: (clipIds: string[]) => void
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
+  onDragEnd?: () => void
   onAddTrack?: () => string
 
   onAddTextClip?: (trackId: string, start: number) => void
@@ -95,6 +96,7 @@ export const Timeline = memo(({
   onDuplicateClip: _onDuplicateClip,
   onToolChange,
   onDragStart,
+  onDragEnd,
   onAddTrack,
 
   onAddTextClip: _onAddTextClip,
@@ -211,6 +213,7 @@ export const Timeline = memo(({
     onSelectClips,
     onSplitClip,
     onDragStart,
+    onDragEnd,
     onOverwriteClips: onOverwriteClips || (() => {}),
     scrollContainerRef,
   });

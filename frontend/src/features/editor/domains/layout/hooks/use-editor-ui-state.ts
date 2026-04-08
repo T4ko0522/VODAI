@@ -142,7 +142,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
 
     setChatMessages(prev => [
       ...prev,
-      { id: `user-${Date.now()}`, role: "user", content, timelineSnapshot: snapshot },
+      { id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "user", content, timelineSnapshot: snapshot },
     ]);
     setIsChatLoading(true);
 
@@ -152,7 +152,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         // アシスタント応答を追加
         setChatMessages(prev => [
           ...prev,
-          { id: `assistant-${Date.now()}`, role: "assistant", content: response.content },
+          { id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "assistant", content: response.content },
         ]);
 
         // コード変更がある場合は workspace に適用
@@ -179,7 +179,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         const message = error instanceof Error ? error.message : "エラーが発生しました";
         setChatMessages(prev => [
           ...prev,
-          { id: `error-${Date.now()}`, role: "assistant", content: `エラー: ${message}` },
+          { id: `error-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "assistant", content: `エラー: ${message}` },
         ]);
       })
       .finally(() => {

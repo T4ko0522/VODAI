@@ -37,8 +37,9 @@ export function generateRemotionCode(
   const sorted = [...clips].sort((a, b) => {
     const orderA = trackOrderMap.get(a.trackId) ?? 0;
     const orderB = trackOrderMap.get(b.trackId) ?? 0;
+    // 内部プレビュー (main-composition.tsx) と同じ降順ソートに揃える
     if (orderA !== orderB)
-      return orderA - orderB;
+      return orderB - orderA;
     return a.start - b.start;
   });
 

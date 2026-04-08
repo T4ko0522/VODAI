@@ -131,7 +131,8 @@ export const PanelPresets = memo(({
   presets = DEFAULT_PRESETS,
   onAddToTimeline,
 }: PanelPresetsProps) => {
-  const list = presets.length > 0 ? presets : DEFAULT_PRESETS;
+  // 明示的な空配列はそのまま尊重する (DEFAULT_PRESETS にフォールバックしない)
+  const list = presets;
 
   const handleAddPreset = useCallback(
     (preset: TextPreset) => {

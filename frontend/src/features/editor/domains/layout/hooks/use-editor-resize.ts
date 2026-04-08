@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { UI_CONSTANTS } from "../../../constants";
 import { useRafCallback } from "../../../shared/hooks/use-debounced-callback";
@@ -115,20 +115,20 @@ export function useEditorResize({ setIsPanelOpen }: UseEditorResizeParams): UseE
     };
   }, [handleChatResize, handleSidebarResize, handleTimelineResize, isResizingChat, isResizingSidebar, isResizingTimeline]);
 
-  const startTimelineResize = (clientY: number) => {
+  const startTimelineResize = useCallback((clientY: number) => {
     setIsResizingTimeline(true);
     timelineResizeRef.current = { startY: clientY, startHeight: timelineHeight };
-  };
+  }, [timelineHeight]);
 
-  const startSidebarResize = (clientX: number) => {
+  const startSidebarResize = useCallback((clientX: number) => {
     setIsResizingSidebar(true);
     sidebarResizeRef.current = { startX: clientX, startWidth: sidebarWidth };
-  };
+  }, [sidebarWidth]);
 
-  const startChatResize = (clientX: number) => {
+  const startChatResize = useCallback((clientX: number) => {
     setIsResizingChat(true);
     chatResizeRef.current = { startX: clientX, startWidth: chatPanelWidth };
-  };
+  }, [chatPanelWidth]);
 
   return {
     timelineHeight,

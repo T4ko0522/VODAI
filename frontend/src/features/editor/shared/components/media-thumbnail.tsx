@@ -176,3 +176,4 @@ export const MediaThumbnail = memo(({
     </div>
   );
 });
+MediaThumbnail.displayName = "MediaThumbnail";

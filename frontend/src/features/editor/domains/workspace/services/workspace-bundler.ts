@@ -622,7 +622,14 @@ function executeModules(
       return loadResolved(depResolved);
     };
 
-    // eslint-disable-next-line no-new-func
+    // ⚠️ SECURITY: ユーザーが書いたワークスペースコードを `new Function` で同一オリジン
+    // メインスレッドで実行している。前提として、ワークスペースコードは「同一ユーザー本人が
+    // 書いたコード」であり外部入力ではない (LLM 出力もユーザー所有プロジェクト内に限定)。
+    // それでも以下のリスクが残る:
+    //   - localStorage / cookie / fetch を介した自オリジンへの操作
+    //   - メモリ内の他コンポーネント state への到達
+    // 将来的には `<iframe sandbox>` 内ワーカーで実行するべき (TODO)。
+    // eslint-disable-next-line no-new-func -- ユーザー所有コードのバンドル実行用 (上記コメント参照)
     const factory = new Function(
       "require",
       "module",

@@ -214,22 +214,18 @@ export const TimelineClipItem = memo(
             && media?.status === "ready"
             && (media.type === "video"
               ? (
-                  clip.duration * zoomLevel > 60 && (() => {
-                    const segmentCount = Math.floor((clip.duration * zoomLevel) / 60);
-                    const segments = Array.from({ length: segmentCount }, (_, i) => ({ id: `${clip.id}-seg-${i}`, offset: i * 60 }));
-                    return (
-                      <div className="pointer-events-none absolute inset-0 flex opacity-25">
-                        {segments.map(seg => (
-                          <div
-                            key={seg.id}
-                            className="relative h-full w-[60px] overflow-hidden border-r border-white/5"
-                          >
-                            <video src={media.url} className="size-full object-cover" />
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()
+                  clip.duration * zoomLevel > 60 && (
+                    // 単一 video 要素のみ。以前は 60px 毎に <video> を量産していたがメモリ/デコード負荷が高いため廃止
+                    <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-25">
+                      <video
+                        src={media.url}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="size-full object-cover"
+                      />
+                    </div>
+                  )
                 )
               : media.type === "image"
                 ? (

@@ -132,6 +132,8 @@ export const Editor: React.FC = () => {
     handleDeleteClip,
     handleDuplicateClip,
     handleOverwriteClips,
+    beginDragSnapshot,
+    commitDragSnapshot,
   } = timeline;
 
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
@@ -302,12 +304,7 @@ export const Editor: React.FC = () => {
         if (prev?.dataUrl?.startsWith("blob:")) {
           URL.revokeObjectURL(prev.dataUrl);
         }
-        ws.createBinaryFile(wsPath, result.url, file.type);
-        // storageObjectKey を設定（再保存時にバイナリ再送信を回避）
-        const current = ws.files.get(wsPath);
-        if (current) {
-          ws.files.set(wsPath, { ...current, storageObjectKey: result.objectKey });
-        }
+        ws.createBinaryFile(wsPath, result.url, file.type, result.objectKey);
       }
       else {
         // projectId なし（scratch）の場合は null が返る → ready のまま
@@ -594,7 +591,6 @@ export const Editor: React.FC = () => {
                       {activeView === "settings" && (
                         <PanelErrorBoundary fallbackTitle="Settings Error" componentName="PanelSettings" projectId={logProjectId}>
                           <SettingsPanel
-                            onClose={() => setIsPanelOpen(false)}
                             defaultDuration={defaultDuration}
                             onDurationChange={setDefaultDuration}
                           />
@@ -750,7 +746,8 @@ export const Editor: React.FC = () => {
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}
                         onDuplicateClip={handleDuplicateClip}
-                        onDragStart={() => {}}
+                        onDragStart={beginDragSnapshot}
+                        onDragEnd={commitDragSnapshot}
                         historyCount={history.length}
                         futureCount={future.length}
                         onUndo={undo}

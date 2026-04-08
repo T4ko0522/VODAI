@@ -122,6 +122,10 @@ export function PreviewIFrame({ collectedStyles, tailwindConfig, children }: Pre
       <iframe
         ref={iframeRef}
         title="Workspace preview"
+        // React portal で同一オリジン DOM 操作が必要なため allow-same-origin は必須。
+        // top navigation / form / popup などは禁止して攻撃面を最小化する。
+        // eslint-disable-next-line react-dom/no-unsafe-iframe-sandbox -- portal 用 (#7)
+        sandbox="allow-scripts allow-same-origin"
         style={{
           border: "none",
           position: "absolute",

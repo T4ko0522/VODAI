@@ -34,6 +34,7 @@ type UseTimelineDragOptions = {
   onSelectClips: (clipIds: string[]) => void
   onSplitClip: (clipId: string, splitTime: number) => void
   onDragStart: () => void
+  onDragEnd?: () => void
   onOverwriteClips: (movedClipIds: string[]) => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
 };
@@ -50,6 +51,7 @@ export function useTimelineDrag({
   onSelectClips,
   onSplitClip,
   onDragStart,
+  onDragEnd,
   onOverwriteClips,
   scrollContainerRef,
 }: UseTimelineDragOptions) {
@@ -85,6 +87,8 @@ export function useTimelineDrag({
   snapEnabledRef.current = snapEnabled;
   const onOverwriteClipsRef = useRef(onOverwriteClips);
   onOverwriteClipsRef.current = onOverwriteClips;
+  const onDragEndRef = useRef(onDragEnd);
+  onDragEndRef.current = onDragEnd;
   const scrollContainerRefRef = useRef(scrollContainerRef);
   scrollContainerRefRef.current = scrollContainerRef;
 
@@ -351,6 +355,11 @@ export function useTimelineDrag({
     // If we were moving clips, check for overlaps and trigger overwrite
     if (ds.mode === "move" && ds.clipIds.length > 0) {
       onOverwriteClipsRef.current(ds.clipIds);
+    }
+
+    // ドラッグ全体 (move / trim-start / trim-end) を 1 件として undo に積む
+    if (ds.mode !== "none") {
+      onDragEndRef.current?.();
     }
 
     setDragState({

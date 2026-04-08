@@ -103,6 +103,14 @@ export const EditorHeader = memo(({
       inputRef.current?.focus();
   }, [isEditing]);
 
+  // 編集中でないときは projectTitle の外部更新を draftTitle に追従させる
+  useEffect(() => {
+    if (!isEditing) {
+      // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- 外部更新の追従 (#26)
+      setDraftTitle(projectTitle);
+    }
+  }, [projectTitle, isEditing]);
+
   const startEditing = useCallback(() => {
     setDraftTitle(projectTitle);
     setIsEditing(true);

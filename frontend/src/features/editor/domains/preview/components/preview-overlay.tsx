@@ -438,7 +438,7 @@ function PreviewOverlayInner({
                             fontWeight: overlay.fontWeight,
                             textAlign: overlay.textAlign,
                             padding: "0.25em 0.5em",
-                            whiteSpace: "nowrap",
+                            whiteSpace: "pre-wrap",
                             color: stroke.color,
                             WebkitTextStroke: `${stroke.width}px ${stroke.color}`,
                             paintOrder: "stroke fill",
@@ -460,7 +460,7 @@ function PreviewOverlayInner({
                           textAlign: overlay.textAlign,
                           textShadow: textShadowValue,
                           padding: "0.25em 0.5em",
-                          whiteSpace: "nowrap",
+                          whiteSpace: "pre-wrap",
                           zIndex: strokes.length,
                         }}
                       >

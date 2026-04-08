@@ -23,6 +23,8 @@ export const PanelHeader = memo(({
       <div className="flex items-center gap-2">
         {children}
         <button
+          type="button"
+          aria-label="パネルを閉じる"
           className="cursor-pointer rounded-sm p-1.5 text-(--text-secondary) transition-colors hover:bg-(--hover-overlay)"
           onClick={onClose}
         >
@@ -54,6 +56,9 @@ export const PanelSectionBordered = memo(({
   return (
     <div className="rounded-lg border border-(--border-default)">
       <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={`${title}セクションを${isOpen ? "閉じる" : "開く"}`}
         onClick={() => setIsOpen(!isOpen)}
         className="flex w-full items-center gap-2 rounded-t-lg bg-(--hover-overlay) p-3 transition-colors hover:bg-(--active-overlay)"
       >

@@ -31,12 +31,8 @@ function ensureStorageMediaEntries(media: MediaItem[]): void {
     const fileName = segments[segments.length - 1] ?? m.id;
     const wsPath = `public/${subDir}/${fileName}`;
     if (!store.files.has(wsPath)) {
-      store.createBinaryFile(wsPath, m.url, MIME_MAP[m.type] ?? "application/octet-stream");
-      // storageObjectKey を設定（再保存時に再アップロード回避）
-      const current = store.files.get(wsPath);
-      if (current) {
-        store.files.set(wsPath, { ...current, storageObjectKey: m.objectKey });
-      }
+      // storageObjectKey 含めて一度の setter で生成（Map 直接 mutate を回避）
+      store.createBinaryFile(wsPath, m.url, MIME_MAP[m.type] ?? "application/octet-stream", m.objectKey);
     }
   }
 }

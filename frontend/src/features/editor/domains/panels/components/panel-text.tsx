@@ -103,14 +103,28 @@ function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
 }
 
 /** フォント読み込み用 link を document に追加（Google Fonts 全フォント一括） */
+const GOOGLE_FONTS_LINK_ID = "vodai-google-fonts-link";
+let googleFontsRefCount = 0;
 function useGoogleFonts() {
   useEffect(() => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = GOOGLE_FONTS_URL;
-    document.head.appendChild(link);
+    // 既存の link を再利用し参照カウントで管理する (PanelText が複数マウントされても重複しない)
+    let link = document.getElementById(GOOGLE_FONTS_LINK_ID) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = GOOGLE_FONTS_LINK_ID;
+      link.rel = "stylesheet";
+      link.href = GOOGLE_FONTS_URL;
+      document.head.appendChild(link);
+    }
+    googleFontsRefCount += 1;
     return () => {
-      document.head.removeChild(link);
+      googleFontsRefCount -= 1;
+      if (googleFontsRefCount <= 0) {
+        googleFontsRefCount = 0;
+        const el = document.getElementById(GOOGLE_FONTS_LINK_ID);
+        if (el)
+          el.remove();
+      }
     };
   }, []);
 }
@@ -193,6 +207,7 @@ const FontItem = memo(({ fontOption, isSelected, onSelect, onAddToTimeline }: Fo
       <button
         type="button"
         className="shrink-0 rounded-sm bg-neutral-800 p-1.5 text-neutral-500 opacity-0 transition-all group-hover:opacity-100 hover:bg-(--accent-primary) hover:text-white"
+        aria-label="タイムラインに追加"
         title="タイムラインに追加"
         onClick={handleAdd}
       >

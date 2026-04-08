@@ -228,7 +228,9 @@ async function prefetchCdnModules(
   }
 
   const tasks = entries.map(async ([name, version]) => {
-    const cleanVersion = version.replace(/^[\^~>=<]*/, "");
+    // 範囲記号 (^ ~ > >= < <=) + 空白 + "v" prefix を除去。
+    // 旧実装は先頭の連続記号のみ削っていたため "^>=1.0" や " ^1.0" 等を取りこぼしていた。
+    const cleanVersion = version.trim().replace(/^[\s^~><=v]+/i, "");
     const cacheKey = `${name}@${cleanVersion}`;
     const startedAt = Date.now();
 

@@ -4,7 +4,7 @@ import type * as React from "react";
 
 import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import type { TimelineClipsDiff } from "../state/timeline-history";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,
@@ -87,6 +87,8 @@ export type UseTimelineStateResult = {
   handleDuplicateClip: (clipIds: string[]) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
   handleOverwriteClips: (movedClipIds: string[]) => void
+  beginDragSnapshot: () => void
+  commitDragSnapshot: () => void
   onToolChange: (newTool: "select" | "razor") => void
 };
 
@@ -123,10 +125,13 @@ function resolveTrackOverlaps(clips: TimelineClip[], priorityIds: ReadonlySet<st
       let start = clip.start;
       const duration = clip.duration;
 
-      if (!priorityIds.has(clip.id)) {
+      if (!priorityIds.has(clip.id) && duration > 0) {
+        // duration <= 0 のクリップで while ループに入ると進捗が出ず無限ループになり得るためスキップ
         // Push right until no overlap with already-placed clips
         let hasOverlap = true;
-        while (hasOverlap) {
+        let safetyCounter = 0;
+        const SAFETY_LIMIT = placed.length + 1;
+        while (hasOverlap && safetyCounter <= SAFETY_LIMIT) {
           hasOverlap = false;
           for (const p of placed) {
             if (start < p.end && start + duration > p.start) {
@@ -135,6 +140,7 @@ function resolveTrackOverlaps(clips: TimelineClip[], priorityIds: ReadonlySet<st
               break;
             }
           }
+          safetyCounter += 1;
         }
       }
 
@@ -176,6 +182,8 @@ export function useTimelineState({
   // History for undo/redo
   const [history, setHistory] = useState<TimelineClipsDiff[]>([]);
   const [future, setFuture] = useState<TimelineClipsDiff[]>([]);
+  // ドラッグ操作中の pre-drag スナップショット (undo 用)
+  const dragSnapshotRef = useRef<TimelineClip[] | null>(null);
 
   // UI state
   const [zoomLevel, setZoomLevel] = useState(40);
@@ -226,23 +234,55 @@ export function useTimelineState({
   // Backward-compatible API: this hook now records history from computed diffs during mutation.
   const pushToHistory = useCallback(() => {}, []);
 
-  const undo = useCallback(() => {
-    if (history.length === 0)
+  // ドラッグ開始時に呼ぶ: 現在のクリップ配列を snapshot して以後の変更を記録できるようにする
+  const beginDragSnapshot = useCallback(() => {
+    setTimelineClips((prev) => {
+      dragSnapshotRef.current = prev;
+      return prev;
+    });
+  }, []);
+
+  // ドラッグ終了時に呼ぶ: snapshot と現在状態の diff を 1 件の undo として履歴に積む
+  const commitDragSnapshot = useCallback(() => {
+    const snapshot = dragSnapshotRef.current;
+    dragSnapshotRef.current = null;
+    if (!snapshot)
       return;
-    const diff = history[history.length - 1];
-    setTimelineClips(prev => applyUndoTimelineClipsDiff(prev, diff));
-    setHistory(prev => prev.slice(0, -1));
-    setFuture(prev => [diff, ...prev]);
-  }, [history]);
+    setTimelineClips((current) => {
+      const diff = buildTimelineClipsDiff(snapshot, current);
+      if (diff) {
+        setHistory((prevHistory) => {
+          const nextHistory = [...prevHistory, diff];
+          return nextHistory.length > MAX_HISTORY_SIZE ? nextHistory.slice(-MAX_HISTORY_SIZE) : nextHistory;
+        });
+        setFuture([]);
+      }
+      return current;
+    });
+  }, []);
+
+  // 連打時に古いクロージャから history/future を読まないよう、updater 経由で取り出す
+  const undo = useCallback(() => {
+    setHistory((prevHistory) => {
+      if (prevHistory.length === 0)
+        return prevHistory;
+      const diff = prevHistory[prevHistory.length - 1];
+      setTimelineClips(prev => applyUndoTimelineClipsDiff(prev, diff));
+      setFuture(prevFuture => [diff, ...prevFuture]);
+      return prevHistory.slice(0, -1);
+    });
+  }, []);
 
   const redo = useCallback(() => {
-    if (future.length === 0)
-      return;
-    const diff = future[0];
-    setTimelineClips(prev => applyRedoTimelineClipsDiff(prev, diff));
-    setFuture(prev => prev.slice(1));
-    setHistory(prev => [...prev, diff]);
-  }, [future]);
+    setFuture((prevFuture) => {
+      if (prevFuture.length === 0)
+        return prevFuture;
+      const diff = prevFuture[0];
+      setTimelineClips(prev => applyRedoTimelineClipsDiff(prev, diff));
+      setHistory(prevHistory => [...prevHistory, diff]);
+      return prevFuture.slice(1);
+    });
+  }, []);
 
   // Clip/track handlers
   const handleClipUpdate = useCallback(
@@ -563,7 +603,13 @@ export function useTimelineState({
         // Remove deleted clips and add new split clips
         updatedClips = updatedClips.filter(c => !clipsToDelete.includes(c.id));
         updatedClips = [...updatedClips, ...clipsToAdd];
-        commitTimelineChange(() => updatedClips);
+        // ドラッグ中はここで個別に履歴に積まず、commitDragSnapshot が一括で記録する
+        if (dragSnapshotRef.current) {
+          setTimelineClips(() => updatedClips);
+        }
+        else {
+          commitTimelineChange(() => updatedClips);
+        }
         markPreviewStale();
       }
     },
@@ -639,6 +685,8 @@ export function useTimelineState({
     handleDuplicateClip,
     handleOverwriteClips,
     handleAddTextClip,
+    beginDragSnapshot,
+    commitDragSnapshot,
     onToolChange,
   };
 }

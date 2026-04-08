@@ -2,9 +2,11 @@
 // Workspace multi-tab lock (localStorage-based)
 // ---------------------------------------------------------------------------
 
-const LOCK_HEARTBEAT_MS = 5000;
-const LOCK_STALE_MS = 15000;
+const LOCK_HEARTBEAT_MS = 3000;
+// クラッシュ検知ウィンドウは heartbeat の 2.5x 程度に抑え、再ロード時の保存不能時間を短くする
+const LOCK_STALE_MS = 8000;
 const LOCK_STORAGE_PREFIX = "vodai:workspace:lock:";
+const TAB_ID_SESSION_KEY = "vodai:workspace:tabId";
 export const MULTITAB_LISTENER_KEY = "__vodai_workspace_multitab_listener_registered__";
 
 type WorkspaceLockPayload = {
@@ -12,12 +14,31 @@ type WorkspaceLockPayload = {
   updatedAt: number
 };
 
-const browserTabId
-  = typeof window !== "undefined"
-    ? (typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `tab-${Math.random().toString(36).slice(2)}`)
-    : "server";
+function generateTabId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `tab-${Math.random().toString(36).slice(2)}`;
+}
+
+// sessionStorage を使うことでページリロード後も同じ tabId を維持し、
+// 正常リロード直後に「自分自身のロック」と認識して即座にロックを再取得できる。
+function resolveBrowserTabId(): string {
+  if (typeof window === "undefined")
+    return "server";
+  try {
+    const existing = window.sessionStorage.getItem(TAB_ID_SESSION_KEY);
+    if (existing)
+      return existing;
+    const fresh = generateTabId();
+    window.sessionStorage.setItem(TAB_ID_SESSION_KEY, fresh);
+    return fresh;
+  }
+  catch {
+    return generateTabId();
+  }
+}
+
+const browserTabId = resolveBrowserTabId();
 
 let lockHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let currentLockProjectId: string | null = null;

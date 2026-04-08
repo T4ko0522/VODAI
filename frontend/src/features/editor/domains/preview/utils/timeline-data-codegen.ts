@@ -280,14 +280,15 @@ export const ClipRenderer = () => {
                 position: "absolute", top: 0, left: 0,
                 fontSize, fontFamily, fontWeight, color: "transparent",
                 WebkitTextStroke: stroke.width + "px " + stroke.color,
-                textAlign, padding: "0.25em 0.5em", whiteSpace: "nowrap", zIndex: i,
+                paintOrder: "stroke fill",
+                textAlign, padding: "0.25em 0.5em", whiteSpace: "pre-wrap", zIndex: i,
               }}>{text}</span>
             );
           })}
           <span style={{
             position: "relative", fontSize, fontFamily, fontWeight, color,
             backgroundColor: bgColor, textAlign, padding: "0.25em 0.5em",
-            whiteSpace: "nowrap", zIndex: strokes.length,
+            whiteSpace: "pre-wrap", zIndex: strokes.length,
           }}>{text}</span>
         </div>
       </div>

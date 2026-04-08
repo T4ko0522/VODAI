@@ -5,7 +5,7 @@ export type MediaItem = {
   duration: number
   aspectRatio: string
   thumbnailUrl?: string
-  status: "generating" | "uploading" | "ready" | "error" | "complete"
+  status: "generating" | "uploading" | "ready" | "error"
   type: "video" | "audio" | "image"
   resolution?: { width: number, height: number }
   objectKey?: string

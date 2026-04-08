@@ -235,7 +235,9 @@ function StrokesSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
     <PanelSection title="アウトライン（フチ）">
       <div className="flex flex-col gap-2">
         {strokes.map((stroke, i) => (
-          <div key={`stroke-${i}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
+          // 内容ベース key (index 単独だと並べ替え/削除時に React が状態を引き継いでしまう)
+          // eslint-disable-next-line react/no-array-index-key -- 同一 stroke 重複時の安定 key 確保 (#22)
+          <div key={`stroke-${i}-${stroke.color}-${stroke.width}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <input
@@ -424,7 +426,8 @@ function DropShadowsSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
     <PanelSection title="ドロップシャドウ">
       <div className="flex flex-col gap-2">
         {shadows.map((shadow, i) => (
-          <div key={`shadow-${i}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
+          // eslint-disable-next-line react/no-array-index-key -- 同一 shadow 重複時の安定 key 確保 (#22)
+          <div key={`shadow-${i}-${shadow.color}-${shadow.offsetX}-${shadow.offsetY}-${shadow.blur}`} className="flex flex-col gap-3 rounded-lg bg-(--surface-1) p-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <input

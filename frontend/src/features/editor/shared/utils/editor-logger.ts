@@ -34,8 +34,13 @@ export function logEditorEvent(
     console.error(serialized);
     return;
   }
-  // `no-console` lint rule allows only warn/error in this codebase.
-  if (level === "warn" || level === "info") {
+  if (level === "warn") {
     console.warn(serialized);
+    return;
+  }
+  if (level === "info") {
+    // info レベルは情報ログとして出すため console.info を使用 (warn 経路と区別する)
+    // eslint-disable-next-line no-console -- info ログを意図的に分離 (#13)
+    console.info(serialized);
   }
 }

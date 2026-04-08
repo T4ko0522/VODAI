@@ -141,6 +141,7 @@ const LibraryItem = memo(({
                     ? "text-amber-500 hover:bg-amber-500/20 hover:text-amber-400"
                     : "text-neutral-600 hover:bg-amber-500/20 hover:text-amber-400"
                 }`}
+                aria-label={isFavorite ? "お気に入りから外す" : "お気に入りに追加"}
                 title={isFavorite ? "お気に入りから外す" : "お気に入りに追加"}
                 onClick={handleToggleFavorite}
               >
@@ -150,7 +151,8 @@ const LibraryItem = memo(({
             <button
               type="button"
               className="transform rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
-              title="Remove from Library"
+              aria-label="ライブラリから削除"
+              title="ライブラリから削除"
               onClick={handleRemove}
             >
               <TrashIcon className="size-3" />
@@ -158,7 +160,8 @@ const LibraryItem = memo(({
             <button
               type="button"
               className="transform rounded-sm bg-neutral-800 p-1.5 text-neutral-500 transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
-              title="Add to Timeline"
+              aria-label="タイムラインに追加"
+              title="タイムラインに追加"
               onClick={handleAddToTimeline}
             >
               <PlusIcon className="size-2.5" />

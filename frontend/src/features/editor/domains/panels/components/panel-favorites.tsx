@@ -109,6 +109,7 @@ const FavoriteItem = memo(({
             <button
               type="button"
               className="rounded-sm p-1.5 text-amber-500 transition-all hover:bg-amber-500/20 hover:text-amber-400"
+              aria-label="お気に入りから外す"
               title="お気に入りから外す"
               onClick={handleRemoveFromFavorites}
             >
@@ -118,6 +119,7 @@ const FavoriteItem = memo(({
               <button
                 type="button"
                 className="rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
+                aria-label="ライブラリから削除"
                 title="ライブラリから削除"
                 onClick={handleRemove}
               >
@@ -127,6 +129,7 @@ const FavoriteItem = memo(({
             <button
               type="button"
               className="rounded-sm bg-neutral-800 p-1.5 text-neutral-500 transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
+              aria-label="タイムラインに追加"
               title="タイムラインに追加"
               onClick={handleAddToTimeline}
             >

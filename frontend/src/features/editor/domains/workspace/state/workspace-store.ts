@@ -65,7 +65,7 @@ type WorkspaceState = {
   hydrateWorkspace: (projectId: string) => Promise<void>
   resetWorkspace: () => Promise<void>
   createFile: (path: string, content: string) => void
-  createBinaryFile: (path: string, dataUrl: string, mimeType: string) => void
+  createBinaryFile: (path: string, dataUrl: string, mimeType: string, storageObjectKey?: string) => void
   updateFile: (path: string, content: string) => void
   deleteFile: (path: string) => void
   renameFile: (oldPath: string, newPath: string) => void
@@ -89,6 +89,9 @@ const REMOTE_DIRTY_STATE = {
   lastRemoteSavedAt: null,
   remoteSaveError: null,
 };
+
+// saveWorkspaceToServer の二重実行ガード (モジュールスコープ)
+let inFlightSavePromise: Promise<boolean> | null = null;
 
 function normalizePath(path: string): string {
   const replaced = path
@@ -373,7 +376,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
   },
 
-  createBinaryFile: (path, dataUrl, mimeType) => {
+  createBinaryFile: (path, dataUrl, mimeType, storageObjectKey) => {
     set((state) => {
       const normalizedPath = normalizePath(path);
       if (!normalizedPath)
@@ -381,6 +384,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const existing = state.files.get(normalizedPath);
       if (existing?.readOnly)
         return state;
+      // 既存エントリの blob URL は上書き前に解放しないと漏れる
+      if (existing?.dataUrl && existing.dataUrl !== dataUrl && existing.dataUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(existing.dataUrl);
+      }
       const next = new Map(state.files);
       next.set(normalizedPath, {
         path: normalizedPath,
@@ -388,6 +395,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         language: "binary",
         dataUrl,
         mimeType,
+        ...(storageObjectKey ? { storageObjectKey } : {}),
       });
       return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
     });
@@ -410,6 +418,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const existing = state.files.get(normalizedPath);
       if (existing?.readOnly)
         return state;
+      if (existing?.dataUrl?.startsWith("blob:")) {
+        URL.revokeObjectURL(existing.dataUrl);
+      }
       const next = new Map(state.files);
       next.delete(normalizedPath);
       const activeFilePath = state.activeFilePath === normalizedPath ? null : state.activeFilePath;
@@ -588,40 +599,50 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
       return false;
     }
+    // 並行 save をガード: すでに in-flight なら待ってから結果を返す
+    if (inFlightSavePromise) {
+      return inFlightSavePromise;
+    }
 
     set({
       remoteSaveState: "saving",
       remoteSaveError: null,
     });
 
-    try {
-      const result = await saveWorkspaceToApi(projectId, files);
-      // 保存成功 → クリーンスナップショットを更新
-      const cleanMap = new Map<string, CleanFileData>();
-      for (const [path, file] of files) {
-        cleanMap.set(path, {
-          content: file.content,
-          language: file.language,
-          dataUrl: file.dataUrl,
-          mimeType: file.mimeType,
+    inFlightSavePromise = (async () => {
+      try {
+        const result = await saveWorkspaceToApi(projectId, files);
+        // 保存成功 → クリーンスナップショットを更新
+        const cleanMap = new Map<string, CleanFileData>();
+        for (const [path, file] of files) {
+          cleanMap.set(path, {
+            content: file.content,
+            language: file.language,
+            dataUrl: file.dataUrl,
+            mimeType: file.mimeType,
+          });
+        }
+        setCleanSnapshot(cleanMap);
+        set({
+          remoteSaveState: "success",
+          lastRemoteSavedAt: result.savedAt,
+          remoteSaveError: null,
         });
+        return true;
       }
-      setCleanSnapshot(cleanMap);
-      set({
-        remoteSaveState: "success",
-        lastRemoteSavedAt: result.savedAt,
-        remoteSaveError: null,
-      });
-      return true;
-    }
-    catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      set({
-        remoteSaveState: "error",
-        remoteSaveError: message,
-      });
-      return false;
-    }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        set({
+          remoteSaveState: "error",
+          remoteSaveError: message,
+        });
+        return false;
+      }
+      finally {
+        inFlightSavePromise = null;
+      }
+    })();
+    return inFlightSavePromise;
   },
 }));
 

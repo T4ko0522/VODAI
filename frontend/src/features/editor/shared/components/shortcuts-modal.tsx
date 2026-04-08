@@ -205,6 +205,8 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
               </div>
             </div>
             <button
+              type="button"
+              aria-label="ショートカット一覧を閉じる"
               onClick={onClose}
               className="rounded-lg p-2 text-(--text-muted) transition-colors hover:bg-(--hover-overlay) hover:text-white"
             >

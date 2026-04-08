@@ -1,5 +1,6 @@
 import type { WorkspaceFile } from "../state/workspace-store";
 import type { ChatMessageResponse } from "@/app/api/v1/chat/messages/schema";
+import { ChatMessageResponseSchema } from "@/app/api/v1/chat/messages/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
 type ChatApiFile = {
@@ -56,7 +57,18 @@ export async function sendChatMessage(
     throw new Error(message);
   }
 
-  const data = (await response.json()) as ChatMessageResponse;
+  // LLM 経路のレスポンスは必ず schema validate してから使用する (coding.md ルール)
+  const rawData: unknown = await response.json();
+  const parsed = ChatMessageResponseSchema.safeParse(rawData);
+  if (!parsed.success) {
+    logEditorEvent("error", "editor.chat.send", {
+      projectId,
+      duration: Date.now() - startedAt,
+      error: `invalid response schema: ${parsed.error.message}`,
+    });
+    throw new Error("LLM 応答のスキーマが不正です");
+  }
+  const data: ChatMessageResponse = parsed.data;
 
   logEditorEvent("info", "editor.chat.send", {
     projectId,

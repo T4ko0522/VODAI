@@ -74,8 +74,11 @@ export const useWorkspaceDiffStore = create<WorkspaceDiffState>((set, get) => ({
 
   revertFile: (path: string) => {
     const { remoteSnapshot } = get();
-    if (!remoteSnapshot)
+    if (!remoteSnapshot) {
+      // remoteSnapshot 未取得時は無音失敗ではなく明示的にエラーを出す
+      console.warn(`[workspace-diff] revertFile failed: remoteSnapshot is not loaded yet (path=${path})`);
       return;
+    }
 
     const ws = useWorkspaceStore.getState();
     const remote = remoteSnapshot.get(path);

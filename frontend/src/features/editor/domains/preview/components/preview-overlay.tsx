@@ -110,9 +110,17 @@ function computeTextAnimation(
   let enterTranslateY = 0;
   if (animation.enter !== "none") {
     const p = Math.min(1, Math.max(0, elapsed / animation.enterDuration));
-    if (animation.enter === "fade-in") enterOpacity = p;
-    else if (animation.enter === "slide-up") { enterOpacity = p; enterTranslateY = (1 - p) * 30; }
-    else if (animation.enter === "slide-down") { enterOpacity = p; enterTranslateY = (1 - p) * -30; }
+    if (animation.enter === "fade-in") {
+      enterOpacity = p;
+    }
+    else if (animation.enter === "slide-up") {
+      enterOpacity = p;
+      enterTranslateY = (1 - p) * 30;
+    }
+    else if (animation.enter === "slide-down") {
+      enterOpacity = p;
+      enterTranslateY = (1 - p) * -30;
+    }
   }
 
   // Exit
@@ -120,9 +128,17 @@ function computeTextAnimation(
   let exitTranslateY = 0;
   if (animation.exit !== "none") {
     const p = Math.min(1, Math.max(0, remaining / animation.exitDuration));
-    if (animation.exit === "fade-out") exitOpacity = p;
-    else if (animation.exit === "slide-up") { exitOpacity = p; exitTranslateY = (1 - p) * -30; }
-    else if (animation.exit === "slide-down") { exitOpacity = p; exitTranslateY = (1 - p) * 30; }
+    if (animation.exit === "fade-out") {
+      exitOpacity = p;
+    }
+    else if (animation.exit === "slide-up") {
+      exitOpacity = p;
+      exitTranslateY = (1 - p) * -30;
+    }
+    else if (animation.exit === "slide-down") {
+      exitOpacity = p;
+      exitTranslateY = (1 - p) * 30;
+    }
   }
 
   // Typewriter

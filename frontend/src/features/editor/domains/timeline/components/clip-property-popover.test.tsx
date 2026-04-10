@@ -3,34 +3,18 @@ import type { MediaItem, TimelineClip } from "../../../types";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeClip, makeMedia } from "@/__test-utils__/editor-factories";
 import { ClipPropertyPopover } from "./clip-property-popover";
 
 afterEach(() => {
   cleanup();
 });
 
-function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
-  return {
-    id: "clip-1",
-    mediaId: "media-1",
-    trackId: "track-1",
-    start: 2,
-    duration: 5,
-    offset: 0,
-    speed: 1,
-    ...overrides,
-  };
-}
-
-const videoMedia: MediaItem = {
-  id: "media-1",
-  url: "https://example.com/video.mp4",
+const videoMedia: MediaItem = makeMedia({
   prompt: "test video",
-  duration: 10,
   aspectRatio: "16:9",
   status: "ready",
-  type: "video",
-};
+});
 
 function createMockRefs() {
   // scrollContainer に data-clip-id 要素を入れる
@@ -82,7 +66,7 @@ function renderPopover(
   clipOverrides: Partial<TimelineClip> = {},
   mediaOverride?: MediaItem,
 ) {
-  const clip = makeClip(clipOverrides);
+  const clip = makeClip({ start: 2, ...clipOverrides });
   const refs = createMockRefs();
   const onUpdateClip = vi.fn();
   const onDeleteClip = vi.fn();
@@ -145,7 +129,7 @@ describe("ClipPropertyPopover", () => {
         backgroundOpacity: 0,
         textAlign: "center",
         position: { x: 50, y: 50 },
-        animation: "none",
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
       },
     });
     expect(screen.getByText("Hello World")).toBeTruthy();
@@ -164,7 +148,7 @@ describe("ClipPropertyPopover", () => {
         backgroundOpacity: 0,
         textAlign: "center",
         position: { x: 50, y: 50 },
-        animation: "none",
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
       },
     });
     expect(screen.queryByText("速度")).toBeNull();

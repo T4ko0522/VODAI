@@ -12,7 +12,7 @@ const baseOverlay: TextOverlayStyle = {
   backgroundOpacity: 0,
   textAlign: "center",
   position: { x: 50, y: 50 },
-  animation: "none",
+  animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
 };
 
 describe("buildDropShadowFilter", () => {

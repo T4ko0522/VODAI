@@ -99,7 +99,7 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
         backgroundOpacity: 50,
         textAlign: "center",
         position: { x: 50, y: 30 },
-        animation: "fade-in",
+        animation: { enter: "fade-in", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
       },
     }];
 
@@ -202,7 +202,7 @@ describe("getUsedClipTypes", () => {
           backgroundOpacity: 0,
           textAlign: "center",
           position: { x: 50, y: 50 },
-          animation: "none",
+          animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
         },
       }),
     ];
@@ -223,7 +223,7 @@ describe("getUsedClipTypes", () => {
 });
 
 describe("generateCompositionFile", () => {
-  const textClip = { id: "t1", mediaId: "m1", trackId: "v1", start: 0, duration: 5, offset: 0, speed: 1, textOverlay: { text: "Hello", fontSize: 48, fontFamily: "Inter", fontWeight: "bold" as const, color: "#fff", backgroundColor: "#000", backgroundOpacity: 0, textAlign: "center" as const, position: { x: 50, y: 50 }, animation: "none" as const } };
+  const textClip = { id: "t1", mediaId: "m1", trackId: "v1", start: 0, duration: 5, offset: 0, speed: 1, textOverlay: { text: "Hello", fontSize: 48, fontFamily: "Inter", fontWeight: "bold" as const, color: "#fff", backgroundColor: "#000", backgroundOpacity: 0, textAlign: "center" as const, position: { x: 50, y: 50 }, animation: { enter: "none" as const, enterDuration: 0.5, exit: "none" as const, exitDuration: 0.5 } } };
   const videoMedia = { id: "m1", url: "test.mp4", prompt: "", duration: 10, aspectRatio: "16:9", status: "ready" as const, type: "video" as const };
   const videoClip = { id: "v1", mediaId: "m1", trackId: "v1", start: 0, duration: 5, offset: 0, speed: 1 };
 

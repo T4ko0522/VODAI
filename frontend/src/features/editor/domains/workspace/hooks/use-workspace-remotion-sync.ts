@@ -1,10 +1,11 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TextOverlayStyle, TimelineClip } from "../../../types";
+import type { MediaItem, TimelineClip } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
+import { decodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
 import { clipFilePath, computeDataSignature, parseClipProps, parseTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
@@ -118,53 +119,8 @@ export function useWorkspaceRemotionSync({
           };
 
           // テキストクリップ: clipProps にテキスト情報があれば textOverlay を復元
-          if (typeof props.text === "string") {
-            const strokes = Array.isArray(props.strokes)
-              ? (props.strokes as Array<Record<string, unknown>>).filter(
-                  s => typeof s.color === "string" && typeof s.width === "number",
-                ).map(s => ({ color: s.color as string, width: s.width as number }))
-              : [];
-
-            const dropShadows = Array.isArray(props.dropShadows)
-              ? (props.dropShadows as Array<Record<string, unknown>>).filter(
-                  s =>
-                    typeof s.color === "string"
-                    && typeof s.offsetX === "number"
-                    && typeof s.offsetY === "number"
-                    && typeof s.blur === "number",
-                ).map(s => ({
-                  color: s.color as string,
-                  offsetX: s.offsetX as number,
-                  offsetY: s.offsetY as number,
-                  blur: s.blur as number,
-                }))
-              : [];
-
-            const pos = props.position && typeof props.position === "object"
-              ? props.position as { x: number, y: number }
-              : { x: 50, y: 50 };
-
-            const fontWeight = (typeof props.fontWeight === "number" || typeof props.fontWeight === "string")
-              ? props.fontWeight as TextOverlayStyle["fontWeight"]
-              : "bold";
-
-            const overlay: TextOverlayStyle = {
-              text: props.text,
-              fontSize: typeof props.fontSize === "number" ? props.fontSize : 48,
-              fontFamily: typeof props.fontFamily === "string" ? props.fontFamily : "Inter, sans-serif",
-              fontWeight,
-              color: typeof props.color === "string" ? props.color : "#ffffff",
-              backgroundColor: typeof props.backgroundColor === "string" ? props.backgroundColor : "#000000",
-              backgroundOpacity: typeof props.backgroundOpacity === "number" ? props.backgroundOpacity : 0,
-              textAlign: typeof props.textAlign === "string" ? props.textAlign as TextOverlayStyle["textAlign"] : "center",
-              position: pos,
-              rotation: typeof props.rotation === "number" ? props.rotation : 0,
-              textShadow: typeof props.textShadow === "string" ? props.textShadow : undefined,
-              strokes,
-              dropShadows,
-              animation: typeof props.animation === "string" ? props.animation as TextOverlayStyle["animation"] : "none",
-            };
-
+          const overlay = decodeTextOverlay(props);
+          if (overlay) {
             merged.textOverlay = overlay;
           }
           return merged;

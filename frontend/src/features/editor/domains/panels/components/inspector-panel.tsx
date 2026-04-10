@@ -1,6 +1,6 @@
 "use client";
 
-import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
@@ -601,6 +601,42 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Sub-component — アニメーション
+// ---------------------------------------------------------------------------
+
+const ANIMATION_OPTIONS: Array<{ value: TextOverlayStyle["animation"], label: string }> = [
+  { value: "none", label: "なし" },
+  { value: "fade-in", label: "フェードイン" },
+  { value: "fade-out", label: "フェードアウト" },
+  { value: "slide-up", label: "スライドアップ" },
+  { value: "slide-down", label: "スライドダウン" },
+  { value: "typewriter", label: "タイプライター" },
+];
+
+function AnimationSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  return (
+    <PanelSection title="アニメーション">
+      <div className="flex flex-wrap gap-1.5">
+        {ANIMATION_OPTIONS.map(opt => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onUpdate({ ...textOverlay, animation: opt.value })}
+            className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
+              textOverlay.animation === opt.value
+                ? "bg-(--tertiary) text-white"
+                : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </PanelSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Sub-components — メディアクリップ用
 // ---------------------------------------------------------------------------
 
@@ -857,6 +893,10 @@ export const InspectorPanel = memo(({
                   {/* ドロップシャドウ */}
                   <PanelDivider />
                   <DropShadowsSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                  {/* アニメーション */}
+                  <PanelDivider />
+                  <AnimationSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
                 </>
               )
             : !media

@@ -1,7 +1,7 @@
 /**
  * Creates a debounced version of a function
  */
-export function debounce<T extends (...args: Parameters<T>) => ReturnType<T>>(
+export function debounce<T extends (...args: never[]) => unknown>(
   fn: T,
   delay: number,
 ): (...args: Parameters<T>) => void {
@@ -21,7 +21,7 @@ export function debounce<T extends (...args: Parameters<T>) => ReturnType<T>>(
 /**
  * Creates a throttled version of a function using requestAnimationFrame
  */
-export function rafThrottle<T extends (...args: Parameters<T>) => ReturnType<T>>(
+export function rafThrottle<T extends (...args: never[]) => unknown>(
   fn: T,
 ): (...args: Parameters<T>) => void {
   let rafId: number | null = null;
@@ -44,7 +44,7 @@ export function rafThrottle<T extends (...args: Parameters<T>) => ReturnType<T>>
 /**
  * Creates a throttled version of a function with a minimum interval
  */
-export function throttle<T extends (...args: Parameters<T>) => ReturnType<T>>(
+export function throttle<T extends (...args: never[]) => unknown>(
   fn: T,
   interval: number,
 ): (...args: Parameters<T>) => void {

@@ -93,6 +93,42 @@ function getVisibleTextClips(clips: TimelineClip[], currentTime: number): Timeli
   );
 }
 
+/** clip-sequence.tsx の ANIM_FRAMES (15f@30fps) と一致 */
+const ANIM_SECONDS = 0.5;
+
+function computeTextAnimation(
+  currentTime: number,
+  clipStart: number,
+  clipDuration: number,
+  animation: TextOverlayStyle["animation"],
+  fullText: string,
+): { opacity: number, translateY: number, displayText: string } {
+  const elapsed = currentTime - clipStart;
+  const base = { opacity: 1, translateY: 0, displayText: fullText };
+
+  if (!animation || animation === "none")
+    return base;
+
+  const linearIn = Math.min(1, Math.max(0, elapsed / ANIM_SECONDS));
+
+  if (animation === "fade-in")
+    return { ...base, opacity: linearIn };
+  if (animation === "fade-out") {
+    const remaining = clipDuration - elapsed;
+    return { ...base, opacity: Math.min(1, Math.max(0, remaining / ANIM_SECONDS)) };
+  }
+  if (animation === "slide-up")
+    return { opacity: linearIn, translateY: (1 - linearIn) * 30, displayText: fullText };
+  if (animation === "slide-down")
+    return { opacity: linearIn, translateY: (1 - linearIn) * -30, displayText: fullText };
+  if (animation === "typewriter") {
+    const typingDuration = Math.max(0.03, clipDuration * 0.6);
+    const chars = Math.round(Math.min(1, Math.max(0, elapsed / typingDuration)) * fullText.length);
+    return { ...base, displayText: fullText.slice(0, chars) };
+  }
+  return base;
+}
+
 function updateOverlay(
   clips: TimelineClip[],
   clipId: string,
@@ -364,6 +400,9 @@ function PreviewOverlayInner({
           ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
           : "transparent";
 
+        const anim = computeTextAnimation(currentTime, clip.start, clip.duration, overlay.animation, overlay.text);
+        const offsetY = anim.translateY !== 0 ? ` translateY(${anim.translateY}px)` : "";
+
         return (
           <div
             key={clip.id}
@@ -371,7 +410,8 @@ function PreviewOverlayInner({
             style={{
               left: `${x}%`,
               top: `${y}%`,
-              transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+              transform: `translate(-50%, -50%) rotate(${rotation}deg)${offsetY}`,
+              opacity: anim.opacity,
             }}
           >
             {isEditing
@@ -446,7 +486,7 @@ function PreviewOverlayInner({
                             pointerEvents: "none",
                           }}
                         >
-                          {overlay.text}
+                          {anim.displayText}
                         </span>
                       ))}
                       <span
@@ -464,7 +504,7 @@ function PreviewOverlayInner({
                           zIndex: strokes.length,
                         }}
                       >
-                        {overlay.text}
+                        {anim.displayText}
                       </span>
                     </div>
                   </div>

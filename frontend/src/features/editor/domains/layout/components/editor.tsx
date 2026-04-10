@@ -72,7 +72,7 @@ export const Editor: React.FC = () => {
 
   // Export
   const exportStatus = useExportStore(s => s.status);
-  const exportActions = useExportActions(projectId);
+  const exportActions = useExportActions(projectId ?? null);
   useExportPolling();
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 

@@ -1,3 +1,5 @@
+import type { TextOverlayStyle as _TextOverlayStyle } from "./schemas";
+
 export type MediaItem = {
   id: string
   url: string
@@ -24,6 +26,8 @@ export type ClipEffects = {
 
 export type { TextDropShadow, TextOverlayStyle, TextStroke } from "./schemas";
 export { DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "./schemas";
+
+type TextOverlayStyle = _TextOverlayStyle;
 
 export type TimelineClip = {
   speed: number

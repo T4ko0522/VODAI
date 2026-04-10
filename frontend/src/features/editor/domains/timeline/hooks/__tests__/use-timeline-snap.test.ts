@@ -74,7 +74,9 @@ describe("useTimelineSnap", () => {
       const { result } = renderHook(() =>
         useTimelineSnap({ clips: [], currentTime: 0, zoomLevel: 100 }),
       );
-      act(() => { result.current.toggleSnapEnabled(); });
+      act(() => {
+        result.current.toggleSnapEnabled();
+      });
       expect(result.current.getSnapTime(0.4)).toBeNull();
     });
 
@@ -96,9 +98,13 @@ describe("useTimelineSnap", () => {
         useTimelineSnap({ clips: [], currentTime: 0, zoomLevel: 100 }),
       );
       expect(result.current.snapConfig.enabled).toBe(true);
-      act(() => { result.current.toggleSnapEnabled(); });
+      act(() => {
+        result.current.toggleSnapEnabled();
+      });
       expect(result.current.snapConfig.enabled).toBe(false);
-      act(() => { result.current.toggleSnapEnabled(); });
+      act(() => {
+        result.current.toggleSnapEnabled();
+      });
       expect(result.current.snapConfig.enabled).toBe(true);
     });
 
@@ -107,7 +113,9 @@ describe("useTimelineSnap", () => {
         useTimelineSnap({ clips: [], currentTime: 0, zoomLevel: 100 }),
       );
       expect(result.current.snapConfig.toGrid).toBe(true);
-      act(() => { result.current.toggleSnapOption("toGrid"); });
+      act(() => {
+        result.current.toggleSnapOption("toGrid");
+      });
       expect(result.current.snapConfig.toGrid).toBe(false);
     });
 
@@ -116,7 +124,9 @@ describe("useTimelineSnap", () => {
         useTimelineSnap({ clips: [], currentTime: 0, zoomLevel: 100 }),
       );
       expect(result.current.snapConfig.gridInterval).toBe(0.5);
-      act(() => { result.current.setGridInterval(1.0); });
+      act(() => {
+        result.current.setGridInterval(1.0);
+      });
       expect(result.current.snapConfig.gridInterval).toBe(1.0);
     });
   });

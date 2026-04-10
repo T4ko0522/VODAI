@@ -1,5 +1,5 @@
-import type { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeParams, makeReq } from "@/__test-utils__/api-helpers";
 import { GET } from "./route";
 
 vi.mock("server-only", () => ({}));
@@ -36,33 +36,13 @@ const USER_ID = "user-aaa";
 const JOB_ID = "job-123";
 const OUTPUT_KEY = "renders/user-aaa/proj/job-123/output.mp4";
 
-function makeReq(auth?: string | null): NextRequest {
-  const authHeader = auth !== undefined ? auth : "Bearer valid-token";
-  return {
-    headers: {
-      get: (name: string) => {
-        if (name.toLowerCase() === "authorization")
-          return authHeader;
-        if (name.toLowerCase() === "x-request-id")
-          return "req-1";
-        return null;
-      },
-    },
-    cookies: { get: () => undefined },
-  } as unknown as NextRequest;
-}
-
-function makeParams(jobId = JOB_ID) {
-  return { params: Promise.resolve({ jobId }) };
-}
-
 afterEach(() => {
   vi.clearAllMocks();
 });
 
 describe("GET /export/[jobId]/download", () => {
   it("トークンなし → 401", async () => {
-    const res = await GET(makeReq(null), makeParams());
+    const res = await GET(makeReq({ auth: null }), makeParams("jobId", JOB_ID));
     expect(res.status).toBe(401);
   });
 
@@ -73,7 +53,7 @@ describe("GET /export/[jobId]/download", () => {
 
     it("Go backend でジョブ不在 → 404", async () => {
       mocks.goFetch.mockResolvedValueOnce({ ok: false, status: 404 });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(404);
     });
 
@@ -82,7 +62,7 @@ describe("GET /export/[jobId]/download", () => {
         ok: true,
         json: () => Promise.resolve({ job: { status: "done", user_id: "other-user" } }),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(404);
     });
 
@@ -91,7 +71,7 @@ describe("GET /export/[jobId]/download", () => {
         ok: true,
         json: () => Promise.resolve({ job: { status: "running", user_id: USER_ID } }),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(400);
     });
 
@@ -101,7 +81,7 @@ describe("GET /export/[jobId]/download", () => {
         json: () => Promise.resolve({ job: { status: "done", user_id: USER_ID } }),
       });
       mocks.getRenderOutput.mockResolvedValueOnce(null);
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(404);
     });
 
@@ -112,7 +92,7 @@ describe("GET /export/[jobId]/download", () => {
       });
       mocks.getRenderOutput.mockResolvedValueOnce({ object_key: OUTPUT_KEY });
       mocks.getMinioSignedUrl.mockResolvedValueOnce(null);
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(500);
     });
 
@@ -124,7 +104,7 @@ describe("GET /export/[jobId]/download", () => {
       mocks.getRenderOutput.mockResolvedValueOnce({ object_key: OUTPUT_KEY });
       mocks.getMinioSignedUrl.mockResolvedValueOnce("https://cdn.example.com/download.mp4");
 
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(200);
       const body = await res.json() as { download_url: string };
       expect(body.download_url).toBe("https://cdn.example.com/download.mp4");
@@ -138,7 +118,7 @@ describe("GET /export/[jobId]/download", () => {
       mocks.getRenderOutput.mockResolvedValueOnce({ object_key: OUTPUT_KEY });
       mocks.getMinioSignedUrl.mockResolvedValueOnce("https://cdn.example.com/download.mp4");
 
-      await GET(makeReq(), makeParams());
+      await GET(makeReq(), makeParams("jobId", JOB_ID));
 
       expect(mocks.getMinioSignedUrl).toHaveBeenCalledWith({
         objectKey: OUTPUT_KEY,

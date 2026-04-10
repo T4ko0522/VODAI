@@ -1,8 +1,9 @@
-import type { MediaItem, TimelineClip, Track } from "../../../../types";
+import type { TimelineClip } from "../../../../types";
 import type { WorkspaceFile } from "../../state/workspace-store";
 
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeClip, makeMedia, makeTrack } from "@/__test-utils__/editor-factories";
 
 import { useTimelineToCodeSync } from "../use-timeline-to-code-sync";
 
@@ -40,36 +41,6 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
 }));
 
 // ── Fixtures ─────────────────────────────────────────────
-
-function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
-  return {
-    id: "clip-1",
-    mediaId: "media-1",
-    trackId: "track-1",
-    start: 0,
-    duration: 5,
-    offset: 0,
-    speed: 1,
-    ...overrides,
-  };
-}
-
-function makeTrack(overrides: Partial<Track> = {}): Track {
-  return { id: "track-1", name: "Track 1", order: 0, ...overrides };
-}
-
-function makeMedia(overrides: Partial<MediaItem> = {}): MediaItem {
-  return {
-    id: "media-1",
-    type: "video",
-    url: "https://example.com/v.mp4",
-    duration: 10,
-    prompt: "",
-    aspectRatio: "16:9",
-    status: "ready",
-    ...overrides,
-  };
-}
 
 function makeRef(value: string | null = null): { current: string | null } {
   return { current: value };

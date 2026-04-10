@@ -1,20 +1,7 @@
-import type { TimelineClip } from "../../../../types";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { makeClip } from "@/__test-utils__/editor-factories";
 import { useTimelineSnap } from "../use-timeline-snap";
-
-function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
-  return {
-    id: "clip-1",
-    mediaId: "media-1",
-    trackId: "track-1",
-    start: 2,
-    duration: 3,
-    offset: 0,
-    speed: 1,
-    ...overrides,
-  };
-}
 
 describe("useTimelineSnap", () => {
   describe("getSnapTime", () => {

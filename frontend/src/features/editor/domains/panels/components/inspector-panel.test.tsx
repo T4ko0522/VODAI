@@ -1,38 +1,22 @@
 // @vitest-environment jsdom
-import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip } from "../../../types";
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeClip, makeMedia, makeTextOverlay, makeTrack } from "@/__test-utils__/editor-factories";
 import { InspectorPanel } from "./inspector-panel";
 
 afterEach(() => {
   cleanup();
 });
 
-const track: Track = { id: "track-1", name: "Track 1", order: 0 };
+const track = makeTrack();
 
-const videoMedia: MediaItem = {
-  id: "media-1",
-  url: "https://example.com/video.mp4",
+const videoMedia: MediaItem = makeMedia({
   prompt: "test video",
-  duration: 10,
   aspectRatio: "16:9",
   status: "ready",
-  type: "video",
-};
-
-function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
-  return {
-    id: "clip-1",
-    mediaId: "media-1",
-    trackId: "track-1",
-    start: 2,
-    duration: 5,
-    offset: 1,
-    speed: 1,
-    ...overrides,
-  };
-}
+});
 
 function renderInspector(
   clipOverrides: Partial<TimelineClip> = {},
@@ -42,7 +26,7 @@ function renderInspector(
     currentTime?: number
   } = {},
 ) {
-  const clip = makeClip(clipOverrides);
+  const clip = makeClip({ start: 2, offset: 1, ...clipOverrides });
   const onUpdateClip = props.onUpdateClip ?? vi.fn<(id: string, changes: Partial<TimelineClip>) => void>();
   return {
     clip,
@@ -124,24 +108,15 @@ describe("InspectorPanel - Freeze Frame", () => {
   });
 });
 
-const defaultTextOverlay: TextOverlayStyle = {
-  text: "テスト",
-  fontSize: 48,
-  fontFamily: "Inter, sans-serif",
-  fontWeight: "bold",
-  color: "#ffffff",
-  backgroundColor: "#000000",
-  backgroundOpacity: 0,
-  textAlign: "center",
-  position: { x: 50, y: 50 },
-  animation: "none",
-};
+const defaultTextOverlay: TextOverlayStyle = makeTextOverlay();
 
 function renderTextInspector(
   textOverlay: TextOverlayStyle = defaultTextOverlay,
   onUpdateClip?: (id: string, changes: Partial<TimelineClip>) => void,
 ) {
   const clip = makeClip({
+    start: 2,
+    offset: 1,
     mediaId: "",
     textOverlay,
   });

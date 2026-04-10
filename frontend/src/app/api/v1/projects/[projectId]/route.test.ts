@@ -1,5 +1,5 @@
-import type { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeParams, makeReq } from "@/__test-utils__/api-helpers";
 
 // ---------------------------------------------------------------------------
 // Target (import after mocks)
@@ -75,30 +75,6 @@ const PROJECT_ROW = {
 };
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeReq(auth?: string | null): NextRequest {
-  const authHeader = auth !== undefined ? auth : "Bearer valid-token";
-  return {
-    headers: {
-      get: (name: string) => {
-        if (name.toLowerCase() === "authorization")
-          return authHeader;
-        if (name.toLowerCase() === "x-request-id")
-          return "test-req-id";
-        return null;
-      },
-    },
-    cookies: { get: () => undefined },
-  } as unknown as NextRequest;
-}
-
-function makeParams(projectId = PROJECT_ID) {
-  return { params: Promise.resolve({ projectId }) };
-}
-
-// ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
@@ -114,13 +90,13 @@ afterEach(() => {
 describe("GET /projects/[projectId]", () => {
   describe("認証エラー", () => {
     it("Authorization ヘッダーも Cookie もない → 401", async () => {
-      const res = await GET(makeReq(null), makeParams());
+      const res = await GET(makeReq({ auth: null }), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(401);
     });
 
     it("Bearer トークン検証失敗 → 401", async () => {
       mocks.verifyBearer.mockRejectedValueOnce(new Error("Invalid JWT"));
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(401);
     });
   });
@@ -131,7 +107,7 @@ describe("GET /projects/[projectId]", () => {
     });
 
     it("projectId が UUID 形式でない → 400", async () => {
-      const res = await GET(makeReq(), makeParams("not-a-uuid"));
+      const res = await GET(makeReq(), makeParams("projectId", "not-a-uuid"));
       expect(res.status).toBe(400);
     });
   });
@@ -143,7 +119,7 @@ describe("GET /projects/[projectId]", () => {
 
     it("プロジェクトが存在しない → 404", async () => {
       mocks.getProjectById.mockResolvedValueOnce(null);
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(404);
     });
   });
@@ -157,7 +133,7 @@ describe("GET /projects/[projectId]", () => {
       mocks.getProjectById.mockResolvedValueOnce(PROJECT_ROW);
       mocks.getMinioSignedUrl.mockResolvedValueOnce(null);
 
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("projectId", PROJECT_ID));
 
       expect(res.status).toBe(200);
       const body = await res.json() as {
@@ -176,8 +152,7 @@ describe("GET /projects/[projectId]", () => {
 describe("DELETE /projects/[projectId]", () => {
   describe("認証エラー", () => {
     it("Authorization ヘッダーも Cookie もない → 401", async () => {
-      const req = makeReq(null);
-      const res = await DELETE(req, makeParams());
+      const res = await DELETE(makeReq({ auth: null }), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(401);
     });
   });
@@ -189,7 +164,7 @@ describe("DELETE /projects/[projectId]", () => {
 
     it("プロジェクトが存在しない → 404", async () => {
       mocks.getProjectById.mockResolvedValueOnce(null);
-      const res = await DELETE(makeReq(), makeParams());
+      const res = await DELETE(makeReq(), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(404);
     });
   });
@@ -204,7 +179,7 @@ describe("DELETE /projects/[projectId]", () => {
       mocks.deleteProject.mockResolvedValueOnce(PROJECT_ROW);
       mocks.getMinioSignedUrl.mockResolvedValueOnce(null);
 
-      const res = await DELETE(makeReq(), makeParams());
+      const res = await DELETE(makeReq(), makeParams("projectId", PROJECT_ID));
 
       expect(res.status).toBe(200);
       const body = await res.json() as {

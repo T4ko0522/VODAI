@@ -1,6 +1,6 @@
-import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../../types";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeClip, makeMedia, makeTextOverlay, makeTrack } from "@/__test-utils__/editor-factories";
 import { ClipSequence } from "../clip-sequence";
 
 vi.mock("remotion", () => ({
@@ -32,57 +32,6 @@ vi.mock("remotion", () => ({
   },
 }));
 
-function createClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
-  return {
-    id: "clip-1",
-    mediaId: "media-1",
-    trackId: "track-1",
-    start: 0,
-    duration: 5,
-    offset: 0,
-    speed: 1,
-    ...overrides,
-  };
-}
-
-function createTrack(overrides: Partial<Track> = {}): Track {
-  return {
-    id: "track-1",
-    name: "Track 1",
-    order: 0,
-    isMuted: false,
-    isLocked: false,
-    ...overrides,
-  };
-}
-
-function createMedia(overrides: Partial<MediaItem> = {}): MediaItem {
-  return {
-    id: "media-1",
-    name: "video.mp4",
-    type: "video",
-    url: "https://example.com/video.mp4",
-    duration: 10,
-    ...overrides,
-  } as MediaItem;
-}
-
-function createTextOverlay(overrides: Partial<TextOverlayStyle> = {}): TextOverlayStyle {
-  return {
-    text: "テスト",
-    fontSize: 48,
-    fontFamily: "Inter, sans-serif",
-    fontWeight: "bold",
-    color: "#ffffff",
-    backgroundColor: "#000000",
-    backgroundOpacity: 0,
-    textAlign: "center",
-    position: { x: 50, y: 50 },
-    animation: "none",
-    ...overrides,
-  };
-}
-
 const DEFAULT_FPS = 30;
 
 afterEach(() => {
@@ -92,12 +41,12 @@ afterEach(() => {
 describe("ClipSequence", () => {
   describe("OffthreadVideo", () => {
     it("speed が playbackRate に渡される", () => {
-      const clip = createClip({ speed: 2 });
-      const media = createMedia();
+      const clip = makeClip({ speed: 2 });
+      const media = makeMedia();
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -107,12 +56,12 @@ describe("ClipSequence", () => {
     });
 
     it("speed のデフォルト値 1 が playbackRate に渡される", () => {
-      const clip = createClip({ speed: 1 });
-      const media = createMedia();
+      const clip = makeClip({ speed: 1 });
+      const media = makeMedia();
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -122,12 +71,12 @@ describe("ClipSequence", () => {
     });
 
     it("volume が OffthreadVideo に渡される", () => {
-      const clip = createClip({ volume: 0.5 });
-      const media = createMedia();
+      const clip = makeClip({ volume: 0.5 });
+      const media = makeMedia();
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -137,12 +86,12 @@ describe("ClipSequence", () => {
     });
 
     it("volume 未指定時はデフォルト値 1 が渡される", () => {
-      const clip = createClip({ volume: undefined });
-      const media = createMedia();
+      const clip = makeClip({ volume: undefined });
+      const media = makeMedia();
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -154,12 +103,12 @@ describe("ClipSequence", () => {
 
   describe("Audio", () => {
     it("volume が Audio に渡される", () => {
-      const clip = createClip({ volume: 0.3 });
-      const media = createMedia({ type: "audio", url: "https://example.com/audio.mp3" });
+      const clip = makeClip({ volume: 0.3 });
+      const media = makeMedia({ type: "audio", url: "https://example.com/audio.mp3" });
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -169,12 +118,12 @@ describe("ClipSequence", () => {
     });
 
     it("volume 未指定時はデフォルト値 1 が Audio に渡される", () => {
-      const clip = createClip({ volume: undefined });
-      const media = createMedia({ type: "audio", url: "https://example.com/audio.mp3" });
+      const clip = makeClip({ volume: undefined });
+      const media = makeMedia({ type: "audio", url: "https://example.com/audio.mp3" });
       const { getByTestId } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{ [media.id]: media }}
           fps={DEFAULT_FPS}
         />,
@@ -186,20 +135,20 @@ describe("ClipSequence", () => {
 
   describe("Freeze", () => {
     it("freezeAt 未指定時は Freeze ラッパーなしで描画される", () => {
-      const clip = createClip();
-      const media = createMedia();
+      const clip = makeClip();
+      const media = makeMedia();
       const { container } = render(
-        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+        <ClipSequence clip={clip} track={makeTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
       );
       expect(container.querySelector("[data-testid='offthread-video']")).toBeTruthy();
       expect(container.querySelector("[data-testid='freeze']")).toBeNull();
     });
 
     it("freezeAt 指定時は Freeze でラップされる", () => {
-      const clip = createClip({ freezeAt: 2.5 });
-      const media = createMedia();
+      const clip = makeClip({ freezeAt: 2.5 });
+      const media = makeMedia();
       const { container } = render(
-        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+        <ClipSequence clip={clip} track={makeTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
       );
       const freeze = container.querySelector("[data-testid='freeze']");
       expect(freeze).toBeTruthy();
@@ -208,10 +157,10 @@ describe("ClipSequence", () => {
     });
 
     it("freezeAt が 0 でも Freeze でラップされる", () => {
-      const clip = createClip({ freezeAt: 0 });
-      const media = createMedia();
+      const clip = makeClip({ freezeAt: 0 });
+      const media = makeMedia();
       const { container } = render(
-        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+        <ClipSequence clip={clip} track={makeTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
       );
       const freeze = container.querySelector("[data-testid='freeze']");
       expect(freeze).toBeTruthy();
@@ -221,20 +170,20 @@ describe("ClipSequence", () => {
 
   describe("TextOverlayRenderer", () => {
     it("strokes がある場合、ストロークレイヤーが描画される", () => {
-      const overlay = createTextOverlay({
+      const overlay = makeTextOverlay({
         strokes: [
           { color: "#000000", width: 4 },
           { color: "#ff0000", width: 2 },
         ],
       });
-      const clip = createClip({
+      const clip = makeClip({
         mediaId: "",
         textOverlay: overlay,
       });
       const { container } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{}}
           fps={DEFAULT_FPS}
         />,
@@ -245,19 +194,19 @@ describe("ClipSequence", () => {
     });
 
     it("dropShadows がある場合、filter に drop-shadow が設定される", () => {
-      const overlay = createTextOverlay({
+      const overlay = makeTextOverlay({
         dropShadows: [
           { color: "#000000", offsetX: 2, offsetY: 2, blur: 4 },
         ],
       });
-      const clip = createClip({
+      const clip = makeClip({
         mediaId: "",
         textOverlay: overlay,
       });
       const { container } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{}}
           fps={DEFAULT_FPS}
         />,
@@ -268,15 +217,15 @@ describe("ClipSequence", () => {
     });
 
     it("strokes も dropShadows も未定義の場合、テキスト本体のみ描画される", () => {
-      const overlay = createTextOverlay();
-      const clip = createClip({
+      const overlay = makeTextOverlay();
+      const clip = makeClip({
         mediaId: "",
         textOverlay: overlay,
       });
       const { container } = render(
         <ClipSequence
           clip={clip}
-          track={createTrack()}
+          track={makeTrack()}
           mediaMap={{}}
           fps={DEFAULT_FPS}
         />,

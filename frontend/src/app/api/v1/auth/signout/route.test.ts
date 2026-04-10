@@ -1,5 +1,5 @@
-import type { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeReq } from "@/__test-utils__/api-helpers";
 
 // ---------------------------------------------------------------------------
 // Target (import after mocks)
@@ -28,19 +28,6 @@ vi.mock("@v1/(lib)/apiLogger", () => ({
 vi.mock("@v1/(lib)/authCookie", () => ({
   clearAllAuthCookies: mocks.clearAllAuthCookies,
 }));
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeReq(): NextRequest {
-  return {
-    headers: {
-      get: () => null,
-    },
-    cookies: { get: () => undefined },
-  } as unknown as NextRequest;
-}
 
 // ---------------------------------------------------------------------------
 // Setup

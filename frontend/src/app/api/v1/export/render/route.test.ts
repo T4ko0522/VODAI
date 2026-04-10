@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeReq } from "@/__test-utils__/api-helpers";
 import { POST } from "./route";
 
 vi.mock("server-only", () => ({}));
@@ -55,23 +56,6 @@ const ARTIFACT = {
   object_key_manifest: "artifacts/user-aaa/proj/artifact-1/manifest.json",
 };
 
-function makeReq(auth?: string | null, body?: unknown): NextRequest {
-  const authHeader = auth !== undefined ? auth : "Bearer valid-token";
-  return {
-    headers: {
-      get: (name: string) => {
-        if (name.toLowerCase() === "authorization")
-          return authHeader;
-        if (name.toLowerCase() === "x-request-id")
-          return "req-1";
-        return null;
-      },
-    },
-    cookies: { get: () => undefined },
-    json: () => Promise.resolve(body),
-  } as unknown as NextRequest;
-}
-
 afterEach(() => {
   vi.clearAllMocks();
 });
@@ -79,7 +63,7 @@ afterEach(() => {
 describe("POST /export/render", () => {
   describe("認証エラー", () => {
     it("トークンなし → 401", async () => {
-      const res = await POST(makeReq(null));
+      const res = await POST(makeReq({ auth: null }));
       expect(res.status).toBe(401);
     });
 
@@ -105,32 +89,32 @@ describe("POST /export/render", () => {
     });
 
     it("project_id が UUID でない → 400", async () => {
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: "not-uuid",
         resolution: "1080p",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(400);
     });
 
     it("resolution が不正 → 400", async () => {
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "4k",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(400);
     });
 
     it("fps が不正 → 400", async () => {
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "1080p",
         fps: 120,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(400);
     });
   });
@@ -142,24 +126,24 @@ describe("POST /export/render", () => {
 
     it("プロジェクトが存在しない → 404", async () => {
       mocks.getProjectById.mockResolvedValueOnce(null);
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "1080p",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(404);
     });
 
     it("ワークスペースが未保存 → 400", async () => {
       mocks.getProjectById.mockResolvedValueOnce({ id: PROJECT_ID });
       mocks.getWorkspaceArtifact.mockResolvedValueOnce(null);
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "1080p",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(400);
     });
   });
@@ -173,12 +157,12 @@ describe("POST /export/render", () => {
 
     it("Go backend が失敗 → 502", async () => {
       mocks.goFetch.mockResolvedValueOnce({ ok: false, status: 500 });
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "1080p",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(502);
     });
   });
@@ -195,12 +179,12 @@ describe("POST /export/render", () => {
         ok: true,
         json: () => Promise.resolve({ job: { id: "go-job-1" } }),
       });
-      const res = await POST(makeReq(undefined, {
+      const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "1080p",
         fps: 30,
         codec: "h264",
-      }));
+      } }));
       expect(res.status).toBe(200);
       const body = await res.json() as { job_id: string, status: string };
       expect(body.job_id).toBe("go-job-1");
@@ -212,12 +196,12 @@ describe("POST /export/render", () => {
         ok: true,
         json: () => Promise.resolve({ job: { id: "go-job-2" } }),
       });
-      await POST(makeReq(undefined, {
+      await POST(makeReq({ body: {
         project_id: PROJECT_ID,
         resolution: "720p",
         fps: 60,
         codec: "h265",
-      }));
+      } }));
 
       const [path, opts] = mocks.goFetch.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }];
       expect(path).toBe("/jobs/render");

@@ -1,5 +1,5 @@
-import type { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeParams, makeReq } from "@/__test-utils__/api-helpers";
 import { GET } from "./route";
 
 vi.mock("server-only", () => ({}));
@@ -51,26 +51,6 @@ vi.mock("../../(lib)/output-repo", () => ({
 const USER_ID = "user-aaa";
 const JOB_ID = "job-123";
 
-function makeReq(auth?: string | null): NextRequest {
-  const authHeader = auth !== undefined ? auth : "Bearer valid-token";
-  return {
-    headers: {
-      get: (name: string) => {
-        if (name.toLowerCase() === "authorization")
-          return authHeader;
-        if (name.toLowerCase() === "x-request-id")
-          return "req-1";
-        return null;
-      },
-    },
-    cookies: { get: () => undefined },
-  } as unknown as NextRequest;
-}
-
-function makeParams(jobId = JOB_ID) {
-  return { params: Promise.resolve({ jobId }) };
-}
-
 afterEach(() => {
   vi.clearAllMocks();
 });
@@ -78,13 +58,13 @@ afterEach(() => {
 describe("GET /export/[jobId]/status", () => {
   describe("認証エラー", () => {
     it("トークンなし → 401", async () => {
-      const res = await GET(makeReq(null), makeParams());
+      const res = await GET(makeReq({ auth: null }), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(401);
     });
 
     it("トークン検証失敗 → 401", async () => {
       mocks.verifyBearer.mockRejectedValueOnce(new Error("Invalid"));
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(401);
     });
   });
@@ -96,13 +76,13 @@ describe("GET /export/[jobId]/status", () => {
 
     it("ジョブが存在しない (404) → 404", async () => {
       mocks.goFetch.mockResolvedValueOnce({ ok: false, status: 404 });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(404);
     });
 
     it("Go backend 内部エラー → 502", async () => {
       mocks.goFetch.mockResolvedValueOnce({ ok: false, status: 500 });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(502);
     });
 
@@ -111,7 +91,7 @@ describe("GET /export/[jobId]/status", () => {
         ok: true,
         json: () => Promise.resolve({}),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(502);
     });
   });
@@ -126,7 +106,7 @@ describe("GET /export/[jobId]/status", () => {
         ok: true,
         json: () => Promise.resolve({ job: { id: JOB_ID, status: "running", user_id: "other-user" } }),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(404);
     });
   });
@@ -141,7 +121,7 @@ describe("GET /export/[jobId]/status", () => {
         ok: true,
         json: () => Promise.resolve({ job: { id: JOB_ID, status: "running", user_id: USER_ID } }),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(200);
       const body = await res.json() as { status: string, output_url: string | null };
       expect(body.status).toBe("running");
@@ -156,7 +136,7 @@ describe("GET /export/[jobId]/status", () => {
       mocks.getRenderOutput.mockResolvedValueOnce({ object_key: "renders/user-aaa/proj/job-123/output.mp4" });
       mocks.getMinioSignedUrl.mockResolvedValueOnce("https://cdn.example.com/signed-output.mp4");
 
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(200);
       const body = await res.json() as { status: string, output_url: string | null };
       expect(body.status).toBe("done");
@@ -170,7 +150,7 @@ describe("GET /export/[jobId]/status", () => {
       });
       mocks.getRenderOutput.mockResolvedValueOnce(null);
 
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(200);
       const body = await res.json() as { output_url: string | null };
       expect(body.output_url).toBeNull();
@@ -183,7 +163,7 @@ describe("GET /export/[jobId]/status", () => {
           job: { id: JOB_ID, status: "failed", user_id: USER_ID, error: "render timeout", error_code: "TIMEOUT" },
         }),
       });
-      const res = await GET(makeReq(), makeParams());
+      const res = await GET(makeReq(), makeParams("jobId", JOB_ID));
       expect(res.status).toBe(200);
       const body = await res.json() as { status: string, error: string, error_code: string };
       expect(body.error).toBe("render timeout");

@@ -56,8 +56,10 @@ function makeReq(auth?: string | null): NextRequest {
   return {
     headers: {
       get: (name: string) => {
-        if (name.toLowerCase() === "authorization") return authHeader;
-        if (name.toLowerCase() === "x-request-id") return "req-1";
+        if (name.toLowerCase() === "authorization")
+          return authHeader;
+        if (name.toLowerCase() === "x-request-id")
+          return "req-1";
         return null;
       },
     },

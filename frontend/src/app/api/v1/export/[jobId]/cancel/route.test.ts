@@ -51,7 +51,9 @@ function makeParams(jobId = JOB_ID) {
   return { params: Promise.resolve({ jobId }) };
 }
 
-afterEach(() => { vi.clearAllMocks(); });
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("POST /export/[jobId]/cancel", () => {
   it("トークンなし → 401", async () => {

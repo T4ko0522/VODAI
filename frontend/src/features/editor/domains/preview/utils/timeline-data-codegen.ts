@@ -1,4 +1,5 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
+import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { getStorageProxyUrl } from "../../../services/artifact-storage";
 
 export type ClipType = "video" | "image" | "audio" | "text";
@@ -231,23 +232,7 @@ export const ClipRenderer = ({ src, startFrom }) => {
  * Generate per-clip file content for a text clip.
  */
 function generateTextClipFile(clip: TimelineClip): string {
-  const o = clip.textOverlay!;
-  const props = {
-    text: o.text,
-    fontSize: o.fontSize,
-    fontFamily: o.fontFamily,
-    fontWeight: o.fontWeight,
-    color: o.color,
-    backgroundColor: o.backgroundColor,
-    backgroundOpacity: o.backgroundOpacity,
-    textAlign: o.textAlign,
-    position: o.position,
-    rotation: o.rotation ?? 0,
-    textShadow: o.textShadow ?? "none",
-    strokes: o.strokes ?? [],
-    dropShadows: o.dropShadows ?? [],
-    animation: o.animation ?? "none",
-  };
+  const props = encodeTextOverlay(clip.textOverlay!);
   return `// Clip: ${clip.id} | Type: text — LLM はこのファイルを編集できます
 
 ${CLIP_PROPS_BEGIN}

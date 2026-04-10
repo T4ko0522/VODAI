@@ -63,14 +63,17 @@ let currentBuildFiles: Map<string, WorkspaceFile> | null = null;
 // External module registry
 // ---------------------------------------------------------------------------
 
-const STATIC_MODULES: Record<string, Record<string, unknown>> = {
-  "react": React as unknown as Record<string, unknown>,
-  "react/jsx-runtime": jsxRuntime as unknown as Record<string, unknown>,
-  "react/jsx-dev-runtime": jsxDevRuntime as unknown as Record<string, unknown>,
+// モジュール namespace はランタイムでは通常の object だが、
+// TypeScript の型定義上は Record<string, unknown> と互換性がない。
+// bundler の require() は動的キーアクセスで参照するため、ここで一括キャストする。
+const STATIC_MODULES = {
+  "react": React,
+  "react/jsx-runtime": jsxRuntime,
+  "react/jsx-dev-runtime": jsxDevRuntime,
   // In the editor runtime we render directly with <Player>, so registerRoot must not run.
   // staticFile is overridden to resolve workspace public/ binary files via dataUrl.
   "remotion": {
-    ...(Remotion as unknown as Record<string, unknown>),
+    ...Remotion,
     registerRoot: () => {},
     staticFile: (relativePath: string) => {
       const file = currentBuildFiles?.get(`public/${relativePath}`);
@@ -79,18 +82,18 @@ const STATIC_MODULES: Record<string, Record<string, unknown>> = {
       return Remotion.staticFile(relativePath);
     },
   },
-  "@remotion/player": RemotionPlayer as unknown as Record<string, unknown>,
-  "@remotion/three": RemotionThree as unknown as Record<string, unknown>,
-  "@remotion/motion-blur": RemotionMotionBlur as unknown as Record<string, unknown>,
-  "@remotion/transitions": RemotionTransitions as unknown as Record<string, unknown>,
-  "@remotion/captions": RemotionCaptions as unknown as Record<string, unknown>,
-  "@remotion/media-utils": RemotionMediaUtils as unknown as Record<string, unknown>,
-  "@remotion/google-fonts": RemotionGoogleFonts as unknown as Record<string, unknown>,
-  "framer-motion": FramerMotion as unknown as Record<string, unknown>,
-  "gsap": GSAP as unknown as Record<string, unknown>,
-  "three": THREE as unknown as Record<string, unknown>,
-  "tailwindcss": {} as Record<string, unknown>,
-};
+  "@remotion/player": RemotionPlayer,
+  "@remotion/three": RemotionThree,
+  "@remotion/motion-blur": RemotionMotionBlur,
+  "@remotion/transitions": RemotionTransitions,
+  "@remotion/captions": RemotionCaptions,
+  "@remotion/media-utils": RemotionMediaUtils,
+  "@remotion/google-fonts": RemotionGoogleFonts,
+  "framer-motion": FramerMotion,
+  "gsap": GSAP,
+  "three": THREE,
+  "tailwindcss": {},
+} as Record<string, Record<string, unknown>>;
 
 // ---------------------------------------------------------------------------
 // Path resolution helpers

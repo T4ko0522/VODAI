@@ -1,4 +1,5 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
+import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { getStorageProxyUrl } from "../../../services/artifact-storage";
 
@@ -13,6 +14,28 @@ export type TimelineDataPayload = {
   tracks: Track[]
   clips: TimelineClip[]
 };
+
+const timelineDataSchema = z.object({
+  fps: z.number(),
+  media: z.array(z.object({
+    id: z.string(),
+    url: z.string(),
+    type: z.enum(["video", "audio", "image"]),
+    duration: z.number(),
+  }).passthrough()),
+  tracks: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+  }).passthrough()),
+  clips: z.array(z.object({
+    id: z.string(),
+    mediaId: z.string(),
+    trackId: z.string(),
+    start: z.number(),
+    duration: z.number(),
+    offset: z.number(),
+  }).passthrough()),
+});
 
 /**
  * Sanitize media URLs: objectKey がある場合は常に storage proxy URL を使う。
@@ -88,10 +111,10 @@ export function parseTimelineDataFile(content: string): TimelineDataPayload | nu
     jsonStr = jsonStr.slice(0, -1).trim();
 
   try {
-    const data = JSON.parse(jsonStr) as TimelineDataPayload;
-    if (!Array.isArray(data.clips) || !Array.isArray(data.media))
-      return null;
-    return data;
+    const raw = JSON.parse(jsonStr);
+    const result = timelineDataSchema.safeParse(raw);
+    if (!result.success) return null;
+    return result.data as TimelineDataPayload;
   }
   catch {
     return null;
@@ -410,7 +433,7 @@ export const MainComposition = () => {
   const mediaMap = new Map(media.map((m) => [m.id, m]));
 
   const trackOrder = new Map(tracks.map((t) => [t.id, t.order ?? 0]));
-  const sorted = [...clips].sort((a, b) => (trackOrder.get(b.trackId) ?? 0) - (trackOrder.get(a.trackId) ?? 0));
+  const sorted = [...clips].sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>

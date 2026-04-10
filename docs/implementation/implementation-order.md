@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-**最終同期**: 2026-03-20
+**最終同期**: 2026-04-11
 
 ---
 
@@ -11,8 +11,8 @@
 | **1. 基盤インフラ** | Supabase（DB + Auth）、MinIO、全コアテーブル（profiles, projects, render_jobs, render_outputs, code_artifacts, preference_profiles, usage_events, audit_logs, conversations, chat_messages）、RLS、ENUM、トリガー | 2026-02 |
 | **2. 認証** | SignUp/SignIn、メール認証、Password Reset、Google/GitHub OAuth、Bearer Token 検証 | 2026-02 |
 | **3. CRUD** | API Route 基盤、プロジェクト CRUD、MinIO 署名URL、アセット管理、Settings ページ、OpenAPI 仕様書生成 | 2026-02 |
-| **4. エディタ + Remotion** | Remotion Player 統合、インブラウザバンドル（Sucrase + CDN）、タイムライン状態管理（Undo/Redo）、Monaco Editor（デバッグ用）、Workspace 保存/ロード（IndexedDB + MinIO + code_artifacts）、マルチタブ競合制御、Timeline ↔ Remotion コード双方向同期、メディア MinIO 自動アップロード、テキストプリセット定義 | 2026-02〜03 |
-| **5. Go Backend 骨格** | プロジェクト骨格（cmd/api, cmd/worker）、Job ドメイン（状態遷移表、エラー分類、バックオフ）、Job Repository（CRUD + Reconciler クエリ）、API エンドポイント（render/plan/codegen/cancel/retry）、SERVICE_TOKEN 認証、Next.js ↔ Go ブリッジ、Reconciler ループ、Graceful Shutdown | 2026-03 |
+| **4. エディタ + Remotion** | Remotion Player 統合、インブラウザバンドル（Sucrase + CDN）、タイムライン状態管理（Undo/Redo）、Monaco Editor（デバッグ用）、Workspace 保存/ロード（IndexedDB + MinIO + code_artifacts）、マルチタブ競合制御、Timeline ↔ Remotion コード双方向同期、メディア MinIO 自動アップロード、テキストプリセット定義、テキストアニメーション（enter/exit 分離）、TextOverlay Zod スキーマ + Codec 導入、ドロップシャドウ/ストロークの型安全化 | 2026-02〜04 |
+| **5. Go Backend 骨格** | プロジェクト骨格（cmd/api, cmd/worker）、Job ドメイン（状態遷移表、エラー分類、バックオフ）、Job Repository（CRUD + Reconciler クエリ）、API エンドポイント（render/plan/codegen/cancel/retry）、SERVICE_TOKEN 認証、Next.js ↔ Go ブリッジ、Reconciler ループ、Graceful Shutdown、LLM チャット API（Gemini）、CORS ミドルウェア | 2026-03〜04 |
 
 ---
 
@@ -24,6 +24,7 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 
 - [ ] type ごとの `input` スキーマ検証
 - [ ] 依存ID存在チェック（project_id 等）
+- [x] CORS ミドルウェア（CORS_ALLOWED_ORIGINS 環境変数で制御）
 - [ ] 認証失敗を WARN ログ + メトリクス反映
 - [ ] Prometheus exporter
 - [ ] JSON 構造化ログ（service, request_id, job_id, duration_ms）
@@ -56,8 +57,9 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 
 設計は `docs/design/chat-design.md` を参照。
 
-- [ ] Go: Supabase JWT 検証ミドルウェア + CORS
-- [ ] Go: チャット API（conversations CRUD + メッセージ送信 SSE）
+- [x] Go: CORS ミドルウェア
+- [x] Go: チャット API（SERVICE_TOKEN 認証、Gemini LLM 統合）
+- [ ] Go: Supabase JWT 検証ミドルウェア（現在は SERVICE_TOKEN 認証のみ）
 - [ ] Go ↔ Worker: Redis タスクキュー + Pub/Sub ストリーミング
 - [ ] Worker: 会話理解 LLM 統合（Gemini 3.1 Flash Lite）— 意図分類 + 要件構造化
 - [ ] Worker: コード生成 LLM 統合（Gemini 3.1 Flash Lite）— Remotion React コード生成
@@ -85,7 +87,8 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 - [ ] LLM 監視（トークン使用量、コスト）
 - [ ] usage_events 記録実装
 - [ ] audit_logs 記録実装
-- [ ] レート制限（LLM / エクスポート API）
+- [x] レート制限（認証エンドポイント: インメモリ sliding-window）
+- [ ] レート制限（LLM / エクスポート API: Redis ベースに置き換え予定）
 
 ---
 
@@ -131,6 +134,7 @@ Phase 11 (運用)
 
 | マイルストーン | Phase | 確認可能な機能 |
 |--------------|-------|--------------|
+| セキュリティ基盤 | 横断 ✅ | proxy.ts 認証一括制御、OAuth リダイレクト検証強化、レート制限、CORS、構造化ログ + request_id |
 | MVP α | 4 ✅ | 素材アップロード + プレビュー + エディタ |
 | MVP β | 6 | エクスポート可能 |
 | MVP γ | 8 | AI 対話で編集可能 |

@@ -139,8 +139,8 @@ describe("generateRemotionCode", () => {
 
     const posA = code.indexOf("a.mp4");
     const posB = code.indexOf("b.mp4");
-    // 内部プレビューと同じく order 降順。t1 (order 1) → t2 (order 0)
-    expect(posA).toBeLessThan(posB);
+    // 内部プレビューと同じく order 昇順。t2 (order 0) → t1 (order 1)
+    expect(posB).toBeLessThan(posA);
   });
 
   it("round-trip: generate → parse → generate が冪等", () => {

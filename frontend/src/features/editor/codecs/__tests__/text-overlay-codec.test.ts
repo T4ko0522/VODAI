@@ -21,9 +21,9 @@ describe("encodeTextOverlay", () => {
     const props = encodeTextOverlay(overlay);
 
     expect(props.rotation).toBe(0);
+    expect(props.textShadow).toBe("none");
     expect(props.strokes).toEqual([]);
     expect(props.dropShadows).toEqual([]);
-    expect("textShadow" in props).toBe(false);
   });
 
   it("明示的な値を保持する", () => {
@@ -174,6 +174,9 @@ describe("decodeTextOverlay", () => {
     const encoded = encodeTextOverlay(original);
     const decoded = decodeTextOverlay(encoded);
 
-    expect(decoded).toEqual(original);
+    expect(decoded).toEqual({
+      ...original,
+      textShadow: "none",
+    });
   });
 });

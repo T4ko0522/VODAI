@@ -42,14 +42,24 @@ const fontWeightSchema = z.union([
   z.number(),
 ]);
 
-const animationSchema = z.enum([
-  "none",
-  "fade-in",
-  "fade-out",
-  "slide-up",
-  "slide-down",
-  "typewriter",
-]);
+const enterAnimationSchema = z.enum(["none", "fade-in", "slide-up", "slide-down", "typewriter"]);
+const exitAnimationSchema = z.enum(["none", "fade-out", "slide-up", "slide-down"]);
+
+export const animationConfigSchema = z.object({
+  enter: enterAnimationSchema,
+  enterDuration: z.number().min(0.1).max(3.0),
+  exit: exitAnimationSchema,
+  exitDuration: z.number().min(0.1).max(3.0),
+});
+
+export type AnimationConfig = z.infer<typeof animationConfigSchema>;
+
+export const DEFAULT_ANIMATION: AnimationConfig = {
+  enter: "none",
+  enterDuration: 0.5,
+  exit: "none",
+  exitDuration: 0.5,
+};
 
 export const textOverlayStyleSchema = z.object({
   text: z.string(),
@@ -65,7 +75,7 @@ export const textOverlayStyleSchema = z.object({
   textShadow: z.string().optional(),
   strokes: z.array(textStrokeSchema).optional(),
   dropShadows: z.array(textDropShadowSchema).optional(),
-  animation: animationSchema,
+  animation: animationConfigSchema,
 });
 
 export type TextOverlayStyle = z.infer<typeof textOverlayStyleSchema>;

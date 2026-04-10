@@ -1,7 +1,10 @@
 import type { TextOverlayStyle } from "../../schemas";
 
 import { describe, expect, it } from "vitest";
+import { DEFAULT_ANIMATION } from "../../schemas";
 import { decodeTextOverlay, encodeTextOverlay } from "../text-overlay-codec";
+
+const NONE = DEFAULT_ANIMATION;
 
 describe("encodeTextOverlay", () => {
   it("optional フィールドにデフォルト値を充填する", () => {
@@ -15,7 +18,7 @@ describe("encodeTextOverlay", () => {
       backgroundOpacity: 0,
       textAlign: "center",
       position: { x: 50, y: 50 },
-      animation: "none",
+      animation: NONE,
     };
 
     const props = encodeTextOverlay(overlay);
@@ -40,7 +43,7 @@ describe("encodeTextOverlay", () => {
       rotation: 15,
       strokes: [{ color: "#000000", width: 4 }],
       dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
-      animation: "fade-in",
+      animation: { enter: "fade-in", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
     };
 
     const props = encodeTextOverlay(overlay);
@@ -48,7 +51,7 @@ describe("encodeTextOverlay", () => {
     expect(props.rotation).toBe(15);
     expect(props.strokes).toEqual([{ color: "#000000", width: 4 }]);
     expect(props.dropShadows).toEqual([{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }]);
-    expect(props.animation).toBe("fade-in");
+    expect(props.animation).toEqual({ enter: "fade-in", enterDuration: 0.5, exit: "none", exitDuration: 0.5 });
   });
 });
 
@@ -75,19 +78,18 @@ describe("decodeTextOverlay", () => {
       rotation: 0,
       strokes: [],
       dropShadows: [{ color: "#000000", offsetX: 2, offsetY: 2, blur: 2 }],
-      animation: "none",
+      animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
     };
 
     const result = decodeTextOverlay(raw);
 
     expect(result).not.toBeNull();
     expect(result!.dropShadows).toEqual([{ color: "#000000", offsetX: 2, offsetY: 2, blur: 2 }]);
+    expect(result!.animation).toEqual(NONE);
   });
 
   it("欠損フィールドにデフォルト値を適用する", () => {
-    const raw = {
-      text: "最小入力",
-    };
+    const raw = { text: "最小入力" };
 
     const result = decodeTextOverlay(raw);
 
@@ -100,7 +102,25 @@ describe("decodeTextOverlay", () => {
     expect(result!.position).toEqual({ x: 50, y: 50 });
     expect(result!.strokes).toEqual([]);
     expect(result!.dropShadows).toEqual([]);
-    expect(result!.animation).toBe("none");
+    expect(result!.animation).toEqual(NONE);
+  });
+
+  it("旧形式 'fade-in' を新形式に変換する", () => {
+    const raw = { text: "legacy", animation: "fade-in" };
+    const result = decodeTextOverlay(raw);
+    expect(result!.animation).toEqual({ enter: "fade-in", enterDuration: 0.5, exit: "none", exitDuration: 0.5 });
+  });
+
+  it("旧形式 'fade-out' を exit に変換する", () => {
+    const raw = { text: "legacy", animation: "fade-out" };
+    const result = decodeTextOverlay(raw);
+    expect(result!.animation).toEqual({ enter: "none", enterDuration: 0.5, exit: "fade-out", exitDuration: 0.5 });
+  });
+
+  it("旧形式 'slide-up' を enter に変換する", () => {
+    const raw = { text: "legacy", animation: "slide-up" };
+    const result = decodeTextOverlay(raw);
+    expect(result!.animation).toEqual({ enter: "slide-up", enterDuration: 0.5, exit: "none", exitDuration: 0.5 });
   });
 
   it("不正な dropShadows 要素を除外する", () => {
@@ -116,17 +136,14 @@ describe("decodeTextOverlay", () => {
       position: { x: 50, y: 50 },
       dropShadows: [
         { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 },
-        { color: "#ff0000" }, // offsetX/Y/blur 欠損 → スキーマ検証で除外
+        { color: "#ff0000" },
       ],
-      animation: "none",
+      animation: NONE,
     };
 
     const result = decodeTextOverlay(raw);
 
     expect(result).not.toBeNull();
-    // catch([]) により不正配列全体がフォールバックされる
-    // Zod の array catch は配列全体を置換するのではなく個別要素を検証する
-    // 不正要素が含まれる場合は catch([]) で空配列にフォールバック
     expect(result!.dropShadows).toEqual([]);
   });
 
@@ -143,9 +160,9 @@ describe("decodeTextOverlay", () => {
       position: { x: 50, y: 50 },
       strokes: [
         { color: "#000", width: 3 },
-        { color: "#fff" }, // width 欠損
+        { color: "#fff" },
       ],
-      animation: "none",
+      animation: NONE,
     };
 
     const result = decodeTextOverlay(raw);
@@ -168,7 +185,7 @@ describe("decodeTextOverlay", () => {
       rotation: 10,
       strokes: [{ color: "#ffffff", width: 4 }],
       dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
-      animation: "slide-up",
+      animation: { enter: "slide-up", enterDuration: 1.0, exit: "fade-out", exitDuration: 0.8 },
     };
 
     const encoded = encodeTextOverlay(original);

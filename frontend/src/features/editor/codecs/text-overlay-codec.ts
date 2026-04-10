@@ -1,7 +1,7 @@
 import type { TextOverlayStyle } from "../schemas";
 
 import { z } from "zod";
-import { textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
+import { DEFAULT_ANIMATION, animationConfigSchema, textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
 
 // ---------------------------------------------------------------------------
 // Decode: workspace clipProps (unknown) → TextOverlayStyle | null
@@ -26,7 +26,18 @@ const textOverlayDecodeSchema = z.object({
   textShadow: z.string().optional().catch(undefined),
   strokes: z.array(textStrokeSchema).catch([]),
   dropShadows: z.array(textDropShadowSchema).catch([]),
-  animation: z.enum(["none", "fade-in", "fade-out", "slide-up", "slide-down", "typewriter"]).catch("none" as const),
+  animation: z.union([
+    // 新形式: オブジェクト
+    animationConfigSchema.partial().transform(v => ({ ...DEFAULT_ANIMATION, ...v })),
+    // 旧形式: 文字列 → 新形式に変換
+    z.enum(["none", "fade-in", "fade-out", "slide-up", "slide-down", "typewriter"]).transform((val): z.infer<typeof animationConfigSchema> => {
+      if (val === "fade-out")
+        return { ...DEFAULT_ANIMATION, exit: "fade-out" };
+      if (val === "none")
+        return DEFAULT_ANIMATION;
+      return { ...DEFAULT_ANIMATION, enter: val as "fade-in" | "slide-up" | "slide-down" | "typewriter" };
+    }),
+  ]).catch(DEFAULT_ANIMATION),
 });
 
 /**

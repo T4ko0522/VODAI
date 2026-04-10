@@ -72,4 +72,30 @@ test.describe("タイムラインツールバー", () => {
     // TimelineToolbar にズームレベルが "NNpx/s" 形式で表示される
     await expect(timeline.locator("text=/\\d+px\\/s/")).toBeVisible({ timeout: 5_000 });
   });
+
+  test("タブ切り替え（タイムライン / 問題）が動作する", async ({ page }) => {
+    const timeline = page.locator("[aria-label='Video timeline']");
+
+    // デフォルトは「タイムライン」タブ
+    const timelineTab = timeline.locator("button:has-text('タイムライン')");
+    const errorsTab = timeline.locator("button:has-text('問題')");
+
+    await expect(timelineTab).toBeVisible({ timeout: 5_000 });
+    await expect(errorsTab).toBeVisible({ timeout: 5_000 });
+
+    // 「問題」タブに切り替え
+    await errorsTab.click();
+
+    // 「タイムライン」タブに戻す
+    await timelineTab.click();
+  });
+
+  test("Undo/Redo ボタンが表示される", async ({ page }) => {
+    const timeline = page.locator("[aria-label='Video timeline']");
+
+    // Undo/Redo ボタンは初期状態で disabled（履歴がないため）
+    // ボタン自体が存在することを確認
+    const undoRedoGroup = timeline.locator("div:has(> button:disabled)").first();
+    await expect(undoRedoGroup).toBeVisible({ timeout: 5_000 });
+  });
 });

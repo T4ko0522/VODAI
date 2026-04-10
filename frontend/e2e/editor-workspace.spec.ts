@@ -70,10 +70,6 @@ test.describe("ワークスペースエクスプローラー", () => {
     // タブバーが表示される（「コード」「プレビュー」タブ）
     await expect(page.getByRole("button", { name: "コード" })).toBeVisible({ timeout: 5_000 });
     await expect(page.getByRole("button", { name: "プレビュー" })).toBeVisible();
-
-    // Install ボタンが表示される（hover で表示）
-    await page.locator("text=package.json").first().hover();
-    await expect(page.getByRole("button", { name: /依存パッケージをインストール/ })).toBeVisible();
   });
 });
 
@@ -117,43 +113,6 @@ test.describe("コード / プレビュー タブ切り替え", () => {
     // 再びコードタブ
     await page.getByRole("button", { name: "コード" }).click();
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
-  });
-});
-
-test.describe("Install ボタン", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto(EDITOR_URL);
-    await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
-
-    // ファイルパネルを開く
-    await page.getByRole("button", { name: "ファイル" }).click();
-    await page.locator("text=package.json").first().click();
-    // hover で Install ボタンを表示
-    await page.locator("text=package.json").first().hover();
-    await expect(page.getByRole("button", { name: /依存パッケージをインストール/ })).toBeVisible({ timeout: 5_000 });
-  });
-
-  test("Install ボタンが表示されクリックできる", async ({ page }) => {
-    await page.locator("text=package.json").first().hover();
-    const installBtn = page.getByRole("button", { name: /依存パッケージをインストール/ });
-    await expect(installBtn).toBeEnabled();
-    await installBtn.click();
-
-    // インストールが完了してボタンが "Install" に戻る
-    // （"Installing..." の中間状態は CDN 速度次第で瞬間的なためスキップ）
-    await page.locator("text=package.json").first().hover();
-    await expect(installBtn).toContainText("Install", { timeout: 30_000 });
-  });
-
-  test("インストールが完了してボタンが再び有効になる", async ({ page }) => {
-    await page.locator("text=package.json").first().hover();
-    const installBtn = page.getByRole("button", { name: /依存パッケージをインストール/ });
-    await installBtn.click();
-
-    // インストール完了後にボタンが再び有効になる
-    await page.locator("text=package.json").first().hover();
-    await expect(installBtn).toContainText("Install", { timeout: 30_000 });
-    await expect(installBtn).toBeEnabled();
   });
 });
 

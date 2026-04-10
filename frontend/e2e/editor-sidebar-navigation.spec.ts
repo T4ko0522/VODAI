@@ -38,8 +38,8 @@ test.describe("サイドバーナビゲーション", () => {
     await expect(page.getByRole("button", { name: "メディアをインポート" }).first()).toBeVisible({ timeout: 5_000 });
   });
 
-  test("テキストパネルを開くとテキスト関連UIが表示される", async ({ page }) => {
-    await sidebarNavButton(page, "テキスト").click();
+  test("フォントパネルを開くとフォント関連UIが表示される", async ({ page }) => {
+    await sidebarNavButton(page, "フォント").click();
     await page.waitForTimeout(1_000);
     await expect(page.locator("body")).toBeVisible();
   });
@@ -56,7 +56,7 @@ test.describe("サイドバーナビゲーション", () => {
     await expect(page.locator("text=package.json")).toBeVisible({ timeout: 5_000 });
 
     // テキストパネルに切り替え
-    await sidebarNavButton(page, "テキスト").click();
+    await sidebarNavButton(page, "フォント").click();
     await page.waitForTimeout(500);
 
     // ファイルパネルに戻る

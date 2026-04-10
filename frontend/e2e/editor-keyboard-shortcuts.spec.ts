@@ -4,9 +4,10 @@ import { expect, test } from "@playwright/test";
  * エディタ キーボードショートカット E2E テスト。
  *
  * テストシナリオ:
- * 1. Shortcuts ボタンでモーダルを開く
+ * 1. "?" キーでショートカットモーダルを開く
  * 2. Done ボタンまたは背景クリックでモーダルを閉じる
- * 3. モーダル内のショートカット一覧確認
+ * 3. モーダル内のカテゴリ一覧確認
+ * 4. モーダル内の検索機能
  */
 
 const EDITOR_URL = "/editor/00000000-0000-4000-a000-000000000001";
@@ -16,27 +17,23 @@ async function waitForEditorReady(page: import("@playwright/test").Page) {
   await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 }
 
+/** ショートカットモーダルを "?" キーで開く */
+async function openShortcutsModal(page: import("@playwright/test").Page) {
+  await page.keyboard.press("?");
+  await expect(page.locator("h3:has-text('Keyboard Shortcuts')")).toBeVisible({ timeout: 5_000 });
+}
+
 test.describe("キーボードショートカット", () => {
   test.beforeEach(async ({ page }) => {
     await waitForEditorReady(page);
   });
 
-  test("Shortcuts ボタンクリックでショートカット一覧が表示される", async ({ page }) => {
-    const timeline = page.locator("[aria-label='Video timeline']");
-
-    // Shortcuts ボタンをクリック
-    await timeline.locator("text=Shortcuts").click();
-
-    // ショートカットモーダルが開く（タイトル "Keyboard Shortcuts" を確認）
-    await expect(page.locator("h3:has-text('Keyboard Shortcuts')")).toBeVisible({ timeout: 5_000 });
+  test("? キーでショートカット一覧が表示される", async ({ page }) => {
+    await openShortcutsModal(page);
   });
 
   test("Done ボタンでモーダルを閉じられる", async ({ page }) => {
-    const timeline = page.locator("[aria-label='Video timeline']");
-
-    // Shortcuts ボタンをクリック
-    await timeline.locator("text=Shortcuts").click();
-    await expect(page.locator("h3:has-text('Keyboard Shortcuts')")).toBeVisible({ timeout: 5_000 });
+    await openShortcutsModal(page);
 
     // Done ボタンで閉じる
     await page.getByRole("button", { name: "Done" }).click();
@@ -44,9 +41,7 @@ test.describe("キーボードショートカット", () => {
   });
 
   test("モーダル内にカテゴリが表示される", async ({ page }) => {
-    const timeline = page.locator("[aria-label='Video timeline']");
-    await timeline.locator("text=Shortcuts").click();
-    await expect(page.locator("h3:has-text('Keyboard Shortcuts')")).toBeVisible({ timeout: 5_000 });
+    await openShortcutsModal(page);
 
     // カテゴリタブが存在する
     await expect(page.locator("button:has-text('Playback')")).toBeVisible();
@@ -55,9 +50,7 @@ test.describe("キーボードショートカット", () => {
   });
 
   test("モーダル内で検索できる", async ({ page }) => {
-    const timeline = page.locator("[aria-label='Video timeline']");
-    await timeline.locator("text=Shortcuts").click();
-    await expect(page.locator("h3:has-text('Keyboard Shortcuts')")).toBeVisible({ timeout: 5_000 });
+    await openShortcutsModal(page);
 
     // 検索ボックスに入力
     const searchInput = page.locator("input[placeholder='Search shortcuts...']");

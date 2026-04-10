@@ -87,7 +87,7 @@ test.describe("コード・プレビュー統合", () => {
     await openCompositionCodeEditor(page);
 
     // Diff タブボタンが存在するか確認
-    const diffTab = page.getByRole("button", { name: "Diff" });
+    const diffTab = page.getByRole("button", { name: "差分" });
     if ((await diffTab.count()) > 0) {
       await diffTab.click();
       await page.waitForTimeout(1_000);

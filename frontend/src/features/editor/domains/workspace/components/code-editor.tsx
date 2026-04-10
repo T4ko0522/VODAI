@@ -15,28 +15,114 @@ let monacoTypesInitialized = false;
 
 const REMOTION_MODULE_DTS = `
 declare module "remotion" {
-  export const AbsoluteFill: any;
-  export const Audio: any;
-  export const Img: any;
-  export const OffthreadVideo: any;
-  export const Sequence: any;
-  export function useVideoConfig(): any;
+  import * as React from "react";
+  type CSSProperties = React.CSSProperties;
+
+  export const AbsoluteFill: React.FC<React.HTMLAttributes<HTMLDivElement> & { style?: CSSProperties }>;
+
+  export const Audio: React.FC<{
+    src: string;
+    volume?: number | ((frame: number) => number);
+    startFrom?: number;
+    endAt?: number;
+    playbackRate?: number;
+  }>;
+
+  export const Img: React.FC<{
+    src: string;
+    style?: CSSProperties;
+    className?: string;
+  }>;
+
+  export const OffthreadVideo: React.FC<{
+    src: string;
+    style?: CSSProperties;
+    startFrom?: number;
+    endAt?: number;
+    volume?: number | ((frame: number) => number);
+    playbackRate?: number;
+    muted?: boolean;
+  }>;
+
+  export const Sequence: React.FC<{
+    from?: number;
+    durationInFrames?: number;
+    name?: string;
+    children: React.ReactNode;
+  }>;
+
+  export const Freeze: React.FC<{
+    frame: number;
+    children: React.ReactNode;
+  }>;
+
+  export const Composition: React.FC<{
+    id: string;
+    component: React.ComponentType<any>;
+    durationInFrames: number;
+    fps: number;
+    width: number;
+    height: number;
+    defaultProps?: Record<string, unknown>;
+  }>;
+
+  export function registerRoot(component: React.ComponentType): void;
+
+  export function useVideoConfig(): {
+    fps: number;
+    width: number;
+    height: number;
+    durationInFrames: number;
+  };
+
+  export function useCurrentFrame(): number;
+
+  export function interpolate(
+    input: number,
+    inputRange: readonly number[],
+    outputRange: readonly number[],
+    options?: {
+      extrapolateLeft?: "clamp" | "extend";
+      extrapolateRight?: "clamp" | "extend";
+    },
+  ): number;
 }
 `;
 
 const REMOTION_PLAYER_MODULE_DTS = `
 declare module "@remotion/player" {
-  export const Player: any;
-  export type PlayerRef = any;
-  export type CallbackListener<T = any> = (event: T) => void;
+  import * as React from "react";
+
+  export interface PlayerRef {
+    play(): void;
+    pause(): void;
+    seekTo(frame: number): void;
+    getCurrentFrame(): number;
+    isPlaying(): boolean;
+  }
+
+  export type CallbackListener<T = Record<string, unknown>> = (event: T) => void;
+
+  export const Player: React.ForwardRefExoticComponent<{
+    component: React.ComponentType<any>;
+    durationInFrames: number;
+    compositionWidth: number;
+    compositionHeight: number;
+    fps: number;
+    style?: React.CSSProperties;
+    controls?: boolean;
+    loop?: boolean;
+    autoPlay?: boolean;
+    inputProps?: Record<string, unknown>;
+  } & React.RefAttributes<PlayerRef>>;
 }
 `;
 
 const REACT_JSX_RUNTIME_MODULE_DTS = `
 declare module "react/jsx-runtime" {
-  export const Fragment: any;
-  export function jsx(type: any, props: any, key?: any): any;
-  export function jsxs(type: any, props: any, key?: any): any;
+  export const Fragment: symbol;
+  export function jsx(type: string | React.ComponentType, props: Record<string, unknown>, key?: string): React.ReactElement;
+  export function jsxs(type: string | React.ComponentType, props: Record<string, unknown>, key?: string): React.ReactElement;
 }
 `;
 
@@ -44,7 +130,7 @@ const JSX_GLOBAL_DTS = `
 declare global {
   namespace JSX {
     interface IntrinsicElements {
-      [elemName: string]: any;
+      [elemName: string]: React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
     }
   }
 }

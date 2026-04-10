@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@v1/(lib)/apiLogger", () => ({
   apiLogger: () => ({ AppResponse: mocks.appResponse }),
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
 vi.mock("@v1/(lib)/authCookie", () => ({

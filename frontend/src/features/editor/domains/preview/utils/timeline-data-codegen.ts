@@ -258,7 +258,7 @@ export const ClipRenderer = () => {
   const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, textAlign, position, rotation, strokes, dropShadows } = clipProps;
   const hasDropShadows = dropShadows.length > 0;
   const filterValue = hasDropShadows
-    ? dropShadows.map(function (s) { return "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 4) + "px " + (s.color ?? "rgba(0,0,0,0.5)") + ")"; }).join(" ")
+    ? dropShadows.map(function (s) { return "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 2) + "px " + (s.color ?? "#000000") + ")"; }).join(" ")
     : "none";
   const bgColor = backgroundOpacity > 0
     ? backgroundColor + Math.round(backgroundOpacity * 2.55).toString(16).padStart(2, "0")

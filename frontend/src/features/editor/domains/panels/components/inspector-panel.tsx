@@ -1,9 +1,10 @@
 "use client";
 
-import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
+import { DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
   ActionButton,
   InfoCard,
@@ -18,8 +19,7 @@ import {
 // Constants
 // ---------------------------------------------------------------------------
 
-const DEFAULT_STROKE: TextStroke = { color: "#000000", width: 3 };
-const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
+const DEFAULT_STROKE = DEFAULT_TEXT_STROKE;
 
 const COLOR_PRESETS = [
   "#ffffff",

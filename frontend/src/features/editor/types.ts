@@ -34,6 +34,9 @@ export type TextDropShadow = {
   blur: number // ぼかし (px)
 };
 
+export const DEFAULT_TEXT_STROKE: TextStroke = { color: "#000000", width: 3 };
+export const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
+
 export type TextOverlayStyle = {
   text: string
   fontSize: number // 12-200

@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip } from "../../../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
@@ -119,20 +119,24 @@ export function useWorkspaceRemotionSync({
 
           // テキストクリップ: clipProps にテキスト情報があれば textOverlay を復元
           if (typeof props.text === "string") {
-            const strokes: TextStroke[] = Array.isArray(props.strokes)
+            const strokes = Array.isArray(props.strokes)
               ? (props.strokes as Array<Record<string, unknown>>).filter(
                   s => typeof s.color === "string" && typeof s.width === "number",
                 ).map(s => ({ color: s.color as string, width: s.width as number }))
               : [];
 
-            const dropShadows: TextDropShadow[] = Array.isArray(props.dropShadows)
+            const dropShadows = Array.isArray(props.dropShadows)
               ? (props.dropShadows as Array<Record<string, unknown>>).filter(
-                  s => typeof s.color === "string",
+                  s =>
+                    typeof s.color === "string"
+                    && typeof s.offsetX === "number"
+                    && typeof s.offsetY === "number"
+                    && typeof s.blur === "number",
                 ).map(s => ({
                   color: s.color as string,
-                  offsetX: typeof s.offsetX === "number" ? s.offsetX : 2,
-                  offsetY: typeof s.offsetY === "number" ? s.offsetY : 2,
-                  blur: typeof s.blur === "number" ? s.blur : 2,
+                  offsetX: s.offsetX as number,
+                  offsetY: s.offsetY as number,
+                  blur: s.blur as number,
                 }))
               : [];
 

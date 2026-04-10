@@ -89,7 +89,7 @@ export const AudioClip = ({ src, startFrom, volume = 1 }) => {
   const dropShadows = overlay.dropShadows ?? [];
   const hasDropShadows = dropShadows.length > 0;
   const filterValue = hasDropShadows
-    ? dropShadows.map(s => "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 4) + "px " + (s.color ?? "rgba(0,0,0,0.5)") + ")").join(" ")
+    ? dropShadows.map(s => "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 2) + "px " + (s.color ?? "#000000") + ")").join(" ")
     : "none";
   const textShadowValue = hasDropShadows ? "none" : (overlay.textShadow || "none");
 

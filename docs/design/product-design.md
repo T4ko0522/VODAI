@@ -52,14 +52,14 @@ VODAI はその過程で **ユーザーの編集行動を継続的に観察・�
 
 * **Frontend**: Next.js, TypeScript, TailwindCSS, Radix UI (shadcn/ui)
 * **Backend**: Next.js（CRUD/API）, Go（ジョブ管理/並列/レンダ制御）
-* **Worker**: Python（音声認識、シーン検出、対話制御）
+* **Worker**: Python（音声認識、感情検出、シーン検出）
   * **ASR + 話者分離**: Voxtral
   * **感情検出**: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim（AVD 連続値）→ 日本語 FT
   * **シーン検出**: scenedetect
-* **LLM**: 会話理解 Gemma3（dev: Ollama / prod: GPU server）、コード生成 Gemini 3.1 Flash Lite（API）
+* **LLM**: Go Backend が Gemini API を直接呼び出し（OpenAI 互換エンドポイント）
 * **DB**: Supabase Postgres（Auth + アプリDB）
 * **Storage**: MinIO（動画素材/生成物）, Supabase Storage（アバター画像）
-* **Queue**: Postgres DB Queue（MVP）, Redis（将来オプション）
+* **Queue**: Redis（Go ↔ Python Worker 間のジョブキュー。チャット SSE にも利用）
 
 ---
 
@@ -84,17 +84,19 @@ VODAI はその過程で **ユーザーの編集行動を継続的に観察・�
 ### Go Backend（Core）
 
 * ジョブ管理（状態遷移、リトライ、キャンセル）
-* DB Queue制御（並列数、優先度、DLQ。必要時に Redis 併用）
+* Redis キュー制御（Go → Python Worker へのジョブ投入）
 * レンダワーカー制御（エクスポート）
-* AIパイプライン制御（LLM/Worker 呼び出しを統合）
+* LLM 直接呼び出し（意図分類・コード生成・嗜好メモリ抽出。Gemini API）
+* AIパイプライン制御（LLM + Worker の結果を統合）
 
 ### Python AI Worker
 
 * ASR + 話者分離（Voxtral）
 * 感情検出（wav2vec2 → 日本語 FT）
 * シーン検出（scenedetect）
-* LLM対話（意図抽出、提案生成）
-* ユーザー嗜好メモリの抽出/更新
+
+> LLM 対話（意図分類・コード生成）と嗜好メモリは **Go Backend が直接 LLM API を呼び出す**。
+> Python Worker は ML 推論処理に専念する（`docs/design/chat-design.md` 参照）。
 
 ---
 

@@ -46,29 +46,34 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 
 ### Phase 7: Python Worker 統合
 
-- [ ] Go ↔ Worker のジョブ受信基盤（Redis BRPOP or DB polling）
-- [ ] **ASR + 話者分離**: Voxtral 統合（faster-whisper / whisperx を置き換え）
-- [ ] **感情検出**: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim → 日本語 FT
-- [ ] **シーン検出**: scenedetect（既存実装を統合）
-- [ ] 分析結果を MinIO に JSON 保存（scenes.json, transcript.json, speakers.json, emotion.json, merged.json）
-- [ ] timestamp ベースのマージ処理（transcript + speaker + emotion + scene）
+> 通信方式: Redis キュー（Go LPUSH → Python BRPOP）
+> ASR/感情/シーン検出のコア処理は実装済み（CLI 動作確認可能）。このフェーズではインフラ連携を実装する。
+
+- [ ] Docker Compose に Redis 追加 + Go/Python 側の Redis クライアント導入
+- [ ] Go: Redis LPUSH でジョブ投入（render_jobs status=queued → running 後に投入）
+- [ ] Python: Redis BRPOP ジョブループ + パイプライン実行 + ステータス更新
+- [ ] Python: MinIO アップロード（minio-py 導入、`analysis/{userId}/{projectId}/{assetId}/` に JSON 保存）
+- [ ] 感情検出 日本語 FT の検証（JVNV データセット、training/ スクリプトは実装済み）
+- [ ] Worker ユニットテスト追加（tests/ に各 usecase/infra のテスト）
+- [ ] Go → Python → MinIO の E2E 連携テスト
 
 ### Phase 8: LLM チャット機能
 
 設計は `docs/design/chat-design.md` を参照。
 
+> LLM（意図分類・コード生成・嗜好メモリ）は Go Backend が Gemini API を直接呼び出す。Python Worker は関与しない。
+
 - [x] Go: CORS ミドルウェア
-- [x] Go: チャット API（SERVICE_TOKEN 認証、Gemini LLM 統合）
-- [ ] Go: Supabase JWT 検証ミドルウェア（現在は SERVICE_TOKEN 認証のみ）
-- [ ] Go ↔ Worker: Redis タスクキュー + Pub/Sub ストリーミング
-- [ ] Worker: 会話理解 LLM 統合（Gemini 3.1 Flash Lite）— 意図分類 + 要件構造化
-- [ ] Worker: コード生成 LLM 統合（Gemini 3.1 Flash Lite）— Remotion React コード生成
-- [ ] Worker: LLM 出力スキーマ検証 + コード静的検査
+- [x] Go: チャット API 骨格（SERVICE_TOKEN 認証、Gemini LLM 統合）
+- [ ] Go: Supabase JWT 検証ミドルウェア（フロントエンド直接呼び出し対応）
+- [ ] Go: 意図分類 LLM（chat_reply / needs_clarification / code_request の3分岐）
+- [ ] Go: コード生成 LLM（Remotion React コード生成 + スキーマ検証 + 静的検査）
+- [ ] Go: SSE ストリーミング（Redis Pub/Sub でフロントエンドにリアルタイム配信）
 - [ ] Frontend: use-chat.ts hook + EditorChat 拡張（SSE 受信、コードブロック表示、適用）
 
 ### Phase 9: 嗜好メモリ
 
-- [ ] preference_profiles からのプロンプト注入（Go が取得して Worker に送信）
+- [ ] preference_profiles からのプロンプト注入（Go が取得して LLM プロンプトに埋め込み）
 - [ ] 会話での明示指示から嗜好抽出（source: chat）
 - [ ] 採用/却下ログからの学習（source: accept_reject）
 - [ ] weight（優先度）の動的更新
@@ -100,8 +105,8 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 Phase 5 残り (Go 強化)
     ↓
 Phase 6 (エクスポート) ←── Phase 7 (Worker) は並行可能
-    ↓
-Phase 8 (LLM チャット) ───→ Phase 9 (嗜好メモリ)
+    ↓                       ↓ Redis 基盤を共有
+Phase 8 (LLM チャット: Go が LLM 直接呼出) ───→ Phase 9 (嗜好メモリ: Go が管理)
     ↓
 Phase 10 (LP) ← 並行可能
     ↓

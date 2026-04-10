@@ -95,9 +95,6 @@ function getVisibleTextClips(clips: TimelineClip[], currentTime: number): Timeli
   );
 }
 
-/** clip-sequence.tsx の ANIM_FRAMES (15f@30fps) と一致 */
-const ANIM_SECONDS = 0.5;
-
 function computeTextAnimation(
   currentTime: number,
   clipStart: number,
@@ -106,29 +103,41 @@ function computeTextAnimation(
   fullText: string,
 ): { opacity: number, translateY: number, displayText: string } {
   const elapsed = currentTime - clipStart;
-  const base = { opacity: 1, translateY: 0, displayText: fullText };
+  const remaining = clipDuration - elapsed;
 
-  if (!animation || animation === "none")
-    return base;
-
-  const linearIn = Math.min(1, Math.max(0, elapsed / ANIM_SECONDS));
-
-  if (animation === "fade-in")
-    return { ...base, opacity: linearIn };
-  if (animation === "fade-out") {
-    const remaining = clipDuration - elapsed;
-    return { ...base, opacity: Math.min(1, Math.max(0, remaining / ANIM_SECONDS)) };
+  // Enter
+  let enterOpacity = 1;
+  let enterTranslateY = 0;
+  if (animation.enter !== "none") {
+    const p = Math.min(1, Math.max(0, elapsed / animation.enterDuration));
+    if (animation.enter === "fade-in") enterOpacity = p;
+    else if (animation.enter === "slide-up") { enterOpacity = p; enterTranslateY = (1 - p) * 30; }
+    else if (animation.enter === "slide-down") { enterOpacity = p; enterTranslateY = (1 - p) * -30; }
   }
-  if (animation === "slide-up")
-    return { opacity: linearIn, translateY: (1 - linearIn) * 30, displayText: fullText };
-  if (animation === "slide-down")
-    return { opacity: linearIn, translateY: (1 - linearIn) * -30, displayText: fullText };
-  if (animation === "typewriter") {
-    const typingDuration = Math.max(0.03, clipDuration * 0.6);
+
+  // Exit
+  let exitOpacity = 1;
+  let exitTranslateY = 0;
+  if (animation.exit !== "none") {
+    const p = Math.min(1, Math.max(0, remaining / animation.exitDuration));
+    if (animation.exit === "fade-out") exitOpacity = p;
+    else if (animation.exit === "slide-up") { exitOpacity = p; exitTranslateY = (1 - p) * -30; }
+    else if (animation.exit === "slide-down") { exitOpacity = p; exitTranslateY = (1 - p) * 30; }
+  }
+
+  // Typewriter
+  let displayText = fullText;
+  if (animation.enter === "typewriter") {
+    const typingDuration = Math.max(0.03, Math.min(animation.enterDuration, clipDuration * 0.6));
     const chars = Math.round(Math.min(1, Math.max(0, elapsed / typingDuration)) * fullText.length);
-    return { ...base, displayText: fullText.slice(0, chars) };
+    displayText = fullText.slice(0, chars);
   }
-  return base;
+
+  return {
+    opacity: Math.min(enterOpacity, exitOpacity),
+    translateY: enterTranslateY + exitTranslateY,
+    displayText,
+  };
 }
 
 function updateOverlay(

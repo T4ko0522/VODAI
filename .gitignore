@@ -38,6 +38,7 @@ frontend/src/generated/
 frontend/e2e/.auth/
 frontend/playwright-report/
 frontend/test-results/
+frontend/coverage/
 
 # worker
 worker/.venv/

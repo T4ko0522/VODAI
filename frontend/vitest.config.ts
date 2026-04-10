@@ -13,5 +13,18 @@ export default defineConfig({
     exclude: ["e2e/**", "**/node_modules/**", "**/.next/**"],
     testTimeout: 30000,
     pool: "threads",
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        "src/**/__tests__/**",
+        "src/components/ui/**",
+        "src/types/**",
+        "src/**/*.d.ts",
+      ],
+      reporter: ["text", "html", "json-summary"],
+      reportsDirectory: "./coverage",
+    },
   },
 });

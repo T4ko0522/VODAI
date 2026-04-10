@@ -138,10 +138,10 @@ describe("useWorkspaceDiffStore", () => {
         remoteSnapshot: new Map([
           ["src/a.ts", { path: "src/a.ts", content: "remote-content", language: "typescript" }],
         ]),
-        diffResult: { changes: [] },
+        diffResult: { changes: [], addedCount: 0, modifiedCount: 0, deletedCount: 0 },
         diffComputeState: "ready",
       });
-      mockComputeWorkspaceDiff.mockReturnValue({ changes: [] });
+      mockComputeWorkspaceDiff.mockReturnValue({ changes: [], addedCount: 0, modifiedCount: 0, deletedCount: 0 });
     });
 
     it("modified → updateFile でリモート版に戻す", () => {
@@ -214,10 +214,13 @@ describe("useWorkspaceDiffStore", () => {
         ]),
         diffResult: {
           changes: [
-            { path: "src/a.ts", status: "modified" },
-            { path: "src/b.ts", status: "deleted" },
-            { path: "src/c.ts", status: "added" },
+            { path: "src/a.ts", status: "modified", isBinary: false },
+            { path: "src/b.ts", status: "deleted", isBinary: false },
+            { path: "src/c.ts", status: "added", isBinary: false },
           ],
+          addedCount: 1,
+          modifiedCount: 1,
+          deletedCount: 1,
         },
         diffComputeState: "ready",
       });
@@ -225,7 +228,7 @@ describe("useWorkspaceDiffStore", () => {
         ["src/a.ts", { content: "local-a" }],
         ["src/c.ts", { content: "new-c" }],
       ]);
-      mockComputeWorkspaceDiff.mockReturnValue({ changes: [] });
+      mockComputeWorkspaceDiff.mockReturnValue({ changes: [], addedCount: 0, modifiedCount: 0, deletedCount: 0 });
 
       useWorkspaceDiffStore.getState().revertAllFiles();
 

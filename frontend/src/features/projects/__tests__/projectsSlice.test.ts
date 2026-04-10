@@ -32,8 +32,8 @@ describe("projectsSlice", () => {
   });
 
   it("setProjectsOrder", () => {
-    const state = projectsReducer(undefined, setProjectsOrder("title_asc"));
-    expect(state.order).toBe("title_asc");
+    const state = projectsReducer(undefined, setProjectsOrder("updated_at_desc"));
+    expect(state.order).toBe("updated_at_desc");
   });
 
   it("setProjectsSearchInput", () => {

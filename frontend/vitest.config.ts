@@ -25,6 +25,16 @@ export default defineConfig({
         "src/components/ui/**",
         "src/types/**",
         "src/**/*.d.ts",
+        // Next.js ページ・レイアウト（Server Component / 薄いラッパー → E2E 向き）
+        "src/app/**/page.tsx",
+        "src/app/**/layout.tsx",
+        // barrel export のみのファイル（ロジックなし）
+        "src/components/icons/index.ts",
+        "src/features/billing/index.ts",
+        "src/features/editor/domains/*/index.ts",
+        "src/features/editor/shared/index.ts",
+        // Provider ラッパー（テスト側で暗黙的にカバー）
+        "src/store/provider.tsx",
       ],
       reporter: ["text", "html", "json-summary"],
       reportsDirectory: "./coverage",

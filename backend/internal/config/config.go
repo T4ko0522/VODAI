@@ -21,6 +21,8 @@ type Config struct {
 
 	LLM LLMConfig
 
+	CORSAllowedOrigins []string
+
 	Env                    string
 	LogLevel               string
 	APIPort                string
@@ -58,6 +60,7 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.GoServiceTokens = splitCSV(tokens)
+	cfg.CORSAllowedOrigins = splitCSV(strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")))
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
 

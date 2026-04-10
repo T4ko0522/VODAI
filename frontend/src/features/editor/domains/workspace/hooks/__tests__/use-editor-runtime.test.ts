@@ -57,7 +57,8 @@ function makeFileMap(files: Array<{ path: string, content: string }>): Map<strin
 /** Simulate the worker responding with a successful build check */
 function respondWorkerOk(instance: (typeof workerInstances)[number]) {
   const posted = instance.lastPostData as { requestId: string } | null;
-  if (!posted || !instance.onmessage) return;
+  if (!posted || !instance.onmessage)
+    return;
   instance.onmessage(
     new MessageEvent("message", {
       data: { type: "build-check-result", requestId: posted.requestId, ok: true, error: null },

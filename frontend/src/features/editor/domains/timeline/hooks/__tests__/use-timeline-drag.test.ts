@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type React from "react";
+import type * as React from "react";
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -163,7 +163,15 @@ describe("useTimelineDrag", () => {
 
     const currentTarget = document.createElement("div");
     vi.spyOn(currentTarget, "getBoundingClientRect").mockReturnValue({
-      left: 0, top: 0, right: 500, bottom: 80, width: 500, height: 80, x: 0, y: 0, toJSON: () => ({}),
+      left: 0,
+      top: 0,
+      right: 500,
+      bottom: 80,
+      width: 500,
+      height: 80,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
     });
     const event = createMouseEvent({ clientX: 150, currentTarget: currentTarget as EventTarget & Element });
 

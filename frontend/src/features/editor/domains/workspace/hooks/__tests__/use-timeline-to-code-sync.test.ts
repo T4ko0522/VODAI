@@ -31,11 +31,12 @@ const mockGenerateCompositionFile = vi.fn(() => "// composition");
 const mockGenerateTimelineDataFile = vi.fn(() => "// timeline-data");
 
 vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
-  clipFilePath: (...args: unknown[]) => mockClipFilePath(...args),
-  computeDataSignature: (...args: unknown[]) => mockComputeDataSignature(...args),
-  generateClipFile: (...args: unknown[]) => mockGenerateClipFile(...args),
-  generateCompositionFile: (...args: unknown[]) => mockGenerateCompositionFile(...args),
-  generateTimelineDataFile: (...args: unknown[]) => mockGenerateTimelineDataFile(...args),
+  clipFilePath: (id: string) => mockClipFilePath(id),
+  computeDataSignature: () => mockComputeDataSignature(),
+  // eslint-disable-next-line ts/no-explicit-any -- vi.mock factory の型制約回避
+  generateClipFile: (clip: any) => mockGenerateClipFile(clip),
+  generateCompositionFile: () => mockGenerateCompositionFile(),
+  generateTimelineDataFile: () => mockGenerateTimelineDataFile(),
 }));
 
 // ── Fixtures ─────────────────────────────────────────────
@@ -195,7 +196,7 @@ describe("useTimelineToCodeSync", () => {
     expect(mockUpdateFile).toHaveBeenCalledWith("src/clips/clip-1.tsx", "// clip-1 code");
     // create は呼ばれない（既存ファイルに対して）
     const clipCreateCalls = mockCreateFile.mock.calls.filter(
-      ([path]: [string]) => path === "src/clips/clip-1.tsx",
+      ([path]) => path === "src/clips/clip-1.tsx",
     );
     expect(clipCreateCalls).toHaveLength(0);
   });
@@ -224,7 +225,7 @@ describe("useTimelineToCodeSync", () => {
     expect(mockDeleteFile).toHaveBeenCalledWith("src/clips/clip-stale.tsx");
     // アクティブなクリップのファイルは削除されない
     const activeDeleteCalls = mockDeleteFile.mock.calls.filter(
-      ([path]: [string]) => path === "src/clips/clip-1.tsx",
+      ([path]) => path === "src/clips/clip-1.tsx",
     );
     expect(activeDeleteCalls).toHaveLength(0);
   });

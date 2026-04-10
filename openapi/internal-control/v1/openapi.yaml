@@ -1,0 +1,610 @@
+openapi: 3.1.0
+info:
+  title: VODAI Internal Control API
+  version: 1.0.0
+  description: VODAI Go Backend 内部制御 API（ジョブ管理・チャットパイプライン）
+servers:
+  - url: '{baseUrl}'
+    description: Go Backend サーバー
+    variables:
+      baseUrl:
+        default: http://localhost:8081
+        description: Go Backend ベース URL
+tags:
+  - name: Health
+    description: ヘルスチェック
+  - name: Jobs
+    description: ジョブ制御・状態管理
+  - name: Chat
+    description: チャット・LLM パイプライン
+components:
+  securitySchemes:
+    ServiceBearerAuth:
+      type: http
+      scheme: bearer
+      description: Go サービス間認証トークン（GO_SERVICE_TOKEN）
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - shutting_down
+            - db_unavailable
+      required:
+        - status
+
+    JobStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - uploading
+        - done
+        - failed
+        - cancel_requested
+        - cancelled
+        - dlq
+
+    JobType:
+      type: string
+      enum:
+        - render
+        - plan
+        - codegen
+        - transcribe
+
+    Job:
+      type: object
+      properties:
+        ID:
+          type: string
+          format: uuid
+        UserID:
+          type: string
+        ProjectID:
+          type: string
+        Type:
+          $ref: '#/components/schemas/JobType'
+        Status:
+          $ref: '#/components/schemas/JobStatus'
+        Priority:
+          type: integer
+        Attempt:
+          type: integer
+        MaxAttempts:
+          type: integer
+        Input: {}
+        LockedBy:
+          type: string
+          nullable: true
+        LockedAt:
+          type: string
+          format: date-time
+          nullable: true
+        StartedAt:
+          type: string
+          format: date-time
+          nullable: true
+        FinishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        Error:
+          type: string
+          nullable: true
+        ErrorCode:
+          type: string
+          nullable: true
+        NextRunAt:
+          type: string
+          format: date-time
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+      required:
+        - ID
+        - UserID
+        - ProjectID
+        - Type
+        - Status
+        - Priority
+        - Attempt
+        - MaxAttempts
+        - CreatedAt
+        - UpdatedAt
+
+    JobResponse:
+      type: object
+      properties:
+        job:
+          $ref: '#/components/schemas/Job'
+      required:
+        - job
+
+    CreateJobRequest:
+      type: object
+      properties:
+        user_id:
+          type: string
+        project_id:
+          type: string
+        priority:
+          type: integer
+        max_attempts:
+          type: integer
+          default: 3
+        input: {}
+      required:
+        - user_id
+        - project_id
+
+    RetryJobRequest:
+      type: object
+      properties:
+        error_code:
+          type: string
+        error:
+          type: string
+
+    RetryJobResponse:
+      type: object
+      properties:
+        job:
+          $ref: '#/components/schemas/Job'
+        next_run_at:
+          type: string
+          format: date-time
+      required:
+        - job
+        - next_run_at
+
+    ChatWorkspaceFile:
+      type: object
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        language:
+          type: string
+        read_only:
+          type: boolean
+      required:
+        - path
+        - content
+        - language
+
+    ChatMessageRequest:
+      type: object
+      properties:
+        user_id:
+          type: string
+        project_id:
+          type: string
+        user_message:
+          type: string
+          maxLength: 4000
+        workspace:
+          type: object
+          properties:
+            files:
+              type: array
+              items:
+                $ref: '#/components/schemas/ChatWorkspaceFile'
+          required:
+            - files
+      required:
+        - user_id
+        - project_id
+        - user_message
+        - workspace
+
+    ChatAction:
+      type: object
+      properties:
+        type:
+          type: string
+        description:
+          type: string
+      required:
+        - type
+        - description
+
+    ChatRequirements:
+      type: object
+      properties:
+        summary:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatAction'
+      required:
+        - summary
+        - actions
+
+    ChatFileChange:
+      type: object
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        action:
+          type: string
+          enum:
+            - create
+            - update
+            - delete
+      required:
+        - path
+        - content
+        - action
+
+    ChatCodeResponse:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatFileChange'
+        explanation:
+          type: string
+      required:
+        - files
+        - explanation
+
+    ChatMessageResponse:
+      type: object
+      properties:
+        response_type:
+          type: string
+          enum:
+            - chat_reply
+            - needs_clarification
+            - code_request
+        content:
+          type: string
+        requirements:
+          $ref: '#/components/schemas/ChatRequirements'
+        code:
+          $ref: '#/components/schemas/ChatCodeResponse'
+      required:
+        - response_type
+        - content
+
+paths:
+  /health/live:
+    get:
+      tags:
+        - Health
+      summary: Liveness probe
+      description: サーバーが起動しているか確認する
+      responses:
+        '200':
+          description: サーバー稼働中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness probe
+      description: DB 接続やシャットダウン状態を確認する
+      responses:
+        '200':
+          description: 準備完了
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: サービス利用不可（DB 障害またはシャットダウン中）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /jobs/render:
+    post:
+      tags:
+        - Jobs
+      summary: レンダージョブ作成
+      description: Remotion 動画レンダリングのジョブを作成する
+      security:
+        - ServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '201':
+          description: ジョブ作成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '400':
+          description: バリデーションエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 認証エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/plan:
+    post:
+      tags:
+        - Jobs
+      summary: プランジョブ作成
+      description: 計画・分析ジョブを作成する
+      security:
+        - ServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '201':
+          description: ジョブ作成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '400':
+          description: バリデーションエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 認証エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/codegen:
+    post:
+      tags:
+        - Jobs
+      summary: コード生成ジョブ作成
+      description: コード生成ジョブを作成する
+      security:
+        - ServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '201':
+          description: ジョブ作成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '400':
+          description: バリデーションエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 認証エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/{jobId}:
+    get:
+      tags:
+        - Jobs
+      summary: ジョブ詳細取得
+      description: ジョブ ID を指定してジョブの詳細情報を取得する
+      security:
+        - ServiceBearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ジョブ詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '400':
+          description: パラメータ不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ジョブ未検出
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/{jobId}/cancel:
+    post:
+      tags:
+        - Jobs
+      summary: ジョブキャンセル
+      description: 実行中または待機中のジョブをキャンセルする
+      security:
+        - ServiceBearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: キャンセル成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        '400':
+          description: パラメータ不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: キャンセル対象未検出またはキャンセル不可
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /jobs/{jobId}/retry:
+    post:
+      tags:
+        - Jobs
+      summary: ジョブリトライ
+      description: 失敗したジョブをリトライする
+      security:
+        - ServiceBearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetryJobRequest'
+      responses:
+        '200':
+          description: リトライ成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryJobResponse'
+        '400':
+          description: バリデーションエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: リトライ対象未検出
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /chat/messages:
+    post:
+      tags:
+        - Chat
+      summary: チャットメッセージ処理
+      description: ユーザーメッセージを受け取り、意図理解・要件化・コード生成パイプラインを実行する
+      security:
+        - ServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+      responses:
+        '200':
+          description: チャット応答
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageResponse'
+        '400':
+          description: バリデーションエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 認証エラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: サーバーエラー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+webhooks: {}

@@ -1,6 +1,6 @@
-import { z } from "zod";
-
 import type { TextOverlayStyle } from "../schemas";
+
+import { z } from "zod";
 import { textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
 
 // ---------------------------------------------------------------------------
@@ -34,10 +34,12 @@ const textOverlayDecodeSchema = z.object({
  * `text` フィールドが存在しない場合はテキストクリップではないと判定し null を返す。
  */
 export function decodeTextOverlay(raw: Record<string, unknown>): TextOverlayStyle | null {
-  if (typeof raw.text !== "string") return null;
+  if (typeof raw.text !== "string")
+    return null;
 
   const result = textOverlayDecodeSchema.safeParse(raw);
-  if (!result.success) return null;
+  if (!result.success)
+    return null;
 
   return result.data;
 }

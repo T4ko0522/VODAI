@@ -24,8 +24,10 @@ vi.mock("remotion", () => ({
   ),
   useCurrentFrame: () => 0,
   interpolate: (frame: number, input: number[], output: number[]) => {
-    if (frame <= input[0]) return output[0];
-    if (frame >= input[input.length - 1]) return output[output.length - 1];
+    if (frame <= input[0])
+      return output[0];
+    if (frame >= input[input.length - 1])
+      return output[output.length - 1];
     return output[0];
   },
 }));
@@ -284,6 +286,5 @@ describe("ClipSequence", () => {
       expect(spans.length).toBe(1);
       expect(spans[0].textContent).toBe("テスト");
     });
-
   });
 });

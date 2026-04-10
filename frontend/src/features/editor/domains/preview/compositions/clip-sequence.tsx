@@ -1,5 +1,5 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { AbsoluteFill, Audio, Freeze, Img, OffthreadVideo, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Freeze, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
 import { buildDropShadowFilter, buildStrokeLayerStyle } from "../utils/text-overlay-styles";
 
 type ClipSequenceProps = {
@@ -9,14 +9,51 @@ type ClipSequenceProps = {
   fps: number
 };
 
-function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
+/** アニメーション遷移に使うフレーム数 (0.5s @30fps) */
+const ANIM_FRAMES = 15;
+
+function useTextAnimation(animation: TextOverlayStyle["animation"], durationInFrames: number) {
+  const frame = useCurrentFrame();
+  if (animation === "none")
+    return { opacity: 1, translateY: 0 };
+  if (animation === "fade-in") {
+    return { opacity: interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" }), translateY: 0 };
+  }
+  if (animation === "fade-out") {
+    const fadeStart = Math.max(0, durationInFrames - ANIM_FRAMES);
+    return { opacity: interpolate(frame, [fadeStart, durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }), translateY: 0 };
+  }
+  if (animation === "slide-up") {
+    const p = interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" });
+    return { opacity: p, translateY: (1 - p) * 30 };
+  }
+  if (animation === "slide-down") {
+    const p = interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" });
+    return { opacity: p, translateY: (1 - p) * -30 };
+  }
+  return { opacity: 1, translateY: 0 };
+}
+
+function useTypewriterText(text: string, animation: TextOverlayStyle["animation"], durationInFrames: number): string {
+  const frame = useCurrentFrame();
+  if (animation !== "typewriter")
+    return text;
+  const typingFrames = Math.max(1, Math.round(durationInFrames * 0.6));
+  const chars = interpolate(frame, [0, typingFrames], [0, text.length], { extrapolateRight: "clamp" });
+  return text.slice(0, Math.round(chars));
+}
+
+function TextOverlayRenderer({ overlay, durationInFrames }: { overlay: TextOverlayStyle, durationInFrames: number }) {
   const rotation = overlay.rotation ?? 0;
-  const transform = `translate(-50%, -50%)${rotation ? ` rotate(${rotation}deg)` : ""}`;
+  const { opacity, translateY } = useTextAnimation(overlay.animation, durationInFrames);
+  const displayText = useTypewriterText(overlay.text, overlay.animation, durationInFrames);
+
+  const offsetY = translateY !== 0 ? ` translateY(${translateY}px)` : "";
+  const transform = `translate(-50%, -50%)${rotation ? ` rotate(${rotation}deg)` : ""}${offsetY}`;
 
   const strokes = overlay.strokes ?? [];
   const dropShadows = overlay.dropShadows ?? [];
 
-  // dropShadows が定義されていればそちらを使い、なければ legacy textShadow をフォールバック
   const hasDropShadows = dropShadows.length > 0;
   const filterValue = hasDropShadows ? buildDropShadowFilter(dropShadows) : "none";
   const textShadowValue = hasDropShadows ? "none" : (overlay.textShadow ?? "none");
@@ -28,20 +65,19 @@ function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
         left: `${overlay.position.x}%`,
         top: `${overlay.position.y}%`,
         transform,
+        opacity,
         filter: filterValue,
       }}
     >
-      {/* フチ（ストローク）レイヤー: 外側から内側へ描画（配列先頭 = 最外側 = 最背面） */}
       <div style={{ position: "relative" }}>
         {strokes.map((stroke, i) => (
           <span
             key={`stroke-${stroke.color}-${stroke.width}-${i}`}
             style={buildStrokeLayerStyle(overlay, stroke, i)}
           >
-            {overlay.text}
+            {displayText}
           </span>
         ))}
-        {/* テキスト本体（最前面） */}
         <span
           style={{
             position: "relative",
@@ -59,7 +95,7 @@ function TextOverlayRenderer({ overlay }: { overlay: TextOverlayStyle }) {
             zIndex: strokes.length,
           }}
         >
-          {overlay.text}
+          {displayText}
         </span>
       </div>
     </div>
@@ -121,7 +157,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
       )}
       {clip.textOverlay && (
         <AbsoluteFill data-vodai-text-overlay>
-          <TextOverlayRenderer overlay={clip.textOverlay} />
+          <TextOverlayRenderer overlay={clip.textOverlay} durationInFrames={durationFrames} />
         </AbsoluteFill>
       )}
     </Sequence>

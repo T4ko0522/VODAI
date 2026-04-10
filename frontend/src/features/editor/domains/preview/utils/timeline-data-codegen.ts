@@ -113,7 +113,8 @@ export function parseTimelineDataFile(content: string): TimelineDataPayload | nu
   try {
     const raw = JSON.parse(jsonStr);
     const result = timelineDataSchema.safeParse(raw);
-    if (!result.success) return null;
+    if (!result.success)
+      return null;
     return result.data as TimelineDataPayload;
   }
   catch {

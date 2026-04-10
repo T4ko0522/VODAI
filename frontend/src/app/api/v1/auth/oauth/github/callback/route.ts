@@ -1,14 +1,14 @@
 import type { NextRequest } from "next/server";
 import { logger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
-import { cookies } from "next/headers";
+import { sanitizeRedirect } from "@v1/(lib)/redirect";
 
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { generateAvatarPng } from "@/lib/avatar";
 import { getBaseUrl, getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
 import { verifyState } from "@/lib/oauth/pkce";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { sanitizeRedirect } from "@v1/(lib)/redirect";
 
 import "server-only";
 

@@ -1,7 +1,7 @@
 import type { TextOverlayStyle } from "../schemas";
 
 import { z } from "zod";
-import { DEFAULT_ANIMATION, animationConfigSchema, textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
+import { animationConfigSchema, DEFAULT_ANIMATION, textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
 
 // ---------------------------------------------------------------------------
 // Decode: workspace clipProps (unknown) → TextOverlayStyle | null

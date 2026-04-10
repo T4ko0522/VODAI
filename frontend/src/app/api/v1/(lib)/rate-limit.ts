@@ -17,13 +17,15 @@ let lastCleanup = Date.now();
 
 function cleanup(windowMs: number) {
   const now = Date.now();
-  if (now - lastCleanup < CLEANUP_INTERVAL_MS) return;
+  if (now - lastCleanup < CLEANUP_INTERVAL_MS)
+    return;
   lastCleanup = now;
 
   const cutoff = now - windowMs;
   for (const [key, entry] of store) {
     entry.timestamps = entry.timestamps.filter(t => t > cutoff);
-    if (entry.timestamps.length === 0) store.delete(key);
+    if (entry.timestamps.length === 0)
+      store.delete(key);
   }
 }
 

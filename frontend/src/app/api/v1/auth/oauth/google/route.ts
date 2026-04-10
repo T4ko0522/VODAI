@@ -1,15 +1,15 @@
 import type { NextRequest } from "next/server";
+import { sanitizeRedirect } from "@v1/(lib)/redirect";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 
+import { NextResponse } from "next/server";
 import { getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
+
 import {
   generateCodeChallenge,
   generateCodeVerifier,
   generateState,
 } from "@/lib/oauth/pkce";
-
-import { sanitizeRedirect } from "@v1/(lib)/redirect";
 
 import "server-only";
 

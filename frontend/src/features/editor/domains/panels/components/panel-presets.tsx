@@ -2,10 +2,10 @@
 
 import type { AnimationConfig, TextOverlayStyle } from "../../../types";
 import { memo, useCallback } from "react";
+import { PlusIcon } from "../../../shared/components/icons";
 
 const A = (enter: AnimationConfig["enter"], exit: AnimationConfig["exit"] = "none", d = 0.5): AnimationConfig =>
   ({ enter, enterDuration: d, exit, exitDuration: d });
-import { PlusIcon } from "../../../shared/components/icons";
 
 export type TextPreset = {
   id: string

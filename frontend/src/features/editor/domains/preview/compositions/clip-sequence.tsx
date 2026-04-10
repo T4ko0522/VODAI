@@ -59,7 +59,8 @@ function useTextAnimation(animation: TextOverlayStyle["animation"], durationInFr
 
 function useTypewriterText(text: string, animation: TextOverlayStyle["animation"], durationInFrames: number, fps: number): string {
   const frame = useCurrentFrame();
-  if (animation.enter !== "typewriter") return text;
+  if (animation.enter !== "typewriter")
+    return text;
   const typingFrames = Math.max(1, Math.min(Math.round(animation.enterDuration * fps), Math.round(durationInFrames * 0.6)));
   const chars = interpolate(frame, [0, typingFrames], [0, text.length], { extrapolateRight: "clamp" });
   return text.slice(0, Math.round(chars));

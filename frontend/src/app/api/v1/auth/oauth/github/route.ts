@@ -1,19 +1,13 @@
 import type { NextRequest } from "next/server";
+import { sanitizeRedirect } from "@v1/(lib)/redirect";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
 
+import { NextResponse } from "next/server";
 import { getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
+
 import { generateState } from "@/lib/oauth/pkce";
 
 import "server-only";
-
-/** リダイレクト先として許可するパスのみ（相対・//禁止） */
-function sanitizeRedirect(value: string | null): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
-    return null;
-  }
-  return value;
-}
 
 export async function GET(request: NextRequest) {
   const config = oauthConfig.github;

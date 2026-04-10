@@ -7,6 +7,7 @@ import { generateAvatarPng } from "@/lib/avatar";
 import { getBaseUrl, getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
 import { verifyState } from "@/lib/oauth/pkce";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { sanitizeRedirect } from "@v1/(lib)/redirect";
 
 import "server-only";
 
@@ -214,9 +215,8 @@ export async function GET(request: NextRequest) {
     }
 
     // 5. セッションCookieを設定してリダイレクト（oauth_redirect があればそこへ）
-    const successUrl = redirectPath && redirectPath.startsWith("/") && !redirectPath.startsWith("//")
-      ? `${baseUrl}${redirectPath}`
-      : `${baseUrl}/`;
+    const safeRedirect = sanitizeRedirect(redirectPath);
+    const successUrl = safeRedirect ? `${baseUrl}${safeRedirect}` : `${baseUrl}/`;
     const response = NextResponse.redirect(successUrl);
 
     setAuthTokens(response, sessionData.session.access_token, sessionData.session.refresh_token);

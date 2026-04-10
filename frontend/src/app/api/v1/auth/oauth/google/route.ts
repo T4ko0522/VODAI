@@ -9,15 +9,9 @@ import {
   generateState,
 } from "@/lib/oauth/pkce";
 
-import "server-only";
+import { sanitizeRedirect } from "@v1/(lib)/redirect";
 
-/** リダイレクト先として許可するパスのみ（相対・//禁止） */
-function sanitizeRedirect(value: string | null): string | null {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
-    return null;
-  }
-  return value;
-}
+import "server-only";
 
 export async function GET(request: NextRequest) {
   const config = oauthConfig.google;

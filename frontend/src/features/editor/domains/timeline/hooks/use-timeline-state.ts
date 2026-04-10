@@ -165,7 +165,7 @@ const defaultTextOverlay: TextOverlayStyle = {
   backgroundOpacity: 0,
   textAlign: "center",
   position: { x: 50, y: 50 },
-  animation: "fade-in",
+  animation: "none",
 };
 
 export function useTimelineState({

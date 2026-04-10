@@ -251,7 +251,7 @@ describe("ClipPropertyPopover", () => {
   it("ロック中のクリップでは分割・削除ボタンが無効化される", () => {
     const { cleanup: cleanupAll } = renderPopover({ isLocked: true });
 
-    const splitBtn = screen.getByLabelText("クリップを分割");
+    const splitBtn = screen.getByLabelText("再生位置でカット");
     const deleteBtn = screen.getByLabelText("クリップを削除");
     expect(splitBtn).toBeInstanceOf(HTMLButtonElement);
     expect((splitBtn as HTMLButtonElement).disabled).toBe(true);

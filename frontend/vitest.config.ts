@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(process.cwd(), "src"),
       "@v1": path.resolve(process.cwd(), "src/app/api/v1"),
+      "server-only": path.resolve(process.cwd(), "src/__mocks__/server-only.ts"),
     },
   },
   test: {

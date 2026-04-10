@@ -25,10 +25,10 @@ describe("uploadToArtifactStorage", () => {
   });
 
   it("sub_dir をリクエストに含める（デフォルト: media）", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false });
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 400, statusText: "Bad Request" });
 
     const file = new File(["test"], "test.png", { type: "image/png" });
-    await uploadToArtifactStorage(file, "proj-1");
+    await expect(uploadToArtifactStorage(file, "proj-1")).rejects.toThrow("upload init failed");
 
     expect(mockFetch).toHaveBeenCalledWith("/api/v1/storage/upload", expect.objectContaining({
       body: JSON.stringify({
@@ -41,10 +41,10 @@ describe("uploadToArtifactStorage", () => {
   });
 
   it("sub_dir に audio を指定できる", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false });
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 400, statusText: "Bad Request" });
 
     const file = new File(["test"], "track.mp3", { type: "audio/mpeg" });
-    await uploadToArtifactStorage(file, "proj-1", "audio");
+    await expect(uploadToArtifactStorage(file, "proj-1", "audio")).rejects.toThrow("upload init failed");
 
     expect(mockFetch).toHaveBeenCalledWith("/api/v1/storage/upload", expect.objectContaining({
       body: JSON.stringify({
@@ -57,10 +57,10 @@ describe("uploadToArtifactStorage", () => {
   });
 
   it("sub_dir に fonts を指定できる", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false });
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 400, statusText: "Bad Request" });
 
     const file = new File(["test"], "font.woff2", { type: "font/woff2" });
-    await uploadToArtifactStorage(file, "proj-1", "fonts");
+    await expect(uploadToArtifactStorage(file, "proj-1", "fonts")).rejects.toThrow("upload init failed");
 
     expect(mockFetch).toHaveBeenCalledWith("/api/v1/storage/upload", expect.objectContaining({
       body: JSON.stringify({
@@ -76,7 +76,7 @@ describe("uploadToArtifactStorage", () => {
     const objectKey = "artifacts/user-1/proj-1/public/media/uuid-photo.png";
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ object_key: objectKey, put_url: "https://minio.local/put-url" }),
+      json: () => Promise.resolve({ object_key: objectKey, put_url: "/api/v1/storage/put-signed", get_url: null }),
     });
     mockFetch.mockResolvedValueOnce({ ok: true });
 

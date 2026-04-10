@@ -4,7 +4,7 @@ import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineC
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
-import { DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
+import { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
   ActionButton,
   InfoCard,
@@ -604,33 +604,110 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
 // Sub-component — アニメーション
 // ---------------------------------------------------------------------------
 
-const ANIMATION_OPTIONS: Array<{ value: TextOverlayStyle["animation"], label: string }> = [
+const ENTER_ANIM_OPTIONS: Array<{ value: TextOverlayStyle["animation"]["enter"], label: string }> = [
   { value: "none", label: "なし" },
   { value: "fade-in", label: "フェードイン" },
-  { value: "fade-out", label: "フェードアウト" },
   { value: "slide-up", label: "スライドアップ" },
   { value: "slide-down", label: "スライドダウン" },
   { value: "typewriter", label: "タイプライター" },
 ];
 
+const EXIT_ANIM_OPTIONS: Array<{ value: TextOverlayStyle["animation"]["exit"], label: string }> = [
+  { value: "none", label: "なし" },
+  { value: "fade-out", label: "フェードアウト" },
+  { value: "slide-up", label: "スライドアップ" },
+  { value: "slide-down", label: "スライドダウン" },
+];
+
+const DURATION_SLIDER_CLASSES = "h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg";
+
 function AnimationSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  const anim = textOverlay.animation;
+
+  const updateAnim = useCallback(
+    (patch: Partial<TextOverlayStyle["animation"]>) =>
+      onUpdate({ ...textOverlay, animation: { ...anim, ...patch } }),
+    [textOverlay, anim, onUpdate],
+  );
+
   return (
     <PanelSection title="アニメーション">
-      <div className="flex flex-wrap gap-1.5">
-        {ANIMATION_OPTIONS.map(opt => (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onUpdate({ ...textOverlay, animation: opt.value })}
-            className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
-              textOverlay.animation === opt.value
-                ? "bg-(--tertiary) text-white"
-                : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-4">
+        {/* Enter */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[9px] font-bold text-(--text-muted) uppercase">開始</span>
+          <div className="flex flex-wrap gap-1.5">
+            {ENTER_ANIM_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => updateAnim({ enter: opt.value })}
+                className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
+                  anim.enter === opt.value
+                    ? "bg-(--tertiary) text-white"
+                    : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {anim.enter !== "none" && (
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.1}
+                max={3.0}
+                step={0.1}
+                value={anim.enterDuration}
+                onChange={e => updateAnim({ enterDuration: Number(e.target.value) })}
+                className={DURATION_SLIDER_CLASSES}
+              />
+              <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+                {anim.enterDuration.toFixed(1)}
+                秒
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Exit */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[9px] font-bold text-(--text-muted) uppercase">終了</span>
+          <div className="flex flex-wrap gap-1.5">
+            {EXIT_ANIM_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => updateAnim({ exit: opt.value })}
+                className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
+                  anim.exit === opt.value
+                    ? "bg-(--tertiary) text-white"
+                    : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {anim.exit !== "none" && (
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.1}
+                max={3.0}
+                step={0.1}
+                value={anim.exitDuration}
+                onChange={e => updateAnim({ exitDuration: Number(e.target.value) })}
+                className={DURATION_SLIDER_CLASSES}
+              />
+              <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+                {anim.exitDuration.toFixed(1)}
+                秒
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </PanelSection>
   );
@@ -812,7 +889,7 @@ export const InspectorPanel = memo(({
                               backgroundColor: "#000000",
                               backgroundOpacity: 0,
                               position: { x: 50, y: 50 },
-                              animation: "none",
+                              animation: DEFAULT_ANIMATION,
                               textShadow: undefined,
                             },
                           })}

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiLogger } from "@v1/(lib)/apiLogger";
+import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!goResponse.ok) {
-      console.error("[chat] Go backend error", {
+      logger.error("[chat] Go backend error", {
         status: goResponse.status,
         requestId,
         userId,
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     const result: unknown = await goResponse.json();
     const validated = ChatMessageResponseSchema.safeParse(result);
     if (!validated.success) {
-      console.error("[chat] Go backend response validation failed", {
+      logger.error("[chat] Go backend response validation failed", {
         requestId,
         userId,
         errors: validated.error.flatten(),

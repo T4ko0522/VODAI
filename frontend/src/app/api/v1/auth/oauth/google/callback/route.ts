@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { logger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { cookies } from "next/headers";
 
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
 
   // エラーチェック
   if (error) {
-    console.error("Google OAuth error:", error);
+    logger.error("Google OAuth error:", error);
     return NextResponse.redirect(`${baseUrl}/signin?error=oauth_denied`);
   }
 
@@ -89,7 +90,7 @@ export async function GET(request: NextRequest) {
     const tokenData = await tokenResponse.json();
 
     if (tokenData.error) {
-      console.error("Google token error:", tokenData.error);
+      logger.error("Google token error:", tokenData.error);
       return NextResponse.redirect(`${baseUrl}/signin?error=token_failed`);
     }
 
@@ -152,7 +153,7 @@ export async function GET(request: NextRequest) {
         });
 
       if (createError || !newUser.user) {
-        console.error("Failed to create user:", createError);
+        logger.error("Failed to create user:", createError);
         return NextResponse.redirect(`${baseUrl}/signin?error=create_failed`);
       }
 
@@ -197,7 +198,7 @@ export async function GET(request: NextRequest) {
       });
 
     if (linkError || !linkData.properties?.hashed_token) {
-      console.error("Failed to generate link:", linkError);
+      logger.error("Failed to generate link:", linkError);
       return NextResponse.redirect(`${baseUrl}/signin?error=session_failed`);
     }
 
@@ -210,7 +211,7 @@ export async function GET(request: NextRequest) {
       });
 
     if (sessionError || !sessionData.session) {
-      console.error("Failed to verify OTP:", sessionError);
+      logger.error("Failed to verify OTP:", sessionError);
       return NextResponse.redirect(`${baseUrl}/signin?error=session_failed`);
     }
 
@@ -224,7 +225,7 @@ export async function GET(request: NextRequest) {
     return response;
   }
   catch (error) {
-    console.error("Google OAuth callback error:", error);
+    logger.error("Google OAuth callback error:", error);
     return NextResponse.redirect(`${baseUrl}/signin?error=callback_failed`);
   }
 }

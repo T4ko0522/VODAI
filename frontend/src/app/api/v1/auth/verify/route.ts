@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { apiLogger } from "@v1/(lib)/apiLogger";
+import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { formatPlan } from "@v1/profile/schema";
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       });
 
     if (uploadError) {
-      console.error("Avatar upload failed:", uploadError);
+      logger.error("Avatar upload failed:", uploadError);
     }
     else {
       // プロフィールにアバターURLを保存

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { apiLogger } from "@v1/(lib)/apiLogger";
+import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!goResponse.ok) {
-      console.error("[export] Go backend error", {
+      logger.error("[export] Go backend error", {
         status: goResponse.status,
         requestId,
         userId,

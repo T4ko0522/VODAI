@@ -26,10 +26,13 @@ import { SigninRequestSchema, SigninResponseSchema } from "../src/app/api/v1/aut
 import { SignoutResponseSchema } from "../src/app/api/v1/auth/signout/schema";
 import { SignupRequestSchema, SignupResponseSchema } from "../src/app/api/v1/auth/signup/schema";
 import { VerifyRequestSchema, VerifyResponseSchema } from "../src/app/api/v1/auth/verify/schema";
+import { ChatMessageRequestSchema, ChatMessageResponseSchema } from "../src/app/api/v1/chat/messages/schema";
+import { ExportRenderRequestSchema } from "../src/app/api/v1/export/schema";
 import {
   PatchProfileRequestSchema,
   ProfileResponseSchema,
 } from "../src/app/api/v1/profile/schema";
+import { SaveWorkspaceRequestSchema } from "../src/app/api/v1/projects/[projectId]/workspace/schema";
 import {
   PatchProjectRequestSchema,
   PostProjectRequestSchema,
@@ -41,6 +44,7 @@ import {
 import {
   SignedUrlRequestSchema,
   SignedUrlResponseSchema,
+  UploadInitRequestSchema,
 } from "../src/app/api/v1/storage/schema";
 // Zod v4 はファクトリパターンで各スキーマにメソッドをコピーするため、
 // extendZodWithOpenApi はスキーマ生成前に実行する必要がある。
@@ -52,6 +56,52 @@ const ErrorResponseSchema = z.object({
   code: z.number().int(),
   status: z.string(),
   message: z.string(),
+});
+
+// --- Response schemas (型のみ定義のものを手動で Zod 化) ---
+const SaveWorkspaceResponseSchema = z.object({
+  artifact_id: z.string().uuid(),
+  file_count: z.number().int(),
+  bytes: z.number().int(),
+  saved_at: z.string(),
+});
+
+const LoadWorkspaceFileResultSchema = z.object({
+  path: z.string(),
+  content: z.string(),
+  language: z.string(),
+  data_url: z.string().optional(),
+  mime_type: z.string().optional(),
+  storage_object_key: z.string().optional(),
+});
+
+const LoadWorkspaceResponseSchema = z.object({
+  artifact_id: z.string().uuid(),
+  saved_at: z.string(),
+  files: z.array(LoadWorkspaceFileResultSchema),
+});
+
+const ExportRenderResponseSchema = z.object({
+  job_id: z.string(),
+  status: z.string(),
+});
+
+const ExportStatusResponseSchema = z.object({
+  job_id: z.string(),
+  status: z.string(),
+  error: z.string().nullable().optional(),
+  error_code: z.string().nullable().optional(),
+  output_url: z.string().nullable().optional(),
+});
+
+const ExportDownloadResponseSchema = z.object({
+  download_url: z.string(),
+});
+
+const UploadInitResponseSchema = z.object({
+  object_key: z.string(),
+  put_url: z.string(),
+  get_url: z.string().nullable(),
 });
 
 // --- Registry ---
@@ -90,6 +140,17 @@ registry.register("ProfileResponse", ProfileResponseSchema);
 registry.register("PatchProfileRequest", PatchProfileRequestSchema);
 registry.register("SignedUrlRequest", SignedUrlRequestSchema);
 registry.register("SignedUrlResponse", SignedUrlResponseSchema);
+registry.register("UploadInitRequest", UploadInitRequestSchema);
+registry.register("UploadInitResponse", UploadInitResponseSchema);
+registry.register("ChatMessageRequest", ChatMessageRequestSchema);
+registry.register("ChatMessageResponse", ChatMessageResponseSchema);
+registry.register("SaveWorkspaceRequest", SaveWorkspaceRequestSchema);
+registry.register("SaveWorkspaceResponse", SaveWorkspaceResponseSchema);
+registry.register("LoadWorkspaceResponse", LoadWorkspaceResponseSchema);
+registry.register("ExportRenderRequest", ExportRenderRequestSchema);
+registry.register("ExportRenderResponse", ExportRenderResponseSchema);
+registry.register("ExportStatusResponse", ExportStatusResponseSchema);
+registry.register("ExportDownloadResponse", ExportDownloadResponseSchema);
 
 // --- ヘルパー ---
 function errorResponse(description: string) {
@@ -704,6 +765,317 @@ registry.registerPath({
   },
 });
 
+// Chat: Messages
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/chat/messages",
+  tags: ["Chat"],
+  summary: "チャットメッセージ送信",
+  description: "ワークスペースのコンテキスト付きでチャットメッセージを送信し、Go backend 経由で LLM 応答を取得する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: ChatMessageRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "チャット応答",
+      content: {
+        "application/json": {
+          schema: ChatMessageResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    502: errorResponse("バックエンドエラー"),
+    504: errorResponse("タイムアウト"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Workspace: Load
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/projects/{projectId}/workspace/load",
+  tags: ["Workspace"],
+  summary: "ワークスペース読み込み",
+  description: "プロジェクトの保存済みワークスペースを MinIO から読み込む",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "ワークスペースデータ",
+      content: {
+        "application/json": {
+          schema: LoadWorkspaceResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("ワークスペース未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Workspace: Save
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/projects/{projectId}/workspace/save",
+  tags: ["Workspace"],
+  summary: "ワークスペース保存",
+  description: "プロジェクトのワークスペースファイルを MinIO に保存する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      projectId: z.string().uuid(),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: SaveWorkspaceRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "保存成功",
+      content: {
+        "application/json": {
+          schema: SaveWorkspaceResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Storage: Media
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/storage/media",
+  tags: ["Storage"],
+  summary: "メディアファイル取得",
+  description: "MinIO に保存されたメディアファイルのバイナリを取得する（認証・所有者確認付き）",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    query: z.object({
+      key: z.string(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "メディアバイナリ",
+      content: {
+        "application/octet-stream": {
+          schema: z.string().openapi({ type: "string", format: "binary" }),
+        },
+      },
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    403: errorResponse("アクセス禁止"),
+    404: errorResponse("ファイル未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Storage: Upload Init
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/storage/upload",
+  tags: ["Storage"],
+  summary: "アップロード用署名 URL 発行",
+  description: "ワークスペースのメディアファイルアップロード用の署名付き PUT URL を発行する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: UploadInitRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "署名付き URL 発行成功",
+      content: {
+        "application/json": {
+          schema: UploadInitResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Export: Render
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/export/render",
+  tags: ["Export"],
+  summary: "エクスポートジョブ作成",
+  description: "動画レンダリングのエクスポートジョブを作成する（Go backend に委譲）",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: ExportRenderRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "ジョブ作成成功",
+      content: {
+        "application/json": {
+          schema: ExportRenderResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    404: errorResponse("プロジェクト未検出"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Export: Status
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/export/{jobId}/status",
+  tags: ["Export"],
+  summary: "エクスポートジョブ状態取得",
+  description: "エクスポートジョブの進捗状態を取得する。完了時はダウンロード URL を含む",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      jobId: z.string(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "ジョブ状態",
+      content: {
+        "application/json": {
+          schema: ExportStatusResponseSchema,
+        },
+      },
+    },
+    401: errorResponse("未認証"),
+    404: errorResponse("ジョブ未検出"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Export: Cancel
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/export/{jobId}/cancel",
+  tags: ["Export"],
+  summary: "エクスポートジョブキャンセル",
+  description: "実行中のエクスポートジョブをキャンセルする",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      jobId: z.string(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "キャンセル成功",
+      content: {
+        "application/json": {
+          schema: ExportRenderResponseSchema,
+        },
+      },
+    },
+    401: errorResponse("未認証"),
+    404: errorResponse("ジョブ未検出"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Export: Download
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/export/{jobId}/download",
+  tags: ["Export"],
+  summary: "エクスポート結果ダウンロード",
+  description: "完了したエクスポートジョブの出力ファイルのダウンロード URL を取得する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      jobId: z.string(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "ダウンロード URL",
+      content: {
+        "application/json": {
+          schema: ExportDownloadResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("エクスポート未完了"),
+    401: errorResponse("未認証"),
+    404: errorResponse("ジョブまたは出力ファイル未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Export: Retry
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/export/{jobId}/retry",
+  tags: ["Export"],
+  summary: "エクスポートジョブリトライ",
+  description: "失敗したエクスポートジョブをリトライする",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      jobId: z.string(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "リトライ成功",
+      content: {
+        "application/json": {
+          schema: ExportRenderResponseSchema,
+        },
+      },
+    },
+    401: errorResponse("未認証"),
+    404: errorResponse("ジョブ未検出"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
 // --- ドキュメント生成 ---
 const generator = new OpenApiGeneratorV31(registry.definitions);
 const document = generator.generateDocument({
@@ -731,6 +1103,9 @@ const document = generator.generateDocument({
     { name: "Projects", description: "プロジェクト CRUD" },
     { name: "Profile", description: "ユーザープロフィール" },
     { name: "Storage", description: "ストレージ（署名付き URL）" },
+    { name: "Chat", description: "チャット・LLM 対話" },
+    { name: "Workspace", description: "ワークスペースファイル管理" },
+    { name: "Export", description: "動画エクスポート・レンダリング" },
   ],
 });
 

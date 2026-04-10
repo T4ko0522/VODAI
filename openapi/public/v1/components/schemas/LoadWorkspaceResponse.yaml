@@ -1,0 +1,32 @@
+type: object
+properties:
+  artifact_id:
+    type: string
+    format: uuid
+  saved_at:
+    type: string
+  files:
+    type: array
+    items:
+      type: object
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        language:
+          type: string
+        data_url:
+          type: string
+        mime_type:
+          type: string
+        storage_object_key:
+          type: string
+      required:
+        - path
+        - content
+        - language
+required:
+  - artifact_id
+  - saved_at
+  - files

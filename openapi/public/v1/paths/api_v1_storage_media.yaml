@@ -1,0 +1,106 @@
+get:
+  tags:
+    - Storage
+  summary: メディアファイル取得
+  description: MinIO に保存されたメディアファイルのバイナリを取得する（認証・所有者確認付き）
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+      required: true
+      name: key
+      in: query
+  responses:
+    '200':
+      description: メディアバイナリ
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            format: binary
+    '400':
+      description: パラメータ不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '403':
+      description: アクセス禁止
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: ファイル未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

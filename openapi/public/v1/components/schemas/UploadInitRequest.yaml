@@ -1,0 +1,24 @@
+type: object
+properties:
+  project_id:
+    type: string
+    format: uuid
+  sub_dir:
+    type: string
+    enum:
+      - media
+      - audio
+      - fonts
+  file_name:
+    type: string
+    minLength: 1
+    maxLength: 255
+  content_type:
+    type: string
+    minLength: 1
+    maxLength: 255
+required:
+  - project_id
+  - sub_dir
+  - file_name
+  - content_type

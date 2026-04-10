@@ -1,0 +1,143 @@
+post:
+  tags:
+    - Workspace
+  summary: ワークスペース保存
+  description: プロジェクトのワークスペースファイルを MinIO に保存する
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+        format: uuid
+      required: true
+      name: projectId
+      in: path
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            files:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                    minLength: 1
+                    maxLength: 512
+                  content:
+                    type: string
+                    maxLength: 512000
+                  language:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                  data_url:
+                    type: string
+                    maxLength: 2097152
+                  mime_type:
+                    type: string
+                    maxLength: 128
+                  storage_object_key:
+                    type: string
+                    maxLength: 1024
+                required:
+                  - path
+                  - content
+                  - language
+              minItems: 1
+              maxItems: 200
+          required:
+            - files
+  responses:
+    '200':
+      description: 保存成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              artifact_id:
+                type: string
+                format: uuid
+              file_count:
+                type: integer
+              bytes:
+                type: integer
+              saved_at:
+                type: string
+            required:
+              - artifact_id
+              - file_count
+              - bytes
+              - saved_at
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: プロジェクト未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

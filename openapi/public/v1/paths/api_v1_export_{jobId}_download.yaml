@@ -1,0 +1,93 @@
+get:
+  tags:
+    - Export
+  summary: エクスポート結果ダウンロード
+  description: 完了したエクスポートジョブの出力ファイルのダウンロード URL を取得する
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+      required: true
+      name: jobId
+      in: path
+  responses:
+    '200':
+      description: ダウンロード URL
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              download_url:
+                type: string
+            required:
+              - download_url
+    '400':
+      description: エクスポート未完了
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: ジョブまたは出力ファイル未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

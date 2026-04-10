@@ -1,0 +1,6 @@
+type: object
+properties:
+  download_url:
+    type: string
+required:
+  - download_url

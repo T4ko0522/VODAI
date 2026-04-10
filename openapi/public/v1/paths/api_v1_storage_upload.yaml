@@ -1,0 +1,106 @@
+post:
+  tags:
+    - Storage
+  summary: アップロード用署名 URL 発行
+  description: ワークスペースのメディアファイルアップロード用の署名付き PUT URL を発行する
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            project_id:
+              type: string
+              format: uuid
+            sub_dir:
+              type: string
+              enum:
+                - media
+                - audio
+                - fonts
+            file_name:
+              type: string
+              minLength: 1
+              maxLength: 255
+            content_type:
+              type: string
+              minLength: 1
+              maxLength: 255
+          required:
+            - project_id
+            - sub_dir
+            - file_name
+            - content_type
+  responses:
+    '200':
+      description: 署名付き URL 発行成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              object_key:
+                type: string
+              put_url:
+                type: string
+              get_url:
+                type:
+                  - string
+                  - 'null'
+            required:
+              - object_key
+              - put_url
+              - get_url
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

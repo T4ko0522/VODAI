@@ -1,0 +1,198 @@
+post:
+  tags:
+    - Chat
+  summary: チャットメッセージ送信
+  description: ワークスペースのコンテキスト付きでチャットメッセージを送信し、Go backend 経由で LLM 応答を取得する
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            user_message:
+              type: string
+              minLength: 1
+              maxLength: 4000
+            workspace:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        minLength: 1
+                      content:
+                        type: string
+                      language:
+                        type: string
+                      read_only:
+                        type: boolean
+                    required:
+                      - path
+                      - content
+                      - language
+              required:
+                - files
+            project_id:
+              type: string
+              format: uuid
+          required:
+            - user_message
+            - workspace
+            - project_id
+  responses:
+    '200':
+      description: チャット応答
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              response_type:
+                type: string
+                enum:
+                  - chat_reply
+                  - needs_clarification
+                  - code_request
+              content:
+                type: string
+                default: ''
+              requirements:
+                type: object
+                properties:
+                  summary:
+                    type: string
+                  actions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        description:
+                          type: string
+                      required:
+                        - type
+                        - description
+                required:
+                  - summary
+                  - actions
+              code:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path:
+                          type: string
+                        content:
+                          type: string
+                          default: ''
+                        action:
+                          type: string
+                          enum:
+                            - create
+                            - update
+                            - delete
+                      required:
+                        - path
+                        - action
+                  explanation:
+                    type: string
+                required:
+                  - files
+                  - explanation
+            required:
+              - response_type
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '504':
+      description: タイムアウト
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

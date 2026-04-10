@@ -1,0 +1,35 @@
+type: object
+properties:
+  files:
+    type: array
+    items:
+      type: object
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 512
+        content:
+          type: string
+          maxLength: 512000
+        language:
+          type: string
+          minLength: 1
+          maxLength: 64
+        data_url:
+          type: string
+          maxLength: 2097152
+        mime_type:
+          type: string
+          maxLength: 128
+        storage_object_key:
+          type: string
+          maxLength: 1024
+      required:
+        - path
+        - content
+        - language
+    minItems: 1
+    maxItems: 200
+required:
+  - files

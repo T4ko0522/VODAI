@@ -1,0 +1,96 @@
+post:
+  tags:
+    - Export
+  summary: エクスポートジョブキャンセル
+  description: 実行中のエクスポートジョブをキャンセルする
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+      required: true
+      name: jobId
+      in: path
+  responses:
+    '200':
+      description: キャンセル成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              job_id:
+                type: string
+              status:
+                type: string
+            required:
+              - job_id
+              - status
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: ジョブ未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

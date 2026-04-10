@@ -1,0 +1,120 @@
+get:
+  tags:
+    - Workspace
+  summary: ワークスペース読み込み
+  description: プロジェクトの保存済みワークスペースを MinIO から読み込む
+  security:
+    - BearerAuth: []
+  parameters:
+    - schema:
+        type: string
+        format: uuid
+      required: true
+      name: projectId
+      in: path
+  responses:
+    '200':
+      description: ワークスペースデータ
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              artifact_id:
+                type: string
+                format: uuid
+              saved_at:
+                type: string
+              files:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    path:
+                      type: string
+                    content:
+                      type: string
+                    language:
+                      type: string
+                    data_url:
+                      type: string
+                    mime_type:
+                      type: string
+                    storage_object_key:
+                      type: string
+                  required:
+                    - path
+                    - content
+                    - language
+            required:
+              - artifact_id
+              - saved_at
+              - files
+    '400':
+      description: パラメータ不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: ワークスペース未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

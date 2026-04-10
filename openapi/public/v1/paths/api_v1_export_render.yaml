@@ -1,0 +1,142 @@
+post:
+  tags:
+    - Export
+  summary: エクスポートジョブ作成
+  description: 動画レンダリングのエクスポートジョブを作成する（Go backend に委譲）
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            project_id:
+              type: string
+              format: uuid
+            resolution:
+              type: string
+              enum:
+                - 720p
+                - 1080p
+            fps:
+              anyOf:
+                - type: number
+                  enum:
+                    - 24
+                - type: number
+                  enum:
+                    - 30
+                - type: number
+                  enum:
+                    - 60
+            codec:
+              type: string
+              enum:
+                - h264
+                - h265
+          required:
+            - project_id
+            - resolution
+            - fps
+            - codec
+  responses:
+    '200':
+      description: ジョブ作成成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              job_id:
+                type: string
+              status:
+                type: string
+            required:
+              - job_id
+              - status
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '404':
+      description: プロジェクト未検出
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

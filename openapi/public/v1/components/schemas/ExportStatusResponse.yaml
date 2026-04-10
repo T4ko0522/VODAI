@@ -1,0 +1,21 @@
+type: object
+properties:
+  job_id:
+    type: string
+  status:
+    type: string
+  error:
+    type:
+      - string
+      - 'null'
+  error_code:
+    type:
+      - string
+      - 'null'
+  output_url:
+    type:
+      - string
+      - 'null'
+required:
+  - job_id
+  - status

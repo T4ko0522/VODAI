@@ -1,0 +1,31 @@
+type: object
+properties:
+  project_id:
+    type: string
+    format: uuid
+  resolution:
+    type: string
+    enum:
+      - 720p
+      - 1080p
+  fps:
+    anyOf:
+      - type: number
+        enum:
+          - 24
+      - type: number
+        enum:
+          - 30
+      - type: number
+        enum:
+          - 60
+  codec:
+    type: string
+    enum:
+      - h264
+      - h265
+required:
+  - project_id
+  - resolution
+  - fps
+  - codec

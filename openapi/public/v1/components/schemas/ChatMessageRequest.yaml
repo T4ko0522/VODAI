@@ -1,0 +1,36 @@
+type: object
+properties:
+  user_message:
+    type: string
+    minLength: 1
+    maxLength: 4000
+  workspace:
+    type: object
+    properties:
+      files:
+        type: array
+        items:
+          type: object
+          properties:
+            path:
+              type: string
+              minLength: 1
+            content:
+              type: string
+            language:
+              type: string
+            read_only:
+              type: boolean
+          required:
+            - path
+            - content
+            - language
+    required:
+      - files
+  project_id:
+    type: string
+    format: uuid
+required:
+  - user_message
+  - workspace
+  - project_id

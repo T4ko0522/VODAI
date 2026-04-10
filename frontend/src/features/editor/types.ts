@@ -22,37 +22,8 @@ export type ClipEffects = {
   opacity: number // 0 to 100, default 100
 };
 
-export type TextStroke = {
-  color: string // フチの色
-  width: number // フチの太さ (px)
-};
-
-export type TextDropShadow = {
-  color: string // 影の色
-  offsetX: number // X オフセット (px)
-  offsetY: number // Y オフセット (px)
-  blur: number // ぼかし (px)
-};
-
-export const DEFAULT_TEXT_STROKE: TextStroke = { color: "#000000", width: 3 };
-export const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
-
-export type TextOverlayStyle = {
-  text: string
-  fontSize: number // 12-200
-  fontFamily: string
-  fontWeight: "normal" | "bold" | "bolder" | "lighter" | number
-  color: string
-  backgroundColor: string
-  backgroundOpacity: number // 0-100
-  textAlign: "left" | "center" | "right"
-  position: { x: number, y: number } // percentage 0-100
-  rotation?: number // degrees, default 0
-  textShadow?: string // CSS text-shadow value (legacy fallback)
-  strokes?: TextStroke[] // 複数のフチ定義（外側から内側へ順に適用）
-  dropShadows?: TextDropShadow[] // 複数のドロップシャドウ定義
-  animation: "none" | "fade-in" | "fade-out" | "slide-up" | "slide-down" | "typewriter"
-};
+export type { TextDropShadow, TextOverlayStyle, TextStroke } from "./schemas";
+export { DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "./schemas";
 
 export type TimelineClip = {
   speed: number

@@ -1,0 +1,71 @@
+import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// TextStroke
+// ---------------------------------------------------------------------------
+
+export const textStrokeSchema = z.object({
+  color: z.string(),
+  width: z.number().min(0).max(20),
+});
+
+export type TextStroke = z.infer<typeof textStrokeSchema>;
+
+export const DEFAULT_TEXT_STROKE: TextStroke = { color: "#000000", width: 3 };
+
+// ---------------------------------------------------------------------------
+// TextDropShadow
+// ---------------------------------------------------------------------------
+
+export const textDropShadowSchema = z.object({
+  color: z.string(),
+  offsetX: z.number().min(-100).max(100),
+  offsetY: z.number().min(-100).max(100),
+  blur: z.number().min(0).max(50),
+});
+
+export type TextDropShadow = z.infer<typeof textDropShadowSchema>;
+
+export const DEFAULT_DROP_SHADOW: TextDropShadow = { color: "#000000", offsetX: 2, offsetY: 2, blur: 2 };
+
+// ---------------------------------------------------------------------------
+// TextOverlayStyle
+// ---------------------------------------------------------------------------
+
+export const textOverlayPositionSchema = z.object({
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+});
+
+const fontWeightSchema = z.union([
+  z.enum(["normal", "bold", "bolder", "lighter"]),
+  z.number(),
+]);
+
+const animationSchema = z.enum([
+  "none",
+  "fade-in",
+  "fade-out",
+  "slide-up",
+  "slide-down",
+  "typewriter",
+]);
+
+export const textOverlayStyleSchema = z.object({
+  text: z.string(),
+  fontSize: z.number().min(12).max(200),
+  fontFamily: z.string(),
+  fontWeight: fontWeightSchema,
+  color: z.string(),
+  backgroundColor: z.string(),
+  backgroundOpacity: z.number().min(0).max(100),
+  textAlign: z.enum(["left", "center", "right"]),
+  position: textOverlayPositionSchema,
+  rotation: z.number().optional(),
+  textShadow: z.string().optional(),
+  strokes: z.array(textStrokeSchema).optional(),
+  dropShadows: z.array(textDropShadowSchema).optional(),
+  animation: animationSchema,
+});
+
+export type TextOverlayStyle = z.infer<typeof textOverlayStyleSchema>;

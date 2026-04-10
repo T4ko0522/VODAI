@@ -24,8 +24,8 @@ export type ClipEffects = {
   opacity: number // 0 to 100, default 100
 };
 
-export type { TextDropShadow, TextOverlayStyle, TextStroke } from "./schemas";
-export { DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "./schemas";
+export type { AnimationConfig, TextDropShadow, TextOverlayStyle, TextStroke } from "./schemas";
+export { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "./schemas";
 
 type TextOverlayStyle = _TextOverlayStyle;
 

@@ -221,7 +221,7 @@ export function parseRemotionCodeToTimeline(code: string, fps: number): ParsedTi
           backgroundOpacity: 0,
           textAlign: "center",
           position: { x: 50, y: 50 },
-          animation: "none",
+          animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
         },
       });
     }

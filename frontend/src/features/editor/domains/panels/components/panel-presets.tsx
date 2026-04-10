@@ -1,7 +1,10 @@
 "use client";
 
-import type { TextOverlayStyle } from "../../../types";
+import type { AnimationConfig, TextOverlayStyle } from "../../../types";
 import { memo, useCallback } from "react";
+
+const A = (enter: AnimationConfig["enter"], exit: AnimationConfig["exit"] = "none", d = 0.5): AnimationConfig =>
+  ({ enter, enterDuration: d, exit, exitDuration: d });
 import { PlusIcon } from "../../../shared/components/icons";
 
 export type TextPreset = {
@@ -27,7 +30,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       color: "#ffffff",
       textAlign: "center",
       position: { x: 50, y: 50 },
-      animation: "fade-in",
+      animation: A("fade-in"),
     },
   },
   {
@@ -43,7 +46,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       backgroundOpacity: 60,
       textAlign: "center",
       position: { x: 50, y: 85 },
-      animation: "slide-up",
+      animation: A("slide-up"),
     },
   },
   {
@@ -59,7 +62,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       backgroundOpacity: 70,
       textAlign: "center",
       position: { x: 50, y: 90 },
-      animation: "fade-in",
+      animation: A("fade-in", "fade-out"),
     },
   },
   {
@@ -73,7 +76,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       color: "#cccccc",
       textAlign: "center",
       position: { x: 50, y: 95 },
-      animation: "fade-in",
+      animation: A("fade-in", "fade-out"),
     },
   },
   {
@@ -87,7 +90,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       color: "#ffffff",
       textAlign: "center",
       position: { x: 50, y: 80 },
-      animation: "none",
+      animation: A("none"),
       strokes: [{ color: "#000000", width: 4 }],
     },
   },
@@ -102,7 +105,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       color: "#ff3333",
       textAlign: "center",
       position: { x: 50, y: 80 },
-      animation: "none",
+      animation: A("none"),
       strokes: [{ color: "#ffffff", width: 4 }],
       dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
     },
@@ -118,7 +121,7 @@ const DEFAULT_PRESETS: TextPreset[] = [
       color: "#ffffff",
       textAlign: "center",
       position: { x: 50, y: 80 },
-      animation: "none",
+      animation: A("none"),
       strokes: [
         { color: "#000000", width: 8 },
         { color: "#ff6600", width: 4 },

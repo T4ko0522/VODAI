@@ -1,7 +1,8 @@
 /**
  * Creates a debounced version of a function
  */
-export function debounce<T extends (...args: never[]) => unknown>(
+// eslint-disable-next-line ts/no-explicit-any -- generic function constraint requires any for Parameters<T> inference
+export function debounce<T extends (...args: any[]) => any>(
   fn: T,
   delay: number,
 ): (...args: Parameters<T>) => void {
@@ -21,7 +22,8 @@ export function debounce<T extends (...args: never[]) => unknown>(
 /**
  * Creates a throttled version of a function using requestAnimationFrame
  */
-export function rafThrottle<T extends (...args: never[]) => unknown>(
+// eslint-disable-next-line ts/no-explicit-any -- generic function constraint requires any for Parameters<T> inference
+export function rafThrottle<T extends (...args: any[]) => any>(
   fn: T,
 ): (...args: Parameters<T>) => void {
   let rafId: number | null = null;
@@ -44,7 +46,8 @@ export function rafThrottle<T extends (...args: never[]) => unknown>(
 /**
  * Creates a throttled version of a function with a minimum interval
  */
-export function throttle<T extends (...args: never[]) => unknown>(
+// eslint-disable-next-line ts/no-explicit-any -- generic function constraint requires any for Parameters<T> inference
+export function throttle<T extends (...args: any[]) => any>(
   fn: T,
   interval: number,
 ): (...args: Parameters<T>) => void {

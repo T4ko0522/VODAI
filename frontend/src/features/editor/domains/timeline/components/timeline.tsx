@@ -1,8 +1,9 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
@@ -63,7 +64,7 @@ type TimelineProps = {
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
-  onDropTextPreset?: (overlay: Record<string, unknown>, trackId: string, time: number) => void
+  onDropTextPreset?: (overlay: Partial<TextOverlayStyle>, trackId: string, time: number) => void
   onOpenInspector?: () => void
   activeTab: "timeline" | "errors"
   onTabChange: (tab: "timeline" | "errors") => void
@@ -402,7 +403,9 @@ export const Timeline = memo(({
             if (textPresetData && onDropTextPreset) {
               e.preventDefault();
               try {
-                onDropTextPreset(JSON.parse(textPresetData) as Record<string, unknown>, trackId, time);
+                const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textPresetData));
+                if (parsed.success)
+                  onDropTextPreset(parsed.data, trackId, time);
               }
               catch { /* invalid JSON */ }
               return;
@@ -413,7 +416,9 @@ export const Timeline = memo(({
             if (textFontData && onDropTextPreset) {
               e.preventDefault();
               try {
-                onDropTextPreset(JSON.parse(textFontData) as Record<string, unknown>, trackId, time);
+                const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textFontData));
+                if (parsed.success)
+                  onDropTextPreset(parsed.data, trackId, time);
               }
               catch { /* invalid JSON */ }
               return;

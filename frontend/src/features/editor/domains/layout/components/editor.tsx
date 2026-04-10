@@ -763,7 +763,7 @@ export const Editor: React.FC = () => {
                         onDropFiles={handleDropFilesToTimeline}
                         onDropMedia={handleDropMediaToTimeline}
                         onDropTextPreset={(overlay, trackId, time) => {
-                          timeline.handleAddTextClip(trackId, time, overlay as Partial<import("../../../types").TextOverlayStyle>);
+                          timeline.handleAddTextClip(trackId, time, overlay);
                         }}
                         onOpenInspector={() => setRightPanelTab("inspector")}
                         activeTab={bottomPanelTab}

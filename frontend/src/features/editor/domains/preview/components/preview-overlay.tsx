@@ -3,6 +3,8 @@
 import type { TextOverlayStyle, TimelineClip } from "../../../types";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { textOverlayStyleSchema } from "../../../schemas";
 import { buildDropShadowFilter } from "../utils/text-overlay-styles";
 
 // ---------------------------------------------------------------------------
@@ -453,14 +455,16 @@ function PreviewOverlayInner({
                       const presetData = e.dataTransfer.getData("application/vnd.vodai.text-preset");
                       try {
                         if (fontData) {
-                          const { fontFamily } = JSON.parse(fontData) as { fontFamily: string };
-                          updateOverlay(clips, clip.id, { fontFamily }, onClipUpdate);
+                          const parsed = z.object({ fontFamily: z.string() }).safeParse(JSON.parse(fontData));
+                          if (parsed.success)
+                            updateOverlay(clips, clip.id, { fontFamily: parsed.data.fontFamily }, onClipUpdate);
                         }
                         else if (presetData) {
-                          const patch = JSON.parse(presetData) as Partial<TextOverlayStyle>;
-                          // Keep existing text and position, apply style
-                          const { text: _t, position: _p, ...stylePatch } = patch;
-                          updateOverlay(clips, clip.id, stylePatch, onClipUpdate);
+                          const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(presetData));
+                          if (parsed.success) {
+                            const { text: _t, position: _p, ...stylePatch } = parsed.data;
+                            updateOverlay(clips, clip.id, stylePatch, onClipUpdate);
+                          }
                         }
                       }
                       catch { /* invalid JSON */ }

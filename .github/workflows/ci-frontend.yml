@@ -91,5 +91,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: Run unit tests
-        run: pnpm vitest run
+      - name: Run unit tests with coverage
+        run: pnpm test:coverage

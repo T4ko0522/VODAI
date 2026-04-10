@@ -20,12 +20,20 @@ export default defineConfig({
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/__tests__/**",
+        "src/__test-utils__/**",
+        "src/__mocks__/**",
         "src/components/ui/**",
         "src/types/**",
         "src/**/*.d.ts",
       ],
       reporter: ["text", "html", "json-summary"],
       reportsDirectory: "./coverage",
+      thresholds: {
+        lines: 10,
+        functions: 10,
+        branches: 10,
+        statements: 10,
+      },
     },
   },
 });

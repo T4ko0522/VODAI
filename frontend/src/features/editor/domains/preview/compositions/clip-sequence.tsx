@@ -9,44 +9,66 @@ type ClipSequenceProps = {
   fps: number
 };
 
-/** アニメーション遷移に使うフレーム数 (0.5s @30fps) */
-const ANIM_FRAMES = 15;
-
-function useTextAnimation(animation: TextOverlayStyle["animation"], durationInFrames: number) {
+function useTextAnimation(animation: TextOverlayStyle["animation"], durationInFrames: number, fps: number) {
   const frame = useCurrentFrame();
-  if (animation === "none")
-    return { opacity: 1, translateY: 0 };
-  if (animation === "fade-in") {
-    return { opacity: interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" }), translateY: 0 };
+  const enterFrames = Math.round(animation.enterDuration * fps);
+  const exitFrames = Math.round(animation.exitDuration * fps);
+
+  // Enter
+  let enterOpacity = 1;
+  let enterTranslateY = 0;
+  if (animation.enter === "fade-in") {
+    enterOpacity = interpolate(frame, [0, enterFrames], [0, 1], { extrapolateRight: "clamp" });
   }
-  if (animation === "fade-out") {
-    const fadeStart = Math.max(0, durationInFrames - ANIM_FRAMES);
-    return { opacity: interpolate(frame, [fadeStart, durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }), translateY: 0 };
+  else if (animation.enter === "slide-up") {
+    const p = interpolate(frame, [0, enterFrames], [0, 1], { extrapolateRight: "clamp" });
+    enterOpacity = p;
+    enterTranslateY = (1 - p) * 30;
   }
-  if (animation === "slide-up") {
-    const p = interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" });
-    return { opacity: p, translateY: (1 - p) * 30 };
+  else if (animation.enter === "slide-down") {
+    const p = interpolate(frame, [0, enterFrames], [0, 1], { extrapolateRight: "clamp" });
+    enterOpacity = p;
+    enterTranslateY = (1 - p) * -30;
   }
-  if (animation === "slide-down") {
-    const p = interpolate(frame, [0, ANIM_FRAMES], [0, 1], { extrapolateRight: "clamp" });
-    return { opacity: p, translateY: (1 - p) * -30 };
+
+  // Exit
+  let exitOpacity = 1;
+  let exitTranslateY = 0;
+  if (animation.exit !== "none") {
+    const exitStart = Math.max(0, durationInFrames - exitFrames);
+    if (animation.exit === "fade-out") {
+      exitOpacity = interpolate(frame, [exitStart, durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    }
+    else if (animation.exit === "slide-up") {
+      const p = interpolate(frame, [exitStart, durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+      exitOpacity = p;
+      exitTranslateY = (1 - p) * -30;
+    }
+    else if (animation.exit === "slide-down") {
+      const p = interpolate(frame, [exitStart, durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+      exitOpacity = p;
+      exitTranslateY = (1 - p) * 30;
+    }
   }
-  return { opacity: 1, translateY: 0 };
+
+  return {
+    opacity: Math.min(enterOpacity, exitOpacity),
+    translateY: enterTranslateY + exitTranslateY,
+  };
 }
 
-function useTypewriterText(text: string, animation: TextOverlayStyle["animation"], durationInFrames: number): string {
+function useTypewriterText(text: string, animation: TextOverlayStyle["animation"], durationInFrames: number, fps: number): string {
   const frame = useCurrentFrame();
-  if (animation !== "typewriter")
-    return text;
-  const typingFrames = Math.max(1, Math.round(durationInFrames * 0.6));
+  if (animation.enter !== "typewriter") return text;
+  const typingFrames = Math.max(1, Math.min(Math.round(animation.enterDuration * fps), Math.round(durationInFrames * 0.6)));
   const chars = interpolate(frame, [0, typingFrames], [0, text.length], { extrapolateRight: "clamp" });
   return text.slice(0, Math.round(chars));
 }
 
-function TextOverlayRenderer({ overlay, durationInFrames }: { overlay: TextOverlayStyle, durationInFrames: number }) {
+function TextOverlayRenderer({ overlay, durationInFrames, fps }: { overlay: TextOverlayStyle, durationInFrames: number, fps: number }) {
   const rotation = overlay.rotation ?? 0;
-  const { opacity, translateY } = useTextAnimation(overlay.animation, durationInFrames);
-  const displayText = useTypewriterText(overlay.text, overlay.animation, durationInFrames);
+  const { opacity, translateY } = useTextAnimation(overlay.animation, durationInFrames, fps);
+  const displayText = useTypewriterText(overlay.text, overlay.animation, durationInFrames, fps);
 
   const offsetY = translateY !== 0 ? ` translateY(${translateY}px)` : "";
   const transform = `translate(-50%, -50%)${rotation ? ` rotate(${rotation}deg)` : ""}${offsetY}`;
@@ -157,7 +179,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
       )}
       {clip.textOverlay && (
         <AbsoluteFill data-vodai-text-overlay>
-          <TextOverlayRenderer overlay={clip.textOverlay} durationInFrames={durationFrames} />
+          <TextOverlayRenderer overlay={clip.textOverlay} durationInFrames={durationFrames} fps={fps} />
         </AbsoluteFill>
       )}
     </Sequence>

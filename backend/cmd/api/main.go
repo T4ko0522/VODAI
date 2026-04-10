@@ -62,9 +62,11 @@ func main() {
 	chatHandler := appapi.NewChatHandler(chatSvc, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
 
+	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
+
 	server := &http.Server{
 		Addr:              ":" + cfg.APIPort,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

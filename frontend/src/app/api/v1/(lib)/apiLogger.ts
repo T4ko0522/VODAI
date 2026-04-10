@@ -11,24 +11,25 @@ export const logger = new Logger({
 
 export const apiLogger = (request: NextRequest) => {
   const ip
-    = request.headers.get("X-Forwarded-For")
+    = request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()
       || request.headers.get("X-Real-IP")
       || "unknown";
+  const requestId = request.headers.get("X-Request-ID") || crypto.randomUUID();
   const { url } = request;
+  const ctx = { url, ip, requestId };
+
   const common = {
+    requestId,
     info: <JsonBody>(response: NextResponse<JsonBody>, ...args: unknown[]) => {
-      const { status } = response;
-      logger.info(JSON.stringify([{ url, status, ip }, [...args]]));
+      logger.info(JSON.stringify([{ ...ctx, status: response.status }, [...args]]));
       return response;
     },
     warn: <JsonBody>(response: NextResponse<JsonBody>, ...args: unknown[]) => {
-      const { status } = response;
-      logger.warn(JSON.stringify([{ url, status, ip }, [...args]]));
+      logger.warn(JSON.stringify([{ ...ctx, status: response.status }, [...args]]));
       return response;
     },
     error: <JsonBody>(response: NextResponse<JsonBody>, ...args: unknown[]) => {
-      const { status } = response;
-      logger.error(JSON.stringify([{ url, status, ip }, [...args]]));
+      logger.error(JSON.stringify([{ ...ctx, status: response.status }, [...args]]));
       return response;
     },
   };
@@ -36,14 +37,14 @@ export const apiLogger = (request: NextRequest) => {
   const extra = {
     log: <JsonBody>(response: NextResponse<JsonBody>, ...args: unknown[]) => {
       const { status } = response;
-      if (response.status >= 500) {
-        logger.error(JSON.stringify([{ url, status, ip }, [...args]]));
+      if (status >= 500) {
+        logger.error(JSON.stringify([{ ...ctx, status }, [...args]]));
       }
-      else if (response.status >= 400) {
-        logger.warn(JSON.stringify([{ url, status, ip }, [...args]]));
+      else if (status >= 400) {
+        logger.warn(JSON.stringify([{ ...ctx, status }, [...args]]));
       }
       else {
-        logger.info(JSON.stringify([{ url, status, ip }, [...args]]));
+        logger.info(JSON.stringify([{ ...ctx, status }, [...args]]));
       }
       return response;
     },

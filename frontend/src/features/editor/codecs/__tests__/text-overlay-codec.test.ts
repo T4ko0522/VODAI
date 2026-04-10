@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-
 import type { TextOverlayStyle } from "../../schemas";
+
+import { describe, expect, it } from "vitest";
 import { decodeTextOverlay, encodeTextOverlay } from "../text-overlay-codec";
 
 describe("encodeTextOverlay", () => {
@@ -21,9 +21,9 @@ describe("encodeTextOverlay", () => {
     const props = encodeTextOverlay(overlay);
 
     expect(props.rotation).toBe(0);
-    expect(props.textShadow).toBe("none");
     expect(props.strokes).toEqual([]);
     expect(props.dropShadows).toEqual([]);
+    expect("textShadow" in props).toBe(false);
   });
 
   it("明示的な値を保持する", () => {
@@ -73,7 +73,6 @@ describe("decodeTextOverlay", () => {
       textAlign: "center",
       position: { x: 50, y: 50 },
       rotation: 0,
-      textShadow: "none",
       strokes: [],
       dropShadows: [{ color: "#000000", offsetX: 2, offsetY: 2, blur: 2 }],
       animation: "none",
@@ -175,11 +174,6 @@ describe("decodeTextOverlay", () => {
     const encoded = encodeTextOverlay(original);
     const decoded = decodeTextOverlay(encoded);
 
-    // encode は textShadow: undefined → "none" にシリアライズするため
-    // decode 結果では "none" が保持される
-    expect(decoded).toEqual({
-      ...original,
-      textShadow: "none",
-    });
+    expect(decoded).toEqual(original);
   });
 });

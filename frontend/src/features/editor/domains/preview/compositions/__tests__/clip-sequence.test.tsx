@@ -19,9 +19,15 @@ vi.mock("remotion", () => ({
   Sequence: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="sequence">{children}</div>
   ),
-  Freeze: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="freeze">{children}</div>
+  Freeze: ({ frame, children }: { frame: number, children: React.ReactNode }) => (
+    <div data-testid="freeze" data-frame={frame}>{children}</div>
   ),
+  useCurrentFrame: () => 0,
+  interpolate: (frame: number, input: number[], output: number[]) => {
+    if (frame <= input[0]) return output[0];
+    if (frame >= input[input.length - 1]) return output[output.length - 1];
+    return output[0];
+  },
 }));
 
 function createClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -176,6 +182,41 @@ describe("ClipSequence", () => {
     });
   });
 
+  describe("Freeze", () => {
+    it("freezeAt 未指定時は Freeze ラッパーなしで描画される", () => {
+      const clip = createClip();
+      const media = createMedia();
+      const { container } = render(
+        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+      );
+      expect(container.querySelector("[data-testid='offthread-video']")).toBeTruthy();
+      expect(container.querySelector("[data-testid='freeze']")).toBeNull();
+    });
+
+    it("freezeAt 指定時は Freeze でラップされる", () => {
+      const clip = createClip({ freezeAt: 2.5 });
+      const media = createMedia();
+      const { container } = render(
+        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+      );
+      const freeze = container.querySelector("[data-testid='freeze']");
+      expect(freeze).toBeTruthy();
+      expect(freeze?.getAttribute("data-frame")).toBe("75"); // 2.5 * 30
+      expect(freeze?.querySelector("[data-testid='offthread-video']")).toBeTruthy();
+    });
+
+    it("freezeAt が 0 でも Freeze でラップされる", () => {
+      const clip = createClip({ freezeAt: 0 });
+      const media = createMedia();
+      const { container } = render(
+        <ClipSequence clip={clip} track={createTrack()} mediaMap={{ [media.id]: media }} fps={DEFAULT_FPS} />,
+      );
+      const freeze = container.querySelector("[data-testid='freeze']");
+      expect(freeze).toBeTruthy();
+      expect(freeze?.getAttribute("data-frame")).toBe("0");
+    });
+  });
+
   describe("TextOverlayRenderer", () => {
     it("strokes がある場合、ストロークレイヤーが描画される", () => {
       const overlay = createTextOverlay({
@@ -244,24 +285,5 @@ describe("ClipSequence", () => {
       expect(spans[0].textContent).toBe("テスト");
     });
 
-    it("dropShadows 未定義時は legacy textShadow がフォールバックされる", () => {
-      const overlay = createTextOverlay({
-        textShadow: "2px 2px 4px black",
-      });
-      const clip = createClip({
-        mediaId: "",
-        textOverlay: overlay,
-      });
-      const { container } = render(
-        <ClipSequence
-          clip={clip}
-          track={createTrack()}
-          mediaMap={{}}
-          fps={DEFAULT_FPS}
-        />,
-      );
-      const textSpan = container.querySelector("span") as HTMLElement;
-      expect(textSpan.style.textShadow).toBe("2px 2px 4px black");
-    });
   });
 });

@@ -25,6 +25,7 @@ function makeParams(overrides: Record<string, unknown> = {}) {
     storageKey: "test-project",
     getTimelineClips: vi.fn(() => []),
     restoreTimelineClips: vi.fn(),
+    onApplyWorkspaceToTimeline: vi.fn(),
     ...overrides,
   };
 }

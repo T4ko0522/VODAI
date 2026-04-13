@@ -51,6 +51,8 @@ type UseEditorUiStateParams = {
   getTimelineClips: () => TimelineClip[]
   /** スナップショットからタイムライン状態を復元するコールバック */
   restoreTimelineClips: (clips: TimelineClip[]) => void
+  /** LLM チャットが workspace を変更した後、timeline state に反映するコールバック */
+  onApplyWorkspaceToTimeline: () => void
 };
 
 export type RightPanelTab = "chat" | "inspector";
@@ -90,7 +92,7 @@ type UseEditorUiStateResult = {
   handleMarkerUpdate: (markerId: string, changes: Partial<Marker>) => void
 };
 
-export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restoreTimelineClips }: UseEditorUiStateParams): UseEditorUiStateResult {
+export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restoreTimelineClips, onApplyWorkspaceToTimeline }: UseEditorUiStateParams): UseEditorUiStateResult {
   const [activeView, setActiveView] = useState<SidebarView>("media");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const [playerZoom, setPlayerZoom] = useState(1);
@@ -104,6 +106,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   getTimelineClipsRef.current = getTimelineClips;
   const restoreTimelineClipsRef = useRef(restoreTimelineClips);
   restoreTimelineClipsRef.current = restoreTimelineClips;
+  const onApplyWorkspaceToTimelineRef = useRef(onApplyWorkspaceToTimeline);
+  onApplyWorkspaceToTimelineRef.current = onApplyWorkspaceToTimeline;
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -164,6 +168,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
             deleteFile: store.deleteFile,
           });
           if (applied > 0) {
+            // workspace の変更を timeline state に反映（プレビューに即座に反映される）
+            onApplyWorkspaceToTimelineRef.current();
             setChatMessages(prev => [
               ...prev,
               {

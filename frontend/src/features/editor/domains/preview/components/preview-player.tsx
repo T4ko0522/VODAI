@@ -1,11 +1,9 @@
 "use client";
 
 import type { CallbackListener, PlayerRef } from "@remotion/player";
-import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
-import type { CollectedStyle, TailwindConfig } from "../../workspace/services/workspace-bundler";
 import { Player } from "@remotion/player";
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -13,7 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
-import { PreviewIFrame } from "./preview-iframe";
+import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
 
 export type PreviewPlayerProps = {
@@ -30,15 +28,9 @@ export type PreviewPlayerProps = {
   durationInFrames: number
   onTimeChange: (time: number) => void
   onPlayStateChange: (playing: boolean) => void
-  onPlay: () => void
-  onTogglePlay: () => void
   onZoomReset: () => void
   onToggleSafeGuides: () => void
   onToggleCinemaMode: () => void
-  userComponent?: React.ComponentType<Record<string, unknown>> | null
-  buildError?: string | null
-  collectedStyles?: CollectedStyle[]
-  tailwindConfig?: TailwindConfig
   selectedClipIds?: string[]
   onSelectClips?: (ids: string[]) => void
   onClipUpdate?: (id: string, chg: Partial<TimelineClip>) => void
@@ -54,23 +46,17 @@ export const PreviewPlayer = memo(({
   playerZoom,
   isSafeGuidesVisible,
   timelineClips,
-  tracks: _tracks,
-  mediaMap: _mediaMap,
+  tracks,
+  mediaMap,
   compositionWidth,
   compositionHeight,
   fps,
   durationInFrames,
   onTimeChange,
   onPlayStateChange,
-  onPlay: _onPlay,
-  onTogglePlay: _onTogglePlay,
   onZoomReset,
   onToggleSafeGuides,
   onToggleCinemaMode,
-  userComponent,
-  buildError,
-  collectedStyles,
-  tailwindConfig,
   selectedClipIds = [],
   onSelectClips,
   onClipUpdate,
@@ -79,6 +65,12 @@ export const PreviewPlayer = memo(({
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
+
+  const compositionInputProps = useMemo(() => ({
+    clips: timelineClips,
+    tracks,
+    mediaMap,
+  }), [timelineClips, tracks, mediaMap]);
 
   // コールバックを ref に保持して、イベントリスナーの再登録を防ぐ
   const onTimeChangeRef = useRef(onTimeChange);
@@ -91,8 +83,8 @@ export const PreviewPlayer = memo(({
   isPlayingRef.current = isPlaying;
 
   // Player イベントリスナーの登録。
-  // userComponent が変わると Player DOM が再マウントされるため再登録が必要。
-  // コールバックは ref 経由で呼ぶので、依存配列は userComponent のみ。
+  // component は安定参照（MainComposition）なので Player は再マウントしない。
+  // マウント時に一度だけ登録し、コールバックは ref 経由で最新を呼ぶ。
   useEffect(() => {
     const player = playerRef.current;
     if (!player)
@@ -120,23 +112,14 @@ export const PreviewPlayer = memo(({
     player.addEventListener("pause", onPlayerPause);
     player.addEventListener("ended", onPlayerEnded);
 
-    // Player 再マウント直後: 現在フレームを再シークしてキャッシュを無効化し、
-    // isPlaying 状態と Player 状態を一致させる
-    if (isPlayingRef.current && !player.isPlaying()) {
-      player.play();
-    }
-    else if (!isPlayingRef.current) {
-      const frame = player.getCurrentFrame();
-      player.seekTo(frame);
-    }
-
     return () => {
       player.removeEventListener("frameupdate", onFrameUpdate);
       player.removeEventListener("play", onPlayerPlay);
       player.removeEventListener("pause", onPlayerPause);
       player.removeEventListener("ended", onPlayerEnded);
     };
-  }, [userComponent]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // isPlaying 状態と Player の実際の再生状態を同期する
   useEffect(() => {
@@ -237,29 +220,21 @@ export const PreviewPlayer = memo(({
         >
           {/* Hide text overlays in Player — overlay renders them instead for accurate positioning */}
           <style>{"[data-vodai-text-overlay] { visibility: hidden !important; }"}</style>
-          {/* Remotion Player — fills entire container, no controls (controlled via timeline) */}
-          {userComponent
-            ? (
-                <PreviewIFrame
-                  collectedStyles={collectedStyles ?? []}
-                  tailwindConfig={tailwindConfig ?? { enabled: false, themeCSS: "", cdnUrl: "" }}
-                >
-                  <Player
-                    ref={playerRef}
-                    component={userComponent}
-                    inputProps={{}}
-                    compositionWidth={compositionWidth}
-                    compositionHeight={compositionHeight}
-                    durationInFrames={Math.max(1, durationInFrames)}
-                    fps={fps}
-                    style={{ width: "100%", height: "100%" }}
-                    clickToPlay
-                    loop
-                    acknowledgeRemotionLicense
-                  />
-                </PreviewIFrame>
-              )
-            : null}
+          {/* Remotion Player — MainComposition を安定コンポーネントとして使用し、
+              inputProps でデータを渡す。component 参照が不変なので Player は再マウントしない。 */}
+          <Player
+            ref={playerRef}
+            component={MainComposition}
+            inputProps={compositionInputProps}
+            compositionWidth={compositionWidth}
+            compositionHeight={compositionHeight}
+            durationInFrames={Math.max(1, durationInFrames)}
+            fps={fps}
+            style={{ width: "100%", height: "100%" }}
+            clickToPlay
+            loop
+            acknowledgeRemotionLicense
+          />
 
           {/* Visual editing overlay — exact same area as Player */}
           {onSelectClips && onClipUpdate && (
@@ -276,23 +251,13 @@ export const PreviewPlayer = memo(({
           )}
 
           {/* Empty state overlay */}
-          {!hasClips && !userComponent && (
+          {!hasClips && (
             <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center text-(--text-tertiary)">
               <VideoIcon className="mb-4 size-16 opacity-20" />
               <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
             </div>
           )}
         </div>
-
-        {/* Build error overlay */}
-        {buildError && (
-          <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">
-            <div className="pointer-events-auto max-h-40 w-full max-w-2xl overflow-auto rounded-lg border border-red-500/30 bg-red-950/90 p-4 backdrop-blur-sm">
-              <p className="mb-1 text-xs font-medium text-red-400">Build Error</p>
-              <pre className="font-mono text-xs whitespace-pre-wrap text-red-300">{buildError}</pre>
-            </div>
-          </div>
-        )}
       </div>
     </TooltipProvider>
   );

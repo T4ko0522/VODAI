@@ -201,18 +201,10 @@ export const Editor: React.FC = () => {
   });
   const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
   const {
-    userComponent,
     buildError,
     isBuilding,
-    collectedStyles,
-    tailwindConfig,
     stopBuild,
   } = useEditorRuntime(workspaceFiles, logProjectId);
-
-  // userComponent が変わる（ビルド完了）と Player が再作成されるため、再生状態をリセットする
-  useEffect(() => {
-    setIsPlaying(false);
-  }, [userComponent, setIsPlaying]);
 
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
@@ -437,20 +429,9 @@ export const Editor: React.FC = () => {
   }, [removeMediaTarget, handleRemoveMedia]);
 
   // --- 初回ロード完了判定 ---
-  // hydration 完了 + 初回ビルド完了（成功 or エラー）まではロード画面を表示
-  const initialBuildDoneRef = useRef(false);
-  if (!initialBuildDoneRef.current && !isBuilding && (userComponent != null || buildError != null)) {
-    initialBuildDoneRef.current = true;
-  }
-
-  const initStep = hydrationState !== "ready"
-    ? "hydration" as const
-    : !initialBuildDoneRef.current
-        ? "building" as const
-        : "ready" as const;
-
-  if (initStep !== "ready") {
-    return <EditorInitLoadingScreen step={initStep} />;
+  // hydration 完了まではロード画面を表示（プレビューは inputProps 駆動なのでビルド待ち不要）
+  if (hydrationState !== "ready") {
+    return <EditorInitLoadingScreen step="hydration" />;
   }
 
   return (
@@ -683,7 +664,6 @@ export const Editor: React.FC = () => {
                     <PreviewPlayer
                       isPlaying={isPlaying}
                       currentTime={currentTime}
-                      onTogglePlay={() => setIsPlaying(p => !p)}
                       playerZoom={playerZoom}
                       onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
                       isSafeGuidesVisible={isSafeGuidesVisible}
@@ -693,16 +673,11 @@ export const Editor: React.FC = () => {
                       mediaMap={mediaMap}
                       onTimeChange={setCurrentTime}
                       onPlayStateChange={setIsPlaying}
-                      onPlay={() => setIsPlaying(true)}
                       onZoomReset={() => setPlayerZoom(1)}
                       compositionWidth={compositionWidth}
                       compositionHeight={compositionHeight}
                       fps={fps}
                       durationInFrames={durationInFrames}
-                      userComponent={userComponent}
-                      buildError={buildError}
-                      collectedStyles={collectedStyles}
-                      tailwindConfig={tailwindConfig}
                       selectedClipIds={selectedClipIds}
                       onSelectClips={handleSelectClips}
                       onClipUpdate={handleClipUpdate}

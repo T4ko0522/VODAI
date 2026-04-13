@@ -1,0 +1,188 @@
+"""Redis BRPOP job loop entry point for VODAI worker."""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import signal
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from src.config import create_config
+from src.errors import PermanentError, TransientError
+from src.infra.minio_storage import create_minio_client, download_file, upload_analysis_results
+from src.infra.redis_queue import (
+    JobMessage,
+    ResultMessage,
+    create_redis_client,
+    pop_job,
+    push_result,
+)
+from src.pipeline.runner import run_pipeline
+from src.settings import load_settings
+
+logger = logging.getLogger(__name__)
+
+HANDLED_JOB_TYPE = "transcribe"
+
+
+def _setup_logging() -> None:
+    """Configure structured logging."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        stream=sys.stderr,
+    )
+
+
+def _validate_input(raw_input: dict[str, Any]) -> tuple[str, str]:
+    """Validate job input and return (asset_id, file_key).
+
+    Raises ValueError if required fields are missing.
+    """
+    asset_id = raw_input.get("asset_id", "")
+    file_key = raw_input.get("file_key", "")
+    if not asset_id or not file_key:
+        msg = f"missing required input fields: asset_id={asset_id!r}, file_key={file_key!r}"
+        raise ValueError(msg)
+    return str(asset_id), str(file_key)
+
+
+def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
+    """Download, run pipeline, upload results, return result message."""
+    asset_id, file_key = _validate_input(job.input)
+    work_dir = Path(tempfile.mkdtemp(prefix=f"vodai-{job.job_id}-"))
+
+    try:
+        # Download input video from MinIO
+        minio_client = create_minio_client(settings.minio)
+        input_path = work_dir / "input_video"
+        download_file(minio_client, settings.minio.bucket, file_key, input_path)
+        logger.info(
+            "downloaded input: job_id=%s file_key=%s",
+            job.job_id,
+            file_key,
+        )
+
+        # Build pipeline config
+        out_dir = work_dir / "output"
+        config = create_config(
+            input_file=str(input_path),
+            out_dir=str(out_dir),
+            mistral_api_key=settings.mistral_api_key,
+            emotion_model=settings.emotion_model,
+            emotion_device=settings.emotion_device,
+        )
+
+        # Run analysis pipeline
+        exit_code = run_pipeline(config)
+        if exit_code != 0:
+            return ResultMessage(
+                job_id=job.job_id,
+                status="failed",
+                error="pipeline exited with non-zero code",
+                error_code="ERR_PIPELINE_FAILED",
+            )
+
+        # Upload results to MinIO
+        result_prefix = f"analysis/{job.user_id}/{job.project_id}/{asset_id}"
+        upload_analysis_results(minio_client, settings.minio.bucket, out_dir, result_prefix)
+        logger.info(
+            "uploaded results: job_id=%s prefix=%s",
+            job.job_id,
+            result_prefix,
+        )
+
+        return ResultMessage(
+            job_id=job.job_id,
+            status="done",
+            result_path=result_prefix,
+        )
+
+    except ValueError as exc:
+        return ResultMessage(
+            job_id=job.job_id,
+            status="failed",
+            error=str(exc),
+            error_code="ERR_INVALID_INPUT",
+        )
+    except TransientError as exc:
+        logger.warning(
+            "transient failure: job_id=%s step=%s error=%s",
+            job.job_id,
+            exc.step,
+            exc,
+        )
+        return ResultMessage(
+            job_id=job.job_id,
+            status="failed",
+            error=str(exc),
+            error_code="ERR_TRANSIENT",
+        )
+    except PermanentError as exc:
+        logger.error(
+            "permanent failure: job_id=%s step=%s error=%s",
+            job.job_id,
+            exc.step,
+            exc,
+        )
+        return ResultMessage(
+            job_id=job.job_id,
+            status="failed",
+            error=str(exc),
+            error_code="ERR_PERMANENT",
+        )
+    except Exception as exc:
+        logger.exception("unexpected failure: job_id=%s", job.job_id)
+        return ResultMessage(
+            job_id=job.job_id,
+            status="failed",
+            error=str(exc),
+            error_code="ERR_WORKER_INTERNAL",
+        )
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def main() -> int:
+    """Main job loop entry point."""
+    _setup_logging()
+    settings = load_settings()
+
+    redis_client = create_redis_client(settings.redis)
+    logger.info("job loop started: type=%s", HANDLED_JOB_TYPE)
+
+    running = True
+
+    def _shutdown(signum: int, _frame: Any) -> None:
+        nonlocal running
+        logger.info("shutdown signal received: %s", signal.Signals(signum).name)
+        running = False
+
+    signal.signal(signal.SIGINT, _shutdown)
+    signal.signal(signal.SIGTERM, _shutdown)
+
+    while running:
+        job = pop_job(redis_client, HANDLED_JOB_TYPE, timeout=5)
+        if job is None:
+            continue
+
+        logger.info(
+            "job received: job_id=%s project_id=%s attempt=%d",
+            job.job_id,
+            job.project_id,
+            job.attempt,
+        )
+
+        result = _process_job(job, settings)
+        push_result(redis_client, HANDLED_JOB_TYPE, result)
+
+    redis_client.close()
+    logger.info("job loop stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

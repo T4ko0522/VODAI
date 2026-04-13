@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -39,10 +40,13 @@ def main() -> None:
 
     print("Downloading JVNV dataset from HuggingFace...")
 
+    hf_token = os.environ.get("HF_TOKEN") or None
+
     # Load without audio decoding to avoid torchcodec issue on Windows
     ds = load_dataset(
         "asahi417/jvnv-emotional-speech-corpus",
         split="test",
+        token=hf_token,
     )
     # Remove audio feature to prevent decoding, work with raw arrow data
     ds_no_audio = ds.remove_columns(["audio"])

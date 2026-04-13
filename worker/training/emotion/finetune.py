@@ -1,9 +1,25 @@
 """Fine-tuning script for emotion detection model on Japanese data.
 
-Usage:
+Supports two-phase training:
+  Phase 1 (optional): Domain adaptation on ReazonSpeech pseudo-labels
+  Phase 2: Fine-tune on labeled emotion data (JVNV)
+
+Usage (single phase):
     cd worker/
     uv run python -m training.emotion.finetune \
-        --dataset ./data/jtes \
+        --dataset ./data/jvnv \
+        --output ./models/emotion-ja \
+        --epochs 10 \
+        --lr 1e-5 \
+        --device cuda
+
+Usage (two-phase):
+    cd worker/
+    uv run python -m training.emotion.finetune \
+        --pretrain-dataset ./data/reazonspeech \
+        --pretrain-epochs 3 \
+        --pretrain-lr 5e-6 \
+        --dataset ./data/jvnv \
         --output ./models/emotion-ja \
         --epochs 10 \
         --lr 1e-5 \
@@ -135,8 +151,14 @@ def train(
     unfreeze_top_n: int = 2,
     val_split: float = 0.1,
     device: str = "cpu",
+    base_model: str = _BASE_MODEL,
 ) -> None:
-    """Run fine-tuning."""
+    """Run fine-tuning.
+
+    Args:
+        base_model: HuggingFace model ID or local path to start from.
+                    Use a local path (e.g. from phase 1) for two-phase training.
+    """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
@@ -148,8 +170,9 @@ def train(
         print("ERROR: Need at least 10 samples for training", file=sys.stderr)
         sys.exit(1)
 
-    processor = Wav2Vec2Processor.from_pretrained(_BASE_MODEL)
-    _loaded = _EmotionModel.from_pretrained(_BASE_MODEL)
+    print(f"Loading model from {base_model}...")
+    processor = Wav2Vec2Processor.from_pretrained(base_model)
+    _loaded = _EmotionModel.from_pretrained(base_model)
     model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
     _freeze_encoder_layers(model, unfreeze_top_n=unfreeze_top_n)
 
@@ -252,7 +275,7 @@ def train(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune emotion detection model")
-    parser.add_argument("--dataset", required=True, help="Path to dataset directory")
+    parser.add_argument("--dataset", required=True, help="Path to labeled dataset (e.g. JVNV)")
     parser.add_argument("--output", required=True, help="Output directory for model")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=4)
@@ -260,7 +283,44 @@ def main() -> None:
     parser.add_argument("--unfreeze-top-n", type=int, default=2)
     parser.add_argument("--val-split", type=float, default=0.1)
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+
+    # Phase 1: Domain adaptation (optional)
+    parser.add_argument(
+        "--pretrain-dataset",
+        default=None,
+        help="Path to pseudo-labeled dataset for domain adaptation (e.g. ReazonSpeech)",
+    )
+    parser.add_argument("--pretrain-epochs", type=int, default=3)
+    parser.add_argument("--pretrain-lr", type=float, default=5e-6)
     args = parser.parse_args()
+
+    base_model = _BASE_MODEL
+
+    # Phase 1: Domain adaptation on pseudo-labeled data
+    if args.pretrain_dataset:
+        print("=" * 60)
+        print("Phase 1: Domain adaptation")
+        print("=" * 60)
+        pretrain_output = str(Path(args.output) / "pretrain")
+        train(
+            dataset_dir=args.pretrain_dataset,
+            output_dir=pretrain_output,
+            epochs=args.pretrain_epochs,
+            batch_size=args.batch_size,
+            lr=args.pretrain_lr,
+            unfreeze_top_n=args.unfreeze_top_n,
+            val_split=args.val_split,
+            device=args.device,
+            base_model=base_model,
+        )
+        base_model = str(Path(pretrain_output) / "best")
+        print()
+
+    # Phase 2: Fine-tune on labeled emotion data
+    if args.pretrain_dataset:
+        print("=" * 60)
+        print("Phase 2: Fine-tune on labeled data")
+        print("=" * 60)
 
     train(
         dataset_dir=args.dataset,
@@ -271,6 +331,7 @@ def main() -> None:
         unfreeze_top_n=args.unfreeze_top_n,
         val_split=args.val_split,
         device=args.device,
+        base_model=base_model,
     )
 
 

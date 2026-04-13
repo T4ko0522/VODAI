@@ -11,6 +11,7 @@ from src.utils.time import generate_run_id
 def create_config(
     input_file: str | Path,
     out_dir: str | Path | None = None,
+    mistral_api_key: str = "",
     voxtral_diarize: bool = True,
     voxtral_context_bias: list[str] | None = None,
     emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
@@ -30,6 +31,7 @@ def create_config(
     return RunnerConfig(
         input_file=input_path,
         out_dir=output_path,
+        mistral_api_key=mistral_api_key,
         voxtral_diarize=voxtral_diarize,
         voxtral_context_bias=voxtral_context_bias,
         emotion_model=emotion_model,

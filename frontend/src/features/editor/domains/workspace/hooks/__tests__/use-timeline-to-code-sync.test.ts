@@ -77,6 +77,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "loading",
+        enabled: true,
       }),
     );
 
@@ -95,6 +96,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 
@@ -114,6 +116,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 
@@ -132,6 +135,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 
@@ -160,6 +164,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 
@@ -189,6 +194,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 
@@ -210,6 +216,7 @@ describe("useTimelineToCodeSync", () => {
       fps: 30,
       lastAppliedSignatureRef: ref,
       hydrationState: "ready" as const,
+      enabled: true,
     };
 
     const { rerender } = renderHook(
@@ -248,6 +255,7 @@ describe("useTimelineToCodeSync", () => {
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
+        enabled: true,
       }),
     );
 

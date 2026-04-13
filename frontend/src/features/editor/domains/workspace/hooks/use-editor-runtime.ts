@@ -192,7 +192,7 @@ export function useEditorRuntime(
         setBuildError(result.error);
         updateIsBuilding(false);
       })();
-    }, 500);
+    }, 2000); // プレビューは inputProps 駆動なのでビルドは急がない
     debounceTimerRef.current = timeoutId;
 
     return () => {

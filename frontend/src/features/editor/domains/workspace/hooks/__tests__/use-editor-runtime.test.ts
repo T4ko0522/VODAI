@@ -115,7 +115,7 @@ describe("useEditorRuntime", () => {
 
     // Advance past debounce (500ms)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(2100);
     });
 
     // Worker was created and postMessage was called; simulate ok response
@@ -145,7 +145,7 @@ describe("useEditorRuntime", () => {
     const { result } = renderHook(() => useEditorRuntime(files, "proj-1"));
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(2100);
     });
 
     expect(workerInstances).toHaveLength(1);

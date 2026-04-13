@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shlex
 import sys
 import time
@@ -12,6 +13,7 @@ from typing import Any
 
 from src.audio.extract import detect_input_duration_ms, extract_audio
 from src.audio.silence import detect_silence
+from src.errors import PermanentError, TransientError, WorkerError
 from src.merge.events import build_events
 from src.merge.pattern import build_pattern
 from src.pipeline.types import MetaState, PhaseResult, RunnerConfig
@@ -20,6 +22,8 @@ from src.usecase.transcribe import transcribe_audio
 from src.utils.io import ensure_dir, write_json
 from src.utils.time import generate_run_id, utc_now
 from src.video.scenes import detect_shots
+
+logger = logging.getLogger(__name__)
 
 
 def _init_run(config: RunnerConfig, run_id: str) -> tuple[MetaState, Path, Path]:
@@ -72,16 +76,18 @@ def _run_phase(
     work: Callable[[], dict[str, str]],
 ) -> dict[str, str]:
     """Execute a single phase and update metadata."""
+    logger.info("phase started: %s", phase_name)
     started_at = time.perf_counter()
     started_at_utc = utc_now()
     artifacts = work()
     completed_at_utc = utc_now()
 
+    duration_ms = int((time.perf_counter() - started_at) * 1000)
     phase = PhaseResult(
         name=phase_name,
         started_at_utc=started_at_utc,
         completed_at_utc=completed_at_utc,
-        duration_ms=int((time.perf_counter() - started_at) * 1000),
+        duration_ms=duration_ms,
         status="completed",
         parameters=parameters,
         artifacts=artifacts,
@@ -89,6 +95,8 @@ def _run_phase(
     meta.phases.append(phase)
     meta.artifacts.update(artifacts)
     write_json(meta_path, meta.to_dict())
+
+    logger.info("phase completed: %s duration_ms=%d", phase_name, duration_ms)
     return artifacts
 
 
@@ -100,25 +108,22 @@ def _write_error_log(
 ) -> str:
     """Write error details to log file."""
     error_path = logs_dir / "error.log"
-    reason = str(exc)
 
-    if "MISTRAL_API_KEY" in reason:
-        cause = "MISTRAL_API_KEY is not set"
-    elif "not installed" in reason:
-        cause = "required dependency is missing"
-    elif "command not found" in reason:
-        cause = "ffmpeg or ffprobe may not be installed or not in PATH"
+    if isinstance(exc, TransientError):
+        error_category = "transient"
+    elif isinstance(exc, PermanentError):
+        error_category = "permanent"
     else:
-        cause = "check phase logs for details"
+        error_category = "unknown"
 
     payload = "\n".join(
         [
             f"time_utc={utc_now()}",
             f"phase={phase_name}",
+            f"category={error_category}",
             f"input_file={config.input_file}",
             f"command={' '.join(shlex.quote(arg) for arg in sys.argv)}",
-            f"estimated_cause={cause}",
-            f"error={reason}",
+            f"error={exc}",
             "traceback:",
             traceback.format_exc(),
         ]
@@ -131,12 +136,15 @@ def run_pipeline(config: RunnerConfig) -> int:
     """Execute the full pipeline."""
     input_resolved = config.input_file.resolve()
     if not input_resolved.exists() or not input_resolved.is_file():
-        print(f"input file not found: {config.input_file}", file=sys.stderr)
+        logger.error("input file not found: %s", config.input_file)
         return 2
     config.input_file = input_resolved
 
     run_id = config.out_dir.name if config.out_dir.name else generate_run_id()
     meta, meta_path, logs_dir = _init_run(config=config, run_id=run_id)
+
+    logger.info("pipeline started: run_id=%s input=%s", run_id, input_resolved.name)
+    pipeline_started = time.perf_counter()
 
     input_duration_ms = detect_input_duration_ms(config.input_file, logs_dir)
 
@@ -168,6 +176,7 @@ def run_pipeline(config: RunnerConfig) -> int:
             work=lambda: transcribe_audio(
                 audio_path=config.out_dir / "audio.wav",
                 out_dir=config.out_dir,
+                api_key=config.mistral_api_key,
                 diarize=config.voxtral_diarize,
                 context_bias=config.voxtral_context_bias,
             ),
@@ -236,8 +245,33 @@ def run_pipeline(config: RunnerConfig) -> int:
 
         meta.status = "completed"
         write_json(meta_path, meta.to_dict())
-        print(f"completed: {meta_path}")
+
+        total_ms = int((time.perf_counter() - pipeline_started) * 1000)
+        logger.info("pipeline completed: run_id=%s total_duration_ms=%d", run_id, total_ms)
         return 0
+
+    except WorkerError as exc:
+        error_log = _write_error_log(
+            logs_dir=logs_dir, config=config, phase_name=current_phase_name, exc=exc
+        )
+        meta.status = "failed"
+        error_category = "transient" if isinstance(exc, TransientError) else "permanent"
+        meta.error = {
+            "phase": current_phase_name,
+            "category": error_category,
+            "message": str(exc),
+            "error_log": error_log,
+            "occurred_at_utc": utc_now(),
+        }
+        write_json(meta_path, meta.to_dict())
+        logger.error(
+            "pipeline failed: run_id=%s phase=%s category=%s error=%s",
+            run_id,
+            current_phase_name,
+            error_category,
+            exc,
+        )
+        return 1
 
     except Exception as exc:
         error_log = _write_error_log(
@@ -246,10 +280,15 @@ def run_pipeline(config: RunnerConfig) -> int:
         meta.status = "failed"
         meta.error = {
             "phase": current_phase_name,
+            "category": "unknown",
             "message": str(exc),
             "error_log": error_log,
             "occurred_at_utc": utc_now(),
         }
         write_json(meta_path, meta.to_dict())
-        print(f"failed: {meta_path}", file=sys.stderr)
+        logger.exception(
+            "pipeline failed (unexpected): run_id=%s phase=%s",
+            run_id,
+            current_phase_name,
+        )
         return 1

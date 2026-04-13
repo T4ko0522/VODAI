@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import cast
 
 import numpy as np
@@ -14,6 +16,9 @@ from transformers.models.wav2vec2.modeling_wav2vec2 import (
 )
 
 from src.domain.emotion import EmotionValue
+from src.errors import PermanentError, TransientError
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
 _SAMPLING_RATE = 16000
@@ -65,10 +70,35 @@ class EmotionPredictor:
     ) -> None:
         self._device = device
         self._model_name = model_name
-        self._processor = Wav2Vec2Processor.from_pretrained(model_name)
-        _loaded = _EmotionModel.from_pretrained(model_name)
+        step = "emotion_model_load"
+
+        if device == "cuda" and not torch.cuda.is_available():
+            raise PermanentError(
+                "CUDA device requested but not available. "
+                "Set EMOTION_DEVICE=cpu or install CUDA drivers.",
+                step=step,
+            )
+
+        started = time.perf_counter()
+        try:
+            self._processor = Wav2Vec2Processor.from_pretrained(model_name)
+            _loaded = _EmotionModel.from_pretrained(model_name)
+        except OSError as exc:
+            raise TransientError(
+                f"failed to download emotion model '{model_name}': {exc}",
+                step=step,
+            ) from exc
+
         self._model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
         self._model.eval()
+
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "emotion model loaded: model=%s device=%s duration_ms=%d",
+            model_name,
+            device,
+            elapsed_ms,
+        )
 
     @property
     def model_name(self) -> str:

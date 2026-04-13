@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -15,21 +17,35 @@ from src.domain.asr import (
     TranscriptionResult,
     Word,
 )
+from src.errors import PermanentError, TransientError
+from src.utils.retry import retry_on_transient
+
+logger = logging.getLogger(__name__)
 
 _MODEL = "voxtral-mini-latest"
+_STEP = "voxtral_transcribe"
+_DEFAULT_TIMEOUT_MS = 300_000  # 5 minutes
+
+# HTTP status codes treated as transient.
+_TRANSIENT_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 
 
 class VoxtralClient:
     """Wrapper around Mistral AI's Voxtral transcription API."""
 
-    def __init__(self, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        timeout_ms: int = _DEFAULT_TIMEOUT_MS,
+    ) -> None:
         key = api_key or os.environ.get("MISTRAL_API_KEY")
         if not key:
-            raise ValueError(
+            raise PermanentError(
                 "MISTRAL_API_KEY is required. "
-                "Set it as an environment variable or pass it explicitly."
+                "Set it as an environment variable or pass it explicitly.",
+                step=_STEP,
             )
-        self._client = Mistral(api_key=key)
+        self._client = Mistral(api_key=key, timeout_ms=timeout_ms)
 
     def transcribe(
         self,
@@ -39,11 +55,7 @@ class VoxtralClient:
         timestamp_granularity: str = "word",
         context_bias: list[str] | None = None,
     ) -> TranscriptionResult:
-        """Transcribe audio file via Voxtral API.
-
-        NOTE: timestamp_granularities and language cannot be used together.
-        We use timestamps and rely on auto-detection for language.
-        """
+        """Transcribe audio file via Voxtral API with automatic retry."""
         kwargs: dict[str, Any] = {
             "model": _MODEL,
             "diarize": diarize,
@@ -52,11 +64,50 @@ class VoxtralClient:
         if context_bias:
             kwargs["context_bias"] = ",".join(context_bias)
 
-        with open(audio_path, "rb") as f:
-            kwargs["file"] = {"content": f, "file_name": audio_path.name}
-            response = self._client.audio.transcriptions.complete(**kwargs)
+        def _call() -> TranscriptionResult:
+            started = time.perf_counter()
+            try:
+                with open(audio_path, "rb") as f:
+                    kwargs["file"] = {"content": f, "file_name": audio_path.name}
+                    response = self._client.audio.transcriptions.complete(**kwargs)
+            except Exception as exc:
+                _classify_and_raise(exc)
 
-        return _to_domain(response)
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            logger.info(
+                "voxtral transcription completed: duration_ms=%d audio=%s",
+                elapsed_ms,
+                audio_path.name,
+            )
+            return _to_domain(response)
+
+        return retry_on_transient(_call, step=_STEP)
+
+
+def _classify_and_raise(exc: Exception) -> None:
+    """Classify a Mistral SDK exception as transient or permanent, then raise."""
+    msg = str(exc)
+
+    # SDKError with HTTP status code
+    status_code = getattr(exc, "status_code", None)
+    if status_code is not None and int(status_code) in _TRANSIENT_STATUS_CODES:
+        raise TransientError(msg, step=_STEP) from exc
+
+    # Connection / timeout errors
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        raise TransientError(msg, step=_STEP) from exc
+
+    # Authentication / permission errors (401, 403)
+    if status_code is not None and int(status_code) in {401, 403}:
+        raise PermanentError(msg, step=_STEP) from exc
+
+    # Unrecognised SDK errors with transient-like messages
+    lower = msg.lower()
+    if any(keyword in lower for keyword in ("timeout", "connection", "rate limit")):
+        raise TransientError(msg, step=_STEP) from exc
+
+    # Default: treat unknown SDK errors as permanent to avoid infinite retry loops.
+    raise PermanentError(msg, step=_STEP) from exc
 
 
 def _to_domain(response: Any) -> TranscriptionResult:

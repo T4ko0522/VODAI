@@ -145,6 +145,7 @@ def main() -> None:
         data_files={"train": parquet_urls},
         split="train",
         streaming=True,
+        storage_options={"headers": headers} if hf_token else None,
     )
 
     # Phase 1: Download and convert audio

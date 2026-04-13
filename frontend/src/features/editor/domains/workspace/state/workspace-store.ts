@@ -82,6 +82,9 @@ type WorkspaceState = {
    */
   setPackageDependencies: (changes: Array<{ name: string, version: string | null }>) => void
   saveWorkspaceToServer: () => Promise<boolean>
+  /** コードエディタの「反映」ボタンから呼ばれるコールバック。editor.tsx で登録する。 */
+  onApplyToTimeline: (() => void) | null
+  setOnApplyToTimeline: (fn: (() => void) | null) => void
 };
 
 const REMOTE_DIRTY_STATE = {
@@ -214,6 +217,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   remoteSaveState: "idle",
   lastRemoteSavedAt: null,
   remoteSaveError: null,
+  onApplyToTimeline: null,
+  setOnApplyToTimeline: (fn) => { set({ onApplyToTimeline: fn }); },
 
   hydrateWorkspace: async (projectId: string) => {
     const hydrateVersion = ++currentHydrateVersion;

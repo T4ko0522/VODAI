@@ -41,7 +41,7 @@ import { PanelFiles } from "../../workspace/components/panel-files";
 import { PanelSourceControl } from "../../workspace/components/panel-source-control";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
-import { useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
+import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
 import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
 import { useWorkspaceDiffStore } from "../../workspace/state/workspace-diff-store";
 import { releaseWorkspaceTabLock } from "../../workspace/state/workspace-lock";
@@ -160,6 +160,30 @@ export const Editor: React.FC = () => {
   const effectiveDuration = Math.max(timelineDuration, defaultDuration);
   const { currentTime, isPlaying, setCurrentTime, setIsPlaying, handleSeek } = useEditorPlayback(effectiveDuration);
 
+  const resetCurrentTime = useCallback(() => {
+    setCurrentTime(0);
+  }, [setCurrentTime]);
+  const lastAppliedSignatureRef = useRef<string | null>(null);
+
+  const handleApplyWorkspaceToTimeline = useCallback(() => {
+    applyWorkspaceToTimeline({
+      workspaceFiles: useWorkspaceStore.getState().files,
+      fps,
+      setMedia,
+      setTimelineClips,
+      resetCurrentTime,
+      lastAppliedSignatureRef,
+    });
+  }, [fps, setMedia, setTimelineClips, resetCurrentTime]);
+
+  // コードエディタの「反映」ボタン用にコールバックを workspace store に登録
+  useEffect(() => {
+    useWorkspaceStore.getState().setOnApplyToTimeline(handleApplyWorkspaceToTimeline);
+    return () => {
+      useWorkspaceStore.getState().setOnApplyToTimeline(null);
+    };
+  }, [handleApplyWorkspaceToTimeline]);
+
   const {
     activeView,
     isPanelOpen,
@@ -198,6 +222,7 @@ export const Editor: React.FC = () => {
     storageKey: logProjectId,
     getTimelineClips: () => timelineClips,
     restoreTimelineClips: (clips: TimelineClip[]) => commitTimelineChange(() => clips),
+    onApplyWorkspaceToTimeline: handleApplyWorkspaceToTimeline,
   });
   const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
   const {
@@ -210,12 +235,8 @@ export const Editor: React.FC = () => {
   const compositionWidth = aspectRatio.width;
   const compositionHeight = aspectRatio.height;
   const durationInFrames = Math.max(1, Math.round(effectiveDuration * fps));
-  const resetCurrentTime = useCallback(() => {
-    setCurrentTime(0);
-  }, [setCurrentTime]);
 
   const hydrationState = useWorkspaceStore(s => s.hydrationState);
-  const lastAppliedSignatureRef = useRef<string | null>(null);
   const hydratedMediaRef = useRef(false);
   const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
 
@@ -267,6 +288,8 @@ export const Editor: React.FC = () => {
     lastAppliedSignatureRef,
   });
 
+  const isCodeEditorVisible = !!(activeFilePath && editorTab === "code");
+
   useTimelineToCodeSync({
     clips: timelineClips,
     tracks,
@@ -274,6 +297,7 @@ export const Editor: React.FC = () => {
     fps,
     lastAppliedSignatureRef,
     hydrationState,
+    enabled: isCodeEditorVisible,
   });
 
   const uploadAndReplaceUrl = useCallback((mediaId: string, file: File, blobUrl: string, subDir: UploadSubDir) => {

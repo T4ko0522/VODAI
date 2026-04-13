@@ -5,7 +5,7 @@ import type { Monaco } from "@monaco-editor/react";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import Editor from "@monaco-editor/react";
-import { Image, Lock, Music, Type, Video } from "lucide-react";
+import { Image, Lock, Music, Play, Type, Video } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useGutterDecorations } from "../hooks/use-gutter-decorations";
@@ -272,6 +272,23 @@ function BinaryPreview({ file }: { file: WorkspaceFile }) {
   );
 }
 
+function ApplyToTimelineButton() {
+  const onApplyToTimeline = useWorkspaceStore(s => s.onApplyToTimeline);
+  if (!onApplyToTimeline)
+    return null;
+  return (
+    <button
+      type="button"
+      onClick={onApplyToTimeline}
+      className="flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+      title="コードの変更をプレビューに反映"
+    >
+      <Play className="size-3" />
+      反映
+    </button>
+  );
+}
+
 function CodeEditorInner() {
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
   const files = useWorkspaceStore(s => s.files);
@@ -374,6 +391,9 @@ function CodeEditorInner() {
             読み取り専用
           </span>
         )}
+        <div className="ml-auto">
+          <ApplyToTimelineButton />
+        </div>
       </div>
       <div className="min-h-0 flex-1">
         <Editor

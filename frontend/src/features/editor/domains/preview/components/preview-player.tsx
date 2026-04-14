@@ -118,7 +118,6 @@ export const PreviewPlayer = memo(({
       player.removeEventListener("pause", onPlayerPause);
       player.removeEventListener("ended", onPlayerEnded);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // isPlaying 状態と Player の実際の再生状態を同期する

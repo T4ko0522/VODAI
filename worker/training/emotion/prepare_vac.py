@@ -1,7 +1,7 @@
 """Download and prepare Voice Actress Corpus (VAC) for emotion fine-tuning.
 
-Downloads WAV files from GitHub (voice-statistics), resamples to 16kHz mono,
-and creates labels.csv in categorical format.
+Downloads tar.gz archives from GitHub (voice-statistics), extracts WAV files,
+resamples to 16kHz mono, and creates labels.csv in categorical format.
 
 Usage:
     cd worker/
@@ -9,7 +9,7 @@ Usage:
         --output ./data/vac \
         --emotions angry neutral happy
 
-Source: https://github.com/voice-statistics/voice-statistics.github.io
+Source: https://voice-statistics.github.io/
 License: CC BY 4.0
 """
 
@@ -19,6 +19,8 @@ import argparse
 import csv
 import io
 import sys
+import tarfile
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -26,34 +28,25 @@ import numpy as np
 
 _ACTRESSES = ["tsuchiya", "fujitou", "uemura"]
 _EMOTIONS = ["angry", "happy", "normal"]
-_SAMPLES_PER_SET = 100
 _BASE_URL = (
-    "https://raw.githubusercontent.com/"
-    "voice-statistics/voice-statistics.github.io/master/assets/data"
+    "https://github.com/voice-statistics/voice-statistics.github.com"
+    "/raw/master/assets/data"
 )
 _SAMPLING_RATE = 16000
-# VAC → avd_mapping label name
 _EMOTION_MAP = {"angry": "anger", "happy": "happy", "normal": "neutral"}
 
 
-def _download_wav(url: str) -> bytes | None:
+def _download(url: str) -> bytes | None:
     try:
-        with urllib.request.urlopen(url, timeout=30) as resp:
+        req = urllib.request.Request(url, headers={"User-Agent": "vodai-worker/1.0"})
+        with urllib.request.urlopen(req, timeout=120) as resp:
             return resp.read()
     except Exception as e:
         print(f"  SKIP {url}: {e}", file=sys.stderr)
         return None
 
 
-def _resample_wav(raw_bytes: bytes) -> np.ndarray | None:
-    try:
-        import soundfile as sf
-
-        signal, sr = sf.read(io.BytesIO(raw_bytes))
-    except Exception as e:
-        print(f"  decode error: {e}", file=sys.stderr)
-        return None
-
+def _resample(signal: np.ndarray, sr: int) -> np.ndarray | None:
     if signal.ndim > 1:
         signal = signal.mean(axis=1)
     signal = signal.astype(np.float32)
@@ -103,26 +96,44 @@ def main() -> None:
         for actress in _ACTRESSES:
             for emotion in args.emotions:
                 label = _EMOTION_MAP[emotion]
-                print(f"Downloading {actress}/{emotion} ({label})...")
+                archive_name = f"{actress}_{emotion}.tar.gz"
+                url = f"{_BASE_URL}/{archive_name}"
+                print(f"Downloading {archive_name} ({label})...")
 
-                for i in range(1, _SAMPLES_PER_SET + 1):
-                    filename = f"{actress}_{emotion}_{i:03d}.wav"
-                    url = f"{_BASE_URL}/{filename}"
+                raw = _download(url)
+                if raw is None:
+                    print(f"  FAILED: {archive_name}", file=sys.stderr)
+                    continue
 
-                    raw = _download_wav(url)
-                    if raw is None:
-                        skipped += 1
-                        continue
+                with tempfile.TemporaryDirectory() as td:
+                    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+                        tar.extractall(td)
 
-                    signal = _resample_wav(raw)
-                    if signal is None:
-                        skipped += 1
-                        continue
+                    wav_files = sorted(Path(td).rglob("*.wav"))
+                    print(f"  extracted {len(wav_files)} files")
 
-                    out_name = f"vac_{label}_{actress}_{i:03d}.wav"
-                    sf.write(str(audio_dir / out_name), signal, _SAMPLING_RATE, subtype="PCM_16")
-                    writer.writerow([f"audio/{out_name}", label])
-                    written += 1
+                    for wav_path in wav_files:
+                        try:
+                            signal, sr = sf.read(str(wav_path))
+                        except Exception as e:
+                            print(f"  SKIP {wav_path.name}: {e}", file=sys.stderr)
+                            skipped += 1
+                            continue
+
+                        resampled = _resample(signal, sr)
+                        if resampled is None:
+                            skipped += 1
+                            continue
+
+                        out_name = f"vac_{label}_{actress}_{wav_path.stem}.wav"
+                        sf.write(
+                            str(audio_dir / out_name),
+                            resampled,
+                            _SAMPLING_RATE,
+                            subtype="PCM_16",
+                        )
+                        writer.writerow([f"audio/{out_name}", label])
+                        written += 1
 
                 print(f"  -> {written} written so far")
 

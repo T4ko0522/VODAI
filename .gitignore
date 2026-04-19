@@ -44,6 +44,7 @@ frontend/coverage/
 worker/.venv/
 worker/*.mp4
 worker/runs/**
+worker/tmp/
 __pycache__/
 *.pyc
 *.pyo

@@ -45,6 +45,8 @@ worker/.venv/
 worker/*.mp4
 worker/runs/**
 worker/tmp/
+worker/data/jvnv/
+worker/models/
 __pycache__/
 *.pyc
 *.pyo
@@ -56,7 +58,5 @@ __pycache__/
 docker/infra/redis/data/
 docker/infra/minio/data/
 docker/infra/secrets/
-
-worker/data/jvnv/
 
 .stfolder/

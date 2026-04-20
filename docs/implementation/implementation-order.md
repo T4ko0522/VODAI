@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-**最終同期**: 2026-04-11
+**最終同期**: 2026-04-20
 
 ---
 
@@ -49,13 +49,16 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 > 通信方式: Redis キュー（Go LPUSH → Python BRPOP）
 > ASR/感情/シーン検出のコア処理は実装済み（CLI 動作確認可能）。このフェーズではインフラ連携を実装する。
 
-- [ ] Docker Compose に Redis 追加 + Go/Python 側の Redis クライアント導入
-- [ ] Go: Redis LPUSH でジョブ投入（render_jobs status=queued → running 後に投入）
-- [ ] Python: Redis BRPOP ジョブループ + パイプライン実行 + ステータス更新
-- [ ] Python: MinIO アップロード（minio-py 導入、`analysis/{userId}/{projectId}/{assetId}/{jobId}/` に JSON 保存）
-- [ ] 感情検出 日本語 FT の検証（JVNV データセット、training/ スクリプトは実装済み）
-- [ ] Worker ユニットテスト追加（tests/ に各 usecase/infra のテスト）
-- [ ] Go → Python → MinIO の E2E 連携テスト
+- [x] Docker Compose に Redis 追加 + Go/Python 側の Redis クライアント導入
+- [x] Go: Redis LPUSH でジョブ投入（`cmd/worker/main.go` の dispatcher、`TypeAnalyze` 対応）
+- [x] Python: Redis BRPOP ジョブループ + パイプライン実行 + ステータス更新（`src/job_loop.py`）
+- [x] Python: MinIO アップロード（`analysis/{userId}/{projectId}/{jobId}/` に JSON 保存、job_id 込みで再分析時の上書き防止）
+- [x] 感情検出 日本語 FT の検証（JVNV データセット、training/ スクリプトは実装済み）
+  - JVNV test: CCC mean 0.23→0.81（大幅改善）
+  - Voice Actress Corpus（未知データ）: CCC mean 0.22→0.23（ほぼ同等、neutral 悪化）
+  - 課題: neutral 未学習によるバイアス。neutral 含むデータで追加 FT が必要
+- [x] Worker ユニットテスト追加（`worker/tests/` に 7 ファイル、43 件パス）
+- [ ] Go → Python → MinIO の E2E 連携テスト（Docker 起動での実動作確認）
 
 ### Phase 8: LLM チャット機能
 

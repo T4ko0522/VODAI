@@ -52,7 +52,7 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 - [ ] Docker Compose に Redis 追加 + Go/Python 側の Redis クライアント導入
 - [ ] Go: Redis LPUSH でジョブ投入（render_jobs status=queued → running 後に投入）
 - [ ] Python: Redis BRPOP ジョブループ + パイプライン実行 + ステータス更新
-- [ ] Python: MinIO アップロード（minio-py 導入、`analysis/{userId}/{projectId}/{assetId}/` に JSON 保存）
+- [ ] Python: MinIO アップロード（minio-py 導入、`analysis/{userId}/{projectId}/{assetId}/{jobId}/` に JSON 保存）
 - [ ] 感情検出 日本語 FT の検証（JVNV データセット、training/ スクリプトは実装済み）
 - [ ] Worker ユニットテスト追加（tests/ に各 usecase/infra のテスト）
 - [ ] Go → Python → MinIO の E2E 連携テスト

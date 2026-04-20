@@ -62,7 +62,7 @@ func TestResultMessageRoundTrip(t *testing.T) {
 				JobID:      "job-1",
 				Attempt:    1,
 				Status:     "done",
-				ResultPath: "analysis/u1/p1/a1",
+				ResultPath: "analysis/u1/p1/a1/job-1",
 			},
 		},
 		{

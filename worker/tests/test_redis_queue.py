@@ -38,14 +38,14 @@ def test_result_message_serialization() -> None:
         job_id="j1",
         attempt=1,
         status="done",
-        result_path="analysis/u/p/a",
+        result_path="analysis/u/p/a/j1",
     )
     data = json.dumps(asdict(msg))
     decoded = json.loads(data)
     assert decoded["job_id"] == "j1"
     assert decoded["attempt"] == 1
     assert decoded["status"] == "done"
-    assert decoded["result_path"] == "analysis/u/p/a"
+    assert decoded["result_path"] == "analysis/u/p/a/j1"
     assert decoded["error"] == ""
 
 
@@ -83,7 +83,7 @@ def test_pop_job_parses_message() -> None:
 def test_push_result_calls_lpush() -> None:
     """push_result serializes and pushes to the correct key."""
     client = mock.MagicMock()
-    msg = ResultMessage(job_id="j-1", attempt=2, status="done", result_path="analysis/u/p/a")
+    msg = ResultMessage(job_id="j-1", attempt=2, status="done", result_path="analysis/u/p/a/j-1")
 
     push_result(client, "analyze", msg)
 

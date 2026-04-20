@@ -50,6 +50,15 @@ def _validate_input(raw_input: dict[str, Any]) -> tuple[str, str]:
     return str(asset_id), str(file_key)
 
 
+def _build_result_prefix(user_id: str, project_id: str, asset_id: str, job_id: str) -> str:
+    """Compose the MinIO prefix where this job's analysis results are stored.
+
+    Including ``job_id`` keeps re-analysis runs on the same asset isolated, so a
+    later job cannot silently overwrite the artifacts of a previous one.
+    """
+    return f"analysis/{user_id}/{project_id}/{asset_id}/{job_id}"
+
+
 def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
     """Download, run pipeline, upload results, return result message."""
     asset_id, file_key = _validate_input(job.input)
@@ -88,7 +97,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
             )
 
         # Upload results to MinIO
-        result_prefix = f"analysis/{job.user_id}/{job.project_id}/{asset_id}"
+        result_prefix = _build_result_prefix(job.user_id, job.project_id, asset_id, job.job_id)
         upload_analysis_results(minio_client, settings.minio.bucket, out_dir, result_prefix)
         logger.info(
             "uploaded results: job_id=%s prefix=%s",

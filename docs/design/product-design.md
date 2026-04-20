@@ -118,7 +118,7 @@ VODAI はその過程で **ユーザーの編集行動を継続的に観察・�
 
 ### 5.2 ストレージ（MinIO）キー設計案
 
-* `analysis/{userId}/{projectId}/{assetId}/` — scenes.json, transcript.json, speakers.json, merged.json
+* `analysis/{userId}/{projectId}/{assetId}/{jobId}/` — scenes.json, transcript.json, speakers.json, merged.json（jobId を含めることで、同一 asset の再分析時に過去ジョブの成果物を上書きしない）
 * `artifacts/{userId}/{projectId}/{codeId}/manifest.json` + `files/...`
 * `renders/{userId}/{projectId}/{jobId}/output.mp4`
 

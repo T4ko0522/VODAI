@@ -23,6 +23,7 @@ const MIME_MAP: Record<string, string> = {
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
   ".m4a": "audio/mp4",
+  ".json": "application/json",
 };
 
 function inferContentType(objectKey: string): string {

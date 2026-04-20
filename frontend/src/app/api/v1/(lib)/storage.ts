@@ -11,6 +11,7 @@ const ALLOWED_PREFIXES = new Set([
   "renders",
   "artifacts",
   "thumbnails",
+  "analysis",
 ]);
 
 export function getToken(request: NextRequest): string | null {

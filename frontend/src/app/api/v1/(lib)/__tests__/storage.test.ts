@@ -12,6 +12,7 @@ describe("isAllowedObjectKey", () => {
       "renders/user-123/project-1/output.mp4",
       "artifacts/user-123/project-1/manifest.json",
       "thumbnails/user-123/project-1/thumb.png",
+      "analysis/user-123/project-1/asset-1/highlights.json",
     ])("%s を許可する", (key) => {
       expect(isAllowedObjectKey(key, USER_ID)).toBe(true);
     });

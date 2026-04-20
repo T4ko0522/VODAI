@@ -6,17 +6,12 @@
 
 ## Setup
 
-1. Copy `.env.example` values into your shell environment.
-2. Run API:
+プロジェクトルートの `just` レシピを使用する。`.env` は `.env.example` をコピーして作成する。
 
-```powershell
-go run ./cmd/api
-```
-
-3. Run worker:
-
-```powershell
-go run ./cmd/worker
+```bash
+just backend-dev    # API + Worker を同時起動 (Ctrl+C で停止)
+just backend-lint   # golangci-lint
+just backend-test   # go test ./...
 ```
 
 ## Health endpoints

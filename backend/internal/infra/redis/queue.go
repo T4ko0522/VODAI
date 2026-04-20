@@ -27,8 +27,11 @@ type JobMessage struct {
 }
 
 // ResultMessage is the payload pushed by the worker to the result queue.
+// Attempt is required so that delayed results from a previous attempt
+// cannot complete or fail a job that has since been retried.
 type ResultMessage struct {
 	JobID      string `json:"job_id"`
+	Attempt    int    `json:"attempt"`
 	Status     string `json:"status"` // "done" or "failed"
 	Error      string `json:"error,omitempty"`
 	ErrorCode  string `json:"error_code,omitempty"`

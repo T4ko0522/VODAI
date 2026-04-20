@@ -50,6 +50,15 @@ def _validate_input(raw_input: dict[str, Any]) -> tuple[str, str]:
     return str(asset_id), str(file_key)
 
 
+def _build_result_prefix(user_id: str, project_id: str, asset_id: str, job_id: str) -> str:
+    """Compose the MinIO prefix where this job's analysis results are stored.
+
+    Including ``job_id`` keeps re-analysis runs on the same asset isolated, so a
+    later job cannot silently overwrite the artifacts of a previous one.
+    """
+    return f"analysis/{user_id}/{project_id}/{asset_id}/{job_id}"
+
+
 def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
     """Download, run pipeline, upload results, return result message."""
     asset_id, file_key = _validate_input(job.input)
@@ -81,13 +90,14 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         if exit_code != 0:
             return ResultMessage(
                 job_id=job.job_id,
+                attempt=job.attempt,
                 status="failed",
                 error="pipeline exited with non-zero code",
                 error_code="ERR_PIPELINE_FAILED",
             )
 
         # Upload results to MinIO
-        result_prefix = f"analysis/{job.user_id}/{job.project_id}/{asset_id}"
+        result_prefix = _build_result_prefix(job.user_id, job.project_id, asset_id, job.job_id)
         upload_analysis_results(minio_client, settings.minio.bucket, out_dir, result_prefix)
         logger.info(
             "uploaded results: job_id=%s prefix=%s",
@@ -97,6 +107,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
 
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="done",
             result_path=result_prefix,
         )
@@ -104,6 +115,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
     except ValueError as exc:
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_INVALID_INPUT",
@@ -117,6 +129,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         )
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_TRANSIENT",
@@ -130,6 +143,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         )
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_PERMANENT",
@@ -138,6 +152,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         logger.exception("unexpected failure: job_id=%s", job.job_id)
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_WORKER_INTERNAL",

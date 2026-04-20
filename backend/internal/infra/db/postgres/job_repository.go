@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
@@ -282,6 +283,101 @@ RETURNING
 	return out, nil
 }
 
+// RefreshLocks bumps locked_at for the given job IDs that are still
+// running and held by this worker. Returns the IDs that were actually
+// refreshed; any ID in the input that is missing from the result is no
+// longer ours (cancelled, completed, taken by stale-lock recovery, etc.)
+// and the caller should drop it from its in-flight tracker.
+//
+// This is the lease/heartbeat counterpart of ClaimQueuedJob: while the
+// Python worker processes a dispatched job, Go must keep refreshing the
+// lock so the stale-lock reconciler does not mistake a healthy long-running
+// analyze job for an abandoned one.
+func (r *JobRepository) RefreshLocks(
+	ctx context.Context,
+	ids []string,
+	workerID string,
+	now time.Time,
+) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, now, workerID)
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
+		args = append(args, id)
+	}
+
+	q := fmt.Sprintf(`
+UPDATE render_jobs
+SET locked_at = $1, updated_at = now()
+WHERE locked_by = $2 AND status = 'running' AND id IN (%s)
+RETURNING id
+`, strings.Join(placeholders, ","))
+
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("refresh locks: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]string, 0, len(ids))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan refreshed id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate refreshed ids: %w", err)
+	}
+	return out, nil
+}
+
+// ReleaseClaim reverts a job that this worker just claimed back to queued.
+// Used as a compensation when dispatch (e.g. Redis LPUSH) fails after the
+// row has already transitioned to running, so the job is not stranded
+// in running until the stale-lock reconciler eventually catches it.
+//
+// The locked_by guard makes the operation safe across multiple workers:
+// only a row that is still held by the same workerID will be released.
+// attempt is decremented to undo the ClaimQueuedJob increment so that
+// retry budgets are not consumed by transient dispatch failures.
+func (r *JobRepository) ReleaseClaim(
+	ctx context.Context,
+	id string,
+	workerID string,
+	now time.Time,
+) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = 'queued',
+    locked_by = NULL,
+    locked_at = NULL,
+    started_at = NULL,
+    attempt = GREATEST(attempt - 1, 0),
+    next_run_at = $3,
+    updated_at = now()
+WHERE id = $1 AND status = 'running' AND locked_by = $2
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, workerID, now))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("release claim: %w", err)
+	}
+	return out, nil
+}
+
 // ClaimQueuedJob atomically picks one queued job of the given type,
 // transitions it to running, and sets the lock fields.
 // Returns ErrNotFound if no queued job is available.
@@ -317,17 +413,21 @@ RETURNING
 }
 
 // CompleteJob marks a running job as done and clears the lock.
-func (r *JobRepository) CompleteJob(ctx context.Context, id string, now time.Time) (job.Job, error) {
+// The attempt argument is matched against the row to prevent a delayed
+// result from a previous attempt from completing a newly-retried job.
+// Returns ErrNotFound when the row no longer matches (status changed,
+// job removed, or attempt mismatch).
+func (r *JobRepository) CompleteJob(ctx context.Context, id string, attempt int, now time.Time) (job.Job, error) {
 	const q = `
 UPDATE render_jobs
 SET status = 'done', finished_at = $2, locked_by = NULL, locked_at = NULL, updated_at = now()
-WHERE id = $1 AND status = 'running'
+WHERE id = $1 AND status = 'running' AND attempt = $3
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now))
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, attempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, ErrNotFound
@@ -338,9 +438,14 @@ RETURNING
 }
 
 // FailJob marks a running job as failed with error details and clears the lock.
+// The attempt argument is matched against the row to prevent a delayed
+// result from a previous attempt from failing a newly-retried job.
+// Returns ErrNotFound when the row no longer matches (status changed,
+// job removed, or attempt mismatch).
 func (r *JobRepository) FailJob(
 	ctx context.Context,
 	id string,
+	attempt int,
 	now time.Time,
 	errorCode string,
 	errorMessage string,
@@ -348,13 +453,13 @@ func (r *JobRepository) FailJob(
 	const q = `
 UPDATE render_jobs
 SET status = 'failed', finished_at = $2, error_code = $3, error = $4, locked_by = NULL, locked_at = NULL, updated_at = now()
-WHERE id = $1 AND status = 'running'
+WHERE id = $1 AND status = 'running' AND attempt = $5
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, errorCode, errorMessage))
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, errorCode, errorMessage, attempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, ErrNotFound

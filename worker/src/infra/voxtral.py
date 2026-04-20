@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from mistralai import Mistral  # ty: ignore[unresolved-import]
+from mistralai.client import Mistral
 
 from src.domain.asr import (
     Segment,

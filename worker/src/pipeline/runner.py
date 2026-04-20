@@ -252,7 +252,7 @@ def run_pipeline(config: RunnerConfig) -> int:
             meta=meta,
             meta_path=meta_path,
             phase_name=current_phase_name,
-            parameters={"version": 1, "feature_keys": ["wpm", "silence_ratio", "avg_shot_len_ms"]},
+            parameters={"version": 1, "feature_keys": ["silence_ratio", "avg_shot_len_ms"]},
             work=lambda: build_pattern(config, input_duration_ms),
         )
 

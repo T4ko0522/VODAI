@@ -19,11 +19,6 @@ def build_pattern(config: RunnerConfig, duration_ms: int | None) -> dict[str, st
     silence = read_json(config.out_dir / "silence.json")
     events = read_json(config.out_dir / "events.json")
 
-    # Calculate features
-    total_words = len(transcript.get("words", []))
-    total_minutes = (duration_ms / 60000) if duration_ms and duration_ms > 0 else 0.0
-    wpm = (total_words / total_minutes) if total_minutes > 0 else 0.0
-
     silences = silence.get("silences", [])
     silence_total_ms = sum((int(s["end_ms"]) - int(s["start_ms"])) for s in silences)
     silence_ratio = (silence_total_ms / duration_ms) if duration_ms and duration_ms > 0 else 0.0
@@ -34,7 +29,6 @@ def build_pattern(config: RunnerConfig, duration_ms: int | None) -> dict[str, st
         avg_shot_len_ms = sum((s["end_ms"] - s["start_ms"]) for s in shot_items) / len(shot_items)
 
     features = {
-        "wpm": round(wpm, 3),
         "silence_ratio": round(silence_ratio, 5),
         "avg_shot_len_ms": round(avg_shot_len_ms, 3),
         "shot_count": len(shot_items),

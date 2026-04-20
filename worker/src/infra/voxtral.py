@@ -52,10 +52,26 @@ class VoxtralClient:
         audio_path: Path,
         *,
         diarize: bool = True,
-        timestamp_granularity: str = "word",
+        timestamp_granularity: str | None = None,
         context_bias: list[str] | None = None,
     ) -> TranscriptionResult:
-        """Transcribe audio file via Voxtral API with automatic retry."""
+        """Transcribe audio file via Voxtral API with automatic retry.
+
+        Voxtral API constraint: when ``diarize=True``, ``timestamp_granularity``
+        must be ``"segment"``. Passing ``"word"`` together with diarization is
+        rejected by the server (HTTP 422). When ``timestamp_granularity`` is
+        ``None`` the granularity is derived from ``diarize`` to honor that
+        constraint without forcing the caller to know it.
+        """
+        if timestamp_granularity is None:
+            timestamp_granularity = "segment" if diarize else "word"
+        elif diarize and timestamp_granularity != "segment":
+            raise PermanentError(
+                "Voxtral requires timestamp_granularity='segment' when diarize=True; "
+                f"got {timestamp_granularity!r}",
+                step=_STEP,
+            )
+
         kwargs: dict[str, Any] = {
             "model": _MODEL,
             "diarize": diarize,

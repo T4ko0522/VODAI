@@ -305,12 +305,16 @@ func consumeResult(
 	case "done":
 		if _, err := repo.CompleteJob(ctx, msg.JobID, msg.Attempt, now); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
+				// Stale-attempt result: drop the message but do NOT touch
+				// inflight. A newer attempt may be tracked under the same
+				// job_id, and removing it would orphan its heartbeat.
+				// If no newer attempt exists, the next heartbeat tick will
+				// observe locked_by mismatch and DropMissing will clean up.
 				log.Warn("complete result discarded (no matching running attempt)",
 					"job_id", msg.JobID, "attempt", msg.Attempt)
-				inflight.Remove(msg.JobID)
 				return
 			}
-			log.Error("complete job failed", "job_id", msg.JobID, "error", err)
+			handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
 			return
 		}
 		inflight.Remove(msg.JobID)
@@ -320,15 +324,50 @@ func consumeResult(
 			if errors.Is(err, postgres.ErrNotFound) {
 				log.Warn("fail result discarded (no matching running attempt)",
 					"job_id", msg.JobID, "attempt", msg.Attempt)
-				inflight.Remove(msg.JobID)
 				return
 			}
-			log.Error("fail job update failed", "job_id", msg.JobID, "error", err)
+			handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
 			return
 		}
 		inflight.Remove(msg.JobID)
 		log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
 	default:
-		log.Error("unknown result status", "job_id", msg.JobID, "status", msg.Status)
+		// Unknown status indicates a producer bug; we cannot replay safely.
+		// Release the lease so the stale-lock reconciler can recover the
+		// job — without this, heartbeat would refresh locked_at forever.
+		log.Error("unknown result status; releasing lease for stale-lock recovery",
+			"job_id", msg.JobID, "status", msg.Status)
+		inflight.Remove(msg.JobID)
+	}
+}
+
+// handleResultPersistFailure is invoked when CompleteJob/FailJob returns a
+// non-ErrNotFound error (typically a transient DB failure). Without this,
+// the result message has already been popped from Redis and the job stays
+// in running forever because the heartbeat keeps refreshing locked_at.
+//
+// Strategy: re-enqueue the result so a later consumer tick can retry the
+// DB update. If even the re-enqueue fails, fall back to releasing the
+// lease so stale-lock recovery can resolve the job (data on disk is lost
+// for that attempt but the job no longer hangs).
+func handleResultPersistFailure(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	inflight *inflightTracker,
+	jType string,
+	msg *infraredis.ResultMessage,
+	cause error,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	log.Error("persist result failed; requeuing for retry",
+		"job_id", msg.JobID, "attempt", msg.Attempt, "status", msg.Status, "error", cause)
+	if pushErr := queue.PushResult(ctx, jType, *msg); pushErr != nil {
+		log.Error("requeue result failed; releasing lease for stale-lock recovery",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", pushErr)
+		inflight.Remove(msg.JobID)
 	}
 }

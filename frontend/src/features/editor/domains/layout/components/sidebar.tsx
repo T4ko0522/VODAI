@@ -2,7 +2,7 @@
 
 import type { ComponentType, DragEvent } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { FileCode, FolderClosed, GitCompareArrows, LayoutList, Music, Settings, Star, Type } from "lucide-react";
+import { Activity, FileCode, FolderClosed, GitCompareArrows, LayoutList, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useState } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -28,6 +28,7 @@ export type SidebarView
     | "favorites"
     | "files"
     | "sourceControl"
+    | "analysis"
     | "settings";
 
 export type EditorSidebarProps
@@ -57,7 +58,8 @@ const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
   { id: "text", icon: Type, label: "フォント", shortcut: "5" },
   { id: "presets", icon: LayoutList, label: "プリセット", shortcut: "6" },
   { id: "favorites", icon: Star, label: "お気に入り", shortcut: "7" },
-  { id: "settings", icon: Settings, label: "設定", shortcut: "8" },
+  { id: "analysis", icon: Activity, label: "分析", shortcut: "8" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "9" },
 ];
 
 // --- Presentational: 1 nav item (no state, click via onSelect) ---

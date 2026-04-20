@@ -1,0 +1,103 @@
+export type AnalyzeCreateRequest = {
+  projectId: string
+  fileKey: string
+};
+
+export type AnalyzeCreateResponse = {
+  jobId: string
+  status: string
+};
+
+export type AnalyzeStatusResponse = {
+  jobId: string
+  status: string
+  type: string
+  error: string | null
+  errorCode: string | null
+  resultPrefix: string | null
+};
+
+export type HighlightItem = {
+  start_ms: number
+  end_ms: number
+  arousal_max: number
+  arousal_mean: number
+  z_score_max: number
+  segment_count: number
+};
+
+export type HighlightsResult = {
+  algorithm: string
+  parameters: {
+    threshold_z: number
+    min_duration_ms: number
+    merge_gap_ms: number
+  }
+  stats: {
+    arousal_mean: number
+    arousal_std: number
+    segment_count: number
+  }
+  highlights: HighlightItem[]
+};
+
+export class AnalyzeApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "AnalyzeApiError";
+    this.status = status;
+  }
+}
+
+async function parseJsonOrThrow<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new AnalyzeApiError(res.status, body || res.statusText);
+  }
+  return await res.json() as T;
+}
+
+export async function createAnalyzeJob(req: AnalyzeCreateRequest): Promise<AnalyzeCreateResponse> {
+  const res = await fetch("/api/v1/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      project_id: req.projectId,
+      file_key: req.fileKey,
+    }),
+  });
+  const body = await parseJsonOrThrow<{ job_id: string, status: string }>(res);
+  return { jobId: body.job_id, status: body.status };
+}
+
+export async function getAnalyzeStatus(jobId: string): Promise<AnalyzeStatusResponse> {
+  const res = await fetch(`/api/v1/analyze/${encodeURIComponent(jobId)}`, {
+    credentials: "include",
+  });
+  const body = await parseJsonOrThrow<{
+    job_id: string
+    status: string
+    type: string
+    error: string | null
+    error_code: string | null
+    result_prefix: string | null
+  }>(res);
+  return {
+    jobId: body.job_id,
+    status: body.status,
+    type: body.type,
+    error: body.error,
+    errorCode: body.error_code,
+    resultPrefix: body.result_prefix,
+  };
+}
+
+export async function getAnalyzeHighlights(jobId: string): Promise<HighlightsResult> {
+  const res = await fetch(
+    `/api/v1/analyze/${encodeURIComponent(jobId)}/result/highlights`,
+    { credentials: "include" },
+  );
+  return await parseJsonOrThrow<HighlightsResult>(res);
+}

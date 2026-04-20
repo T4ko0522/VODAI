@@ -23,6 +23,7 @@ import { useExportActions, useExportPolling } from "../../export/hooks/use-expor
 import { useExportStore } from "../../export/state/export-store";
 import { EditorChat } from "../../panels/components/editor-chat";
 import { InspectorPanel } from "../../panels/components/inspector-panel";
+import { PanelAnalysis } from "../../panels/components/panel-analysis";
 import { PanelAudio } from "../../panels/components/panel-audio";
 import { PanelErrors } from "../../panels/components/panel-errors";
 import { PanelFavorites } from "../../panels/components/panel-favorites";
@@ -590,6 +591,15 @@ export const Editor: React.FC = () => {
                             selectedClipIds={selectedClipIds}
                             onClose={() => setIsPanelOpen(false)}
                             onSelectClips={handleSelectClips}
+                          />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "analysis" && (
+                        <PanelErrorBoundary fallbackTitle="Analysis Error" componentName="PanelAnalysis" projectId={logProjectId}>
+                          <PanelAnalysis
+                            media={media}
+                            projectId={logProjectId}
+                            onClose={() => setIsPanelOpen(false)}
                           />
                         </PanelErrorBoundary>
                       )}

@@ -17,6 +17,8 @@ type Config struct {
 	MinIOSecretKey string
 	MinIOBucket    string
 
+	Redis RedisConfig
+
 	GoServiceTokens []string
 
 	LLM LLMConfig
@@ -28,6 +30,14 @@ type Config struct {
 	APIPort                string
 	Concurrency            int
 	ShutdownTimeoutSeconds int
+}
+
+// RedisConfig holds connection parameters for the Redis job queue.
+type RedisConfig struct {
+	Host     string
+	Port     int
+	Password string
+	DB       int
 }
 
 // LLMConfig holds configuration for the Gemini LLM provider.
@@ -64,6 +74,13 @@ func Load() (Config, error) {
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
 
+	cfg.Redis = RedisConfig{
+		Host:     getenvOrDefault("REDIS_HOST", "localhost"),
+		Port:     getenvInt("REDIS_PORT", 6379),
+		Password: strings.TrimSpace(os.Getenv("REDIS_PASSWORD")),
+		DB:       getenvInt("REDIS_DB", 0),
+	}
+
 	cfg.LLM = LLMConfig{
 		Endpoint:       getenvOrDefault("LLM_ENDPOINT", "https://generativelanguage.googleapis.com/v1beta/openai"),
 		APIKey:         strings.TrimSpace(os.Getenv("LLM_API_KEY")),
@@ -79,7 +96,7 @@ func Load() (Config, error) {
 }
 
 func validateRequired(cfg Config) error {
-	missing := make([]string, 0, 7)
+	missing := make([]string, 0, 8)
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
@@ -94,6 +111,9 @@ func validateRequired(cfg Config) error {
 	}
 	if cfg.MinIOBucket == "" {
 		missing = append(missing, "MINIO_BUCKET")
+	}
+	if cfg.Redis.Password == "" {
+		missing = append(missing, "REDIS_PASSWORD")
 	}
 	if len(cfg.GoServiceTokens) == 0 {
 		missing = append(missing, "GO_SERVICE_TOKEN or GO_SERVICE_TOKENS")
@@ -148,6 +168,9 @@ func (c Config) LogSafe() []any {
 		"database_url", maskURL(c.DatabaseURL),
 		"minio_endpoint", c.MinIOEndpoint,
 		"minio_bucket", c.MinIOBucket,
+		"redis_host", c.Redis.Host,
+		"redis_port", c.Redis.Port,
+		"redis_db", c.Redis.DB,
 		"go_service_tokens_count", len(c.GoServiceTokens),
 		"env", c.Env,
 		"log_level", c.LogLevel,

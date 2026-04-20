@@ -282,6 +282,88 @@ RETURNING
 	return out, nil
 }
 
+// ClaimQueuedJob atomically picks one queued job of the given type,
+// transitions it to running, and sets the lock fields.
+// Returns ErrNotFound if no queued job is available.
+func (r *JobRepository) ClaimQueuedJob(
+	ctx context.Context,
+	jobType job.Type,
+	workerID string,
+	now time.Time,
+) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = 'running', locked_by = $2, locked_at = $3, started_at = $3, attempt = attempt + 1, updated_at = now()
+WHERE id = (
+  SELECT id FROM render_jobs
+  WHERE type = $1 AND status = 'queued' AND next_run_at <= $3
+  ORDER BY priority DESC, created_at ASC
+  LIMIT 1
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, jobType, workerID, now))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("claim queued job: %w", err)
+	}
+	return out, nil
+}
+
+// CompleteJob marks a running job as done and clears the lock.
+func (r *JobRepository) CompleteJob(ctx context.Context, id string, now time.Time) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = 'done', finished_at = $2, locked_by = NULL, locked_at = NULL, updated_at = now()
+WHERE id = $1 AND status = 'running'
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("complete job: %w", err)
+	}
+	return out, nil
+}
+
+// FailJob marks a running job as failed with error details and clears the lock.
+func (r *JobRepository) FailJob(
+	ctx context.Context,
+	id string,
+	now time.Time,
+	errorCode string,
+	errorMessage string,
+) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = 'failed', finished_at = $2, error_code = $3, error = $4, locked_by = NULL, locked_at = NULL, updated_at = now()
+WHERE id = $1 AND status = 'running'
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, errorCode, errorMessage))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("fail job: %w", err)
+	}
+	return out, nil
+}
+
 func (r *JobRepository) QueueDepthByType(ctx context.Context) (map[job.Type]int64, error) {
 	const q = `
 SELECT type, COUNT(*)

@@ -2,15 +2,30 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 )
+
+const (
+	workerID           = "go-worker-dispatcher"
+	staleLockTTL       = 2 * time.Minute
+	staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"
+	reconcileInterval  = 30 * time.Second
+	dispatchInterval   = 2 * time.Second
+	resultPopTimeout   = 5 * time.Second
+)
+
+// dispatchableTypes lists job types that should be dispatched to Redis.
+var dispatchableTypes = []job.Type{job.TypeTranscribe}
 
 func main() {
 	cfg, err := config.Load()
@@ -20,8 +35,11 @@ func main() {
 
 	log := logger.New(cfg.Env, cfg.LogLevel, "go-worker")
 	log.Info("config loaded", cfg.LogSafe()...)
-	log.Info("worker started", "concurrency", cfg.Concurrency, "env", cfg.Env)
-	db, err := postgres.Open(context.Background(), cfg.DatabaseURL)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Error("failed to open database", "error", err)
 		os.Exit(1)
@@ -29,15 +47,20 @@ func main() {
 	defer db.Close()
 	repo := postgres.NewJobRepository(db)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	rdb, err := infraredis.NewClient(ctx, cfg.Redis)
+	if err != nil {
+		log.Error("failed to connect redis", "error", err)
+		os.Exit(1)
+	}
+	defer rdb.Close()
+	queue := infraredis.NewQueue(rdb)
 
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-	const staleLockTTL = 2 * time.Minute
-	const staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"
+	log.Info("worker started", "concurrency", cfg.Concurrency, "env", cfg.Env)
 
+	// Goroutine: stale lock reconciler
 	go func() {
+		ticker := time.NewTicker(reconcileInterval)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
@@ -50,19 +73,55 @@ func main() {
 				}
 				for _, stale := range staleJobs {
 					recovered, err := repo.ResolveStaleJob(
-						ctx,
-						stale.ID,
-						time.Now().UTC(),
-						staleLockErrorCode,
-						"stale lock detected by reconciler",
+						ctx, stale.ID, time.Now().UTC(),
+						staleLockErrorCode, "stale lock detected by reconciler",
 					)
 					if err != nil {
 						log.Error("stale lock recovery failed", "error", err, "job_id", stale.ID)
 						continue
 					}
-					log.Info("stale lock recovered", "job_id", recovered.ID, "new_status", recovered.Status, "attempt", recovered.Attempt)
+					log.Info("stale lock recovered",
+						"job_id", recovered.ID,
+						"new_status", recovered.Status,
+						"attempt", recovered.Attempt,
+					)
 				}
-				log.Debug("worker heartbeat", "stale_job_count", len(staleJobs))
+				if len(staleJobs) > 0 {
+					log.Debug("reconciler tick", "stale_job_count", len(staleJobs))
+				}
+			}
+		}
+	}()
+
+	// Goroutine: job dispatcher (DB queued → Redis LPUSH)
+	go func() {
+		ticker := time.NewTicker(dispatchInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				for _, jType := range dispatchableTypes {
+					dispatched := dispatchJobs(ctx, repo, queue, jType, log)
+					if dispatched > 0 {
+						log.Info("jobs dispatched", "type", jType, "count", dispatched)
+					}
+				}
+			}
+		}
+	}()
+
+	// Goroutine: result consumer (Redis BRPOP → DB status update)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				for _, jType := range dispatchableTypes {
+					consumeResult(ctx, repo, queue, string(jType), log)
+				}
 			}
 		}
 	}()
@@ -72,4 +131,86 @@ func main() {
 	<-sig
 	cancel()
 	log.Info("worker stopped")
+}
+
+func dispatchJobs(
+	ctx context.Context,
+	repo *postgres.JobRepository,
+	queue *infraredis.Queue,
+	jType job.Type,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+	},
+) int {
+	dispatched := 0
+	for {
+		now := time.Now().UTC()
+		claimed, err := repo.ClaimQueuedJob(ctx, jType, workerID, now)
+		if err != nil {
+			if errors.Is(err, postgres.ErrNotFound) {
+				break
+			}
+			log.Error("claim job failed", "type", jType, "error", err)
+			break
+		}
+
+		msg := infraredis.JobMessage{
+			JobID:     claimed.ID,
+			UserID:    claimed.UserID,
+			ProjectID: claimed.ProjectID,
+			Type:      string(claimed.Type),
+			Input:     claimed.Input,
+			Attempt:   claimed.Attempt,
+			CreatedAt: claimed.CreatedAt,
+		}
+		if err := queue.Push(ctx, msg); err != nil {
+			log.Error("redis push failed", "job_id", claimed.ID, "error", err)
+			break
+		}
+		dispatched++
+	}
+	return dispatched
+}
+
+func consumeResult(
+	ctx context.Context,
+	repo *postgres.JobRepository,
+	queue *infraredis.Queue,
+	jType string,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	msg, err := queue.PopResult(ctx, jType, resultPopTimeout)
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		log.Error("pop result failed", "type", jType, "error", err)
+		return
+	}
+	if msg == nil {
+		return
+	}
+
+	now := time.Now().UTC()
+	switch msg.Status {
+	case "done":
+		if _, err := repo.CompleteJob(ctx, msg.JobID, now); err != nil {
+			log.Error("complete job failed", "job_id", msg.JobID, "error", err)
+			return
+		}
+		log.Info("job completed", "job_id", msg.JobID, "result_path", msg.ResultPath)
+	case "failed":
+		if _, err := repo.FailJob(ctx, msg.JobID, now, msg.ErrorCode, msg.Error); err != nil {
+			log.Error("fail job update failed", "job_id", msg.JobID, "error", err)
+			return
+		}
+		log.Warn("job failed", "job_id", msg.JobID, "error_code", msg.ErrorCode, "error", msg.Error)
+	default:
+		log.Error("unknown result status", "job_id", msg.JobID, "status", msg.Status)
+	}
 }

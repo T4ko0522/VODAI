@@ -23,15 +23,31 @@ Remotionを軸に、**Reactコード**で動画編集を行うWebアプリケー
 
 ## 実行コマンド
 
+開発用タスクは [`just`](https://github.com/casey/just) に集約しています。レシピ一覧は `just` または `just --list` で確認してください。
+
+### 初回セットアップ
+
+```bash
+just setup   # frontend / backend / worker の依存をインストール
+```
+
+`backend/.env` と `frontend/.env` は、それぞれの `.env.example` をコピーして用意してください。
+
 ### 開発
 
 ```bash
-# front, back, worker実行ショートカット
-./dev.ps1
+just docker-up      # Redis + MinIO を起動
+just backend-dev    # Go API + Worker を同時起動
+just worker-dev     # Python Worker (ジョブループ)
+just frontend-dev   # Next.js (Turbopack)
+```
 
-# 開発用dockerショートカット
-./dcr-dev.ps1
+### 品質チェック
 
-# lint実行ショートカット
-./lint.ps1
+```bash
+just frontend-lint
+just backend-lint
+just backend-test
+just worker-lint
+just worker-test
 ```

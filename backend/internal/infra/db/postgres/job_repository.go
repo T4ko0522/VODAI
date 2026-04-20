@@ -317,17 +317,21 @@ RETURNING
 }
 
 // CompleteJob marks a running job as done and clears the lock.
-func (r *JobRepository) CompleteJob(ctx context.Context, id string, now time.Time) (job.Job, error) {
+// The attempt argument is matched against the row to prevent a delayed
+// result from a previous attempt from completing a newly-retried job.
+// Returns ErrNotFound when the row no longer matches (status changed,
+// job removed, or attempt mismatch).
+func (r *JobRepository) CompleteJob(ctx context.Context, id string, attempt int, now time.Time) (job.Job, error) {
 	const q = `
 UPDATE render_jobs
 SET status = 'done', finished_at = $2, locked_by = NULL, locked_at = NULL, updated_at = now()
-WHERE id = $1 AND status = 'running'
+WHERE id = $1 AND status = 'running' AND attempt = $3
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now))
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, attempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, ErrNotFound
@@ -338,9 +342,14 @@ RETURNING
 }
 
 // FailJob marks a running job as failed with error details and clears the lock.
+// The attempt argument is matched against the row to prevent a delayed
+// result from a previous attempt from failing a newly-retried job.
+// Returns ErrNotFound when the row no longer matches (status changed,
+// job removed, or attempt mismatch).
 func (r *JobRepository) FailJob(
 	ctx context.Context,
 	id string,
+	attempt int,
 	now time.Time,
 	errorCode string,
 	errorMessage string,
@@ -348,13 +357,13 @@ func (r *JobRepository) FailJob(
 	const q = `
 UPDATE render_jobs
 SET status = 'failed', finished_at = $2, error_code = $3, error = $4, locked_by = NULL, locked_at = NULL, updated_at = now()
-WHERE id = $1 AND status = 'running'
+WHERE id = $1 AND status = 'running' AND attempt = $5
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, errorCode, errorMessage))
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, now, errorCode, errorMessage, attempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, ErrNotFound

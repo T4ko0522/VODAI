@@ -199,17 +199,27 @@ func consumeResult(
 	now := time.Now().UTC()
 	switch msg.Status {
 	case "done":
-		if _, err := repo.CompleteJob(ctx, msg.JobID, now); err != nil {
+		if _, err := repo.CompleteJob(ctx, msg.JobID, msg.Attempt, now); err != nil {
+			if errors.Is(err, postgres.ErrNotFound) {
+				log.Warn("complete result discarded (no matching running attempt)",
+					"job_id", msg.JobID, "attempt", msg.Attempt)
+				return
+			}
 			log.Error("complete job failed", "job_id", msg.JobID, "error", err)
 			return
 		}
-		log.Info("job completed", "job_id", msg.JobID, "result_path", msg.ResultPath)
+		log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
 	case "failed":
-		if _, err := repo.FailJob(ctx, msg.JobID, now, msg.ErrorCode, msg.Error); err != nil {
+		if _, err := repo.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
+			if errors.Is(err, postgres.ErrNotFound) {
+				log.Warn("fail result discarded (no matching running attempt)",
+					"job_id", msg.JobID, "attempt", msg.Attempt)
+				return
+			}
 			log.Error("fail job update failed", "job_id", msg.JobID, "error", err)
 			return
 		}
-		log.Warn("job failed", "job_id", msg.JobID, "error_code", msg.ErrorCode, "error", msg.Error)
+		log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
 	default:
 		log.Error("unknown result status", "job_id", msg.JobID, "status", msg.Status)
 	}

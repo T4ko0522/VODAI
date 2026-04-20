@@ -32,9 +32,14 @@ class JobMessage:
 
 @dataclass(frozen=True)
 class ResultMessage:
-    """Payload pushed to the Redis result queue."""
+    """Payload pushed to the Redis result queue.
+
+    ``attempt`` must echo the value from the originating ``JobMessage`` so
+    that Go side can drop delayed results from a previous attempt.
+    """
 
     job_id: str
+    attempt: int
     status: str  # "done" or "failed"
     error: str = ""
     error_code: str = ""

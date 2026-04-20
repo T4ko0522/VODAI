@@ -81,6 +81,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         if exit_code != 0:
             return ResultMessage(
                 job_id=job.job_id,
+                attempt=job.attempt,
                 status="failed",
                 error="pipeline exited with non-zero code",
                 error_code="ERR_PIPELINE_FAILED",
@@ -97,6 +98,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
 
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="done",
             result_path=result_prefix,
         )
@@ -104,6 +106,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
     except ValueError as exc:
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_INVALID_INPUT",
@@ -117,6 +120,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         )
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_TRANSIENT",
@@ -130,6 +134,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         )
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_PERMANENT",
@@ -138,6 +143,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         logger.exception("unexpected failure: job_id=%s", job.job_id)
         return ResultMessage(
             job_id=job.job_id,
+            attempt=job.attempt,
             status="failed",
             error=str(exc),
             error_code="ERR_WORKER_INTERNAL",

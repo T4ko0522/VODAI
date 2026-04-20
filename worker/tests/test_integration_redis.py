@@ -72,6 +72,7 @@ def test_result_push_pop(redis_client: redis.Redis) -> None:
 
     result = ResultMessage(
         job_id="int-test-2",
+        attempt=1,
         status="done",
         result_path="analysis/u/p/a",
     )
@@ -81,6 +82,7 @@ def test_result_push_pop(redis_client: redis.Redis) -> None:
     assert raw is not None
     data = json.loads(raw[1])
     assert data["job_id"] == "int-test-2"
+    assert data["attempt"] == 1
     assert data["status"] == "done"
 
     # Cleanup

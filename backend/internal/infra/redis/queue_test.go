@@ -60,6 +60,7 @@ func TestResultMessageRoundTrip(t *testing.T) {
 			name: "success",
 			msg: ResultMessage{
 				JobID:      "job-1",
+				Attempt:    1,
 				Status:     "done",
 				ResultPath: "analysis/u1/p1/a1",
 			},
@@ -68,6 +69,7 @@ func TestResultMessageRoundTrip(t *testing.T) {
 			name: "failure",
 			msg: ResultMessage{
 				JobID:     "job-2",
+				Attempt:   2,
 				Status:    "failed",
 				Error:     "pipeline exited with non-zero code",
 				ErrorCode: "ERR_PIPELINE_FAILED",

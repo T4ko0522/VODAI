@@ -65,6 +65,7 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 	// Push a result (simulating Python worker)
 	result := infraredis.ResultMessage{
 		JobID:      "test-job-1",
+		Attempt:    1,
 		Status:     "done",
 		ResultPath: "analysis/test-user/test-project/a1",
 	}
@@ -82,6 +83,9 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 	}
 	if got.JobID != "test-job-1" {
 		t.Errorf("job_id: got %q, want %q", got.JobID, "test-job-1")
+	}
+	if got.Attempt != 1 {
+		t.Errorf("attempt: got %d, want %d", got.Attempt, 1)
 	}
 	if got.Status != "done" {
 		t.Errorf("status: got %q, want %q", got.Status, "done")

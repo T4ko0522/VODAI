@@ -40,10 +40,41 @@ uv run ty check
 ## テスト
 
 ```bash
-uv run pytest
+# 単体テストのみ
+uv run pytest -q
+
+# 統合テスト込み（Redis/MinIO が起動している必要あり）
+uv run pytest -q -m integration
 ```
 
-## パイプライン実行
+## 環境変数
+
+Job Loop 実行時は以下の環境変数が必要（`worker/.env` に保存して `dotenv` 等でロードする運用を想定）。
+
+| 変数 | 必須 | デフォルト | 用途 |
+|------|------|-----------|------|
+| `REDIS_HOST` | - | `localhost` | Redis ホスト |
+| `REDIS_PORT` | - | `6379` | Redis ポート |
+| `REDIS_PASSWORD` | ✅ | - | Redis パスワード |
+| `REDIS_DB` | - | `0` | Redis DB 番号 |
+| `MINIO_ENDPOINT` | ✅ | - | MinIO エンドポイント（例 `localhost:9000`） |
+| `MINIO_ACCESS_KEY` | ✅ | - | MinIO アクセスキー |
+| `MINIO_SECRET_KEY` | ✅ | - | MinIO シークレットキー |
+| `MINIO_BUCKET` | - | `vodai` | バケット名 |
+| `MINIO_SECURE` | - | `false` | HTTPS で接続するなら `true` |
+| `MISTRAL_API_KEY` | ✅ | - | Voxtral (Mistral) API キー |
+| `EMOTION_MODEL` | - | `audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` | 感情検出モデル |
+| `EMOTION_DEVICE` | - | `cpu` | `cpu` or `cuda` |
+
+## Job Loop 実行（Redis 連携）
+
+Go backend の dispatcher が Redis に LPUSH したジョブを BRPOP で受け取り、パイプライン実行後に結果を push するワーカーループ。
+
+```bash
+uv run vodai-job-loop
+```
+
+## パイプライン実行（CLI 単体）
 
 ```bash
 # CLI コマンドとして実行
@@ -128,6 +159,6 @@ worker/
 
 ## 関連ドキュメント
 
-- [音声認識設計書](../docs/voice-recognition-system.md)
-- [実装順序](../docs/implementation-order.md)
-- [プロダクト設計書](../docs/product-design.md)
+- [実装順序](../docs/implementation/implementation-order.md)
+- [プロダクト設計書](../docs/design/product-design.md)
+- [チャット / AI パイプライン設計](../docs/design/chat-design.md)

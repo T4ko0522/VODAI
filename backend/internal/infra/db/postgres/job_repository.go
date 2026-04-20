@@ -282,6 +282,46 @@ RETURNING
 	return out, nil
 }
 
+// ReleaseClaim reverts a job that this worker just claimed back to queued.
+// Used as a compensation when dispatch (e.g. Redis LPUSH) fails after the
+// row has already transitioned to running, so the job is not stranded
+// in running until the stale-lock reconciler eventually catches it.
+//
+// The locked_by guard makes the operation safe across multiple workers:
+// only a row that is still held by the same workerID will be released.
+// attempt is decremented to undo the ClaimQueuedJob increment so that
+// retry budgets are not consumed by transient dispatch failures.
+func (r *JobRepository) ReleaseClaim(
+	ctx context.Context,
+	id string,
+	workerID string,
+	now time.Time,
+) (job.Job, error) {
+	const q = `
+UPDATE render_jobs
+SET status = 'queued',
+    locked_by = NULL,
+    locked_at = NULL,
+    started_at = NULL,
+    attempt = GREATEST(attempt - 1, 0),
+    next_run_at = $3,
+    updated_at = now()
+WHERE id = $1 AND status = 'running' AND locked_by = $2
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, workerID, now))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("release claim: %w", err)
+	}
+	return out, nil
+}
+
 // ClaimQueuedJob atomically picks one queued job of the given type,
 // transitions it to running, and sets the lock fields.
 // Returns ErrNotFound if no queued job is available.

@@ -166,6 +166,19 @@ func dispatchJobs(
 		}
 		if err := queue.Push(ctx, msg); err != nil {
 			log.Error("redis push failed", "job_id", claimed.ID, "error", err)
+			// Compensate: revert the claim so the job is not stranded in
+			// running until the stale-lock reconciler eventually catches it.
+			released, releaseErr := repo.ReleaseClaim(ctx, claimed.ID, workerID, time.Now().UTC())
+			if releaseErr != nil {
+				log.Error("release claim after push failure failed",
+					"job_id", claimed.ID, "error", releaseErr)
+			} else {
+				log.Info("claim released after push failure",
+					"job_id", released.ID,
+					"new_status", released.Status,
+					"attempt", released.Attempt,
+				)
+			}
 			break
 		}
 		dispatched++

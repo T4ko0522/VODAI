@@ -79,7 +79,7 @@ backend-test *args:
 
 # Redis BRPOP で Go からのジョブを受け取るワーカーループ
 worker-dev:
-    Set-Location {{worker_dir}}; uv run vodai-job-loop
+    Set-Location {{worker_dir}}; uv run --env-file .env vodai-job-loop
 
 worker-lint:
     Set-Location {{worker_dir}}; uv run ruff check src/ tests/

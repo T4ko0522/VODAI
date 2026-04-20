@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,10 +23,66 @@ const (
 	reconcileInterval  = 30 * time.Second
 	dispatchInterval   = 2 * time.Second
 	resultPopTimeout   = 5 * time.Second
+	// heartbeatInterval must stay well below staleLockTTL so dispatched
+	// jobs whose actual processing happens in the Python worker are kept
+	// alive even when their analyze run takes minutes.
+	heartbeatInterval = 30 * time.Second
 )
 
 // dispatchableTypes lists job types that should be dispatched to Redis.
 var dispatchableTypes = []job.Type{job.TypeAnalyze}
+
+// inflightTracker holds the IDs of jobs that this Go worker has dispatched
+// to Redis and is still waiting on a result for. It is consulted by the
+// heartbeat loop to refresh locked_at on those rows.
+type inflightTracker struct {
+	mu  sync.Mutex
+	ids map[string]struct{}
+}
+
+func newInflightTracker() *inflightTracker {
+	return &inflightTracker{ids: make(map[string]struct{})}
+}
+
+func (t *inflightTracker) Add(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ids[id] = struct{}{}
+}
+
+func (t *inflightTracker) Remove(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.ids, id)
+}
+
+func (t *inflightTracker) Snapshot() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]string, 0, len(t.ids))
+	for id := range t.ids {
+		out = append(out, id)
+	}
+	return out
+}
+
+// DropMissing removes ids from the tracker that appear in `checked`
+// but not in `present`. Ids added concurrently after `checked` was
+// captured are preserved.
+func (t *inflightTracker) DropMissing(checked, present []string) {
+	keep := make(map[string]struct{}, len(present))
+	for _, id := range present {
+		keep[id] = struct{}{}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, id := range checked {
+		if _, ok := keep[id]; ok {
+			continue
+		}
+		delete(t.ids, id)
+	}
+}
 
 func main() {
 	cfg, err := config.Load()
@@ -55,6 +112,8 @@ func main() {
 	defer rdb.Close()
 	queue := infraredis.NewQueue(rdb)
 
+	inflight := newInflightTracker()
+
 	log.Info("worker started", "concurrency", cfg.Concurrency, "env", cfg.Env)
 
 	// Goroutine: stale lock reconciler
@@ -80,6 +139,7 @@ func main() {
 						log.Error("stale lock recovery failed", "error", err, "job_id", stale.ID)
 						continue
 					}
+					inflight.Remove(recovered.ID)
 					log.Info("stale lock recovered",
 						"job_id", recovered.ID,
 						"new_status", recovered.Status,
@@ -89,6 +149,30 @@ func main() {
 				if len(staleJobs) > 0 {
 					log.Debug("reconciler tick", "stale_job_count", len(staleJobs))
 				}
+			}
+		}
+	}()
+
+	// Goroutine: lease heartbeat (refresh locked_at for in-flight dispatched jobs)
+	go func() {
+		ticker := time.NewTicker(heartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				ids := inflight.Snapshot()
+				if len(ids) == 0 {
+					continue
+				}
+				refreshed, err := repo.RefreshLocks(ctx, ids, workerID, time.Now().UTC())
+				if err != nil {
+					log.Error("heartbeat refresh failed", "error", err, "tracked", len(ids))
+					continue
+				}
+				inflight.DropMissing(ids, refreshed)
+				log.Debug("heartbeat tick", "tracked", len(ids), "refreshed", len(refreshed))
 			}
 		}
 	}()
@@ -103,7 +187,7 @@ func main() {
 				return
 			case <-ticker.C:
 				for _, jType := range dispatchableTypes {
-					dispatched := dispatchJobs(ctx, repo, queue, jType, log)
+					dispatched := dispatchJobs(ctx, repo, queue, inflight, jType, log)
 					if dispatched > 0 {
 						log.Info("jobs dispatched", "type", jType, "count", dispatched)
 					}
@@ -120,7 +204,7 @@ func main() {
 				return
 			default:
 				for _, jType := range dispatchableTypes {
-					consumeResult(ctx, repo, queue, string(jType), log)
+					consumeResult(ctx, repo, queue, inflight, string(jType), log)
 				}
 			}
 		}
@@ -137,6 +221,7 @@ func dispatchJobs(
 	ctx context.Context,
 	repo *postgres.JobRepository,
 	queue *infraredis.Queue,
+	inflight *inflightTracker,
 	jType job.Type,
 	log interface {
 		Info(string, ...any)
@@ -181,6 +266,11 @@ func dispatchJobs(
 			}
 			break
 		}
+		// Track this job so the heartbeat loop refreshes its lock until the
+		// Python worker pushes a result back. If we crash before the result
+		// arrives, the stale-lock reconciler still recovers the job after
+		// the heartbeat stops.
+		inflight.Add(claimed.ID)
 		dispatched++
 	}
 	return dispatched
@@ -190,6 +280,7 @@ func consumeResult(
 	ctx context.Context,
 	repo *postgres.JobRepository,
 	queue *infraredis.Queue,
+	inflight *inflightTracker,
 	jType string,
 	log interface {
 		Info(string, ...any)
@@ -216,22 +307,26 @@ func consumeResult(
 			if errors.Is(err, postgres.ErrNotFound) {
 				log.Warn("complete result discarded (no matching running attempt)",
 					"job_id", msg.JobID, "attempt", msg.Attempt)
+				inflight.Remove(msg.JobID)
 				return
 			}
 			log.Error("complete job failed", "job_id", msg.JobID, "error", err)
 			return
 		}
+		inflight.Remove(msg.JobID)
 		log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
 	case "failed":
 		if _, err := repo.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
 				log.Warn("fail result discarded (no matching running attempt)",
 					"job_id", msg.JobID, "attempt", msg.Attempt)
+				inflight.Remove(msg.JobID)
 				return
 			}
 			log.Error("fail job update failed", "job_id", msg.JobID, "error", err)
 			return
 		}
+		inflight.Remove(msg.JobID)
 		log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
 	default:
 		log.Error("unknown result status", "job_id", msg.JobID, "status", msg.Status)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
@@ -278,6 +279,61 @@ RETURNING
 			return job.Job{}, ErrNotFound
 		}
 		return job.Job{}, fmt.Errorf("resolve stale job: %w", err)
+	}
+	return out, nil
+}
+
+// RefreshLocks bumps locked_at for the given job IDs that are still
+// running and held by this worker. Returns the IDs that were actually
+// refreshed; any ID in the input that is missing from the result is no
+// longer ours (cancelled, completed, taken by stale-lock recovery, etc.)
+// and the caller should drop it from its in-flight tracker.
+//
+// This is the lease/heartbeat counterpart of ClaimQueuedJob: while the
+// Python worker processes a dispatched job, Go must keep refreshing the
+// lock so the stale-lock reconciler does not mistake a healthy long-running
+// analyze job for an abandoned one.
+func (r *JobRepository) RefreshLocks(
+	ctx context.Context,
+	ids []string,
+	workerID string,
+	now time.Time,
+) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+2)
+	args = append(args, now, workerID)
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
+		args = append(args, id)
+	}
+
+	q := fmt.Sprintf(`
+UPDATE render_jobs
+SET locked_at = $1, updated_at = now()
+WHERE locked_by = $2 AND status = 'running' AND id IN (%s)
+RETURNING id
+`, strings.Join(placeholders, ","))
+
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("refresh locks: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]string, 0, len(ids))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan refreshed id: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate refreshed ids: %w", err)
 	}
 	return out, nil
 }

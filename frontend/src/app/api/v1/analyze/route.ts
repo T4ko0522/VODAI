@@ -112,8 +112,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await goResponse.json() as { job?: { id?: string } };
-    const jobId = result.job?.id;
+    // Go backend の job.Job 型には JSON タグが付いておらず、フィールド名は
+    // PascalCase で返る（GET /api/v1/analyze/[jobId] と同じ DTO 形）。
+    // 念のため lower-case フォールバックも見て、将来 JSON タグが導入されても
+    // 壊れないようにしておく。
+    const result = await goResponse.json() as { job?: { ID?: string, id?: string } };
+    const jobId = result.job?.ID ?? result.job?.id;
     if (!jobId) {
       return AppResponse(
         ...ErrResp.parse({ code: 502, message: "分析ジョブの作成に失敗しました" }),

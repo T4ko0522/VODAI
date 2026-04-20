@@ -18,6 +18,12 @@ from src.merge.events import build_events
 from src.merge.pattern import build_pattern
 from src.pipeline.types import MetaState, PhaseResult, RunnerConfig
 from src.usecase.detect_emotion import detect_emotion
+from src.usecase.detect_highlights import (
+    DEFAULT_MERGE_GAP_MS,
+    DEFAULT_MIN_DURATION_MS,
+    DEFAULT_THRESHOLD_Z,
+    detect_highlights,
+)
 from src.usecase.transcribe import transcribe_audio
 from src.utils.io import ensure_dir, write_json
 from src.utils.time import generate_run_id, utc_now
@@ -39,6 +45,12 @@ def _init_run(config: RunnerConfig, run_id: str) -> tuple[MetaState, Path, Path]
         "silence.json": {"silences": []},
         "events.json": {"events": []},
         "pattern.json": {"pattern_id": "", "version": 1, "features": {}, "events": []},
+        "highlights.json": {
+            "algorithm": "",
+            "parameters": {},
+            "stats": {},
+            "highlights": [],
+        },
     }
     for file_name, payload in placeholder_json.items():
         write_json(config.out_dir / file_name, payload)
@@ -60,6 +72,7 @@ def _init_run(config: RunnerConfig, run_id: str) -> tuple[MetaState, Path, Path]
             "silence": str(config.out_dir / "silence.json"),
             "events": str(config.out_dir / "events.json"),
             "pattern": str(config.out_dir / "pattern.json"),
+            "highlights": str(config.out_dir / "highlights.json"),
         }
     )
 
@@ -241,6 +254,24 @@ def run_pipeline(config: RunnerConfig) -> int:
             phase_name=current_phase_name,
             parameters={"version": 1, "feature_keys": ["wpm", "silence_ratio", "avg_shot_len_ms"]},
             work=lambda: build_pattern(config, input_duration_ms),
+        )
+
+        # Phase 8: Detect highlights (arousal z-score over emotion segments)
+        current_phase_name = "phase8_highlights"
+        _run_phase(
+            meta=meta,
+            meta_path=meta_path,
+            phase_name=current_phase_name,
+            parameters={
+                "algorithm": "arousal_zscore",
+                "threshold_z": DEFAULT_THRESHOLD_Z,
+                "min_duration_ms": DEFAULT_MIN_DURATION_MS,
+                "merge_gap_ms": DEFAULT_MERGE_GAP_MS,
+            },
+            work=lambda: detect_highlights(
+                emotion_path=config.out_dir / "emotion.json",
+                out_dir=config.out_dir,
+            ),
         )
 
         meta.status = "completed"

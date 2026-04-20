@@ -20,6 +20,7 @@ UPLOAD_TARGETS = [
     "silence.json",
     "events.json",
     "pattern.json",
+    "highlights.json",
     "meta.json",
 ]
 

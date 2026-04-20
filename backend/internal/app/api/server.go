@@ -34,6 +34,7 @@ func NewServer(log *slog.Logger, jobs *postgres.JobRepository, tokens []string) 
 
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /jobs/render", s.WithAuth(s.handleCreateJob(job.TypeRender)))
+	mux.HandleFunc("POST /jobs/analyze", s.WithAuth(s.handleCreateJob(job.TypeAnalyze)))
 	mux.HandleFunc("POST /jobs/plan", s.WithAuth(s.handleCreateJob(job.TypePlan)))
 	mux.HandleFunc("POST /jobs/codegen", s.WithAuth(s.handleCreateJob(job.TypeCodegen)))
 	mux.HandleFunc("GET /jobs/{jobId}", s.WithAuth(s.handleGetJob))

@@ -71,7 +71,43 @@ backend-dev:
       echo "[ERROR] backend/.env が見つかりません。.env.example からコピーして作成してください" >&2
       exit 1
     fi
-    set -a; source .env; set +a
+    # .env は shell として評価せず、KEY=VALUE を文字列としてパースして export する
+    # ($var 展開や $(...) 実行を避ける。旧 start.ps1 の挙動と揃える)
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%$'\r'}"
+      # 前後の空白を削除
+      line="${line#"${line%%[![:space:]]*}"}"
+      line="${line%"${line##*[![:space:]]}"}"
+      # 空行・コメント行はスキップ
+      case "$line" in
+        ''|\#*) continue ;;
+      esac
+      # `export ` prefix を許容
+      case "$line" in
+        export\ *) line="${line#export }" ;;
+      esac
+      # `=` が無い行は無視
+      case "$line" in
+        *=*) ;;
+        *) continue ;;
+      esac
+      key="${line%%=*}"
+      value="${line#*=}"
+      # キー側の空白は不正なので除去して検証
+      key="${key%"${key##*[![:space:]]}"}"
+      case "$key" in
+        ''|*[!A-Za-z0-9_]*) continue ;;
+      esac
+      # 値を囲むクォートのみを剥がす (中身は評価しない)
+      if [ "${#value}" -ge 2 ]; then
+        first="${value:0:1}"
+        last="${value: -1}"
+        if { [ "$first" = '"' ] && [ "$last" = '"' ]; } || { [ "$first" = "'" ] && [ "$last" = "'" ]; }; then
+          value="${value:1:${#value}-2}"
+        fi
+      fi
+      export "$key=$value"
+    done < .env
     echo "[INFO] ENV=${ENV:-?} API_PORT=${API_PORT:-?} LOG_LEVEL=${LOG_LEVEL:-?}"
     trap 'kill 0' INT TERM EXIT
     (go run ./cmd/api 2>&1 | sed 's/^/[api] /') &

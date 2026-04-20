@@ -22,7 +22,7 @@ def test_job_message_fields() -> None:
         job_id="j1",
         user_id="u1",
         project_id="p1",
-        type="transcribe",
+        type="analyze",
         input={"asset_id": "a1", "file_key": "path/to/file"},
         attempt=2,
         created_at="2026-04-12T00:00:00Z",
@@ -52,9 +52,9 @@ def test_pop_job_returns_none_on_timeout() -> None:
     client = mock.MagicMock()
     client.brpop.return_value = None
 
-    result = pop_job(client, "transcribe", timeout=1)
+    result = pop_job(client, "analyze", timeout=1)
     assert result is None
-    client.brpop.assert_called_once_with(JOB_QUEUE_PREFIX + "transcribe", timeout=1)
+    client.brpop.assert_called_once_with(JOB_QUEUE_PREFIX + "analyze", timeout=1)
 
 
 def test_pop_job_parses_message() -> None:
@@ -63,15 +63,15 @@ def test_pop_job_parses_message() -> None:
         "job_id": "j-abc",
         "user_id": "u-1",
         "project_id": "p-1",
-        "type": "transcribe",
+        "type": "analyze",
         "input": {"asset_id": "a-1", "file_key": "path"},
         "attempt": 3,
         "created_at": "2026-04-12T00:00:00Z",
     })
     client = mock.MagicMock()
-    client.brpop.return_value = ("vodai:jobs:transcribe", payload)
+    client.brpop.return_value = ("vodai:jobs:analyze", payload)
 
-    msg = pop_job(client, "transcribe")
+    msg = pop_job(client, "analyze")
     assert msg is not None
     assert msg.job_id == "j-abc"
     assert msg.attempt == 3
@@ -83,11 +83,11 @@ def test_push_result_calls_lpush() -> None:
     client = mock.MagicMock()
     msg = ResultMessage(job_id="j-1", status="done", result_path="analysis/u/p/a")
 
-    push_result(client, "transcribe", msg)
+    push_result(client, "analyze", msg)
 
     client.lpush.assert_called_once()
     args = client.lpush.call_args
-    assert args[0][0] == RESULT_QUEUE_PREFIX + "transcribe"
+    assert args[0][0] == RESULT_QUEUE_PREFIX + "analyze"
     pushed_data = json.loads(args[0][1])
     assert pushed_data["job_id"] == "j-1"
     assert pushed_data["status"] == "done"

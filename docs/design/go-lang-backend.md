@@ -69,6 +69,6 @@ base_delay = 5秒, max_delay = 5分, jitter = 0〜1秒
 
 * **job の status は "実行主体が更新"する**
   * render → Node render-worker が更新
-  * transcribe/plan/codegen → Python Worker が更新
+  * analyze/plan/codegen → Python Worker が更新
 * **遷移ルール（許可遷移）と stale lock 回復の責務は Go に置く**
   * Go = 制御面、Python/Node = 実行面

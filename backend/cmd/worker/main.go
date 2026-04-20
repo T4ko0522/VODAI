@@ -25,7 +25,7 @@ const (
 )
 
 // dispatchableTypes lists job types that should be dispatched to Redis.
-var dispatchableTypes = []job.Type{job.TypeTranscribe}
+var dispatchableTypes = []job.Type{job.TypeAnalyze}
 
 func main() {
 	cfg, err := config.Load()

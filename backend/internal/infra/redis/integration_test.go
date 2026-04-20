@@ -44,7 +44,7 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 		JobID:     "test-job-1",
 		UserID:    "test-user",
 		ProjectID: "test-project",
-		Type:      "transcribe",
+		Type:      "analyze",
 		Input:     json.RawMessage(`{"asset_id":"a1","file_key":"test/path"}`),
 		Attempt:   1,
 		CreatedAt: time.Now().UTC(),
@@ -54,7 +54,7 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 	}
 
 	// Verify queue length
-	qLen, err := queue.Len(ctx, "transcribe")
+	qLen, err := queue.Len(ctx, "analyze")
 	if err != nil {
 		t.Fatalf("len: %v", err)
 	}
@@ -68,12 +68,12 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 		Status:     "done",
 		ResultPath: "analysis/test-user/test-project/a1",
 	}
-	if err := queue.PushResult(ctx, "transcribe", result); err != nil {
+	if err := queue.PushResult(ctx, "analyze", result); err != nil {
 		t.Fatalf("push result: %v", err)
 	}
 
 	// Pop result
-	got, err := queue.PopResult(ctx, "transcribe", 2*time.Second)
+	got, err := queue.PopResult(ctx, "analyze", 2*time.Second)
 	if err != nil {
 		t.Fatalf("pop result: %v", err)
 	}
@@ -91,5 +91,5 @@ func TestIntegration_PushPopRoundTrip(t *testing.T) {
 	}
 
 	// Cleanup: drain the job we pushed
-	client.Del(ctx, infraredis.JobQueuePrefix+"transcribe")
+	client.Del(ctx, infraredis.JobQueuePrefix+"analyze")
 }

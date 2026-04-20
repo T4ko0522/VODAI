@@ -42,7 +42,7 @@ def redis_client() -> redis.Redis:
 
 def test_push_pop_round_trip(redis_client: redis.Redis) -> None:
     """Job push + BRPOP returns the same message."""
-    job_type = "__test__transcribe"
+    job_type = "__test__analyze"
     queue_key = JOB_QUEUE_PREFIX + job_type
 
     payload = json.dumps({
@@ -67,7 +67,7 @@ def test_push_pop_round_trip(redis_client: redis.Redis) -> None:
 
 def test_result_push_pop(redis_client: redis.Redis) -> None:
     """Result push + BRPOP returns the same result."""
-    job_type = "__test__transcribe"
+    job_type = "__test__analyze"
     result_key = RESULT_QUEUE_PREFIX + job_type
 
     result = ResultMessage(

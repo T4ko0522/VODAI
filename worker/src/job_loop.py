@@ -25,7 +25,7 @@ from src.settings import load_settings
 
 logger = logging.getLogger(__name__)
 
-HANDLED_JOB_TYPE = "transcribe"
+HANDLED_JOB_TYPE = "analyze"
 
 
 def _setup_logging() -> None:

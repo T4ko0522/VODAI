@@ -62,7 +62,7 @@ components:
         - render
         - plan
         - codegen
-        - transcribe
+        - analyze
 
     Job:
       type: object

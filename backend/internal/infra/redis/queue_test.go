@@ -13,7 +13,7 @@ func TestJobMessageRoundTrip(t *testing.T) {
 		JobID:     "job-123",
 		UserID:    "user-456",
 		ProjectID: "proj-789",
-		Type:      "transcribe",
+		Type:      "analyze",
 		Input:     json.RawMessage(`{"asset_id":"a1","file_key":"projects/p/assets/a1/original.mp4"}`),
 		Attempt:   1,
 		CreatedAt: time.Date(2026, 4, 12, 0, 0, 0, 0, time.UTC),

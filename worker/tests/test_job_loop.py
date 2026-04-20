@@ -1,4 +1,4 @@
-"""Tests for src.job_loop._validate_input."""
+"""Tests for src.job_loop._validate_input / _build_result_prefix."""
 
 from __future__ import annotations
 
@@ -10,37 +10,48 @@ import pytest
 # Mock heavy transitive imports (mistralai chain) before importing the module under test.
 sys.modules["src.pipeline.runner"] = mock.MagicMock()
 
-from src.job_loop import _validate_input  # noqa: E402
+from src.job_loop import _build_result_prefix, _validate_input  # noqa: E402
 
 
 class TestValidateInput:
     """Tests for _validate_input."""
 
     def test_valid_input(self) -> None:
-        """Returns (asset_id, file_key) for valid input."""
-        asset_id, file_key = _validate_input({
-            "asset_id": "a-1",
-            "file_key": "projects/p/assets/a-1/original.mp4",
+        """Returns file_key for valid input."""
+        file_key = _validate_input({
+            "file_key": "artifacts/user-1/project-1/xyz/public/media/video.mp4",
         })
-        assert asset_id == "a-1"
-        assert file_key == "projects/p/assets/a-1/original.mp4"
-
-    def test_missing_asset_id(self) -> None:
-        """Raises ValueError when asset_id is missing."""
-        with pytest.raises(ValueError, match="asset_id"):
-            _validate_input({"file_key": "some/path"})
+        assert file_key == "artifacts/user-1/project-1/xyz/public/media/video.mp4"
 
     def test_missing_file_key(self) -> None:
         """Raises ValueError when file_key is missing."""
         with pytest.raises(ValueError, match="file_key"):
-            _validate_input({"asset_id": "a-1"})
-
-    def test_empty_values(self) -> None:
-        """Raises ValueError when values are empty strings."""
-        with pytest.raises(ValueError):
-            _validate_input({"asset_id": "", "file_key": ""})
-
-    def test_empty_dict(self) -> None:
-        """Raises ValueError for empty input dict."""
-        with pytest.raises(ValueError):
             _validate_input({})
+
+    def test_empty_file_key(self) -> None:
+        """Raises ValueError when file_key is empty."""
+        with pytest.raises(ValueError, match="file_key"):
+            _validate_input({"file_key": ""})
+
+    def test_ignores_unknown_fields(self) -> None:
+        """Extra fields are ignored."""
+        file_key = _validate_input({
+            "file_key": "raw/user-1/project-1/clip.mp4",
+            "legacy_asset_id": "a-1",
+        })
+        assert file_key == "raw/user-1/project-1/clip.mp4"
+
+
+class TestBuildResultPrefix:
+    """Tests for _build_result_prefix."""
+
+    def test_builds_expected_prefix(self) -> None:
+        assert (
+            _build_result_prefix("user-1", "project-1", "job-42")
+            == "analysis/user-1/project-1/job-42"
+        )
+
+    def test_job_id_isolates_runs(self) -> None:
+        first = _build_result_prefix("u", "p", "job-a")
+        second = _build_result_prefix("u", "p", "job-b")
+        assert first != second

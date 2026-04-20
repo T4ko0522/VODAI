@@ -6,7 +6,7 @@ import z from "zod";
 
 export const AnalyzeRequestSchema = z.object({
   project_id: z.string().uuid(),
-  asset_id: z.string().uuid(),
+  file_key: z.string().min(1),
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;

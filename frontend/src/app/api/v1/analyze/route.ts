@@ -3,8 +3,8 @@ import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { isAllowedObjectKey } from "@v1/(lib)/storage";
 import { getProjectById } from "@v1/projects/data/projectsRepo";
-import { getOwnedAsset } from "./(lib)/assetRepo";
 import { goFetch } from "./(lib)/go-bridge";
 import { AnalyzeRequestSchema } from "./schema";
 
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { project_id: projectId, asset_id: assetId } = parsed.data;
+    const { project_id: projectId, file_key: fileKey } = parsed.data;
 
     // --- 3. プロジェクト所有確認 ---
     const project = await getProjectById(userId, projectId);
@@ -78,11 +78,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // --- 4. アセット所有確認 & file_key 取得 ---
-    const asset = await getOwnedAsset(userId, projectId, assetId);
-    if (!asset) {
+    // --- 4. file_key の所有権検証（prefix が自分の userId であること）---
+    if (!isAllowedObjectKey(fileKey, userId)) {
       return AppResponse(
-        ...ErrResp.parse({ code: 404, message: "Asset not found" }),
+        ...ErrResp.parse({ code: 403, message: "file_key へのアクセスが拒否されました" }),
         { requestId, userId },
       );
     }
@@ -94,8 +93,7 @@ export async function POST(request: NextRequest) {
         user_id: userId,
         project_id: projectId,
         input: {
-          asset_id: asset.id,
-          file_key: asset.object_key_original,
+          file_key: fileKey,
         },
       },
     });

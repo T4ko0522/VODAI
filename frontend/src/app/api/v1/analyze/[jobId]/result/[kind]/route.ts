@@ -28,7 +28,7 @@ type GoJob = {
   ProjectID: string
   Type: string
   Status: string
-  Input?: { asset_id?: string } & Record<string, unknown>
+  Input?: Record<string, unknown>
 };
 
 function getToken(request: NextRequest) {
@@ -117,9 +117,8 @@ export async function GET(
       );
     }
 
-    const assetId = typeof job.Input?.asset_id === "string" ? job.Input.asset_id : null;
-    if (!assetId || !job.ID) {
-      logger.error("[analyze/result] job has no asset_id or id", { jobId, requestId, userId });
+    if (!job.ID) {
+      logger.error("[analyze/result] job has no id", { jobId, requestId, userId });
       return AppResponse(
         ...ErrResp.parse({ code: 500, message: "ジョブ定義が不正です" }),
         { requestId, userId },
@@ -127,8 +126,8 @@ export async function GET(
     }
 
     // --- MinIO から該当 JSON を取得 ---
-    // Python Worker は analysis/{userId}/{projectId}/{assetId}/{jobId}/{kind}.json に保存する
-    const objectKey = `analysis/${job.UserID}/${job.ProjectID}/${assetId}/${job.ID}/${kind}.json`;
+    // Python Worker は analysis/{userId}/{projectId}/{jobId}/{kind}.json に保存する
+    const objectKey = `analysis/${job.UserID}/${job.ProjectID}/${job.ID}/${kind}.json`;
     const raw = await readTextFromMinio(objectKey);
     if (raw === null) {
       return AppResponse(

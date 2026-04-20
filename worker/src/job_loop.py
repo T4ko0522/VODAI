@@ -37,31 +37,31 @@ def _setup_logging() -> None:
     )
 
 
-def _validate_input(raw_input: dict[str, Any]) -> tuple[str, str]:
-    """Validate job input and return (asset_id, file_key).
+def _validate_input(raw_input: dict[str, Any]) -> str:
+    """Validate job input and return ``file_key``.
 
-    Raises ValueError if required fields are missing.
+    Raises ValueError when ``file_key`` is missing. ``file_key`` is the MinIO
+    object key of the source media; the job itself is identified by
+    ``job.job_id``, so no additional asset identifier is required here.
     """
-    asset_id = raw_input.get("asset_id", "")
     file_key = raw_input.get("file_key", "")
-    if not asset_id or not file_key:
-        msg = f"missing required input fields: asset_id={asset_id!r}, file_key={file_key!r}"
-        raise ValueError(msg)
-    return str(asset_id), str(file_key)
+    if not file_key:
+        raise ValueError(f"missing required input field: file_key={file_key!r}")
+    return str(file_key)
 
 
-def _build_result_prefix(user_id: str, project_id: str, asset_id: str, job_id: str) -> str:
+def _build_result_prefix(user_id: str, project_id: str, job_id: str) -> str:
     """Compose the MinIO prefix where this job's analysis results are stored.
 
-    Including ``job_id`` keeps re-analysis runs on the same asset isolated, so a
-    later job cannot silently overwrite the artifacts of a previous one.
+    Including ``job_id`` keeps re-analysis runs isolated per execution, so a
+    later job cannot silently overwrite artifacts produced by a previous one.
     """
-    return f"analysis/{user_id}/{project_id}/{asset_id}/{job_id}"
+    return f"analysis/{user_id}/{project_id}/{job_id}"
 
 
 def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
     """Download, run pipeline, upload results, return result message."""
-    asset_id, file_key = _validate_input(job.input)
+    file_key = _validate_input(job.input)
     work_dir = Path(tempfile.mkdtemp(prefix=f"vodai-{job.job_id}-"))
 
     try:
@@ -97,7 +97,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
             )
 
         # Upload results to MinIO
-        result_prefix = _build_result_prefix(job.user_id, job.project_id, asset_id, job.job_id)
+        result_prefix = _build_result_prefix(job.user_id, job.project_id, job.job_id)
         upload_analysis_results(minio_client, settings.minio.bucket, out_dir, result_prefix)
         logger.info(
             "uploaded results: job_id=%s prefix=%s",

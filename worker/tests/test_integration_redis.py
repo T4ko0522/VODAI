@@ -74,7 +74,7 @@ def test_result_push_pop(redis_client: redis.Redis) -> None:
         job_id="int-test-2",
         attempt=1,
         status="done",
-        result_path="analysis/u/p/a/int-test-2",
+        result_path="analysis/u/p/int-test-2",
     )
     push_result(redis_client, job_type, result)
 

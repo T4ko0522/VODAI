@@ -370,7 +370,8 @@ paths:
       description: |
         Voxtral 文字起こし・感情検出・シーン検出・無音検出・盛り上がり抽出を
         一括で実行する分析ジョブを作成する。
-        input には asset_id と file_key（MinIO のオブジェクトキー）を指定する。
+        input には file_key（MinIO のオブジェクトキー）を指定する。
+        結果は analysis/{user_id}/{project_id}/{job_id}/*.json に保存される。
       security:
         - ServiceBearerAuth: []
       requestBody:

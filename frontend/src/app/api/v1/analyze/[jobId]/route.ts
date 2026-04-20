@@ -15,7 +15,7 @@ type GoJob = {
   ProjectID: string
   Type: string
   Status: string
-  Input?: { asset_id?: string } & Record<string, unknown>
+  Input?: Record<string, unknown>
   Error?: string | null
   ErrorCode?: string | null
 };
@@ -35,13 +35,12 @@ function buildResultPrefix(job: GoJob): string | null {
   if (job.Status !== "done") {
     return null;
   }
-  const assetId = typeof job.Input?.asset_id === "string" ? job.Input.asset_id : null;
-  if (!job.UserID || !job.ProjectID || !assetId || !job.ID) {
+  if (!job.UserID || !job.ProjectID || !job.ID) {
     return null;
   }
-  // job.ID を含めることで、同じ asset を再分析しても過去ジョブの成果物を
+  // job.ID を含めることで、同じメディアを再分析しても過去ジョブの成果物を
   // 上書きせず、ジョブごとに参照先が一意に決まるようにする。
-  return `analysis/${job.UserID}/${job.ProjectID}/${assetId}/${job.ID}`;
+  return `analysis/${job.UserID}/${job.ProjectID}/${job.ID}`;
 }
 
 export async function GET(

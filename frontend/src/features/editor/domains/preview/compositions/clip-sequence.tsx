@@ -95,6 +95,7 @@ function TextOverlayRenderer({ overlay, durationInFrames, fps }: { overlay: Text
       <div style={{ position: "relative" }}>
         {strokes.map((stroke, i) => (
           <span
+            // eslint-disable-next-line react/no-array-index-key -- ストロークは同一 color/width が重複可能で、i が zIndex と直結する純粋表示レイヤー
             key={`stroke-${stroke.color}-${stroke.width}-${i}`}
             style={buildStrokeLayerStyle(overlay, stroke, i)}
           >

@@ -24,7 +24,7 @@ const PLAYER_ACTIVE_THRESHOLD_MS = 150;
  * 届かない場合（Player 未描画等）は rAF フォールバックで時刻を進行させる。
  */
 export function useEditorPlayback(effectiveDuration: number): UseEditorPlaybackResult {
-  const [currentTime, setCurrentTimeInternal] = useState(0);
+  const [currentTimeInternal, setCurrentTimeInternal] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
   const prevDurationRef = useRef(effectiveDuration);
@@ -80,7 +80,7 @@ export function useEditorPlayback(effectiveDuration: number): UseEditorPlaybackR
   }, [isPlaying, effectiveDuration]);
 
   return {
-    currentTime,
+    currentTime: currentTimeInternal,
     isPlaying,
     setCurrentTime,
     setIsPlaying,

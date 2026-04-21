@@ -94,8 +94,20 @@ function Start-GoProcess {
 $procs = @()
 $exitCode = 0
 try {
-    $procs += Start-GoProcess -Prefix '[api] '    -GoArgs @('run', './cmd/api')
-    $procs += Start-GoProcess -Prefix '[worker] ' -GoArgs @('run', './cmd/worker')
+    # ANSI カラー prefix で各プロセスを視覚的に区別する
+    #   api          : Cyan    (36)
+    #   worker       : Magenta (35)
+    #   renderworker : Yellow  (33)
+    # 幅を 14 文字に揃えると右側のログ本体が縦にきれいに並ぶ
+    $esc = [char]27
+    $reset = "$esc[0m"
+    $prefixApi    = "$esc[36m[api]         $reset "
+    $prefixWorker = "$esc[35m[worker]      $reset "
+    $prefixRender = "$esc[33m[renderworker]$reset "
+
+    $procs += Start-GoProcess -Prefix $prefixApi    -GoArgs @('run', './cmd/api')
+    $procs += Start-GoProcess -Prefix $prefixWorker -GoArgs @('run', './cmd/worker')
+    $procs += Start-GoProcess -Prefix $prefixRender -GoArgs @('run', './cmd/renderworker')
 
     # どちらかが終了したら、もう片方も止めて全体終了する (Ctrl+C 時も finally で片付ける)
     while ($true) {

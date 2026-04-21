@@ -11,8 +11,10 @@ export const makeStore = () =>
       projects: projectsReducer,
     },
     middleware: getDefaultMiddleware =>
-      // getDefaultMiddleware().concat(usersApi.middleware),
-      getDefaultMiddleware().concat(projectsApi.middleware),
+      getDefaultMiddleware({
+        serializableCheck: false,
+        immutableCheck: false,
+      }).concat(projectsApi.middleware),
   });
 
 export type AppStore = ReturnType<typeof makeStore>;

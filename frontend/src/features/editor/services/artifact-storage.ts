@@ -111,7 +111,7 @@ export async function uploadToArtifactStorage(
   if (!projectId)
     return null;
 
-  // サーバーに objectKey 生成 + 署名 URL 発行を依頼
+  // Step 1. サーバーに objectKey 発行と manifest 追加を依頼
   const initRes = await fetch("/api/v1/storage/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -128,16 +128,17 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload init failed: ${initRes.status} ${initRes.statusText}`);
   }
 
-  const { object_key: objectKey, put_url: putUrl } = await initRes.json() as {
+  const { object_key: objectKey } = await initRes.json() as {
     object_key: string
-    put_url: string
-    get_url: string | null
   };
+
+  // Step 2. signed-url エンドポイントから PUT 用署名 URL を取得
+  const putUrl = await requestPutSignedUrl(objectKey, file.type);
 
   // 信頼できないオリジンへの PUT を防ぐ
   const verifiedPutUrl = assertTrustedPutUrl(putUrl);
 
-  // MinIO へ直接アップロード
+  // Step 3. MinIO へ直接アップロード
   const uploadRes = await fetch(verifiedPutUrl, {
     method: "PUT",
     body: file,
@@ -148,7 +149,28 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload PUT failed: ${uploadRes.status} ${uploadRes.statusText}`);
   }
 
-  // 表示用 URL は signed-url エンドポイント経由で取得する。
+  // Step 4. 表示用 URL は signed-url エンドポイント経由で取得する。
   const url = await getMediaUrl(objectKey);
   return { objectKey, url };
+}
+
+async function requestPutSignedUrl(objectKey: string, contentType: string): Promise<string> {
+  const res = await fetch("/api/v1/storage/signed-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      object_key: objectKey,
+      method: "PUT",
+      content_type: contentType,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`signed-url (PUT) request failed: ${res.status} ${res.statusText}`);
+  }
+  const payload = await res.json() as Partial<SignedUrlResponse>;
+  if (!payload || typeof payload.url !== "string" || payload.url.length === 0) {
+    throw new Error("signed-url (PUT) response is invalid");
+  }
+  return payload.url;
 }

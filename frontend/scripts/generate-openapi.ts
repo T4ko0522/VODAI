@@ -100,8 +100,6 @@ const ExportDownloadResponseSchema = z.object({
 
 const UploadInitResponseSchema = z.object({
   object_key: z.string(),
-  put_url: z.string(),
-  get_url: z.string().nullable(),
 });
 
 // --- Registry ---

@@ -136,16 +136,27 @@ describe("uploadToArtifactStorage", () => {
 
   it("成功時は objectKey と signed-url 経由の URL を返す", async () => {
     const objectKey = "artifacts/user-1/proj-1/public/media/signed-upload.png";
-    const signedGetUrl = "https://minio.example.com/signed-get?sig=123";
+    const signedPutUrl = "/api/v1/storage/put-signed?sig=put";
+    const signedGetUrl = "https://minio.example.com/signed-get?sig=get";
 
-    // 1. upload init
+    // 1. upload init (object_key 発行のみ)
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: () => Promise.resolve({ object_key: objectKey, put_url: "/api/v1/storage/put-signed", get_url: null }),
+      json: () => Promise.resolve({ object_key: objectKey }),
     });
-    // 2. PUT to MinIO
+    // 2. signed-url (PUT)
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        object_key: objectKey,
+        method: "PUT",
+        expires_in: 900,
+        url: signedPutUrl,
+      }),
+    });
+    // 3. PUT to MinIO
     mockFetch.mockResolvedValueOnce({ ok: true });
-    // 3. signed-url (GET)
+    // 4. signed-url (GET)
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({
@@ -162,8 +173,23 @@ describe("uploadToArtifactStorage", () => {
     expect(result).not.toBeNull();
     expect(result!.objectKey).toBe(objectKey);
     expect(result!.url).toBe(signedGetUrl);
-    // 3rd call は signed-url エンドポイント
-    const call = mockFetch.mock.calls[2] as [string, RequestInit];
-    expect(call[0]).toBe("/api/v1/storage/signed-url");
+
+    // 2nd call は signed-url エンドポイントに PUT 署名を発行させている
+    const putCall = mockFetch.mock.calls[1] as [string, RequestInit];
+    expect(putCall[0]).toBe("/api/v1/storage/signed-url");
+    const putBody = JSON.parse(putCall[1].body as string) as Record<string, unknown>;
+    expect(putBody).toEqual({
+      object_key: objectKey,
+      method: "PUT",
+      content_type: "image/png",
+    });
+
+    // 4th call は signed-url エンドポイント (GET) で、表示 URL を取得する
+    const getCall = mockFetch.mock.calls[3] as [string, RequestInit];
+    expect(getCall[0]).toBe("/api/v1/storage/signed-url");
+    const getBody = JSON.parse(getCall[1].body as string) as Record<string, unknown>;
+    expect(getBody.method).toBe("GET");
+    expect(getBody.object_key).toBe(objectKey);
+    expect(getBody).not.toHaveProperty("content_type");
   });
 });

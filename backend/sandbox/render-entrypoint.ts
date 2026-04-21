@@ -15,6 +15,19 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { enableTailwind } from "@remotion/tailwind-v4";
 
+// シャットダウン時に stdout/stderr の書き込みが未処理の unhandled rejection
+// として EPIPE を起こすことがある（Remotion の進捗出力と Node プロセス
+// 終了のレース）。正常終了パスでプロセスが落ちないよう握りつぶす。
+// 他のエラーは従来通り落とす。
+process.on("unhandledRejection", (reason) => {
+  const err = reason as NodeJS.ErrnoException | undefined;
+  if (err && err.code === "EPIPE") {
+    return;
+  }
+  console.error("Unhandled rejection:", reason);
+  process.exitCode = 1;
+});
+
 const INPUT_DIR = "/input";
 const OUTPUT_DIR = "/output";
 const CONFIG_PATH = join(INPUT_DIR, "render-config.json");
@@ -94,6 +107,7 @@ async function main(): Promise<void> {
   const composition = await selectComposition({
     serveUrl: bundleLocation,
     id: config.compositionId,
+    logLevel: "error",
   });
 
   // 解像度を設定で上書き
@@ -116,6 +130,9 @@ async function main(): Promise<void> {
     serveUrl: bundleLocation,
     codec: config.codec === "h265" ? "h265" : "h264",
     outputLocation: outputPath,
+    // 進捗バーの ANSI 更新で stdout が溢れ、docker pipe との同期で EPIPE に
+    // なる事象を回避するため error レベルに絞る。
+    logLevel: "error",
   });
 
   console.log(`[sandbox] Render complete: ${outputPath}`);

@@ -1,12 +1,69 @@
-/**
- * MinIO プロキシ経由でメディアを配信する URL を返す。
- * レガシー互換用。新規コードでは署名付き URL を使う。
- */
-export function getStorageProxyUrl(objectKey: string): string {
-  return `/api/v1/storage/media?key=${encodeURIComponent(objectKey)}`;
-}
-
 export type UploadSubDir = "media" | "audio" | "fonts";
+
+type SignedUrlResponse = {
+  object_key: string
+  method: "GET" | "PUT"
+  expires_in: number
+  url: string
+};
+
+type GetMediaUrlCacheEntry = {
+  url: string
+  // 期限切れとみなす epoch ms（署名発行時刻 + expiresIn * 0.8）
+  staleAt: number
+};
+
+// 同一 objectKey の GET 署名 URL を TTL の 80% の間だけ再利用する。
+// 目的: Remotion プレビューのように同じ media を短時間で複数回参照するケースでの再発行を抑える。
+const getMediaUrlCache = new Map<string, GetMediaUrlCacheEntry>();
+
+const DEFAULT_GET_EXPIRES_IN = 900;
+
+/**
+ * 指定 objectKey の GET 署名付き URL をサーバーから取得する。
+ * 同一キーについては TTL の 80% 以内であれば前回の URL を再利用する。
+ */
+export async function getMediaUrl(
+  objectKey: string,
+  opts?: { expiresIn?: number },
+): Promise<string> {
+  if (!objectKey) {
+    throw new Error("object_key is required");
+  }
+  const expiresIn = opts?.expiresIn ?? DEFAULT_GET_EXPIRES_IN;
+  const now = Date.now();
+  const cached = getMediaUrlCache.get(objectKey);
+  if (cached && cached.staleAt > now) {
+    return cached.url;
+  }
+
+  const res = await fetch("/api/v1/storage/signed-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      object_key: objectKey,
+      method: "GET",
+      expires_in: expiresIn,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`signed-url request failed: ${res.status} ${res.statusText}`);
+  }
+
+  const payload = await res.json() as Partial<SignedUrlResponse>;
+  if (!payload || typeof payload.url !== "string" || payload.url.length === 0) {
+    throw new Error("signed-url response is invalid");
+  }
+
+  const effectiveExpires = typeof payload.expires_in === "number" ? payload.expires_in : expiresIn;
+  getMediaUrlCache.set(objectKey, {
+    url: payload.url,
+    staleAt: now + Math.floor(effectiveExpires * 0.8 * 1000),
+  });
+  return payload.url;
+}
 
 /**
  * メディアファイルを MinIO にアップロードし、署名付き GET URL を返す。
@@ -46,7 +103,7 @@ export async function uploadToArtifactStorage(
   if (!projectId)
     return null;
 
-  // サーバーに objectKey 生成 + 署名 URL 発行を依頼
+  // Step 1. サーバーに objectKey 発行と manifest 追加を依頼
   const initRes = await fetch("/api/v1/storage/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -63,16 +120,17 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload init failed: ${initRes.status} ${initRes.statusText}`);
   }
 
-  const { object_key: objectKey, put_url: putUrl, get_url: getUrl } = await initRes.json() as {
+  const { object_key: objectKey } = await initRes.json() as {
     object_key: string
-    put_url: string
-    get_url: string | null
   };
+
+  // Step 2. signed-url エンドポイントから PUT 用署名 URL を取得
+  const putUrl = await requestPutSignedUrl(objectKey, file.type);
 
   // 信頼できないオリジンへの PUT を防ぐ
   const verifiedPutUrl = assertTrustedPutUrl(putUrl);
 
-  // MinIO へ直接アップロード
+  // Step 3. MinIO へ直接アップロード
   const uploadRes = await fetch(verifiedPutUrl, {
     method: "PUT",
     body: file,
@@ -83,8 +141,28 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload PUT failed: ${uploadRes.status} ${uploadRes.statusText}`);
   }
 
-  return {
-    objectKey,
-    url: getUrl ?? getStorageProxyUrl(objectKey),
-  };
+  // Step 4. 表示用 URL は signed-url エンドポイント経由で取得する。
+  const url = await getMediaUrl(objectKey);
+  return { objectKey, url };
+}
+
+async function requestPutSignedUrl(objectKey: string, contentType: string): Promise<string> {
+  const res = await fetch("/api/v1/storage/signed-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      object_key: objectKey,
+      method: "PUT",
+      content_type: contentType,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`signed-url (PUT) request failed: ${res.status} ${res.statusText}`);
+  }
+  const payload = await res.json() as Partial<SignedUrlResponse>;
+  if (!payload || typeof payload.url !== "string" || payload.url.length === 0) {
+    throw new Error("signed-url (PUT) response is invalid");
+  }
+  return payload.url;
 }

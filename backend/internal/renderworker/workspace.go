@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -82,18 +81,17 @@ func ReconstructWorkspace(
 	return &manifest, nil
 }
 
-var proxyURLPattern = regexp.MustCompile(`/api/v1/storage/media\?key=([^"'\s&]+)`)
+// fileKeyURLPattern matches media[].url entries whose value looks like a MinIO object key
+// (i.e. `artifacts/...`). Frontend codegen embeds file_key directly into timeline-data.ts.
+var fileKeyURLPattern = regexp.MustCompile(`"url"\s*:\s*"(artifacts/[^"]+)"`)
 
 // ExtractMediaObjectKeys extracts MinIO object keys from timeline-data.ts content.
 func ExtractMediaObjectKeys(content string) []string {
-	matches := proxyURLPattern.FindAllStringSubmatch(content, -1)
+	matches := fileKeyURLPattern.FindAllStringSubmatch(content, -1)
 	seen := make(map[string]struct{})
 	keys := make([]string, 0, len(matches))
 	for _, m := range matches {
-		key, err := url.QueryUnescape(m[1])
-		if err != nil {
-			continue
-		}
+		key := m[1]
 		if _, ok := seen[key]; ok {
 			continue
 		}
@@ -103,7 +101,7 @@ func ExtractMediaObjectKeys(content string) []string {
 	return keys
 }
 
-// RewriteMediaToSignedURLs replaces proxy URLs in timeline-data.ts with
+// RewriteMediaToSignedURLs replaces file_key URLs in timeline-data.ts with
 // MinIO presigned URLs so the sandbox can fetch media directly from MinIO.
 func RewriteMediaToSignedURLs(
 	ctx context.Context,
@@ -127,8 +125,11 @@ func RewriteMediaToSignedURLs(
 		if err != nil {
 			return fmt.Errorf("presign %s: %w", key, err)
 		}
-		proxyURL := "/api/v1/storage/media?key=" + url.QueryEscape(key)
-		s = strings.ReplaceAll(s, proxyURL, signed.String())
+		// Only replace the exact `"url": "artifacts/..."` occurrence to avoid
+		// clobbering unrelated fields that happen to contain the same string.
+		needle := `"url": "` + key + `"`
+		replacement := `"url": "` + signed.String() + `"`
+		s = strings.ReplaceAll(s, needle, replacement)
 	}
 
 	return os.WriteFile(tdPath, []byte(s), 0o644)

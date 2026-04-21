@@ -1,7 +1,6 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
-import { getStorageProxyUrl } from "../../../services/artifact-storage";
 
 export type ClipType = "video" | "image" | "audio" | "text";
 
@@ -38,12 +37,13 @@ const timelineDataSchema = z.object({
 });
 
 /**
- * Sanitize media URLs: objectKey がある場合は常に storage proxy URL を使う。
+ * Sanitize media URLs: objectKey がある場合は url にも object_key そのものを埋めて
+ * 解決層（Player 起動直前 / Render パイプライン）で signed URL を算出する前提にする。
  * objectKey がない場合（scratch モード等）は現在の URL をそのまま保持。
  */
 function sanitizeMediaUrl(m: MediaItem): MediaItem {
   if (m.objectKey)
-    return { ...m, url: getStorageProxyUrl(m.objectKey) };
+    return { ...m, url: m.objectKey };
   return m;
 }
 

@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
     const status = (init as { status?: number } | null)?.status ?? 200;
     return new Response(JSON.stringify(body), { status });
   }),
-  getMinioSignedUrl: vi.fn(),
   readTextFromMinio: vi.fn(),
   uploadToMinio: vi.fn().mockResolvedValue(undefined),
   authenticateRequest: vi.fn(),
@@ -23,7 +22,6 @@ vi.mock("@v1/(lib)/apiLogger", () => ({
 }));
 
 vi.mock("@v1/(lib)/minio", () => ({
-  getMinioSignedUrl: mocks.getMinioSignedUrl,
   readTextFromMinio: mocks.readTextFromMinio,
   uploadToMinio: mocks.uploadToMinio,
 }));
@@ -88,9 +86,6 @@ describe("POST /storage/upload", () => {
         .mockReturnValue("artifact-uuid"),
     });
     mocks.authenticateRequest.mockResolvedValue(USER_ID);
-    mocks.getMinioSignedUrl
-      .mockResolvedValueOnce("https://example.com/put")
-      .mockResolvedValueOnce("https://example.com/get");
   });
 
   it("manifest がない場合は storage ref の manifest を新規作成する", async () => {
@@ -105,6 +100,10 @@ describe("POST /storage/upload", () => {
     }));
 
     expect(res.status).toBe(200);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.object_key).toBe(`${ARTIFACT.object_key_prefix}public/media/upload-entry-uuid-hero.mp4`);
+    expect(body).not.toHaveProperty("put_url");
+    expect(body).not.toHaveProperty("get_url");
     expect(mocks.uploadToMinio).toHaveBeenCalledOnce();
     const call = mocks.uploadToMinio.mock.calls[0] as [{ objectKey: string, body: Uint8Array, contentType: string }];
     expect(call[0].objectKey).toBe(MANIFEST_KEY);

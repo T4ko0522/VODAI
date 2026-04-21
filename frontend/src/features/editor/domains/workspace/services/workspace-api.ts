@@ -75,6 +75,21 @@ export async function loadWorkspaceFromApi(projectId: string): Promise<RemoteWor
   }
 }
 
+/**
+ * dataUrl がストレージの object_key (file_key) らしきかを判定する。
+ * 明確な URL スキーム (http/https/blob/data) 以外で、`artifacts/` 等のストレージ prefix を
+ * 持つ文字列を file_key とみなす。
+ */
+function looksLikeObjectKey(dataUrl: string): boolean {
+  if (!dataUrl)
+    return false;
+  if (dataUrl.startsWith("http://") || dataUrl.startsWith("https://"))
+    return false;
+  if (dataUrl.startsWith("blob:") || dataUrl.startsWith("data:"))
+    return false;
+  return dataUrl.startsWith("artifacts/");
+}
+
 function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspaceFile[] {
   return Array.from(files.values())
     .filter((file) => {
@@ -100,15 +115,12 @@ function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspac
           entry.data_url = file.dataUrl;
           entry.mime_type = file.mimeType;
         }
-        else if (file.dataUrl.startsWith("/api/v1/storage/media?key=")) {
-          // レガシー: proxy URL → objectKey 参照のみ送信
-          const key = new URL(file.dataUrl, "http://localhost").searchParams.get("key");
-          if (key) {
-            entry.storage_object_key = key;
-            entry.mime_type = file.mimeType;
-          }
+        else if (looksLikeObjectKey(file.dataUrl)) {
+          // dataUrl に object_key (file_key) が埋め込まれているケース
+          entry.storage_object_key = file.dataUrl;
+          entry.mime_type = file.mimeType;
         }
-        // 署名付き URL（https://...）は storageObjectKey がない場合スキップ（通常起きない）
+        // 署名付き URL（https://...）や blob: は storageObjectKey がない場合スキップ（通常起きない）
       }
       return entry;
     })

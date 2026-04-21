@@ -2,7 +2,7 @@ import type { WorkspaceManifest, WorkspaceManifestEntry } from "@v1/projects/[pr
 import type { NextRequest } from "next/server";
 import { TextEncoder } from "node:util";
 import { apiLogger } from "@v1/(lib)/apiLogger";
-import { getMinioSignedUrl, readTextFromMinio, uploadToMinio } from "@v1/(lib)/minio";
+import { readTextFromMinio, uploadToMinio } from "@v1/(lib)/minio";
 import { authenticateRequest, getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import {
@@ -139,20 +139,6 @@ export async function POST(request: NextRequest) {
     const relativePath = `public/${sub_dir}/${uniqueId}-${safeName}`;
     const objectKey = `${artifact.object_key_prefix}${relativePath}`;
 
-    const putUrl = await getMinioSignedUrl({
-      objectKey,
-      method: "PUT",
-      expiresIn: 900,
-      contentType: content_type,
-    });
-
-    if (!putUrl) {
-      return AppResponse(
-        ...ErrResp.parse({ code: 500, message: "署名URLの生成に失敗しました" }),
-        { requestId, userId },
-      );
-    }
-
     const manifest = await loadOrInitManifest(artifact);
     const nextEntry = buildManifestEntry({
       path: relativePath,
@@ -172,8 +158,6 @@ export async function POST(request: NextRequest) {
     return AppResponse(
       {
         object_key: objectKey,
-        put_url: putUrl,
-        get_url: null,
       },
       undefined,
       { requestId, userId },

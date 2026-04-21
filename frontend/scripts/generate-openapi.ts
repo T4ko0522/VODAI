@@ -100,8 +100,6 @@ const ExportDownloadResponseSchema = z.object({
 
 const UploadInitResponseSchema = z.object({
   object_key: z.string(),
-  put_url: z.string(),
-  get_url: z.string().nullable(),
 });
 
 // --- Registry ---
@@ -860,36 +858,6 @@ registry.registerPath({
     400: errorResponse("バリデーションエラー"),
     401: errorResponse("未認証"),
     404: errorResponse("プロジェクト未検出"),
-    500: errorResponse("サーバーエラー"),
-  },
-});
-
-// Storage: Media
-registry.registerPath({
-  method: "get",
-  path: "/api/v1/storage/media",
-  tags: ["Storage"],
-  summary: "メディアファイル取得",
-  description: "MinIO に保存されたメディアファイルのバイナリを取得する（認証・所有者確認付き）",
-  security: [{ [bearerAuth.name]: [] }],
-  request: {
-    query: z.object({
-      key: z.string(),
-    }),
-  },
-  responses: {
-    200: {
-      description: "メディアバイナリ",
-      content: {
-        "application/octet-stream": {
-          schema: z.string().openapi({ type: "string", format: "binary" }),
-        },
-      },
-    },
-    400: errorResponse("パラメータ不正"),
-    401: errorResponse("未認証"),
-    403: errorResponse("アクセス禁止"),
-    404: errorResponse("ファイル未検出"),
     500: errorResponse("サーバーエラー"),
   },
 });

@@ -75,6 +75,7 @@ describe("getMediaUrl", () => {
 describe("uploadToArtifactStorage", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    mockFetch.mockReset();
   });
 
   it("projectId が null の場合は null を返す", async () => {
@@ -133,19 +134,36 @@ describe("uploadToArtifactStorage", () => {
     }));
   });
 
-  it("成功時は objectKey とプロキシ URL を返す", async () => {
-    const objectKey = "artifacts/user-1/proj-1/public/media/uuid-photo.png";
+  it("成功時は objectKey と signed-url 経由の URL を返す", async () => {
+    const objectKey = "artifacts/user-1/proj-1/public/media/signed-upload.png";
+    const signedGetUrl = "https://minio.example.com/signed-get?sig=123";
+
+    // 1. upload init
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ object_key: objectKey, put_url: "/api/v1/storage/put-signed", get_url: null }),
     });
+    // 2. PUT to MinIO
     mockFetch.mockResolvedValueOnce({ ok: true });
+    // 3. signed-url (GET)
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({
+        object_key: objectKey,
+        method: "GET",
+        expires_in: 900,
+        url: signedGetUrl,
+      }),
+    });
 
     const file = new File(["data"], "photo.png", { type: "image/png" });
     const result = await uploadToArtifactStorage(file, "proj-1");
 
     expect(result).not.toBeNull();
     expect(result!.objectKey).toBe(objectKey);
-    expect(result!.url).toBe(`/api/v1/storage/media?key=${encodeURIComponent(objectKey)}`);
+    expect(result!.url).toBe(signedGetUrl);
+    // 3rd call は signed-url エンドポイント
+    const call = mockFetch.mock.calls[2] as [string, RequestInit];
+    expect(call[0]).toBe("/api/v1/storage/signed-url");
   });
 });

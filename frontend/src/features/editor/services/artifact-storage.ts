@@ -128,7 +128,7 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload init failed: ${initRes.status} ${initRes.statusText}`);
   }
 
-  const { object_key: objectKey, put_url: putUrl, get_url: getUrl } = await initRes.json() as {
+  const { object_key: objectKey, put_url: putUrl } = await initRes.json() as {
     object_key: string
     put_url: string
     get_url: string | null
@@ -148,8 +148,7 @@ export async function uploadToArtifactStorage(
     throw new Error(`upload PUT failed: ${uploadRes.status} ${uploadRes.statusText}`);
   }
 
-  return {
-    objectKey,
-    url: getUrl ?? getStorageProxyUrl(objectKey),
-  };
+  // 表示用 URL は signed-url エンドポイント経由で取得する。
+  const url = await getMediaUrl(objectKey);
+  return { objectKey, url };
 }

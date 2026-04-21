@@ -29,11 +29,19 @@ RUN corepack enable && corepack prepare pnpm@latest --activate
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
+# Remotion 用の Chrome Headless Shell を build 時に取得して image に焼く。
+# 実行時は read-only rootfs のため /app/node_modules/.remotion への
+# 書き込み（ダウンロード）が失敗する。ビルド時に済ませてしまえば
+# 実行時は既存ファイルの読み取りだけで済む。
+COPY ensure-browser.ts ./
+RUN npx tsx ensure-browser.ts
+
 # エントリポイントスクリプト
 COPY render-entrypoint.ts tsconfig.json ./
 
 # 非 root ユーザーで実行
-RUN groupadd -g 1000 sandbox && useradd -u 1000 -g sandbox -m sandbox
+# node:20-slim に UID/GID 1000 の node ユーザーが既に存在するのでそれを利用する。
+# セキュリティ要件は「UID 1000 の非 root 実行」なので名前は問わない。
 USER 1000:1000
 
 ENTRYPOINT ["npx", "tsx", "render-entrypoint.ts"]

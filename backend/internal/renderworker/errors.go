@@ -69,8 +69,8 @@ func ClassifyContainerError(exitCode int, stderr string) ClassifiedError {
 
 	// Fallback
 	truncated := stderr
-	if len(truncated) > 500 {
-		truncated = truncated[:500] + "..."
+	if len(truncated) > 2000 {
+		truncated = truncated[:2000] + "..."
 	}
 	return ClassifiedError{
 		Code:    ErrTransientRender,

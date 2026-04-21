@@ -10,16 +10,10 @@ export const logger = new Logger({
 });
 
 export const apiLogger = (request: NextRequest) => {
-  const ip
-    = request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()
-      || request.headers.get("X-Real-IP")
-      || "unknown";
-  const requestId = request.headers.get("X-Request-ID") || crypto.randomUUID();
   const { url } = request;
-  const ctx = { url, ip, requestId };
+  const ctx = { url };
 
   const common = {
-    requestId,
     info: <JsonBody>(response: NextResponse<JsonBody>, ...args: unknown[]) => {
       logger.info(JSON.stringify([{ ...ctx, status: response.status }, [...args]]));
       return response;

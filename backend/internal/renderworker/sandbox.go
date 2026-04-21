@@ -67,6 +67,10 @@ func RunSandbox(
 		SecurityOpt:    []string{"no-new-privileges"},
 		CapDrop:        []string{"ALL"},
 		NetworkMode:    container.NetworkMode(policy.networkMode()),
+		// /dev/shm を 1GiB に拡張。Docker デフォルトの 64MB では Chromium の
+		// 共有メモリが枯渇し、Remotion SSR 中に frame 描画→FFmpeg パイプで
+		// クラッシュ（exit 245 など）する事象が起きる。
+		ShmSize: 1 << 30, // 1 GiB
 		Resources: container.Resources{
 			NanoCPUs:  policy.NanoCPUs,
 			Memory:    policy.MemoryBytes,

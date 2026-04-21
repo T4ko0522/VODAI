@@ -55,7 +55,10 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		SandboxTimeoutMs:   getenvInt("SANDBOX_TIMEOUT_MS", 600000),
 		SandboxMemoryBytes: int64(getenvInt("SANDBOX_MEMORY", 4*1024*1024*1024)),
 		SandboxNanoCPUs:    int64(getenvInt("SANDBOX_CPUS", 2000000000)),
-		SandboxPidsLimit:   int64(getenvInt("SANDBOX_PIDS_LIMIT", 256)),
+		// Chromium は tab/renderer/gpu/utility/zygote 等で多数プロセスを起動し
+		// FFmpeg のスレッドも加わる。256 では枯渇してレンダリング中にクラッシュ
+		// するケースがあるため 1024 をデフォルトとする。
+		SandboxPidsLimit:   int64(getenvInt("SANDBOX_PIDS_LIMIT", 1024)),
 		SandboxNetwork:     getenvOrDefault("SANDBOX_NETWORK", "vodai-sandbox"),
 	}
 

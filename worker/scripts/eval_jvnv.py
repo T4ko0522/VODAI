@@ -163,7 +163,7 @@ def print_results(
     print(f"{'=' * 64}")
 
     # Per-emotion breakdown
-    print(f"\n  Per-emotion mean prediction (Arousal / Dominance / Valence):")
+    print("\n  Per-emotion mean prediction (Arousal / Dominance / Valence):")
     # Collect unique emotions from gold values
     unique_golds = np.unique(golds, axis=0)
     for g in unique_golds:

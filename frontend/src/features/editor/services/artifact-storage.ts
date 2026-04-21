@@ -1,11 +1,3 @@
-/**
- * MinIO プロキシ経由でメディアを配信する URL を返す。
- * レガシー互換用。新規コードでは署名付き URL を使う。
- */
-export function getStorageProxyUrl(objectKey: string): string {
-  return `/api/v1/storage/media?key=${encodeURIComponent(objectKey)}`;
-}
-
 export type UploadSubDir = "media" | "audio" | "fonts";
 
 type SignedUrlResponse = {

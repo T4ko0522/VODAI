@@ -77,8 +77,6 @@ paths:
     $ref: paths/api_v1_projects_{projectId}_workspace_load.yaml
   /api/v1/projects/{projectId}/workspace/save:
     $ref: paths/api_v1_projects_{projectId}_workspace_save.yaml
-  /api/v1/storage/media:
-    $ref: paths/api_v1_storage_media.yaml
   /api/v1/storage/upload:
     $ref: paths/api_v1_storage_upload.yaml
   /api/v1/export/render:

@@ -1,15 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getMediaUrl, getStorageProxyUrl, uploadToArtifactStorage } from "../artifact-storage";
+import { getMediaUrl, uploadToArtifactStorage } from "../artifact-storage";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
-
-describe("getStorageProxyUrl", () => {
-  it("エンコードされた object key を含むプロキシ URL を返す", () => {
-    const url = getStorageProxyUrl("artifacts/user1/proj1/public/media/file.png");
-    expect(url).toBe("/api/v1/storage/media?key=artifacts%2Fuser1%2Fproj1%2Fpublic%2Fmedia%2Ffile.png");
-  });
-});
 
 describe("getMediaUrl", () => {
   afterEach(() => {

@@ -39,9 +39,19 @@ FOR UPDATE SKIP LOCKED
 		return job.Job{}, false, fmt.Errorf("pick render job: %w", err)
 	}
 
+	// started_at = now() を書き込むため、前の試行で残った finished_at を
+	// クリアしないと CHECK 制約 (finished_at >= started_at) に違反する。
+	// 併せて前回の失敗情報もリセットし、新しい試行であることを明示する。
 	const updateQ = `
 UPDATE render_jobs
-SET status = 'running', locked_by = $1, locked_at = now(), started_at = now(), updated_at = now()
+SET status = 'running',
+    locked_by = $1,
+    locked_at = now(),
+    started_at = now(),
+    finished_at = NULL,
+    error = NULL,
+    error_code = NULL,
+    updated_at = now()
 WHERE id = $2 AND status = 'queued'
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,

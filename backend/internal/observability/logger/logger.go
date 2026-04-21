@@ -5,16 +5,22 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/lmittmann/tint"
 )
 
 func New(env, level, service string) *slog.Logger {
-	handlerOptions := &slog.HandlerOptions{Level: parseLevel(level)}
+	lv := parseLevel(level)
 
 	var handler slog.Handler
 	if strings.EqualFold(env, "production") {
-		handler = slog.NewJSONHandler(os.Stdout, handlerOptions)
+		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lv})
 	} else {
-		handler = slog.NewTextHandler(os.Stdout, handlerOptions)
+		handler = tint.NewHandler(os.Stdout, &tint.Options{
+			Level:      lv,
+			TimeFormat: "15:04:05.000",
+			NoColor:    os.Getenv("NO_COLOR") != "",
+		})
 	}
 
 	return slog.New(handler).With("service", service)

@@ -9,6 +9,7 @@
   "dependencies": {
     "@remotion/bundler": "4.0.424",
     "@remotion/renderer": "4.0.424",
+    "@remotion/tailwind-v4": "4.0.424",
     "@remotion/captions": "4.0.424",
     "@remotion/google-fonts": "4.0.424",
     "@remotion/media-utils": "4.0.424",
@@ -20,6 +21,7 @@
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "remotion": "4.0.424",
+    "tailwindcss": "^4.0.0",
     "three": "^0.183.2",
     "tsx": "^4.19.4"
   },

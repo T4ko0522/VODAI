@@ -13,6 +13,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { enableTailwind } from "@remotion/tailwind-v4";
 
 const INPUT_DIR = "/input";
 const OUTPUT_DIR = "/output";
@@ -66,6 +67,27 @@ async function main(): Promise<void> {
     outDir: bundleDir,
     // ワークスペースの public/ を静的ファイルとして提供
     publicDir: join(INPUT_DIR, "public"),
+    // Tailwind v4 を有効化する。加えて以下2点を調整:
+    // 1. webpack の file-system cache を無効化（read-only rootfs で
+    //    node_modules/.cache に書けず警告が出るため）
+    // 2. resolve.modules に /app/node_modules を追加。Remotion bundler は
+    //    entryPoint である /input/src/index.tsx 基点で node_modules を
+    //    探索するが、ユーザー workspace には node_modules が無いので
+    //    sandbox image 内の /app/node_modules を明示的に差し込む。
+    webpackOverride: (currentConfiguration) => {
+      const tailwindEnabled = enableTailwind(currentConfiguration);
+      return {
+        ...tailwindEnabled,
+        cache: false,
+        resolve: {
+          ...tailwindEnabled.resolve,
+          modules: [
+            "/app/node_modules",
+            ...(tailwindEnabled.resolve?.modules ?? ["node_modules"]),
+          ],
+        },
+      };
+    },
   });
 
   console.log("[sandbox] Selecting composition...");

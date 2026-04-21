@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Generator
+from typing import Any, cast
 
 import pytest
 import redis
@@ -23,7 +25,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture()
-def redis_client() -> redis.Redis:
+def redis_client() -> Generator[redis.Redis, None, None]:
     """Create a Redis client for integration tests."""
     client = redis.Redis(
         host=os.environ.get("REDIS_HOST", "localhost"),
@@ -35,7 +37,7 @@ def redis_client() -> redis.Redis:
     client.ping()
     yield client
     # Cleanup test keys
-    for key in client.keys("vodai:*:__test__*"):
+    for key in cast("list[Any]", client.keys("vodai:*:__test__*")):
         client.delete(key)
     client.close()
 
@@ -78,7 +80,7 @@ def test_result_push_pop(redis_client: redis.Redis) -> None:
     )
     push_result(redis_client, job_type, result)
 
-    raw = redis_client.brpop(result_key, timeout=2)
+    raw = cast("tuple[Any, Any] | None", redis_client.brpop(result_key, timeout=2))
     assert raw is not None
     data = json.loads(raw[1])
     assert data["job_id"] == "int-test-2"

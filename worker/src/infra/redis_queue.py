@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, cast
 
 import redis
 
@@ -63,7 +63,7 @@ def create_redis_client(settings: RedisSettings) -> redis.Redis:
 def pop_job(client: redis.Redis, job_type: str, timeout: int = 5) -> JobMessage | None:
     """Block-pop a job from the type-specific queue. Returns None on timeout."""
     key = JOB_QUEUE_PREFIX + job_type
-    result = client.brpop(key, timeout=timeout)
+    result = cast("tuple[Any, Any] | None", client.brpop(key, timeout=timeout))
     if result is None:
         return None
 

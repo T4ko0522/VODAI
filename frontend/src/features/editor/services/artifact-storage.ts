@@ -8,6 +8,71 @@ export function getStorageProxyUrl(objectKey: string): string {
 
 export type UploadSubDir = "media" | "audio" | "fonts";
 
+type SignedUrlResponse = {
+  object_key: string
+  method: "GET" | "PUT"
+  expires_in: number
+  url: string
+};
+
+type GetMediaUrlCacheEntry = {
+  url: string
+  // 期限切れとみなす epoch ms（署名発行時刻 + expiresIn * 0.8）
+  staleAt: number
+};
+
+// 同一 objectKey の GET 署名 URL を TTL の 80% の間だけ再利用する。
+// 目的: Remotion プレビューのように同じ media を短時間で複数回参照するケースでの再発行を抑える。
+const getMediaUrlCache = new Map<string, GetMediaUrlCacheEntry>();
+
+const DEFAULT_GET_EXPIRES_IN = 900;
+
+/**
+ * 指定 objectKey の GET 署名付き URL をサーバーから取得する。
+ * 同一キーについては TTL の 80% 以内であれば前回の URL を再利用する。
+ */
+export async function getMediaUrl(
+  objectKey: string,
+  opts?: { expiresIn?: number },
+): Promise<string> {
+  if (!objectKey) {
+    throw new Error("object_key is required");
+  }
+  const expiresIn = opts?.expiresIn ?? DEFAULT_GET_EXPIRES_IN;
+  const now = Date.now();
+  const cached = getMediaUrlCache.get(objectKey);
+  if (cached && cached.staleAt > now) {
+    return cached.url;
+  }
+
+  const res = await fetch("/api/v1/storage/signed-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      object_key: objectKey,
+      method: "GET",
+      expires_in: expiresIn,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`signed-url request failed: ${res.status} ${res.statusText}`);
+  }
+
+  const payload = await res.json() as Partial<SignedUrlResponse>;
+  if (!payload || typeof payload.url !== "string" || payload.url.length === 0) {
+    throw new Error("signed-url response is invalid");
+  }
+
+  const effectiveExpires = typeof payload.expires_in === "number" ? payload.expires_in : expiresIn;
+  getMediaUrlCache.set(objectKey, {
+    url: payload.url,
+    staleAt: now + Math.floor(effectiveExpires * 0.8 * 1000),
+  });
+  return payload.url;
+}
+
 /**
  * メディアファイルを MinIO にアップロードし、署名付き GET URL を返す。
  * サーバー側で認証・objectKey 生成・署名 URL 発行を行う。

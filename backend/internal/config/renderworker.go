@@ -10,7 +10,7 @@ import (
 type RenderWorkerConfig struct {
 	DatabaseURL string
 
-	MinIOEndpoint  string
+	MinIOEndpoint string
 	// MinIOSandboxEndpoint は sandbox コンテナ内から到達可能な MinIO ホスト名。
 	// 例: "vodai-minio:9000"。renderworker は MinIOEndpoint（ホスト側=localhost:9000）で
 	// GetObject/PutObject を行い、sandbox 用の presigned URL は別クライアントで
@@ -45,8 +45,8 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		MinIOSecretKey:       strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
 		MinIOBucket:          getenvOrDefault("MINIO_BUCKET", "vodai"),
 		MinIOUseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
-		Env:            getenvOrDefault("ENV", "development"),
-		LogLevel:       getenvOrDefault("LOG_LEVEL", "info"),
+		Env:                  getenvOrDefault("ENV", "development"),
+		LogLevel:             getenvOrDefault("LOG_LEVEL", "info"),
 
 		WorkerID:       getenvOrDefault("WORKER_ID", fmt.Sprintf("renderworker-%d", os.Getpid())),
 		PollIntervalMs: getenvInt("POLL_INTERVAL_MS", 5000),
@@ -58,8 +58,8 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		// Chromium は tab/renderer/gpu/utility/zygote 等で多数プロセスを起動し
 		// FFmpeg のスレッドも加わる。256 では枯渇してレンダリング中にクラッシュ
 		// するケースがあるため 1024 をデフォルトとする。
-		SandboxPidsLimit:   int64(getenvInt("SANDBOX_PIDS_LIMIT", 1024)),
-		SandboxNetwork:     getenvOrDefault("SANDBOX_NETWORK", "vodai-sandbox"),
+		SandboxPidsLimit: int64(getenvInt("SANDBOX_PIDS_LIMIT", 1024)),
+		SandboxNetwork:   getenvOrDefault("SANDBOX_NETWORK", "vodai-sandbox"),
 	}
 
 	missing := make([]string, 0, 5)

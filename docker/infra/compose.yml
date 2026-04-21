@@ -27,6 +27,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     networks:
       - vodai-internal
+      # sandbox コンテナ（vodai-sandbox network 上）から vodai-minio:9000 で
+      # 到達できるように二重所属させる。renderworker はこの DNS 名で
+      # presigned URL を署名する。
+      - vodai-sandbox
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/ready >/dev/null"]
       interval: 10s
@@ -37,6 +41,12 @@ networks:
   vodai-internal:
     name: vodai-internal
     driver: bridge
+  # 外部作成前提の sandbox 専用ネットワーク（renderworker が使い捨て
+  # sandbox コンテナをこの network に繋ぐ）。MinIO はこの network にも
+  # 所属することで sandbox から到達可能になる。
+  vodai-sandbox:
+    name: vodai-sandbox
+    external: true
 
 volumes:
   redis-data:

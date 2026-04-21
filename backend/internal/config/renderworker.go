@@ -11,10 +11,15 @@ type RenderWorkerConfig struct {
 	DatabaseURL string
 
 	MinIOEndpoint  string
-	MinIOAccessKey string
-	MinIOSecretKey string
-	MinIOBucket    string
-	MinIOUseSSL    bool
+	// MinIOSandboxEndpoint は sandbox コンテナ内から到達可能な MinIO ホスト名。
+	// 例: "vodai-minio:9000"。renderworker は MinIOEndpoint（ホスト側=localhost:9000）で
+	// GetObject/PutObject を行い、sandbox 用の presigned URL は別クライアントで
+	// この endpoint を使って署名する。両者で sandbox から localhost を見にいく問題を回避。
+	MinIOSandboxEndpoint string
+	MinIOAccessKey       string
+	MinIOSecretKey       string
+	MinIOBucket          string
+	MinIOUseSSL          bool
 
 	Env      string
 	LogLevel string
@@ -33,12 +38,13 @@ type RenderWorkerConfig struct {
 // LoadRenderWorker loads render worker configuration from environment variables.
 func LoadRenderWorker() (*RenderWorkerConfig, error) {
 	cfg := &RenderWorkerConfig{
-		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		MinIOEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
-		MinIOAccessKey: strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
-		MinIOSecretKey: strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
-		MinIOBucket:    getenvOrDefault("MINIO_BUCKET", "vodai"),
-		MinIOUseSSL:    os.Getenv("MINIO_USE_SSL") == "true",
+		DatabaseURL:          strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		MinIOEndpoint:        strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
+		MinIOSandboxEndpoint: getenvOrDefault("MINIO_SANDBOX_ENDPOINT", "vodai-minio:9000"),
+		MinIOAccessKey:       strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
+		MinIOSecretKey:       strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
+		MinIOBucket:          getenvOrDefault("MINIO_BUCKET", "vodai"),
+		MinIOUseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
 		Env:            getenvOrDefault("ENV", "development"),
 		LogLevel:       getenvOrDefault("LOG_LEVEL", "info"),
 
@@ -77,6 +83,7 @@ func (c *RenderWorkerConfig) LogSafe() []any {
 	return []any{
 		"database_url", maskURL(c.DatabaseURL),
 		"minio_endpoint", c.MinIOEndpoint,
+		"minio_sandbox_endpoint", c.MinIOSandboxEndpoint,
 		"minio_bucket", c.MinIOBucket,
 		"worker_id", c.WorkerID,
 		"poll_interval_ms", c.PollIntervalMs,

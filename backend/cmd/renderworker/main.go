@@ -43,12 +43,33 @@ func main() {
 	defer db.Close()
 	repo := postgres.NewJobRepository(db)
 
+	// MinIO のデフォルトリージョン。Region を空のまま PresignedGetObject を
+	// 呼ぶと minio-go は GetBucketLocation を HTTP で問い合わせてしまう。
+	// sandbox 用クライアントは endpoint=vodai-minio:9000 だがホスト側からは
+	// DNS 解決できないため、明示指定で probe をスキップする。
+	const minioRegion = "us-east-1"
+
 	mc, err := minio.New(cfg.MinIOEndpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
 		Secure: cfg.MinIOUseSSL,
+		Region: minioRegion,
 	})
 	if err != nil {
 		log.Error("failed to create minio client", "error", err)
+		os.Exit(1)
+	}
+
+	// sandbox 用 presigned URL 専用クライアント。
+	// sandbox コンテナ内から名前解決できる endpoint（例: vodai-minio:9000）で署名する。
+	// このクライアント自身は HTTP リクエストを行わない（URL 生成のみ）ので
+	// renderworker プロセスから同 endpoint への到達性は不要。
+	mcSandbox, err := minio.New(cfg.MinIOSandboxEndpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
+		Secure: cfg.MinIOUseSSL,
+		Region: minioRegion,
+	})
+	if err != nil {
+		log.Error("failed to create minio sandbox client", "error", err)
 		os.Exit(1)
 	}
 
@@ -87,7 +108,7 @@ func main() {
 		default:
 		}
 
-		processed, err := processOneJob(ctx, log, cfg, repo, mc, policy)
+		processed, err := processOneJob(ctx, log, cfg, repo, mc, mcSandbox, policy)
 		if err != nil {
 			log.Error("process job error", "error", err)
 		}
@@ -108,6 +129,7 @@ func processOneJob(
 	cfg *config.RenderWorkerConfig,
 	repo *postgres.JobRepository,
 	mc *minio.Client,
+	mcSandbox *minio.Client,
 	policy renderworker.SandboxPolicy,
 ) (bool, error) {
 	job, found, err := repo.PickRenderJob(ctx, cfg.WorkerID)
@@ -151,7 +173,8 @@ func processOneJob(
 	}
 
 	// 2. Rewrite media proxy URLs to MinIO presigned URLs
-	if err := renderworker.RewriteMediaToSignedURLs(ctx, mc, cfg.MinIOBucket, inputDir); err != nil {
+	// sandbox から到達可能な endpoint で署名するため mcSandbox を使う
+	if err := renderworker.RewriteMediaToSignedURLs(ctx, mcSandbox, cfg.MinIOBucket, inputDir); err != nil {
 		msg := renderworker.SanitizeLogForUser(err.Error())
 		_ = repo.MarkFailed(ctx, job.ID, renderworker.ErrTransientNetwork, msg)
 		jobLog.Error("rewrite media URLs failed", "error", err)
@@ -211,6 +234,13 @@ func processOneJob(
 			_ = repo.MarkFailed(ctx, job.ID, classified.Code, sanitized)
 		}
 		jobLog.Error("sandbox failed", "code", classified.Code, "message", sanitized)
+		// LOG_LEVEL=debug のときだけサニタイズ前の生 stderr/stdout を出す。
+		// sanitized は [path]/[url] に置換されて実値が追えないため、詳細調査時に使う。
+		jobLog.Debug("sandbox raw output",
+			"exit_code", result.ExitCode,
+			"stderr", result.Stderr,
+			"stdout", result.Stdout,
+		)
 		return true, nil
 	}
 

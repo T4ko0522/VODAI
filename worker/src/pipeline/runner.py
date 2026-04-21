@@ -19,9 +19,13 @@ from src.merge.pattern import build_pattern
 from src.pipeline.types import MetaState, PhaseResult, RunnerConfig
 from src.usecase.detect_emotion import detect_emotion
 from src.usecase.detect_highlights import (
+    ALGORITHM_NAME as HIGHLIGHT_ALGORITHM_NAME,
+)
+from src.usecase.detect_highlights import (
     DEFAULT_MERGE_GAP_MS,
     DEFAULT_MIN_DURATION_MS,
     DEFAULT_THRESHOLD_Z,
+    DEFAULT_VOLUME_THRESHOLD_Z,
     detect_highlights,
 )
 from src.usecase.transcribe import transcribe_audio
@@ -256,15 +260,16 @@ def run_pipeline(config: RunnerConfig) -> int:
             work=lambda: build_pattern(config, input_duration_ms),
         )
 
-        # Phase 8: Detect highlights (arousal z-score over emotion segments)
+        # Phase 8: Detect highlights (arousal / volume z-score over emotion segments)
         current_phase_name = "phase8_highlights"
         _run_phase(
             meta=meta,
             meta_path=meta_path,
             phase_name=current_phase_name,
             parameters={
-                "algorithm": "arousal_zscore",
+                "algorithm": HIGHLIGHT_ALGORITHM_NAME,
                 "threshold_z": DEFAULT_THRESHOLD_Z,
+                "volume_threshold_z": DEFAULT_VOLUME_THRESHOLD_Z,
                 "min_duration_ms": DEFAULT_MIN_DURATION_MS,
                 "merge_gap_ms": DEFAULT_MERGE_GAP_MS,
             },

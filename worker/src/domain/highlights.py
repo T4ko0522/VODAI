@@ -8,12 +8,19 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Highlight:
-    """A contiguous region of high arousal in the video timeline."""
+    """A contiguous region flagged as a highlight in the video timeline.
+
+    source は検出根拠を表す:
+      - "arousal": 感情の arousal z-score が閾値を超えた区間
+      - "volume" : 音量 (RMS) の z-score が閾値を超えた区間
+    metric_max / metric_mean は source に応じた値（arousal か rms）を格納する。
+    """
 
     start_ms: int
     end_ms: int
-    arousal_max: float
-    arousal_mean: float
+    source: str
+    metric_max: float
+    metric_mean: float
     z_score_max: float
     segment_count: int
 

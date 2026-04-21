@@ -82,11 +82,13 @@ def detect_emotion(
             continue
 
         emotion = predictor.predict(chunk)
+        rms = float(np.sqrt(np.mean(chunk.astype(np.float64) ** 2)))
         emotion_segments.append(
             EmotionSegment(
                 start_ms=start_ms,
                 end_ms=end_ms,
                 emotion=emotion,
+                rms=rms,
                 speaker_id=seg.get("speaker_id"),
             )
         )

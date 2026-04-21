@@ -12,23 +12,23 @@ func TestExtractMediaObjectKeys(t *testing.T) {
 		want    []string
 	}{
 		{
-			name:    "single proxy URL",
-			content: `"url": "/api/v1/storage/media?key=uploads%2Fuser1%2Fvideo.mp4"`,
-			want:    []string{"uploads/user1/video.mp4"},
+			name:    "single file_key URL",
+			content: `"url": "artifacts/user1/proj1/files/public/media/video.mp4"`,
+			want:    []string{"artifacts/user1/proj1/files/public/media/video.mp4"},
 		},
 		{
-			name: "multiple proxy URLs",
-			content: `"url": "/api/v1/storage/media?key=uploads%2Fa.mp4"
-"url": "/api/v1/storage/media?key=uploads%2Fb.png"`,
-			want: []string{"uploads/a.mp4", "uploads/b.png"},
+			name: "multiple file_key URLs",
+			content: `"url": "artifacts/a/b/files/public/media/a.mp4"
+"url": "artifacts/a/b/files/public/media/b.png"`,
+			want: []string{"artifacts/a/b/files/public/media/a.mp4", "artifacts/a/b/files/public/media/b.png"},
 		},
 		{
 			name:    "duplicate keys deduplicated",
-			content: `"/api/v1/storage/media?key=same%2Fkey.mp4" "/api/v1/storage/media?key=same%2Fkey.mp4"`,
-			want:    []string{"same/key.mp4"},
+			content: `"url": "artifacts/same/key.mp4" "url": "artifacts/same/key.mp4"`,
+			want:    []string{"artifacts/same/key.mp4"},
 		},
 		{
-			name:    "no proxy URLs",
+			name:    "non-artifacts URL is ignored",
 			content: `"url": "https://example.com/video.mp4"`,
 			want:    []string{},
 		},
@@ -36,11 +36,6 @@ func TestExtractMediaObjectKeys(t *testing.T) {
 			name:    "empty content",
 			content: "",
 			want:    []string{},
-		},
-		{
-			name:    "unencoded key",
-			content: `"/api/v1/storage/media?key=simple-key.mp4"`,
-			want:    []string{"simple-key.mp4"},
 		},
 	}
 	for _, tt := range tests {

@@ -42,6 +42,21 @@ class Speaker:
     turns: list[SpeakerTurn] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class DiarizationTurn:
+    """A single speaker turn emitted by a diarization pipeline.
+
+    Unlike ``SpeakerTurn`` which belongs to a parent ``Speaker``, this
+    flat representation is what diarization infra (e.g. pyannote) returns
+    natively — a sequence of ``(start, end, speaker_id)`` labels that may
+    repeat the same ``speaker_id`` multiple times across the timeline.
+    """
+
+    start_ms: int
+    end_ms: int
+    speaker_id: str
+
+
 @dataclass
 class TranscriptionResult:
     """Complete transcription output from ASR pipeline."""

@@ -37,6 +37,7 @@ class VoxtralClient:
         self,
         api_key: str | None = None,
         timeout_ms: int = _DEFAULT_TIMEOUT_MS,
+        model: str = _MODEL,
     ) -> None:
         key = api_key or os.environ.get("MISTRAL_API_KEY")
         if not key:
@@ -46,6 +47,7 @@ class VoxtralClient:
                 step=_STEP,
             )
         self._client = Mistral(api_key=key, timeout_ms=timeout_ms)
+        self._model = model
 
     def transcribe(
         self,
@@ -73,7 +75,7 @@ class VoxtralClient:
             )
 
         kwargs: dict[str, Any] = {
-            "model": _MODEL,
+            "model": self._model,
             "diarize": diarize,
             "timestamp_granularities": [timestamp_granularity],
         }
@@ -95,7 +97,7 @@ class VoxtralClient:
                 elapsed_ms,
                 audio_path.name,
             )
-            return _to_domain(response)
+            return _to_domain(response, default_model=self._model)
 
         return retry_on_transient(_call, step=_STEP)
 
@@ -126,11 +128,11 @@ def _classify_and_raise(exc: Exception) -> None:
     raise PermanentError(msg, step=_STEP) from exc
 
 
-def _to_domain(response: Any) -> TranscriptionResult:
+def _to_domain(response: Any, default_model: str = _MODEL) -> TranscriptionResult:
     """Convert Voxtral API response to domain TranscriptionResult."""
     text = getattr(response, "text", "") or ""
     language = getattr(response, "language", None)
-    model = getattr(response, "model", _MODEL) or _MODEL
+    model = getattr(response, "model", default_model) or default_model
 
     usage = getattr(response, "usage", None)
     audio_duration_sec = 0.0

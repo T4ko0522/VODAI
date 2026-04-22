@@ -57,7 +57,7 @@ class RunnerConfig:
 
     # ASR settings (Voxtral API)
     mistral_api_key: str = ""
-    voxtral_diarize: bool = True
+    voxtral_diarize: bool = False
     voxtral_context_bias: list[str] | None = None
 
     # Emotion detection settings

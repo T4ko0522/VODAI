@@ -12,7 +12,7 @@ def create_config(
     input_file: str | Path,
     out_dir: str | Path | None = None,
     mistral_api_key: str = "",
-    voxtral_diarize: bool = True,
+    voxtral_diarize: bool = False,
     voxtral_context_bias: list[str] | None = None,
     emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
     emotion_device: str = "cpu",

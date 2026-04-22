@@ -1,16 +1,42 @@
-"""Transcription use case: audio -> Voxtral API -> domain result -> JSON files."""
+"""Transcription use case: audio -> Voxtral API -> domain result -> JSON files.
+
+When diarization is disabled, Voxtral returns word-level segments (single
+characters for Japanese). In that case the raw output is re-assembled
+into phrase-level subtitle segments via
+:func:`src.usecase.subtitle_assembly.assemble_subtitles`, and the original
+char-level segments are preserved in ``transcript.json`` under ``words``.
+"""
 
 from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 from pathlib import Path
 
-from src.domain.asr import TranscriptionResult
+from src.domain.asr import TranscriptionResult, Word
 from src.infra.voxtral import VoxtralClient
+from src.usecase.subtitle_assembly import AssemblyConfig, assemble_subtitles
 from src.utils.io import write_json
 
 logger = logging.getLogger(__name__)
+
+
+def _with_assembled_segments(
+    result: TranscriptionResult,
+    config: AssemblyConfig,
+) -> TranscriptionResult:
+    """Replace char-level segments with assembled phrase segments.
+
+    The original char-level segments are preserved as ``words`` so that
+    downstream consumers keeping word-level timestamps still have them.
+    """
+    assembled = assemble_subtitles(result.segments, config=config)
+    words_from_chars = [
+        Word(start_ms=s.start_ms, end_ms=s.end_ms, text=s.text) for s in result.segments
+    ]
+    merged_words = result.words + words_from_chars if result.words else words_from_chars
+    return replace(result, segments=assembled, words=merged_words)
 
 
 def transcribe_audio(
@@ -18,8 +44,9 @@ def transcribe_audio(
     out_dir: Path,
     *,
     api_key: str = "",
-    diarize: bool = True,
+    diarize: bool = False,
     context_bias: list[str] | None = None,
+    assembly_config: AssemblyConfig | None = None,
 ) -> dict[str, str]:
     """Run transcription and write results to JSON files.
 
@@ -34,6 +61,15 @@ def transcribe_audio(
         diarize=diarize,
         context_bias=context_bias,
     )
+
+    if not diarize:
+        raw_segment_count = len(result.segments)
+        result = _with_assembled_segments(result, assembly_config or AssemblyConfig())
+        logger.info(
+            "subtitle assembly: %d char segments -> %d phrase segments",
+            raw_segment_count,
+            len(result.segments),
+        )
 
     transcript_path = out_dir / "transcript.json"
     write_json(transcript_path, result.to_transcript_dict())

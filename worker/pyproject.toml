@@ -9,7 +9,9 @@ dependencies = [
   "redis>=5.0.0",
   "scenedetect",
   "torch",
+  "torchaudio",
   "transformers",
+  "pyannote.audio>=3.1",
 ]
 
 [project.scripts]
@@ -39,6 +41,7 @@ explicit = true
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu124" }
+torchaudio = { index = "pytorch-cu124" }
 
 [tool.ruff]
 target-version = "py312"

@@ -61,15 +61,17 @@ def test_pop_job_returns_none_on_timeout() -> None:
 
 def test_pop_job_parses_message() -> None:
     """pop_job correctly deserializes a Redis message."""
-    payload = json.dumps({
-        "job_id": "j-abc",
-        "user_id": "u-1",
-        "project_id": "p-1",
-        "type": "analyze",
-        "input": {"asset_id": "a-1", "file_key": "path"},
-        "attempt": 3,
-        "created_at": "2026-04-12T00:00:00Z",
-    })
+    payload = json.dumps(
+        {
+            "job_id": "j-abc",
+            "user_id": "u-1",
+            "project_id": "p-1",
+            "type": "analyze",
+            "input": {"asset_id": "a-1", "file_key": "path"},
+            "attempt": 3,
+            "created_at": "2026-04-12T00:00:00Z",
+        }
+    )
     client = mock.MagicMock()
     client.brpop.return_value = ("vodai:jobs:analyze", payload)
 

@@ -61,11 +61,15 @@ def _extract_audio(ffmpeg: str, src: Path, dst: Path) -> None:
         [
             ffmpeg,
             "-y",
-            "-i", str(src),
+            "-i",
+            str(src),
             "-vn",
-            "-ac", "1",
-            "-ar", str(_SAMPLING_RATE),
-            "-f", "wav",
+            "-ac",
+            "1",
+            "-ar",
+            str(_SAMPLING_RATE),
+            "-f",
+            "wav",
             str(dst),
         ],
         check=True,
@@ -122,9 +126,7 @@ def _predict_chunks(
     for start_ms, end_ms, chunk in chunks:
         emotion = predictor.predict(chunk)
         label = _classify(emotion)
-        results.append(
-            ChunkResult(start_ms=start_ms, end_ms=end_ms, emotion=emotion, label=label)
-        )
+        results.append(ChunkResult(start_ms=start_ms, end_ms=end_ms, emotion=emotion, label=label))
     logger.info("[%s] %d chunks predicted", model_label, len(results))
     return results
 
@@ -189,6 +191,7 @@ def _burn_ass(ffmpeg: str, video: Path, ass: Path, out: Path) -> None:
 
 # --- SRT for single mode -----------------------------------------------------
 
+
 def _fmt_srt_ts(ms: int) -> str:
     h, rem = divmod(ms, 3600_000)
     m, rem = divmod(rem, 60_000)
@@ -201,9 +204,7 @@ def _write_srt(results: list[ChunkResult], dst: Path) -> None:
     for i, r in enumerate(results, start=1):
         lines.append(str(i))
         lines.append(f"{_fmt_srt_ts(r.start_ms)} --> {_fmt_srt_ts(r.end_ms)}")
-        lines.append(
-            f"{r.label}  (A:{r.emotion.arousal:.2f} V:{r.emotion.valence:.2f})"
-        )
+        lines.append(f"{r.label}  (A:{r.emotion.arousal:.2f} V:{r.emotion.valence:.2f})")
         lines.append("")
     dst.write_text("\n".join(lines), encoding="utf-8")
     logger.info("srt written: %s (%d cues)", dst, len(results))
@@ -223,6 +224,7 @@ def _burn_srt(ffmpeg: str, video: Path, srt: Path, out: Path) -> None:
 
 # --- main ---------------------------------------------------------------------
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="Input mp4 path")
@@ -241,11 +243,12 @@ def main() -> None:
         default=None,
         help="Compare base model (top) vs FT model (bottom). e.g. --compare v3",
     )
+    parser.add_argument("--device", default="cpu", help="Torch device: cpu or cuda (default: cpu)")
     parser.add_argument(
-        "--device", default="cpu", help="Torch device: cpu or cuda (default: cpu)"
-    )
-    parser.add_argument(
-        "--output", type=Path, default=None, help="Output video path",
+        "--output",
+        type=Path,
+        default=None,
+        help="Output video path",
     )
     args = parser.parse_args()
 

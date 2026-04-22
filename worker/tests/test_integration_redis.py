@@ -47,15 +47,17 @@ def test_push_pop_round_trip(redis_client: redis.Redis) -> None:
     job_type = "__test__analyze"
     queue_key = JOB_QUEUE_PREFIX + job_type
 
-    payload = json.dumps({
-        "job_id": "int-test-1",
-        "user_id": "u-1",
-        "project_id": "p-1",
-        "type": job_type,
-        "input": {"asset_id": "a-1", "file_key": "test/path"},
-        "attempt": 1,
-        "created_at": "2026-04-12T00:00:00Z",
-    })
+    payload = json.dumps(
+        {
+            "job_id": "int-test-1",
+            "user_id": "u-1",
+            "project_id": "p-1",
+            "type": job_type,
+            "input": {"asset_id": "a-1", "file_key": "test/path"},
+            "attempt": 1,
+            "created_at": "2026-04-12T00:00:00Z",
+        }
+    )
     redis_client.lpush(queue_key, payload)
 
     msg = pop_job(redis_client, job_type, timeout=2)

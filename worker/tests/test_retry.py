@@ -102,9 +102,7 @@ class TestRetryOnTransient:
                 raise TransientError("slow")
             return "ok"
 
-        retry_on_transient(
-            _fail_many, max_retries=5, base_delay_sec=1.0, max_delay_sec=5.0
-        )
+        retry_on_transient(_fail_many, max_retries=5, base_delay_sec=1.0, max_delay_sec=5.0)
         # Delays: 1, 2, 4, 5(capped), 5(capped)
         delays = [call[0][0] for call in mock_sleep.call_args_list]  # type: ignore[union-attr]
         assert delays == pytest.approx([1.0, 2.0, 4.0, 5.0, 5.0])

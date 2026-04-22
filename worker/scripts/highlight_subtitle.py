@@ -127,9 +127,7 @@ def _write_ass(
     for t in transcripts:
         start = _fmt_ts(t.start_ms)
         end = _fmt_ts(t.end_ms)
-        lines.append(
-            f"Dialogue: 0,{start},{end},Transcript,,0,0,0,,{_ass_escape(t.text)}"
-        )
+        lines.append(f"Dialogue: 0,{start},{end},Transcript,,0,0,0,,{_ass_escape(t.text)}")
     dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
     logger.info(
         "ass written: %s (highlights=%d, transcript=%d)",
@@ -161,9 +159,7 @@ def _burn(ffmpeg: str, video: Path, ass: Path, out: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="Input video")
-    parser.add_argument(
-        "--highlights", type=Path, required=True, help="highlights.json path"
-    )
+    parser.add_argument("--highlights", type=Path, required=True, help="highlights.json path")
     parser.add_argument(
         "--transcript",
         type=Path,

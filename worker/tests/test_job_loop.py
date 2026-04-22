@@ -18,9 +18,11 @@ class TestValidateInput:
 
     def test_valid_input(self) -> None:
         """Returns file_key for valid input."""
-        file_key = _validate_input({
-            "file_key": "artifacts/user-1/project-1/xyz/public/media/video.mp4",
-        })
+        file_key = _validate_input(
+            {
+                "file_key": "artifacts/user-1/project-1/xyz/public/media/video.mp4",
+            }
+        )
         assert file_key == "artifacts/user-1/project-1/xyz/public/media/video.mp4"
 
     def test_missing_file_key(self) -> None:
@@ -35,10 +37,12 @@ class TestValidateInput:
 
     def test_ignores_unknown_fields(self) -> None:
         """Extra fields are ignored."""
-        file_key = _validate_input({
-            "file_key": "raw/user-1/project-1/clip.mp4",
-            "legacy_asset_id": "a-1",
-        })
+        file_key = _validate_input(
+            {
+                "file_key": "raw/user-1/project-1/clip.mp4",
+                "legacy_asset_id": "a-1",
+            }
+        )
         assert file_key == "raw/user-1/project-1/clip.mp4"
 
 

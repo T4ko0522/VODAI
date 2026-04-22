@@ -81,6 +81,7 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
             input_file=str(input_path),
             out_dir=str(out_dir),
             mistral_api_key=settings.mistral_api_key,
+            huggingface_token=settings.huggingface_token,
             emotion_model=settings.emotion_model,
             emotion_device=settings.emotion_device,
         )

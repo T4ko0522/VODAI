@@ -35,6 +35,7 @@ class WorkerSettings:
     redis: RedisSettings
     minio: MinIOSettings
     mistral_api_key: str
+    huggingface_token: str
     emotion_model: str
     emotion_device: str
 
@@ -65,6 +66,7 @@ def load_settings() -> WorkerSettings:
             secure=os.environ.get("MINIO_SECURE", "false").strip().lower() == "true",
         ),
         mistral_api_key=_require_env("MISTRAL_API_KEY"),
+        huggingface_token=_require_env("HF_TOKEN"),
         emotion_model=os.environ.get(
             "EMOTION_MODEL",
             "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",

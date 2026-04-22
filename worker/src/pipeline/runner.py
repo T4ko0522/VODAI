@@ -178,23 +178,26 @@ def run_pipeline(config: RunnerConfig) -> int:
             work=lambda: extract_audio(config, logs_dir),
         )
 
-        # Phase 2: Transcribe + Diarize (Voxtral API)
+        # Phase 2: Transcribe (Voxtral) + Diarize (pyannote)
         current_phase_name = "phase2_transcript"
         _run_phase(
             meta=meta,
             meta_path=meta_path,
             phase_name=current_phase_name,
             parameters={
-                "backend": "voxtral",
-                "model": "voxtral-mini-latest",
-                "diarize": config.voxtral_diarize,
+                "asr_backend": "voxtral",
+                "asr_model": "voxtral-mini-latest",
+                "diarize": config.diarize,
+                "diarize_backend": "pyannote" if config.diarize else None,
                 "context_bias": config.voxtral_context_bias,
             },
             work=lambda: transcribe_audio(
                 audio_path=config.out_dir / "audio.wav",
                 out_dir=config.out_dir,
                 api_key=config.mistral_api_key,
-                diarize=config.voxtral_diarize,
+                diarize=config.diarize,
+                huggingface_token=config.huggingface_token,
+                diarize_device=config.emotion_device,
                 context_bias=config.voxtral_context_bias,
             ),
         )

@@ -57,8 +57,13 @@ class RunnerConfig:
 
     # ASR settings (Voxtral API)
     mistral_api_key: str = ""
-    voxtral_diarize: bool = False
     voxtral_context_bias: list[str] | None = None
+
+    # Speaker diarization (pyannote-audio). Runs after Voxtral + subtitle
+    # assembly and attaches speaker_id to each phrase segment. Disable
+    # to skip pyannote entirely for faster iterations / no-HF-token env.
+    diarize: bool = True
+    huggingface_token: str = ""
 
     # Emotion detection settings
     emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"

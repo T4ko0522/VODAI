@@ -22,16 +22,13 @@ def parse_args() -> argparse.Namespace:
         help="Output directory (default: runs/<run_id>)",
     )
 
-    # ASR options (Voxtral)
-    # Default is diarize=False because Voxtral's built-in diarization is
-    # unreliable for Japanese gaming / overlapping-speech audio, and the
-    # word-level output assembles cleanly into subtitles via
-    # src.usecase.subtitle_assembly. Turn it back on with --diarize if the
-    # input is a single-speaker, studio-like recording.
+    # ASR options (Voxtral) — Voxtral's internal diarization is always
+    # off because it is unreliable for Japanese multi-speaker audio.
+    # Speaker diarization is handled by pyannote in a separate step.
     run_parser.add_argument(
-        "--diarize",
+        "--no-diarize",
         action="store_true",
-        help="Enable Voxtral speaker diarization (default: off)",
+        help="Skip pyannote speaker diarization (default: diarization is enabled)",
     )
     run_parser.add_argument(
         "--context-bias",
@@ -87,7 +84,7 @@ def main() -> int:
     config = create_config(
         input_file=args.input,
         out_dir=args.out,
-        voxtral_diarize=args.diarize,
+        diarize=not args.no_diarize,
         voxtral_context_bias=args.context_bias,
         emotion_model=args.emotion_model,
         emotion_device=args.emotion_device,

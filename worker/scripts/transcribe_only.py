@@ -1,6 +1,8 @@
 """Run Voxtral transcription on a single audio/video file and save results.
 
-Useful for standalone accuracy checks without running the full pipeline.
+Useful for standalone ASR accuracy checks without running the full
+pipeline. Voxtral's built-in diarization is always disabled and its
+char-level output is re-assembled into phrase-level subtitles.
 
 Usage:
     cd worker/
@@ -10,9 +12,9 @@ The input may be a wav/mp3/flac audio file or an mp4 video (audio is
 extracted via ffmpeg to 16kHz mono wav before transcription).
 
 Writes:
-    <out>/transcript.json  — full ASR result (segments, words, speakers)
+    <out>/transcript.json  — full ASR result (segments, words)
     <out>/transcript.srt   — SubRip format for quick human review
-    <out>/summary.txt      — per-speaker text, stats
+    <out>/summary.txt      — per-segment text, stats
 """
 
 from __future__ import annotations
@@ -116,7 +118,6 @@ def main() -> None:
     parser.add_argument(
         "--out", default=None, help="Output directory (default: <input dir>/transcribe_only)"
     )
-    parser.add_argument("--no-diarize", action="store_true", help="Disable speaker diarization")
     parser.add_argument(
         "--context-bias",
         nargs="*",
@@ -126,7 +127,7 @@ def main() -> None:
     parser.add_argument(
         "--model",
         default="voxtral-mini-latest",
-        help="Voxtral model id (e.g. voxtral-mini-latest, voxtral-large-latest)",
+        help="Voxtral model id (e.g. voxtral-mini-latest, voxtral-mini-transcribe-2507)",
     )
     args = parser.parse_args()
 
@@ -138,8 +139,6 @@ def main() -> None:
     out_dir = Path(args.out).resolve() if args.out else input_path.parent / "transcribe_only"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    diarize = not args.no_diarize
-
     with tempfile.TemporaryDirectory() as td:
         if input_path.suffix.lower() in _AUDIO_EXT:
             audio_path = input_path
@@ -147,29 +146,28 @@ def main() -> None:
             audio_path = Path(td) / "audio.wav"
             _extract_audio(input_path, audio_path)
 
-        logger.info("transcribing: %s (diarize=%s model=%s)", audio_path.name, diarize, args.model)
+        logger.info("transcribing: %s (model=%s)", audio_path.name, args.model)
         started = time.perf_counter()
         client = VoxtralClient(model=args.model)
         result = client.transcribe(
             audio_path=audio_path,
-            diarize=diarize,
+            diarize=False,  # Voxtral's built-in diarization is unreliable.
             context_bias=args.context_bias,
         )
         elapsed = time.perf_counter() - started
         logger.info("done in %.1fs", elapsed)
 
-        if not diarize:
-            raw_count = len(result.segments)
-            assembled = assemble_subtitles(result.segments, AssemblyConfig())
-            raw_words = [
-                Word(start_ms=s.start_ms, end_ms=s.end_ms, text=s.text) for s in result.segments
-            ]
-            result = replace(result, segments=assembled, words=raw_words)
-            logger.info(
-                "subtitle assembly: %d char segments -> %d phrase segments",
-                raw_count,
-                len(result.segments),
-            )
+        raw_count = len(result.segments)
+        assembled = assemble_subtitles(result.segments, AssemblyConfig())
+        raw_words = [
+            Word(start_ms=s.start_ms, end_ms=s.end_ms, text=s.text) for s in result.segments
+        ]
+        result = replace(result, segments=assembled, words=raw_words)
+        logger.info(
+            "subtitle assembly: %d char segments -> %d phrase segments",
+            raw_count,
+            len(result.segments),
+        )
 
     # Persist artifacts
     transcript_path = out_dir / "transcript.json"

@@ -18,6 +18,7 @@ def _base_env() -> dict[str, str]:
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
         "MISTRAL_API_KEY": "test-key",
+        "HF_TOKEN": "hf-test-token",
     }
 
 
@@ -33,6 +34,7 @@ def test_load_settings_defaults() -> None:
     assert s.minio.bucket == "vodai"
     assert s.minio.secure is False
     assert s.mistral_api_key == "test-key"
+    assert s.huggingface_token == "hf-test-token"
     assert "wav2vec2" in s.emotion_model
     assert s.emotion_device == "cpu"
 

@@ -45,7 +45,7 @@ worker/.venv/
 worker/*.mp4
 worker/runs/**
 worker/tmp/
-worker/data/jvnv/
+worker/data/
 worker/models/
 __pycache__/
 *.pyc

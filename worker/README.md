@@ -62,7 +62,13 @@ Job Loop 実行時は以下の環境変数が必要（`worker/.env` に保存し
 | `MINIO_SECRET_KEY` | ✅ | - | MinIO シークレットキー |
 | `MINIO_BUCKET` | - | `vodai` | バケット名 |
 | `MINIO_SECURE` | - | `false` | HTTPS で接続するなら `true` |
-| `MISTRAL_API_KEY` | ✅ | - | Voxtral (Mistral) API キー |
+| `GOOGLE_APPLICATION_CREDENTIALS` | ✅ | - | GCP サービスアカウント JSON キーの絶対パス（Speech-to-Text 認証） |
+| `GCP_PROJECT_ID` | ✅ | - | Chirp 3 を呼ぶ GCP プロジェクト ID |
+| `CHIRP_LOCATION` | - | `asia-south1` | Chirp 3 リージョン（public preview の対応リージョンから選択） |
+| `CHIRP_MODEL` | - | `chirp_3` | 使用する Speech v2 モデル |
+| `CHIRP_GCS_BUCKET` | 条件付き | - | 1 分超の音声で必須（`batch_recognize` のステージング用） |
+| `CHIRP_LANGUAGE_CODE` | - | `ja-JP` | 転写言語の BCP-47 コード |
+| `HF_TOKEN` | ✅ | - | pyannote 用 HuggingFace トークン |
 | `EMOTION_MODEL` | - | `audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` | 感情検出モデル |
 | `EMOTION_DEVICE` | - | `cpu` | `cpu` or `cuda` |
 

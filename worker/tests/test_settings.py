@@ -17,7 +17,7 @@ def _base_env() -> dict[str, str]:
         "MINIO_ENDPOINT": "localhost:9000",
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
-        "MISTRAL_API_KEY": "test-key",
+        "GCP_PROJECT_ID": "vodai-test",
         "HF_TOKEN": "hf-test-token",
     }
 
@@ -33,7 +33,11 @@ def test_load_settings_defaults() -> None:
     assert s.redis.db == 0
     assert s.minio.bucket == "vodai"
     assert s.minio.secure is False
-    assert s.mistral_api_key == "test-key"
+    assert s.chirp.project_id == "vodai-test"
+    assert s.chirp.location == "asia-south1"
+    assert s.chirp.model == "chirp_3"
+    assert s.chirp.language_code == "ja-JP"
+    assert s.chirp.gcs_bucket == ""
     assert s.huggingface_token == "hf-test-token"
     assert "wav2vec2" in s.emotion_model
     assert s.emotion_device == "cpu"
@@ -48,6 +52,10 @@ def test_load_settings_custom_values() -> None:
         "REDIS_DB": "2",
         "MINIO_BUCKET": "custom-bucket",
         "MINIO_SECURE": "true",
+        "CHIRP_LOCATION": "europe-west2",
+        "CHIRP_MODEL": "chirp_3",
+        "CHIRP_GCS_BUCKET": "vodai-chirp-stg",
+        "CHIRP_LANGUAGE_CODE": "en-US",
         "EMOTION_DEVICE": "cuda",
     }
     with mock.patch.dict(os.environ, env, clear=True):
@@ -58,6 +66,9 @@ def test_load_settings_custom_values() -> None:
     assert s.redis.db == 2
     assert s.minio.bucket == "custom-bucket"
     assert s.minio.secure is True
+    assert s.chirp.location == "europe-west2"
+    assert s.chirp.gcs_bucket == "vodai-chirp-stg"
+    assert s.chirp.language_code == "en-US"
     assert s.emotion_device == "cuda"
 
 

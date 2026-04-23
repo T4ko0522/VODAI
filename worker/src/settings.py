@@ -29,12 +29,28 @@ class MinIOSettings:
 
 
 @dataclass(frozen=True)
+class ChirpSettings:
+    """Google Cloud Speech-to-Text (Chirp 3) settings.
+
+    ``gcs_bucket`` is only required when audio length exceeds the sync
+    ``recognize`` API's ~1 minute limit; long audio is transcribed via
+    ``batch_recognize`` which needs a GCS staging bucket.
+    """
+
+    project_id: str
+    location: str
+    model: str
+    gcs_bucket: str
+    language_code: str
+
+
+@dataclass(frozen=True)
 class WorkerSettings:
     """All external service settings for the job loop."""
 
     redis: RedisSettings
     minio: MinIOSettings
-    mistral_api_key: str
+    chirp: ChirpSettings
     huggingface_token: str
     emotion_model: str
     emotion_device: str
@@ -65,7 +81,13 @@ def load_settings() -> WorkerSettings:
             bucket=os.environ.get("MINIO_BUCKET", "vodai").strip(),
             secure=os.environ.get("MINIO_SECURE", "false").strip().lower() == "true",
         ),
-        mistral_api_key=_require_env("MISTRAL_API_KEY"),
+        chirp=ChirpSettings(
+            project_id=_require_env("GCP_PROJECT_ID"),
+            location=os.environ.get("CHIRP_LOCATION", "asia-south1").strip(),
+            model=os.environ.get("CHIRP_MODEL", "chirp_3").strip(),
+            gcs_bucket=os.environ.get("CHIRP_GCS_BUCKET", "").strip(),
+            language_code=os.environ.get("CHIRP_LANGUAGE_CODE", "ja-JP").strip(),
+        ),
         huggingface_token=_require_env("HF_TOKEN"),
         emotion_model=os.environ.get(
             "EMOTION_MODEL",

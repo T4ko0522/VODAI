@@ -80,7 +80,11 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         config = create_config(
             input_file=str(input_path),
             out_dir=str(out_dir),
-            mistral_api_key=settings.mistral_api_key,
+            chirp_project_id=settings.chirp.project_id,
+            chirp_location=settings.chirp.location,
+            chirp_model=settings.chirp.model,
+            chirp_gcs_bucket=settings.chirp.gcs_bucket,
+            chirp_language_code=settings.chirp.language_code,
             huggingface_token=settings.huggingface_token,
             emotion_model=settings.emotion_model,
             emotion_device=settings.emotion_device,

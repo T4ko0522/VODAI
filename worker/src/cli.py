@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 
 from src.config import create_config
 from src.pipeline.runner import run_pipeline
@@ -22,9 +23,9 @@ def parse_args() -> argparse.Namespace:
         help="Output directory (default: runs/<run_id>)",
     )
 
-    # ASR options (Voxtral) — Voxtral's internal diarization is always
-    # off because it is unreliable for Japanese multi-speaker audio.
-    # Speaker diarization is handled by pyannote in a separate step.
+    # ASR options (Google Cloud Speech-to-Text v2 / Chirp 3). Chirp's
+    # speaker diarization is intentionally unused — pyannote handles
+    # speaker turns in a separate step.
     run_parser.add_argument(
         "--no-diarize",
         action="store_true",
@@ -33,7 +34,35 @@ def parse_args() -> argparse.Namespace:
     run_parser.add_argument(
         "--context-bias",
         nargs="*",
-        help="Context bias terms for domain-specific vocabulary (max 100)",
+        help="Context bias phrases for domain-specific vocabulary (inline PhraseSet)",
+    )
+    run_parser.add_argument(
+        "--chirp-location",
+        default="asia-south1",
+        help="Chirp 3 GCP region (default: asia-south1)",
+    )
+    run_parser.add_argument(
+        "--chirp-model",
+        default="chirp_3",
+        help="Chirp model id (default: chirp_3)",
+    )
+    run_parser.add_argument(
+        "--chirp-language",
+        default="ja-JP",
+        help="BCP-47 language code for transcription (default: ja-JP)",
+    )
+    run_parser.add_argument(
+        "--chirp-project",
+        default=None,
+        help="GCP project id (defaults to $GCP_PROJECT_ID env var)",
+    )
+    run_parser.add_argument(
+        "--chirp-gcs-bucket",
+        default=None,
+        help=(
+            "GCS bucket for batch_recognize staging "
+            "(defaults to $CHIRP_GCS_BUCKET env var; required for audio > ~1 min)"
+        ),
     )
 
     # Emotion detection options
@@ -81,11 +110,21 @@ def main() -> int:
     if args.command != "run":
         return 2
 
+    chirp_project = (args.chirp_project or os.environ.get("GCP_PROJECT_ID", "")).strip()
+    chirp_gcs_bucket = (args.chirp_gcs_bucket or os.environ.get("CHIRP_GCS_BUCKET", "")).strip()
+    huggingface_token = os.environ.get("HF_TOKEN", "").strip()
+
     config = create_config(
         input_file=args.input,
         out_dir=args.out,
         diarize=not args.no_diarize,
-        voxtral_context_bias=args.context_bias,
+        asr_context_bias=args.context_bias,
+        chirp_project_id=chirp_project,
+        chirp_location=args.chirp_location,
+        chirp_model=args.chirp_model,
+        chirp_gcs_bucket=chirp_gcs_bucket,
+        chirp_language_code=args.chirp_language,
+        huggingface_token=huggingface_token,
         emotion_model=args.emotion_model,
         emotion_device=args.emotion_device,
         scene_threshold=args.scene_threshold,

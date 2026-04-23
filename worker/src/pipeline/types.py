@@ -55,11 +55,17 @@ class RunnerConfig:
     input_file: Path
     out_dir: Path
 
-    # ASR settings (Voxtral API)
-    mistral_api_key: str = ""
-    voxtral_context_bias: list[str] | None = None
+    # ASR settings (Google Cloud Speech-to-Text v2 / Chirp 3).
+    # ``chirp_gcs_bucket`` is required when audio exceeds ~1 minute
+    # because batch_recognize is used (needs a GCS staging bucket).
+    chirp_project_id: str = ""
+    chirp_location: str = "asia-south1"
+    chirp_model: str = "chirp_3"
+    chirp_gcs_bucket: str = ""
+    chirp_language_code: str = "ja-JP"
+    asr_context_bias: list[str] | None = None
 
-    # Speaker diarization (pyannote-audio). Runs after Voxtral + subtitle
+    # Speaker diarization (pyannote-audio). Runs after Chirp + subtitle
     # assembly and attaches speaker_id to each phrase segment. Disable
     # to skip pyannote entirely for faster iterations / no-HF-token env.
     diarize: bool = True

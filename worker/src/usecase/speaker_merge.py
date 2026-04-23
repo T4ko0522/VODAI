@@ -26,15 +26,11 @@ def _assign_speaker(segment: Segment, turns: list[DiarizationTurn]) -> str | Non
     best_speaker: str | None = None
     best_start = 0
     for turn in turns:
-        overlap = _overlap_ms(
-            segment.start_ms, segment.end_ms, turn.start_ms, turn.end_ms
-        )
+        overlap = _overlap_ms(segment.start_ms, segment.end_ms, turn.start_ms, turn.end_ms)
         if overlap <= 0:
             continue
         if overlap > best_overlap or (
-            overlap == best_overlap
-            and best_speaker is not None
-            and turn.start_ms < best_start
+            overlap == best_overlap and best_speaker is not None and turn.start_ms < best_start
         ):
             best_overlap = overlap
             best_speaker = turn.speaker_id

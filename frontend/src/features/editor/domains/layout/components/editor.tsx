@@ -41,7 +41,7 @@ import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { PanelFiles } from "../../workspace/components/panel-files";
 import { PanelSourceControl } from "../../workspace/components/panel-source-control";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
-import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
+import { syncTimelineToCode, useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
 import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
 import { useWorkspaceDiffStore } from "../../workspace/state/workspace-diff-store";
@@ -241,6 +241,21 @@ export const Editor: React.FC = () => {
   const hydratedMediaRef = useRef(false);
   const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
 
+  // プロジェクト切替時のみローカル state をリセットする。マウント時は
+  // useState の初期値が既に空なので実行不要（無駄な再レンダー/副作用の連鎖を避ける）。
+  const prevLogProjectIdRef = useRef(logProjectId);
+  useEffect(() => {
+    if (prevLogProjectIdRef.current === logProjectId)
+      return;
+    prevLogProjectIdRef.current = logProjectId;
+    setMedia([]);
+    setTimelineClips([]);
+    setRestoredFonts([]);
+    hydratedMediaRef.current = false;
+    lastAppliedSignatureRef.current = null;
+    resetCurrentTime();
+  }, [logProjectId, setMedia, setTimelineClips, resetCurrentTime]);
+
   // ワークスペース hydration 完了後に public/ のバイナリを各パネルに復元
   // timeline-data.ts にクリップがある場合は useWorkspaceRemotionSync がメディアを上書きする
   useEffect(() => {
@@ -329,11 +344,14 @@ export const Editor: React.FC = () => {
           m.id === mediaId && m.status === "uploading" ? { ...m, status: "ready" } : m,
         ));
       }
-    }).catch(() => {
+    }).catch((error: unknown) => {
+      // 原因追跡のため生の error を必ずログに出す（toast は UI 向けサマリ）。
+      console.error(`[upload] ${file.name} のアップロードに失敗しました`, error);
       setMedia(prev => prev.map(m =>
         m.id === mediaId ? { ...m, status: "error" } : m,
       ));
-      toast.error(`アップロード失敗: ${file.name}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      toast.error(`アップロード失敗: ${file.name}`, { description: reason });
     });
   }, [setMedia, projectId]);
 
@@ -489,7 +507,29 @@ export const Editor: React.FC = () => {
               onShowShortcuts={() => setIsShortcutsOpen(true)}
               isPanelOpen={isPanelOpen}
               onTogglePanel={() => setIsPanelOpen(p => !p)}
-              onSave={() => void saveWorkspaceToServer()}
+              onSave={() => {
+                // アップロード中のメディアは storageObjectKey が未確定のため
+                // 保存すると manifest から除外され、再ロード時に失われる。
+                // 完了を待たせる方が安全。
+                if (media.some(m => m.status === "uploading")) {
+                  toast.error("アップロード中のメディアがあります", {
+                    description: "すべてのアップロードが完了してから保存してください",
+                  });
+                  return;
+                }
+                // useTimelineToCodeSync はコードエディタ表示中のみ自動同期するため、
+                // プレビュータブでテキストクリップ等を編集したまま保存すると
+                // src/clips/*.tsx や timeline-data.ts が古いままになる。
+                // 保存直前に明示的に timeline → code へ同期する。
+                syncTimelineToCode({
+                  clips: timelineClips,
+                  tracks,
+                  media,
+                  fps,
+                  lastAppliedSignatureRef,
+                });
+                void saveWorkspaceToServer();
+              }}
               isSaving={remoteSaveState === "saving"}
               savedAt={lastRemoteSavedAt}
               saveError={remoteSaveError}

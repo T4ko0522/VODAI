@@ -594,9 +594,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   saveWorkspaceToServer: async () => {
     const state = get();
-    const { projectId, files, hasMultiTabConflict } = state;
+    const { projectId, files, hasMultiTabConflict, hydrationState } = state;
     if (!projectId || isScratchProjectId(projectId))
       return false;
+    // hydration 未完了中の保存は、前プロジェクトのデータを新プロジェクトへ
+    // 書き込んだり、空の状態でマニフェストを上書きしてしまう危険がある。
+    if (hydrationState !== "ready") {
+      set({
+        remoteSaveState: "error",
+        remoteSaveError: "ワークスペースの読み込み中は保存できません",
+      });
+      return false;
+    }
     if (hasMultiTabConflict) {
       set({
         remoteSaveState: "error",

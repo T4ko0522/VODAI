@@ -73,6 +73,8 @@ export async function getMediaUrl(
 /**
  * サーバーから受け取った PUT URL のオリジンを検証する。
  * 信頼できるオリジン (`/api/...` 同一オリジン or `NEXT_PUBLIC_STORAGE_ORIGIN`) のみ許可。
+ * 開発環境で MinIO が `127.0.0.1:9000` のように別オリジンになるため、
+ * 許可したい MinIO のオリジンを `NEXT_PUBLIC_STORAGE_ORIGIN` に設定すること。
  */
 function assertTrustedPutUrl(putUrl: string): URL {
   const parsed = new URL(putUrl, typeof window !== "undefined" ? window.location.origin : "http://localhost");
@@ -82,15 +84,17 @@ function assertTrustedPutUrl(putUrl: string): URL {
   }
   const configured = process.env.NEXT_PUBLIC_STORAGE_ORIGIN;
   if (configured) {
-    try {
-      allowed.add(new URL(configured).origin);
-    }
-    catch {
-      // 無効な設定は無視
-    }
+    // silent-ignore すると設定ミスが上の "untrusted" エラーに化けて原因が追えないので、
+    // ここは明示的に落とす。
+    allowed.add(new URL(configured).origin);
   }
   if (!allowed.has(parsed.origin)) {
-    throw new Error(`untrusted put_url origin: ${parsed.origin}`);
+    const allowedList = Array.from(allowed).join(", ") || "(none)";
+    throw new Error(
+      `untrusted put_url origin: ${parsed.origin}. `
+      + `Allowed: ${allowedList}. `
+      + "Set NEXT_PUBLIC_STORAGE_ORIGIN to the MinIO origin if it differs from the app origin.",
+    );
   }
   return parsed;
 }

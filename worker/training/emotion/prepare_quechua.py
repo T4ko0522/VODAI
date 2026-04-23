@@ -98,6 +98,18 @@ def _load_annotations(root: Path) -> tuple[dict[str, tuple[float, float, float]]
     # Average across annotators (multiple rows may share the same file).
     assert file_col is not None and v_col is not None and a_col is not None
     agg_cols = [v_col, a_col] + ([d_col] if d_col else [])
+
+    # Coerce VAD columns to numeric so stray malformed entries become NaN
+    # instead of poisoning the whole column (Quechua Labels.csv has at
+    # least one row like "2.333.333.333" that pandas reads as object).
+    for col in agg_cols:
+        best_df[col] = pd.to_numeric(best_df[col], errors="coerce")
+    before = len(best_df)
+    best_df = best_df.dropna(subset=agg_cols)
+    dropped = before - len(best_df)
+    if dropped:
+        print(f"  dropped {dropped} row(s) with non-numeric VAD values")
+
     avg = best_df.groupby(file_col)[agg_cols].mean().reset_index()
 
     out: dict[str, tuple[float, float, float]] = {}

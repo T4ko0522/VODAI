@@ -102,12 +102,10 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        import requests
         from datasets import load_dataset  # ty: ignore[unresolved-import]
     except ImportError:
         print(
-            "ERROR: 'datasets' and 'requests' required. "
-            "Install: pip install datasets requests",
+            "ERROR: 'datasets' required. Install: pip install datasets",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -119,33 +117,19 @@ def main() -> None:
     print(f"Downloading ReazonSpeech ({args.config}) from HuggingFace...")
     print("  (This is a gated dataset - HF_TOKEN or huggingface-cli login required)")
 
-    hf_token = os.environ.get("HF_TOKEN", "")
-    headers = {"Authorization": f"Bearer {hf_token}"} if hf_token else {}
+    hf_token = os.environ.get("HF_TOKEN", "") or None
 
-    # Dataset uses a custom loading script (no longer supported by datasets lib).
-    # Use the Dataset Viewer Parquet API to get auto-converted parquet URLs.
-    api_url = (
-        "https://huggingface.co/api/datasets/"
-        f"reazon-research/reazonspeech/parquet/{args.config}/train"
-    )
-    resp = requests.get(api_url, headers=headers, timeout=30)
-    if resp.status_code != 200:
-        print(
-            f"ERROR: Failed to fetch parquet URLs (HTTP {resp.status_code}). "
-            "Check HF_TOKEN and dataset access.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    parquet_urls = resp.json()
-    print(f"  Found {len(parquet_urls)} parquet files")
-
+    # ReazonSpeech is a loading-script dataset (reazonspeech.py in the repo)
+    # and does not expose a parquet viewer. Use the script directly with
+    # trust_remote_code=True, which in turn downloads tar archives from the
+    # dataset's own CDN and yields streaming samples.
     ds = load_dataset(
-        "parquet",
-        data_files={"train": parquet_urls},
+        "reazon-research/reazonspeech",
+        args.config,
         split="train",
         streaming=True,
-        storage_options={"headers": headers} if hf_token else None,
+        token=hf_token,
+        trust_remote_code=True,
     )
 
     # Phase 1: Download and convert audio

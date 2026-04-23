@@ -118,21 +118,20 @@ def main() -> None:
         choices=["train", "test"],
     )
     parser.add_argument(
-        "--config",
-        default="default",
-        help="Parquet viewer config name (usually 'default')",
+        "--archive-cache",
+        default=None,
+        help="Reuse an already-downloaded tar.gz",
     )
     args = parser.parse_args()
 
     try:
-        import requests  # ty: ignore[unresolved-import]
-        from datasets import load_dataset  # ty: ignore[unresolved-import]
-    except ImportError:
-        print(
-            "ERROR: 'datasets' and 'requests' required. Install with: "
-            "pip install datasets requests",
-            file=sys.stderr,
-        )
+        import shutil
+        import tarfile
+        import urllib.request
+
+        import pandas as pd  # ty: ignore[unresolved-import]
+    except ImportError as e:
+        print(f"ERROR: required module missing: {e}", file=sys.stderr)
         sys.exit(1)
 
     out_dir = Path(args.output)
@@ -141,35 +140,66 @@ def main() -> None:
     labels_path = out_dir / "labels.csv"
 
     hf_token = os.environ.get("HF_TOKEN", "")
-    headers = {"Authorization": f"Bearer {hf_token}"} if hf_token else {}
 
-    api_url = (
-        "https://huggingface.co/api/datasets/"
-        f"KELONMYOSA/dusha_emotion_audio/parquet/{args.config}/{args.split}"
+    # Dusha's repo ships data/train.tar.gz + data/train.csv (classic layout,
+    # no parquet viewer config). Fetch them directly via resolve/main.
+    base = (
+        "https://huggingface.co/datasets/"
+        "KELONMYOSA/dusha_emotion_audio/resolve/main/data"
     )
-    print(f"Fetching parquet URLs from {api_url}...")
-    resp = requests.get(api_url, headers=headers, timeout=60)
-    if resp.status_code != 200:
+    tar_url = f"{base}/{args.split}.tar.gz"
+    csv_url = f"{base}/{args.split}.csv"
+
+    work = out_dir / "_work"
+    work.mkdir(parents=True, exist_ok=True)
+    tar_path = Path(args.archive_cache) if args.archive_cache else work / f"{args.split}.tar.gz"
+    csv_path = work / f"{args.split}.csv"
+
+    def _download(url: str, dst: Path) -> None:
+        req = urllib.request.Request(url)
+        if hf_token:
+            req.add_header("Authorization", f"Bearer {hf_token}")
+        with urllib.request.urlopen(req, timeout=900) as r, dst.open("wb") as f:
+            shutil.copyfileobj(r, f)
+
+    if not tar_path.exists():
+        print(f"Downloading {tar_url}...")
+        _download(tar_url, tar_path)
+        print(f"  saved to {tar_path} ({tar_path.stat().st_size / 1e9:.2f} GB)")
+
+    if not csv_path.exists():
+        print(f"Downloading {csv_url}...")
+        _download(csv_url, csv_path)
+        print(f"  saved to {csv_path}")
+
+    print("Extracting tar.gz (this may take a while)...")
+    extract_root = work / f"{args.split}_extracted"
+    extract_root.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(tar_path) as tar:
+        tar.extractall(extract_root)
+
+    print("Reading labels CSV...")
+    df = pd.read_csv(csv_path)
+    print(f"  columns: {list(df.columns)} / rows: {len(df)}")
+
+    # Locate path + label columns robustly.
+    path_col = None
+    for c in ("audio_path", "path", "file", "filename", "file_name", "wav", "audio"):
+        if c in df.columns:
+            path_col = c
+            break
+    label_col = None
+    for c in ("label", "emotion", "style", "class"):
+        if c in df.columns:
+            label_col = c
+            break
+    if path_col is None or label_col is None:
         print(
-            f"ERROR: parquet viewer API returned {resp.status_code}. "
-            "The dataset may require a different config name or HF login.",
+            f"ERROR: could not identify path/label columns in {list(df.columns)}",
             file=sys.stderr,
         )
         sys.exit(1)
-
-    parquet_urls = resp.json()
-    if not isinstance(parquet_urls, list) or not parquet_urls:
-        print("ERROR: parquet viewer API returned no files", file=sys.stderr)
-        sys.exit(1)
-    print(f"  {len(parquet_urls)} parquet file(s) discovered")
-
-    ds = load_dataset(
-        "parquet",
-        data_files={args.split: parquet_urls},
-        split=args.split,
-        streaming=True,
-        storage_options={"headers": headers} if hf_token else None,
-    )
+    print(f"  using path_col={path_col!r} label_col={label_col!r}")
 
     written = 0
     skipped = 0
@@ -179,14 +209,11 @@ def main() -> None:
         writer = csv.writer(f)
         writer.writerow(["path", "arousal", "dominance", "valence", "emotion"])
 
-        for i, sample in enumerate(ds):
+        for idx, row in df.iterrows():
             if written >= args.max_samples:
                 break
 
-            raw_label = _extract_label(sample)
-            if raw_label is None:
-                skipped += 1
-                continue
+            raw_label = str(row[label_col]).strip().lower()
             if raw_label in _DROP_LABELS:
                 skipped += 1
                 continue
@@ -198,18 +225,30 @@ def main() -> None:
                 skipped += 1
                 continue
 
-            audio = _extract_audio(sample)
-            if audio is None:
+            # Locate the extracted wav: the CSV stores something like
+            # "crowd/<hash>.wav" relative to the tar root. Fall back to a
+            # recursive search by stem if the exact relative path is missing.
+            rel = str(row[path_col]).strip()
+            src_audio = extract_root / rel
+            if not src_audio.exists():
+                matches = list(extract_root.rglob(Path(rel).name))
+                if not matches:
+                    skipped += 1
+                    continue
+                src_audio = matches[0]
+
+            try:
+                signal, sr = sf.read(str(src_audio))
+            except Exception:
                 skipped += 1
                 continue
-            signal, sr = audio
 
-            resampled = _resample(signal, sr)
+            resampled = _resample(np.asarray(signal), int(sr))
             if resampled is None:
                 skipped += 1
                 continue
 
-            out_name = f"dusha_{args.split}_{i:06d}.wav"
+            out_name = f"dusha_{args.split}_{idx:06d}.wav"
             sf.write(
                 str(audio_dir / out_name),
                 resampled,

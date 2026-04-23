@@ -114,7 +114,7 @@ def evaluate_model(
     golds: list[list[float]] = []
 
     for i, (signal, emotion) in enumerate(samples):
-        avd = map_category_to_avd(emotion)
+        avd = map_category_to_avd(emotion, variant="japanese")
         ev = predictor.predict(signal)
 
         preds.append([ev.arousal, ev.dominance, ev.valence])

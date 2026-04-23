@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from training.emotion.avd_mapping import AVDTarget, map_category_to_avd
+from training.emotion.avd_mapping import AVDTarget, MappingVariant, map_category_to_avd
 
 _SAMPLING_RATE = 16000
 
@@ -44,10 +44,20 @@ class EmotionSample:
     target: AVDTarget
 
 
-def load_dataset(dataset_dir: str | Path) -> list[EmotionSample]:
+def load_dataset(
+    dataset_dir: str | Path,
+    variant: MappingVariant = "standard",
+) -> list[EmotionSample]:
     """Load dataset from directory.
 
     Auto-detects label format (AVD continuous vs categorical).
+
+    Args:
+        dataset_dir: Directory containing labels.csv and audio/.
+        variant: Category → AVD mapping variant. Use "japanese" for
+            JVNV / VAC (Stage 2) so valence reflects Japanese expression,
+            "standard" for multilingual Stage 1 data. Ignored when the
+            CSV already contains continuous AVD columns.
     """
     root = Path(dataset_dir)
     labels_path = root / "labels.csv"
@@ -60,10 +70,10 @@ def load_dataset(dataset_dir: str | Path) -> list[EmotionSample]:
         reader = csv.DictReader(f)
         fieldnames = reader.fieldnames or []
 
-        is_avd_mode = "arousal" in fieldnames
-        is_categorical_mode = "emotion" in fieldnames
+        has_avd_cols = {"arousal", "dominance", "valence"}.issubset(fieldnames)
+        has_emotion_col = "emotion" in fieldnames
 
-        if not is_avd_mode and not is_categorical_mode:
+        if not has_avd_cols and not has_emotion_col:
             raise ValueError(
                 "labels.csv must have columns: "
                 "(path, arousal, dominance, valence) or (path, emotion)"
@@ -74,14 +84,23 @@ def load_dataset(dataset_dir: str | Path) -> list[EmotionSample]:
             if not audio_path.exists():
                 continue
 
-            if is_avd_mode:
+            # Per-row mode: merged CSVs may mix AVD-continuous and
+            # categorical rows. Prefer AVD values when all three are
+            # present and non-empty, fall back to the emotion column.
+            arousal = row.get("arousal", "").strip() if has_avd_cols else ""
+            dominance = row.get("dominance", "").strip() if has_avd_cols else ""
+            valence = row.get("valence", "").strip() if has_avd_cols else ""
+
+            if arousal and dominance and valence:
                 target = AVDTarget(
-                    arousal=float(row["arousal"]),
-                    dominance=float(row["dominance"]),
-                    valence=float(row["valence"]),
+                    arousal=float(arousal),
+                    dominance=float(dominance),
+                    valence=float(valence),
                 )
+            elif has_emotion_col and row.get("emotion", "").strip():
+                target = map_category_to_avd(row["emotion"], variant=variant)
             else:
-                target = map_category_to_avd(row["emotion"])
+                continue
 
             samples.append(EmotionSample(audio_path=audio_path, target=target))
 

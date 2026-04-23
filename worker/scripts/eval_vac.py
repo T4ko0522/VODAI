@@ -38,7 +38,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.infra.emotion_model import EmotionPredictor  # noqa: E402
-from training.emotion.avd_mapping import AVDTarget, map_category_to_avd  # noqa: E402
+from training.emotion.avd_mapping import (  # noqa: E402
+    AVDTarget,
+    MappingVariant,
+    map_category_to_avd,
+)
 from training.emotion.dataset import load_wav_signal  # noqa: E402
 
 _WORKER_ROOT = Path(__file__).resolve().parent.parent
@@ -65,7 +69,10 @@ def _ccc(pred: np.ndarray, gold: np.ndarray) -> float:
     return 2.0 * cov / denom
 
 
-def _load_vac_samples(data_dir: Path) -> list[tuple[np.ndarray, str, AVDTarget]]:
+def _load_vac_samples(
+    data_dir: Path,
+    variant: MappingVariant = "japanese",
+) -> list[tuple[np.ndarray, str, AVDTarget]]:
     """Load VAC samples from a directory prepared by prepare_vac.py.
 
     Returns list of (signal_16k, category_label, avd_target).
@@ -85,7 +92,7 @@ def _load_vac_samples(data_dir: Path) -> list[tuple[np.ndarray, str, AVDTarget]]
                 continue
             emotion = row["emotion"].strip().lower()
             signal = load_wav_signal(audio_path)
-            avd = map_category_to_avd(emotion)
+            avd = map_category_to_avd(emotion, variant=variant)
             samples.append((signal, emotion, avd))
     return samples
 
@@ -174,13 +181,23 @@ def main() -> None:
         default=None,
         help="Optional JSON path to persist results",
     )
+    parser.add_argument(
+        "--variant",
+        default="japanese",
+        choices=["standard", "japanese"],
+        help=(
+            "Category → AVD mapping variant used to build the ground truth. "
+            "Default 'japanese' matches Stage-2 FT targets; use 'standard' "
+            "to compare against English-aligned AVD values."
+        ),
+    )
     args = parser.parse_args()
 
     model_path = _MODELS.get(args.model, args.model)
     data_dir = Path(args.data_dir)
 
-    logger.info("Loading VAC dataset from %s", data_dir)
-    samples = _load_vac_samples(data_dir)
+    logger.info("Loading VAC dataset from %s (variant=%s)", data_dir, args.variant)
+    samples = _load_vac_samples(data_dir, variant=args.variant)
     if not samples:
         print("ERROR: no samples loaded from VAC data dir", file=sys.stderr)
         sys.exit(1)
@@ -204,6 +221,7 @@ def main() -> None:
 
     result: dict[str, object] = {
         "dataset": "vac",
+        "variant": args.variant,
         "n_samples": len(samples),
         "ft_model": str(model_path),
         "ft": ft_stats,

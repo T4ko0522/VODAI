@@ -48,6 +48,7 @@ worker/tmp/
 worker/data/
 worker/models/
 __pycache__/
+worker/gcp_service-account.json
 *.pyc
 *.pyo
 *.pyd

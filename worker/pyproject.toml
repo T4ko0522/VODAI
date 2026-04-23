@@ -12,6 +12,7 @@ dependencies = [
   "torchaudio",
   "transformers",
   "pyannote.audio>=3.1",
+  "google-cloud-speech>=2.38.0",
 ]
 
 [project.scripts]

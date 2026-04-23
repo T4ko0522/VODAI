@@ -1,41 +1,40 @@
-"""Fine-tuning script for emotion detection model on Japanese data.
+"""Fine-tuning script for the emotion detection model.
 
-Supports two-phase training:
-  Phase 1 (optional): Domain adaptation on ReazonSpeech pseudo-labels
-  Phase 2: Fine-tune on labeled emotion data (JVNV)
+Two-stage training:
+  Stage 1 (optional): multilingual AVD-continuous pretrain
+    (Quechua-SER / ESCorpus-PE / Dusha). Use ``--pretrain-variant standard``.
+  Stage 2: Japanese FT on JVNV + VAC_train (speaker-disjoint).
+    Use ``--variant japanese`` so the supervision matches how Japanese
+    valence surfaces acoustically.
 
-Usage (single phase):
-    cd worker/
-    uv run python -m training.emotion.finetune \
-        --dataset ./data/jvnv \
-        --output ./models/emotion-ja \
-        --epochs 10 \
-        --lr 1e-5 \
-        --device cuda
+After Stage 2 the script evaluates the best checkpoint on an independent
+``--test-dataset`` (e.g. VAC_test / uemura holdout) and writes a
+``test_eval.json`` alongside the model.
 
-Usage (two-phase):
-    cd worker/
-    uv run python -m training.emotion.finetune \
-        --pretrain-dataset ./data/reazonspeech \
-        --pretrain-epochs 3 \
-        --pretrain-lr 5e-6 \
-        --dataset ./data/jvnv \
-        --output ./models/emotion-ja \
-        --epochs 10 \
-        --lr 1e-5 \
-        --device cuda
+Usage (two-stage v4 pipeline)::
+
+    uv run --group training python -m training.emotion.finetune \\
+        --pretrain-dataset ./data/stage1_combined \\
+        --pretrain-variant standard \\
+        --pretrain-epochs 3 --pretrain-lr 5e-6 \\
+        --dataset ./data/stage2_combined \\
+        --variant japanese \\
+        --test-dataset ./data/vac_test \\
+        --output ./models/emotion-ja-v4 \\
+        --epochs 10 --lr 1e-5 --seed 42 --device cuda
 
 Architecture:
-    Base: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim
-    Strategy: Freeze lower transformer layers, fine-tune top N layers + regression head
-    Loss: MSE on AVD continuous values
-    Metric: CCC (Concordance Correlation Coefficient)
+  Base: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim
+  Strategy: Freeze lower layers, fine-tune top N + regression head
+  Loss: MSE on AVD continuous values
+  Metric: CCC (Concordance Correlation Coefficient)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 from typing import cast
@@ -47,6 +46,7 @@ from transformers import Wav2Vec2Processor
 
 # Reuse model classes from infra (same architecture for training)
 from src.infra.emotion_model import _EmotionModel
+from training.emotion.avd_mapping import MappingVariant
 from training.emotion.dataset import EmotionSample, load_dataset, load_wav_signal
 
 _BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
@@ -142,6 +142,14 @@ def _collate_fn(
     }
 
 
+def _set_all_seeds(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
 def train(
     dataset_dir: str,
     output_dir: str,
@@ -152,18 +160,30 @@ def train(
     val_split: float = 0.1,
     device: str = "cpu",
     base_model: str = _BASE_MODEL,
+    variant: MappingVariant = "standard",
+    seed: int = 42,
+    val_dataset_dir: str | None = None,
 ) -> None:
     """Run fine-tuning.
 
     Args:
         base_model: HuggingFace model ID or local path to start from.
-                    Use a local path (e.g. from phase 1) for two-phase training.
+            Use a Stage 1 output path for two-stage training.
+        variant: Category → AVD mapping variant applied when the dataset
+            CSV only ships categorical labels.
+        seed: Reproducibility seed. Applied to random_split and the
+            Python / NumPy / Torch RNGs.
+        val_dataset_dir: Optional path to a separate validation set. When
+            provided, ``val_split`` is ignored and no samples are held
+            out from the training dataset.
     """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
-    print(f"Loading dataset from {dataset_dir}...")
-    samples = load_dataset(dataset_dir)
+    _set_all_seeds(seed)
+
+    print(f"Loading dataset from {dataset_dir} (variant={variant})...")
+    samples = load_dataset(dataset_dir, variant=variant)
     print(f"  {len(samples)} samples loaded")
 
     if len(samples) < 10:
@@ -181,9 +201,19 @@ def train(
     print(f"  Trainable parameters: {trainable:,} / {total:,}")
 
     dataset = _EmotionDataset(samples, processor)
-    val_size = max(1, int(len(dataset) * val_split))
-    train_size = len(dataset) - val_size
-    train_ds, val_ds = random_split(dataset, [train_size, val_size])
+
+    if val_dataset_dir is not None:
+        print(f"Loading fixed validation set from {val_dataset_dir} (variant={variant})...")
+        val_samples = load_dataset(val_dataset_dir, variant=variant)
+        print(f"  {len(val_samples)} val samples")
+        train_ds: Dataset = dataset
+        val_ds: Dataset = _EmotionDataset(val_samples, processor)
+    else:
+        val_size = max(1, int(len(dataset) * val_split))
+        train_size = len(dataset) - val_size
+        generator = torch.Generator().manual_seed(seed)
+        train_ds, val_ds = random_split(dataset, [train_size, val_size], generator=generator)
+        print(f"  random_split seed={seed}: train={train_size} val={val_size}")
 
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, collate_fn=_collate_fn)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=_collate_fn)
@@ -273,35 +303,155 @@ def train(
     print(f"Models saved to {output_path}")
 
 
+def evaluate_on_test(
+    model_dir: str,
+    test_dataset_dir: str,
+    variant: MappingVariant,
+    device: str,
+    batch_size: int = 4,
+) -> dict[str, object]:
+    """Load ``model_dir`` and score it on an independent test set.
+
+    Returns a result dict suitable for JSON persistence. Computes CCC per
+    dimension and MAE per emotion label when the test CSV includes an
+    ``emotion`` column (e.g. VAC_test speaker-disjoint holdout).
+    """
+    print(f"\nEvaluating {model_dir} on {test_dataset_dir} (variant={variant})...")
+    samples = load_dataset(test_dataset_dir, variant=variant)
+    if not samples:
+        raise RuntimeError(f"No samples loaded from {test_dataset_dir}")
+    print(f"  {len(samples)} test samples")
+
+    processor = Wav2Vec2Processor.from_pretrained(model_dir)
+    loaded = _EmotionModel.from_pretrained(model_dir)
+    model = cast(_EmotionModel, loaded.to(device))  # ty: ignore[invalid-argument-type]
+    model.eval()
+
+    ds = _EmotionDataset(samples, processor)
+    loader = DataLoader(ds, batch_size=batch_size, shuffle=False, collate_fn=_collate_fn)
+
+    all_preds: list[np.ndarray] = []
+    all_labels: list[np.ndarray] = []
+    with torch.no_grad():
+        for batch in loader:
+            input_values = batch["input_values"].to(device)
+            labels = batch["labels"].to(device)
+            _, logits = model(input_values)
+            all_preds.append(logits.cpu().numpy())
+            all_labels.append(labels.cpu().numpy())
+
+    preds = np.concatenate(all_preds, axis=0)
+    golds = np.concatenate(all_labels, axis=0)
+
+    ccc_a = _ccc(preds[:, 0], golds[:, 0])
+    ccc_d = _ccc(preds[:, 1], golds[:, 1])
+    ccc_v = _ccc(preds[:, 2], golds[:, 2])
+    ccc_mean = float(np.mean([ccc_a, ccc_d, ccc_v]))
+
+    # Per-emotion MAE (only populated when the CSV has an emotion column).
+    emotions = _read_emotion_column(test_dataset_dir)
+    per_emotion_mae: dict[str, float] = {}
+    if emotions and len(emotions) == len(samples):
+        for label in sorted(set(emotions)):
+            mask = np.array([e == label for e in emotions])
+            if not mask.any():
+                continue
+            per_emotion_mae[label] = round(float(np.mean(np.abs(preds[mask] - golds[mask]))), 4)
+
+    result: dict[str, object] = {
+        "test_dataset": test_dataset_dir,
+        "variant": variant,
+        "n_samples": len(samples),
+        "model_dir": model_dir,
+        "ccc_arousal": round(ccc_a, 4),
+        "ccc_dominance": round(ccc_d, 4),
+        "ccc_valence": round(ccc_v, 4),
+        "ccc_mean": round(ccc_mean, 4),
+        "mae_per_emotion": per_emotion_mae,
+    }
+    print(
+        f"  CCC a={ccc_a:.4f} d={ccc_d:.4f} v={ccc_v:.4f} mean={ccc_mean:.4f}"
+    )
+    if per_emotion_mae:
+        print(f"  MAE per emotion: {per_emotion_mae}")
+    return result
+
+
+def _read_emotion_column(dataset_dir: str) -> list[str]:
+    """Return the emotion column from labels.csv, preserving row order.
+
+    Rows without an emotion entry produce empty strings so the index
+    aligns with ``load_dataset`` output.
+    """
+    import csv
+
+    labels_path = Path(dataset_dir) / "labels.csv"
+    emotions: list[str] = []
+    with labels_path.open(encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None or "emotion" not in reader.fieldnames:
+            return []
+        for row in reader:
+            audio_path = Path(dataset_dir) / row.get("path", "")
+            if not audio_path.exists():
+                continue
+            emotions.append(row.get("emotion", "").strip())
+    return emotions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune emotion detection model")
-    parser.add_argument("--dataset", required=True, help="Path to labeled dataset (e.g. JVNV)")
+    parser.add_argument("--dataset", required=True, help="Stage 2 labeled dataset")
     parser.add_argument("--output", required=True, help="Output directory for model")
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-5)
     parser.add_argument("--unfreeze-top-n", type=int, default=2)
     parser.add_argument("--val-split", type=float, default=0.1)
+    parser.add_argument(
+        "--val-dataset",
+        default=None,
+        help="Optional fixed validation dataset (overrides --val-split)",
+    )
+    parser.add_argument(
+        "--test-dataset",
+        default=None,
+        help="Optional holdout test dataset (e.g. VAC_test / uemura); "
+        "evaluated on the best Stage-2 checkpoint after training",
+    )
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--variant",
+        choices=["standard", "japanese"],
+        default="japanese",
+        help="Category → AVD variant for Stage 2 (default: japanese)",
+    )
 
-    # Phase 1: Domain adaptation (optional)
+    # Stage 1: multilingual AVD pretrain (optional)
     parser.add_argument(
         "--pretrain-dataset",
         default=None,
-        help="Path to pseudo-labeled dataset for domain adaptation (e.g. ReazonSpeech)",
+        help="Stage 1 multilingual AVD dataset (Quechua/ESCorpus/Dusha combined)",
     )
     parser.add_argument("--pretrain-epochs", type=int, default=3)
     parser.add_argument("--pretrain-lr", type=float, default=5e-6)
+    parser.add_argument(
+        "--pretrain-variant",
+        choices=["standard", "japanese"],
+        default="standard",
+        help="Category → AVD variant for Stage 1 (default: standard)",
+    )
     args = parser.parse_args()
 
     base_model = _BASE_MODEL
 
-    # Phase 1: Domain adaptation on pseudo-labeled data
+    # Stage 1: multilingual AVD pretrain
     if args.pretrain_dataset:
         print("=" * 60)
-        print("Phase 1: Domain adaptation")
+        print("Stage 1: multilingual AVD pretrain")
         print("=" * 60)
-        pretrain_output = str(Path(args.output) / "pretrain")
+        pretrain_output = str(Path(args.output) / "stage1")
         train(
             dataset_dir=args.pretrain_dataset,
             output_dir=pretrain_output,
@@ -312,14 +462,16 @@ def main() -> None:
             val_split=args.val_split,
             device=args.device,
             base_model=base_model,
+            variant=args.pretrain_variant,
+            seed=args.seed,
         )
         base_model = str(Path(pretrain_output) / "best")
         print()
 
-    # Phase 2: Fine-tune on labeled emotion data
+    # Stage 2: Japanese FT
     if args.pretrain_dataset:
         print("=" * 60)
-        print("Phase 2: Fine-tune on labeled data")
+        print("Stage 2: Japanese FT")
         print("=" * 60)
 
     train(
@@ -332,7 +484,27 @@ def main() -> None:
         val_split=args.val_split,
         device=args.device,
         base_model=base_model,
+        variant=args.variant,
+        seed=args.seed,
+        val_dataset_dir=args.val_dataset,
     )
+
+    # Holdout test eval on best Stage-2 checkpoint
+    if args.test_dataset:
+        best_dir = str(Path(args.output) / "best")
+        result = evaluate_on_test(
+            model_dir=best_dir,
+            test_dataset_dir=args.test_dataset,
+            variant=args.variant,
+            device=args.device,
+            batch_size=args.batch_size,
+        )
+        test_eval_path = Path(args.output) / "test_eval.json"
+        test_eval_path.write_text(
+            json.dumps(result, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        print(f"\nSaved test eval to {test_eval_path}")
 
 
 if __name__ == "__main__":

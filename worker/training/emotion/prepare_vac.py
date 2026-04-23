@@ -91,7 +91,7 @@ def main() -> None:
 
     with open(labels_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["path", "emotion"])
+        writer.writerow(["path", "emotion", "speaker"])
 
         for actress in _ACTRESSES:
             for emotion in args.emotions:
@@ -132,7 +132,7 @@ def main() -> None:
                             _SAMPLING_RATE,
                             subtype="PCM_16",
                         )
-                        writer.writerow([f"audio/{out_name}", label])
+                        writer.writerow([f"audio/{out_name}", label, actress])
                         written += 1
 
                 print(f"  -> {written} written so far")

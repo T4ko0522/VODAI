@@ -68,7 +68,7 @@ def main() -> None:
 
     with open(labels_path, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["path", "emotion"])
+        writer.writerow(["path", "emotion", "speaker"])
 
         for i in range(len(ds_no_audio)):
             emotion = ds_no_audio[i]["style"]
@@ -116,7 +116,7 @@ def main() -> None:
             wav_path = audio_dir / filename
             sf.write(str(wav_path), signal, 16000, subtype="PCM_16")
 
-            writer.writerow([f"audio/{filename}", emotion])
+            writer.writerow([f"audio/{filename}", emotion, speaker])
             written += 1
 
             if (i + 1) % 200 == 0:

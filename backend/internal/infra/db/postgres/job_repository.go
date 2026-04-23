@@ -26,7 +26,9 @@ type CreateJobParams struct {
 	Priority    int
 	MaxAttempts int
 	Input       json.RawMessage
-	NextRunAt   time.Time
+	// next_run_at は DB の DEFAULT now() に任せる。Go 側クロックと
+	// created_at (= PG の now()) を比較すると render_jobs_next_run_at_check
+	// に µs 単位で引っかかるため、同一トランザクションの now() に統一する。
 }
 
 type RetryJobResult struct {
@@ -41,9 +43,9 @@ func NewJobRepository(db *sql.DB) *JobRepository {
 func (r *JobRepository) CreateJob(ctx context.Context, p CreateJobParams) (job.Job, error) {
 	const q = `
 INSERT INTO render_jobs (
-  user_id, project_id, type, status, priority, max_attempts, input, next_run_at
+  user_id, project_id, type, status, priority, max_attempts, input
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
@@ -59,7 +61,6 @@ RETURNING
 		p.Priority,
 		p.MaxAttempts,
 		p.Input,
-		p.NextRunAt,
 	))
 	if err != nil {
 		return job.Job{}, fmt.Errorf("create job: %w", err)

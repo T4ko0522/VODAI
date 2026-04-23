@@ -83,7 +83,6 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 			Priority:    req.Priority,
 			MaxAttempts: req.MaxAttempts,
 			Input:       req.Input,
-			NextRunAt:   time.Now().UTC(),
 		})
 		if err != nil {
 			s.log.Error("create job failed", "error", err, "type", jobType)

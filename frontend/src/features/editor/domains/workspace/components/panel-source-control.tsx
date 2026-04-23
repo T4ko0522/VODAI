@@ -1,5 +1,6 @@
 "use client";
 
+import type { KeyboardEvent } from "react";
 import type { FileChange, FileChangeStatus } from "../services/workspace-diff";
 import { Minus, Pencil, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { memo, useCallback } from "react";
@@ -35,12 +36,21 @@ function FileChangeRow({
   const config = STATUS_CONFIG[change.status];
   const Icon = config.icon;
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onSelect();
+    }
+  };
+
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
+      onKeyDown={handleKeyDown}
       className={cn(
-        "group flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm transition-colors",
+        "group flex w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:outline-none",
         isSelected ? "bg-(--hover-overlay)" : "hover:bg-(--hover-overlay)/50",
       )}
     >
@@ -60,7 +70,7 @@ function FileChangeRow({
       >
         <RotateCcw className="size-3.5" />
       </button>
-    </button>
+    </div>
   );
 }
 

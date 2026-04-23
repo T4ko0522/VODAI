@@ -1,12 +1,16 @@
 """Merge multiple emotion datasets into a single training directory.
 
-Copies audio files and concatenates labels.csv from multiple source datasets.
+Copies audio files and concatenates labels.csv from each source. Source
+CSVs may have heterogeneous schemas (e.g. a VAD-continuous set mixed
+with a categorical one); the merged labels.csv uses the union of
+fieldnames and leaves unknown columns blank for rows from datasets that
+do not provide them.
 
-Usage:
-    cd worker/
-    uv run python -m training.emotion.merge_datasets \
-        --sources ./data/jvnv ./data/vac \
-        --output ./data/combined
+Usage::
+
+    uv run --group training python -m training.emotion.merge_datasets \\
+        --sources ./data/jvnv ./data/vac_train \\
+        --output ./data/ja_stage2
 """
 
 from __future__ import annotations
@@ -27,50 +31,61 @@ def main() -> None:
     audio_dir = out_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
 
+    # Pass 1: discover the union of columns across every source.
+    per_source_rows: list[tuple[Path, list[str], list[dict[str, str]]]] = []
+    union_fields: list[str] = ["path"]
+    seen_fields: set[str] = {"path"}
+    for src in args.sources:
+        src_dir = Path(src)
+        src_labels = src_dir / "labels.csv"
+        if not src_labels.exists():
+            print(f"WARN: {src_labels} not found, skipping")
+            continue
+        with src_labels.open(encoding="utf-8") as in_f:
+            reader = csv.DictReader(in_f)
+            fieldnames = list(reader.fieldnames or [])
+            rows = list(reader)
+        for name in fieldnames:
+            if name not in seen_fields:
+                seen_fields.add(name)
+                union_fields.append(name)
+        per_source_rows.append((src_dir, fieldnames, rows))
+
+    if not per_source_rows:
+        print("ERROR: no valid source datasets found")
+        return
+
     labels_path = out_dir / "labels.csv"
     total = 0
+    with labels_path.open("w", encoding="utf-8", newline="") as out_f:
+        writer = csv.DictWriter(out_f, fieldnames=union_fields)
+        writer.writeheader()
 
-    with open(labels_path, "w", encoding="utf-8", newline="") as out_f:
-        writer = csv.writer(out_f)
-        header_written = False
-
-        for src in args.sources:
-            src_dir = Path(src)
-            src_labels = src_dir / "labels.csv"
-            if not src_labels.exists():
-                print(f"WARN: {src_labels} not found, skipping")
-                continue
-
-            print(f"Merging {src_dir.name}...")
+        for src_dir, _, rows in per_source_rows:
+            prefix = src_dir.name
+            print(f"Merging {prefix}...")
             count = 0
+            for row in rows:
+                rel_path = row.get("path", "")
+                if not rel_path:
+                    continue
+                src_audio = src_dir / rel_path
+                if not src_audio.exists():
+                    continue
 
-            with open(src_labels, encoding="utf-8") as in_f:
-                reader = csv.reader(in_f)
-                header = next(reader)
-                if not header_written:
-                    writer.writerow(header)
-                    header_written = True
+                new_name = f"{prefix}_{Path(src_audio).name}"
+                dst_audio = audio_dir / new_name
+                shutil.copy2(src_audio, dst_audio)
 
-                for row in reader:
-                    rel_path = row[0]
-                    src_audio = src_dir / rel_path
-                    if not src_audio.exists():
-                        continue
-
-                    # Prefix with dataset name to avoid collisions
-                    prefix = src_dir.name
-                    new_name = f"{prefix}_{src_audio.name}"
-                    dst_audio = audio_dir / new_name
-                    shutil.copy2(src_audio, dst_audio)
-
-                    row[0] = f"audio/{new_name}"
-                    writer.writerow(row)
-                    count += 1
-
+                merged_row = {name: row.get(name, "") for name in union_fields}
+                merged_row["path"] = f"audio/{new_name}"
+                writer.writerow(merged_row)
+                count += 1
             print(f"  -> {count} samples")
             total += count
 
     print(f"\nDone. {total} total samples in {out_dir}")
+    print(f"  columns: {union_fields}")
 
 
 if __name__ == "__main__":

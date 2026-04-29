@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+ASRBackend = Literal["voxtral", "chirp"]
 
 
 @dataclass
@@ -55,13 +57,25 @@ class RunnerConfig:
     input_file: Path
     out_dir: Path
 
-    # ASR settings (Voxtral API)
-    mistral_api_key: str = ""
-    voxtral_context_bias: list[str] | None = None
+    # ASR backend selection. "chirp" uses Google Cloud Speech-to-Text v2
+    # (Chirp 3); "voxtral" uses the Mistral Voxtral API. Context bias terms
+    # are forwarded to whichever backend is selected.
+    asr_backend: ASRBackend = "chirp"
+    asr_context_bias: list[str] | None = None
 
-    # Speaker diarization (pyannote-audio). Runs after Voxtral + subtitle
-    # assembly and attaches speaker_id to each phrase segment. Disable
-    # to skip pyannote entirely for faster iterations / no-HF-token env.
+    # Voxtral (Mistral API) settings
+    mistral_api_key: str = ""
+
+    # Chirp 3 (Google Cloud Speech-to-Text v2) settings
+    gcp_project_id: str = ""
+    chirp_location: str = "asia-south1"
+    chirp_model: str = "chirp_3"
+    chirp_language: str = "ja-JP"
+    chirp_gcs_bucket: str = ""
+
+    # Speaker diarization (pyannote-audio). Runs after ASR and attaches
+    # speaker_id to each phrase segment. Disable to skip pyannote entirely
+    # for faster iterations / no-HF-token env.
     diarize: bool = True
     huggingface_token: str = ""
 

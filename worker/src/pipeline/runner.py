@@ -178,27 +178,36 @@ def run_pipeline(config: RunnerConfig) -> int:
             work=lambda: extract_audio(config, logs_dir),
         )
 
-        # Phase 2: Transcribe (Voxtral) + Diarize (pyannote)
+        # Phase 2: Transcribe (Voxtral or Chirp 3) + Diarize (pyannote)
+        asr_model = (
+            config.chirp_model if config.asr_backend == "chirp" else "voxtral-mini-latest"
+        )
         current_phase_name = "phase2_transcript"
         _run_phase(
             meta=meta,
             meta_path=meta_path,
             phase_name=current_phase_name,
             parameters={
-                "asr_backend": "voxtral",
-                "asr_model": "voxtral-mini-latest",
+                "asr_backend": config.asr_backend,
+                "asr_model": asr_model,
                 "diarize": config.diarize,
                 "diarize_backend": "pyannote" if config.diarize else None,
-                "context_bias": config.voxtral_context_bias,
+                "context_bias": config.asr_context_bias,
             },
             work=lambda: transcribe_audio(
                 audio_path=config.out_dir / "audio.wav",
                 out_dir=config.out_dir,
-                api_key=config.mistral_api_key,
+                asr_backend=config.asr_backend,
+                voxtral_api_key=config.mistral_api_key,
+                chirp_project_id=config.gcp_project_id,
+                chirp_location=config.chirp_location,
+                chirp_model=config.chirp_model,
+                chirp_language=config.chirp_language,
+                chirp_gcs_bucket=config.chirp_gcs_bucket,
+                context_bias=config.asr_context_bias,
                 diarize=config.diarize,
                 huggingface_token=config.huggingface_token,
                 diarize_device=config.emotion_device,
-                context_bias=config.voxtral_context_bias,
             ),
         )
 

@@ -1,19 +1,21 @@
-"""Transcription use case.
+"""Transcription use case - dispatches to the selected ASR backend.
 
-Pipeline:
+Two ASR backends are supported and selected per-run via ``asr_backend``:
 
-1. Voxtral is always called with its internal diarization disabled — its
-   Japanese diarization is unreliable for gaming / overlapping-speech
-   audio.
-2. The resulting word-level ASR output (single-character segments for
-   Japanese) is re-assembled into phrase-level subtitle segments via
-   :func:`src.usecase.subtitle_assembly.assemble_subtitles`.
-3. When ``diarize=True`` (default), speaker turns are obtained from
-   pyannote-audio and merged into the phrase segments by max-overlap in
-   :func:`src.usecase.speaker_merge.merge_speakers`.
+- ``"voxtral"``: Mistral Voxtral API. Voxtral is always called with its
+  internal diarization disabled because its Japanese diarization is
+  unreliable for gaming / overlapping-speech audio. The resulting
+  word-level ASR output (single-character segments for Japanese) is
+  re-assembled into phrase-level subtitle segments via
+  :func:`src.usecase.subtitle_assembly.assemble_subtitles`.
+- ``"chirp"``: Google Cloud Speech-to-Text v2 (Chirp 3). Chirp returns
+  sentence-level segments natively with word-level timestamps, so the
+  char→phrase subtitle assembly step is skipped.
 
-The original char-level ASR segments are kept as ``words`` in
-``transcript.json``.
+When ``diarize=True`` (default), speaker turns are obtained from
+pyannote-audio and merged into the phrase segments by max-overlap in
+:func:`src.usecase.speaker_merge.merge_speakers`. This applies regardless
+of which ASR backend was used.
 """
 
 from __future__ import annotations
@@ -24,12 +26,17 @@ from dataclasses import replace
 from pathlib import Path
 
 from src.domain.asr import TranscriptionResult, Word
+from src.errors import PermanentError
+from src.infra.chirp import ChirpClient
 from src.infra.voxtral import VoxtralClient
+from src.pipeline.types import ASRBackend
 from src.usecase.speaker_merge import merge_speakers
 from src.usecase.subtitle_assembly import AssemblyConfig, assemble_subtitles
 from src.utils.io import write_json
 
 logger = logging.getLogger(__name__)
+
+_STEP = "transcribe"
 
 
 def _with_assembled_segments(
@@ -70,38 +77,104 @@ def _apply_diarization(
     return replace(result, segments=segments, speakers=speakers)
 
 
-def transcribe_audio(
+def _run_voxtral(
     audio_path: Path,
-    out_dir: Path,
     *,
-    api_key: str = "",
-    diarize: bool = True,
-    huggingface_token: str = "",
-    diarize_device: str = "cpu",
-    context_bias: list[str] | None = None,
-    assembly_config: AssemblyConfig | None = None,
-) -> dict[str, str]:
-    """Run transcription (+ optional diarization) and write JSON artifacts.
-
-    Returns dict of artifact name -> file path (for pipeline metadata).
-    """
-    logger.info("transcription started: audio=%s diarize=%s", audio_path.name, diarize)
-    started = time.perf_counter()
-
+    api_key: str,
+    context_bias: list[str] | None,
+    assembly_config: AssemblyConfig,
+) -> TranscriptionResult:
+    """ASR via Voxtral, then char→phrase subtitle assembly."""
     client = VoxtralClient(api_key=api_key or None)
-    result: TranscriptionResult = client.transcribe(
+    result = client.transcribe(
         audio_path=audio_path,
         diarize=False,  # Voxtral's built-in diarization is always off.
         context_bias=context_bias,
     )
 
     raw_segment_count = len(result.segments)
-    result = _with_assembled_segments(result, assembly_config or AssemblyConfig())
+    result = _with_assembled_segments(result, assembly_config)
     logger.info(
         "subtitle assembly: %d char segments -> %d phrase segments",
         raw_segment_count,
         len(result.segments),
     )
+    return result
+
+
+def _run_chirp(
+    audio_path: Path,
+    *,
+    project_id: str,
+    location: str,
+    model: str,
+    language: str,
+    gcs_bucket: str,
+    context_bias: list[str] | None,
+) -> TranscriptionResult:
+    """ASR via Google Cloud Speech-to-Text v2 (Chirp 3).
+
+    Chirp emits sentence-level segments with word-level timestamps, so
+    the Voxtral-style char→phrase assembly step is skipped.
+    """
+    client = ChirpClient(
+        project_id=project_id,
+        location=location,
+        model=model,
+        language_code=language,
+        gcs_bucket=gcs_bucket,
+    )
+    return client.transcribe(audio_path=audio_path, context_bias=context_bias)
+
+
+def transcribe_audio(
+    audio_path: Path,
+    out_dir: Path,
+    *,
+    asr_backend: ASRBackend = "chirp",
+    voxtral_api_key: str = "",
+    chirp_project_id: str = "",
+    chirp_location: str = "asia-south1",
+    chirp_model: str = "chirp_3",
+    chirp_language: str = "ja-JP",
+    chirp_gcs_bucket: str = "",
+    context_bias: list[str] | None = None,
+    diarize: bool = True,
+    huggingface_token: str = "",
+    diarize_device: str = "cpu",
+    assembly_config: AssemblyConfig | None = None,
+) -> dict[str, str]:
+    """Run transcription (+ optional diarization) and write JSON artifacts.
+
+    Returns dict of artifact name -> file path (for pipeline metadata).
+    """
+    logger.info(
+        "transcription started: audio=%s backend=%s diarize=%s",
+        audio_path.name,
+        asr_backend,
+        diarize,
+    )
+    started = time.perf_counter()
+
+    if asr_backend == "voxtral":
+        result = _run_voxtral(
+            audio_path,
+            api_key=voxtral_api_key,
+            context_bias=context_bias,
+            assembly_config=assembly_config or AssemblyConfig(),
+        )
+    elif asr_backend == "chirp":
+        result = _run_chirp(
+            audio_path,
+            project_id=chirp_project_id,
+            location=chirp_location,
+            model=chirp_model,
+            language=chirp_language,
+            gcs_bucket=chirp_gcs_bucket,
+            context_bias=context_bias,
+        )
+    else:
+        raise PermanentError(f"unsupported asr_backend: {asr_backend!r}", step=_STEP)
 
     if diarize:
         result = _apply_diarization(
@@ -122,7 +195,8 @@ def transcribe_audio(
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
     logger.info(
-        "transcription completed: segments=%d speakers=%d duration_ms=%d",
+        "transcription completed: backend=%s segments=%d speakers=%d duration_ms=%d",
+        asr_backend,
         len(result.segments),
         len(result.speakers),
         elapsed_ms,

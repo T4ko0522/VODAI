@@ -42,6 +42,7 @@ frontend/coverage/
 
 # worker
 worker/.venv/
+worker/.pytest_cache/
 worker/*.mp4
 worker/runs/**
 worker/tmp/

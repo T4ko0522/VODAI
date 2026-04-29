@@ -1,6 +1,6 @@
 # VODAI Worker
 
-Python ワーカー - LLM / Whisper / AI パイプライン処理を担当
+Python ワーカー - ASR (Voxtral / Chirp 3) + 話者分離 (pyannote) + 感情推論 (wav2vec2) + シーン / 無音 / ハイライト検出を担う AI パイプライン
 
 ## 必要要件
 
@@ -40,11 +40,14 @@ uv run ty check
 ## テスト
 
 ```bash
-# 単体テストのみ
-uv run pytest -q
+# 単体テストのみ（integration マーカーを除外）
+uv run pytest -q -m "not integration"
 
-# 統合テスト込み（Redis/MinIO が起動している必要あり）
+# 統合テストのみ（Redis/MinIO が起動している必要あり）
 uv run pytest -q -m integration
+
+# 全件
+uv run pytest -q
 ```
 
 ## 環境変数
@@ -104,9 +107,6 @@ uv run vodai-job-loop
 # CLI コマンドとして実行
 uv run vodai-worker run --input <動画ファイル.mp4>
 
-# または Python モジュールとして
-uv run python -m vodai_worker.cli run --input <動画ファイル.mp4>
-
 # 出力先を指定
 uv run vodai-worker run --input video.mp4 --out runs/my-run
 
@@ -145,13 +145,16 @@ uv run vodai-worker run \
 
 ```
 runs/<run_id>/
-├── meta.json        # 実行メタデータ
-├── audio.wav        # 抽出した音声
-├── transcript.json  # 文字起こし結果
+├── meta.json        # 実行メタデータ・各 phase の結果
+├── audio.wav        # 抽出した音声 (16kHz mono)
+├── transcript.json  # ASR + 話者分離結果
+├── speakers.json    # 話者ターン (diarize=true のとき)
+├── emotion.json     # wav2vec2 による Arousal / Valence / Dominance
 ├── shots.json       # シーン検出結果
 ├── silence.json     # 無音区間
 ├── events.json      # 編集イベント
 ├── pattern.json     # パターン情報
+├── highlights.json  # 盛り上がり区間 (arousal / volume z-score)
 └── logs/            # 各フェーズのログ
 ```
 
@@ -159,35 +162,54 @@ runs/<run_id>/
 
 ```
 worker/
-├── pyproject.toml       # 依存関係・ビルド設定
-├── uv.lock              # ロックファイル
-├── .python-version      # Python バージョン指定
-├── README.md            # このファイル
-├── CLAUDE.md            # Claude Code 用ルール
+├── pyproject.toml          # 依存関係・ビルド設定
+├── uv.lock                 # ロックファイル
+├── .python-version         # Python バージョン指定
+├── README.md               # このファイル
 ├── src/
-│   ├── __init__.py
-│   ├── cli.py           # CLI エントリーポイント
-│   ├── config.py        # 設定管理
+│   ├── cli.py              # CLI エントリーポイント
+│   ├── config.py           # RunnerConfig 組み立て
+│   ├── settings.py         # 環境変数ロード (WorkerSettings)
+│   ├── job_loop.py         # Redis BRPOP ジョブループ
+│   ├── errors.py           # WorkerError / TransientError / PermanentError
+│   ├── domain/             # 値オブジェクト (asr / emotion / highlights)
 │   ├── pipeline/
-│   │   ├── runner.py    # パイプライン実行制御
-│   │   └── types.py     # 型定義
+│   │   ├── runner.py       # パイプライン全 phase 制御
+│   │   └── types.py        # MetaState / PhaseResult / RunnerConfig
 │   ├── audio/
-│   │   ├── extract.py   # 音声抽出
-│   │   └── silence.py   # 無音検出
-│   ├── asr/
-│   │   ├── transcribe.py # 文字起こし
-│   │   └── diarize.py   # 話者分離 (TODO)
+│   │   ├── extract.py      # ffmpeg で音声抽出
+│   │   └── silence.py      # 無音検出
 │   ├── video/
-│   │   └── scenes.py    # シーン検出
+│   │   └── scenes.py       # PySceneDetect でシーン検出
+│   ├── usecase/
+│   │   ├── transcribe.py   # ASR backend dispatcher (voxtral / chirp)
+│   │   ├── speaker_merge.py        # ASR セグメントへ話者 ID をマージ
+│   │   ├── subtitle_assembly.py    # Voxtral char→phrase アセンブリ
+│   │   ├── detect_emotion.py       # 感情推論 (wav2vec2)
+│   │   └── detect_highlights.py    # arousal / volume z-score
+│   ├── infra/
+│   │   ├── voxtral.py              # Mistral Voxtral API
+│   │   ├── chirp.py                # Google Speech-to-Text v2 (Chirp 3)
+│   │   ├── pyannote_diarize.py     # pyannote-audio diarization
+│   │   ├── emotion_model.py        # wav2vec2 推論ラッパー
+│   │   ├── redis_queue.py          # Redis JobMessage / ResultMessage
+│   │   └── minio_storage.py        # MinIO 入出力
 │   ├── merge/
-│   │   ├── events.py    # イベント生成
-│   │   └── pattern.py   # パターン生成
+│   │   ├── events.py       # 編集イベント生成
+│   │   └── pattern.py      # パターン情報生成
 │   └── utils/
-│       ├── io.py        # ファイル I/O
-│       ├── time.py      # 時刻関連
-│       └── command.py   # コマンド実行
-└── tests/
+│       ├── io.py           # ファイル I/O
+│       ├── time.py         # 時刻ユーティリティ
+│       ├── retry.py        # 指数バックオフ
+│       └── command.py      # コマンド実行
+├── training/
+│   └── emotion/            # 感情モデル fine-tuning スクリプト
+├── scripts/                # PoC / 評価 / 比較スクリプト
+├── notebooks/              # Colab 学習 / 評価ノート
+└── tests/                  # pytest テスト
 ```
+
+ルール定義は `.claude/rules/worker/python-worker.md` を参照。
 
 ## 関連ドキュメント
 

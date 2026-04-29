@@ -4,17 +4,24 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.pipeline.types import RunnerConfig
+from src.pipeline.types import ASRBackend, RunnerConfig
 from src.utils.time import generate_run_id
 
 
 def create_config(
     input_file: str | Path,
     out_dir: str | Path | None = None,
+    *,
+    asr_backend: ASRBackend = "chirp",
+    asr_context_bias: list[str] | None = None,
     mistral_api_key: str = "",
+    gcp_project_id: str = "",
+    chirp_location: str = "asia-south1",
+    chirp_model: str = "chirp_3",
+    chirp_language: str = "ja-JP",
+    chirp_gcs_bucket: str = "",
     huggingface_token: str = "",
     diarize: bool = True,
-    voxtral_context_bias: list[str] | None = None,
     emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
     emotion_device: str = "cpu",
     scene_threshold: float = 27.0,
@@ -32,10 +39,16 @@ def create_config(
     return RunnerConfig(
         input_file=input_path,
         out_dir=output_path,
+        asr_backend=asr_backend,
+        asr_context_bias=asr_context_bias,
         mistral_api_key=mistral_api_key,
+        gcp_project_id=gcp_project_id,
+        chirp_location=chirp_location,
+        chirp_model=chirp_model,
+        chirp_language=chirp_language,
+        chirp_gcs_bucket=chirp_gcs_bucket,
         huggingface_token=huggingface_token,
         diarize=diarize,
-        voxtral_context_bias=voxtral_context_bias,
         emotion_model=emotion_model,
         emotion_device=emotion_device,
         scene_threshold=scene_threshold,

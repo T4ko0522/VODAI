@@ -16,14 +16,16 @@ from src.job_loop import _build_result_prefix, _validate_input  # noqa: E402
 class TestValidateInput:
     """Tests for _validate_input."""
 
-    def test_valid_input(self) -> None:
-        """Returns file_key for valid input."""
-        file_key = _validate_input(
+    def test_valid_input_minimal(self) -> None:
+        """file_key only -> overrides default to None."""
+        job_input = _validate_input(
             {
                 "file_key": "artifacts/user-1/project-1/xyz/public/media/video.mp4",
             }
         )
-        assert file_key == "artifacts/user-1/project-1/xyz/public/media/video.mp4"
+        assert job_input.file_key == "artifacts/user-1/project-1/xyz/public/media/video.mp4"
+        assert job_input.asr_backend is None
+        assert job_input.context_bias is None
 
     def test_missing_file_key(self) -> None:
         """Raises ValueError when file_key is missing."""
@@ -37,13 +39,51 @@ class TestValidateInput:
 
     def test_ignores_unknown_fields(self) -> None:
         """Extra fields are ignored."""
-        file_key = _validate_input(
+        job_input = _validate_input(
             {
                 "file_key": "raw/user-1/project-1/clip.mp4",
                 "legacy_asset_id": "a-1",
             }
         )
-        assert file_key == "raw/user-1/project-1/clip.mp4"
+        assert job_input.file_key == "raw/user-1/project-1/clip.mp4"
+        assert job_input.asr_backend is None
+
+    def test_asr_backend_voxtral_override(self) -> None:
+        job_input = _validate_input(
+            {"file_key": "raw/u/p/clip.mp4", "asr_backend": "voxtral"}
+        )
+        assert job_input.asr_backend == "voxtral"
+
+    def test_asr_backend_chirp_override(self) -> None:
+        job_input = _validate_input(
+            {"file_key": "raw/u/p/clip.mp4", "asr_backend": "chirp"}
+        )
+        assert job_input.asr_backend == "chirp"
+
+    def test_asr_backend_invalid_value_rejected(self) -> None:
+        with pytest.raises(ValueError, match="asr_backend"):
+            _validate_input({"file_key": "raw/u/p/clip.mp4", "asr_backend": "whisper"})
+
+    def test_asr_backend_non_string_rejected(self) -> None:
+        with pytest.raises(ValueError, match="asr_backend"):
+            _validate_input({"file_key": "raw/u/p/clip.mp4", "asr_backend": 1})
+
+    def test_context_bias_list_accepted(self) -> None:
+        job_input = _validate_input(
+            {
+                "file_key": "raw/u/p/clip.mp4",
+                "context_bias": ["VODAI", "Voxtral"],
+            }
+        )
+        assert job_input.context_bias == ["VODAI", "Voxtral"]
+
+    def test_context_bias_non_list_rejected(self) -> None:
+        with pytest.raises(ValueError, match="context_bias"):
+            _validate_input({"file_key": "raw/u/p/clip.mp4", "context_bias": "VODAI"})
+
+    def test_context_bias_non_string_element_rejected(self) -> None:
+        with pytest.raises(ValueError, match="context_bias"):
+            _validate_input({"file_key": "raw/u/p/clip.mp4", "context_bias": ["ok", 42]})
 
 
 class TestBuildResultPrefix:

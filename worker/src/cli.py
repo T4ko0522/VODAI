@@ -22,9 +22,14 @@ def parse_args() -> argparse.Namespace:
         help="Output directory (default: runs/<run_id>)",
     )
 
-    # ASR options (Voxtral) — Voxtral's internal diarization is always
-    # off because it is unreliable for Japanese multi-speaker audio.
-    # Speaker diarization is handled by pyannote in a separate step.
+    # ASR backend selection. Speaker diarization is handled by pyannote
+    # in a separate step regardless of the selected backend.
+    run_parser.add_argument(
+        "--asr-backend",
+        choices=["voxtral", "chirp"],
+        default="chirp",
+        help="ASR backend to use (default: chirp)",
+    )
     run_parser.add_argument(
         "--no-diarize",
         action="store_true",
@@ -33,7 +38,34 @@ def parse_args() -> argparse.Namespace:
     run_parser.add_argument(
         "--context-bias",
         nargs="*",
-        help="Context bias terms for domain-specific vocabulary (max 100)",
+        help="Context bias terms for domain-specific vocabulary (forwarded to the ASR backend)",
+    )
+
+    # Chirp 3 (Google Cloud Speech-to-Text v2) options.
+    run_parser.add_argument(
+        "--chirp-project",
+        default="",
+        help="GCP project id (default: $GCP_PROJECT_ID)",
+    )
+    run_parser.add_argument(
+        "--chirp-location",
+        default="asia-south1",
+        help="GCP region for Chirp endpoint (default: asia-south1)",
+    )
+    run_parser.add_argument(
+        "--chirp-model",
+        default="chirp_3",
+        help="Chirp model id (default: chirp_3)",
+    )
+    run_parser.add_argument(
+        "--chirp-language",
+        default="ja-JP",
+        help="BCP-47 language code (default: ja-JP)",
+    )
+    run_parser.add_argument(
+        "--chirp-gcs-bucket",
+        default="",
+        help="GCS bucket for batch_recognize staging (required for audio > 55s)",
     )
 
     # Emotion detection options
@@ -84,8 +116,14 @@ def main() -> int:
     config = create_config(
         input_file=args.input,
         out_dir=args.out,
+        asr_backend=args.asr_backend,
+        asr_context_bias=args.context_bias,
+        gcp_project_id=args.chirp_project,
+        chirp_location=args.chirp_location,
+        chirp_model=args.chirp_model,
+        chirp_language=args.chirp_language,
+        chirp_gcs_bucket=args.chirp_gcs_bucket,
         diarize=not args.no_diarize,
-        voxtral_context_bias=args.context_bias,
         emotion_model=args.emotion_model,
         emotion_device=args.emotion_device,
         scene_threshold=args.scene_threshold,

@@ -25,11 +25,15 @@ import soundfile as sf  # ty: ignore[unresolved-import]
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.infra.emotion_model import EmotionPredictor
+from src.infra.emotion import EmotionPredictor
 from training.emotion.avd_mapping import map_category_to_avd
+from training.emotion.model_registry import BASE_FT_MODEL, current_production_model
 
-_BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
-_FT_MODEL = str(Path(__file__).resolve().parent.parent / "emotion-ja" / "best")
+_WORKER_ROOT = Path(__file__).resolve().parent.parent
+
+_BASE_MODEL = BASE_FT_MODEL
+# current_production_model() returns a local path relative to ``worker/``.
+_FT_MODEL = str(_WORKER_ROOT / current_production_model())
 _SAMPLING_RATE = 16000
 
 

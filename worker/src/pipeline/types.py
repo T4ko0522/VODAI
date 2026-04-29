@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from src.infra.emotion import DEFAULT_EMOTION_MODEL
+
 ASRBackend = Literal["voxtral", "chirp"]
 
 
@@ -80,7 +82,7 @@ class RunnerConfig:
     huggingface_token: str = ""
 
     # Emotion detection settings
-    emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
+    emotion_model: str = DEFAULT_EMOTION_MODEL
     emotion_device: str = "cpu"
 
     # Scene detection settings

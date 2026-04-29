@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 
 from src.domain.emotion import EmotionResult, EmotionSegment
-from src.infra.emotion_model import EmotionPredictor
+from src.infra.emotion import DEFAULT_EMOTION_MODEL, EmotionPredictor
 from src.utils.io import read_json, write_json
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ def detect_emotion(
     audio_path: Path,
     out_dir: Path,
     *,
-    model_name: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+    model_name: str = DEFAULT_EMOTION_MODEL,
     device: str = "cpu",
 ) -> dict[str, str]:
     """Run emotion detection on audio segments from transcript.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 
 from src.config import create_config
+from src.infra.emotion import DEFAULT_EMOTION_MODEL
 from src.pipeline.runner import run_pipeline
 
 
@@ -71,8 +72,8 @@ def parse_args() -> argparse.Namespace:
     # Emotion detection options
     run_parser.add_argument(
         "--emotion-model",
-        default="audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
-        help="Emotion model name or local path (default: audeering base model)",
+        default=DEFAULT_EMOTION_MODEL,
+        help=f"Emotion model name or local path (default: {DEFAULT_EMOTION_MODEL})",
     )
     run_parser.add_argument(
         "--emotion-device",

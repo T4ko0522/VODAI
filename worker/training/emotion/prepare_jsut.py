@@ -70,11 +70,11 @@ def _predict_avd_batch(
     import torch
     from transformers import Wav2Vec2Processor
 
-    from src.infra.emotion_model import _EmotionModel
+    from src.infra.emotion import EmotionRegressionModel
 
     processor = Wav2Vec2Processor.from_pretrained(model_name)
-    loaded = _EmotionModel.from_pretrained(model_name)
-    model = cast(_EmotionModel, loaded.to(device))  # ty: ignore[invalid-argument-type]
+    loaded = EmotionRegressionModel.from_pretrained(model_name)
+    model = cast(EmotionRegressionModel, loaded.to(device))  # ty: ignore[invalid-argument-type]
     model.eval()
 
     results: list[tuple[float, float, float]] = []

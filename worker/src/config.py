@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from src.infra.emotion import DEFAULT_EMOTION_MODEL
 from src.pipeline.types import ASRBackend, RunnerConfig
 from src.utils.time import generate_run_id
 
@@ -22,7 +23,7 @@ def create_config(
     chirp_gcs_bucket: str = "",
     huggingface_token: str = "",
     diarize: bool = True,
-    emotion_model: str = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+    emotion_model: str = DEFAULT_EMOTION_MODEL,
     emotion_device: str = "cpu",
     scene_threshold: float = 27.0,
     silence_db: float = -35.0,

@@ -86,6 +86,16 @@ export type Marker = {
   color: "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink"
 };
 
+export type HighlightSource = "arousal" | "volume";
+
+export type HighlightRegion = {
+  startMs: number
+  endMs: number
+  source: HighlightSource
+  zScoreMax: number
+  metricMax: number
+};
+
 export type AppState = {
   media: MediaItem[]
   timelineClips: TimelineClip[]

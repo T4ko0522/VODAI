@@ -2,8 +2,9 @@
 
 import type * as React from "react";
 import type { UploadSubDir } from "../../../services/artifact-storage";
-import type { MediaItem, TimelineClip } from "../../../types";
+import type { HighlightRegion, MediaItem, TimelineClip } from "../../../types";
 import type { CustomFontOption } from "../../panels/components/panel-text";
+import type { HighlightsResult } from "../../panels/services/analyze-api";
 import type { EditorTab } from "../hooks/use-editor-tab";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -240,6 +241,21 @@ export const Editor: React.FC = () => {
   const hydrationState = useWorkspaceStore(s => s.hydrationState);
   const hydratedMediaRef = useRef(false);
   const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
+  const [highlights, setHighlights] = useState<HighlightRegion[]>([]);
+
+  const handleHighlightsLoaded = useCallback((result: HighlightsResult | null) => {
+    if (!result) {
+      setHighlights([]);
+      return;
+    }
+    setHighlights(result.highlights.map(h => ({
+      startMs: h.start_ms,
+      endMs: h.end_ms,
+      source: h.source,
+      zScoreMax: h.z_score_max,
+      metricMax: h.metric_max,
+    })));
+  }, []);
 
   // プロジェクト切替時のみローカル state をリセットする。マウント時は
   // useState の初期値が既に空なので実行不要（無駄な再レンダー/副作用の連鎖を避ける）。
@@ -251,6 +267,7 @@ export const Editor: React.FC = () => {
     setMedia([]);
     setTimelineClips([]);
     setRestoredFonts([]);
+    setHighlights([]);
     hydratedMediaRef.current = false;
     lastAppliedSignatureRef.current = null;
     resetCurrentTime();
@@ -640,6 +657,7 @@ export const Editor: React.FC = () => {
                             media={media}
                             projectId={logProjectId}
                             onClose={() => setIsPanelOpen(false)}
+                            onHighlightsLoaded={handleHighlightsLoaded}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -807,6 +825,7 @@ export const Editor: React.FC = () => {
                         onMarkerClick={handleMarkerClick}
                         onMarkerDelete={handleMarkerDelete}
                         onMarkerUpdate={handleMarkerUpdate}
+                        highlights={highlights}
                         onZoomToFit={handleZoomToFit}
                         onOverwriteClips={handleOverwriteClips}
                         onDropFiles={handleDropFilesToTimeline}

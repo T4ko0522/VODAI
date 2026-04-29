@@ -3,6 +3,7 @@
 import type { MediaItem } from "../../../types";
 import type {
   AnalyzeStatusResponse,
+  HighlightSource,
   HighlightsResult,
 } from "../services/analyze-api";
 import { Activity, AlertCircle, CheckCircle2, Loader2, Play, Sparkles } from "lucide-react";
@@ -31,6 +32,7 @@ type PanelAnalysisProps = {
   media: MediaItem[]
   projectId: string | null
   onClose: () => void
+  onHighlightsLoaded?: (highlights: HighlightsResult | null) => void
 };
 
 function formatMs(ms: number): string {
@@ -61,19 +63,32 @@ function JobStatusIcon({ status }: { status: string }) {
   return <Loader2 className="size-4 animate-spin text-(--text-secondary)" aria-hidden />;
 }
 
+const SOURCE_BADGE: Record<HighlightSource, { label: string, className: string }> = {
+  arousal: { label: "感情", className: "bg-rose-500/15 text-rose-300 border-rose-500/30" },
+  volume: { label: "音量", className: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
+};
+
 function HighlightsSummary({ data }: { data: HighlightsResult }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3 text-[10px] text-(--text-secondary)">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-(--text-secondary)">
         <span>
-          平均 arousal
+          arousal μ
           {" "}
           {data.stats.arousal_mean.toFixed(3)}
-        </span>
-        <span>
+          {" "}
           σ
           {" "}
           {data.stats.arousal_std.toFixed(3)}
+        </span>
+        <span>
+          rms μ
+          {" "}
+          {data.stats.rms_mean.toFixed(3)}
+          {" "}
+          σ
+          {" "}
+          {data.stats.rms_std.toFixed(3)}
         </span>
         <span>
           segments
@@ -87,34 +102,40 @@ function HighlightsSummary({ data }: { data: HighlightsResult }) {
           )
         : (
             <ul className="flex flex-col gap-1.5">
-              {data.highlights.map(h => (
-                <li
-                  key={`${h.start_ms}-${h.end_ms}`}
-                  className="flex items-center gap-3 rounded-md border border-(--border-default) bg-(--surface-1) px-2 py-1.5"
-                >
-                  <Sparkles className="size-3.5 text-amber-400" aria-hidden />
-                  <span className="flex-1 font-mono text-[11px] text-(--text-primary)">
-                    {formatMs(h.start_ms)}
-                    {" → "}
-                    {formatMs(h.end_ms)}
-                  </span>
-                  <span className="font-mono text-[10px] text-(--text-tertiary)">
-                    z=
-                    {h.z_score_max.toFixed(2)}
-                  </span>
-                  <span className="font-mono text-[10px] text-(--text-tertiary)">
-                    a=
-                    {h.arousal_max.toFixed(2)}
-                  </span>
-                </li>
-              ))}
+              {data.highlights.map((h) => {
+                const badge = SOURCE_BADGE[h.source];
+                return (
+                  <li
+                    key={`${h.source}-${h.start_ms}-${h.end_ms}`}
+                    className="flex items-center gap-3 rounded-md border border-(--border-default) bg-(--surface-1) px-2 py-1.5"
+                  >
+                    <Sparkles className="size-3.5 text-amber-400" aria-hidden />
+                    <span className={`rounded-sm border px-1.5 py-px text-[10px] font-medium ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                    <span className="flex-1 font-mono text-[11px] text-(--text-primary)">
+                      {formatMs(h.start_ms)}
+                      {" → "}
+                      {formatMs(h.end_ms)}
+                    </span>
+                    <span className="font-mono text-[10px] text-(--text-tertiary)">
+                      z=
+                      {h.z_score_max.toFixed(2)}
+                    </span>
+                    <span className="font-mono text-[10px] text-(--text-tertiary)">
+                      max=
+                      {h.metric_max.toFixed(2)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
     </div>
   );
 }
 
-export const PanelAnalysis = memo(({ media, projectId, onClose }: PanelAnalysisProps) => {
+export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoaded }: PanelAnalysisProps) => {
   const [jobs, setJobs] = useState<LocalJob[]>([]);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -219,6 +240,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose }: PanelAnalysisP
     try {
       const result = await getAnalyzeHighlights(jobId);
       setHighlights(result);
+      onHighlightsLoaded?.(result);
     }
     catch (err) {
       setHighlightsError(describeError(err));
@@ -226,7 +248,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose }: PanelAnalysisP
     finally {
       setHighlightsLoading(false);
     }
-  }, []);
+  }, [onHighlightsLoaded]);
 
   return (
     <PanelContainer>

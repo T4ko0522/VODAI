@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
+import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
@@ -9,6 +9,7 @@ import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
 import { TimelineClipItem } from "./timeline-clip";
+import { TimelineHighlights } from "./timeline-highlights";
 import { TimelineMarkers } from "./timeline-markers";
 import { TimelineToolbar } from "./timeline-toolbar";
 
@@ -60,6 +61,7 @@ type TimelineProps = {
   onMarkerClick?: (marker: Marker) => void
   onMarkerDelete?: (markerId: string) => void
   onMarkerUpdate?: (markerId: string, changes: Partial<Marker>) => void
+  highlights?: HighlightRegion[]
   onZoomToFit?: () => void
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
@@ -120,6 +122,7 @@ export const Timeline = memo(({
   onMarkerClick,
   onMarkerDelete,
   onMarkerUpdate,
+  highlights = [],
   onZoomToFit,
   onOverwriteClips,
   onDropFiles,
@@ -455,6 +458,17 @@ export const Timeline = memo(({
               onMarkerDoubleClick={marker => onMarkerUpdate(marker.id, {})}
               onMarkerDelete={onMarkerDelete}
               onMarkerUpdate={onMarkerUpdate}
+            />
+          )}
+
+          {/* Highlight regions overlay */}
+          {highlights.length > 0 && (
+            <TimelineHighlights
+              highlights={highlights}
+              zoomLevel={zoomLevel}
+              scrollLeft={scrollLeft}
+              viewportWidth={viewportWidth}
+              onSeek={onSeek}
             />
           )}
 

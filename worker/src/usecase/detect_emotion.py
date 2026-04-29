@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from src.domain.emotion import EmotionResult, EmotionSegment
+from src.errors import PermanentError
 from src.infra.emotion_model import EmotionPredictor
 from src.utils.io import read_json, write_json
 
@@ -18,14 +19,37 @@ logger = logging.getLogger(__name__)
 
 _SAMPLING_RATE = 16000
 _MIN_CHUNK_SAMPLES = _SAMPLING_RATE  # 1 second minimum
+_EXPECTED_SAMPWIDTH = 2  # 16-bit PCM
+_WAV_READ_STEP = "emotion_audio_read"
 
 
 def _read_wav_chunk(audio_path: Path, start_ms: int, end_ms: int) -> np.ndarray:
-    """Read a specific time range from a 16kHz mono WAV without loading the entire file."""
+    """Read a specific time range from a 16kHz mono 16-bit PCM WAV.
+
+    The worker pipeline always extracts audio to this format via
+    ``src.audio.extract``. Rejecting other formats with a
+    ``PermanentError`` keeps the int16 -> float32 normalization below
+    valid and surfaces input contract violations explicitly instead of
+    masking them as silent / distorted output.
+    """
     start_sample = int(start_ms * _SAMPLING_RATE / 1000)
     end_sample = int(end_ms * _SAMPLING_RATE / 1000)
 
     with wave.open(str(audio_path), "rb") as wf:
+        framerate = wf.getframerate()
+        nchannels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        if (
+            framerate != _SAMPLING_RATE
+            or nchannels != 1
+            or sampwidth != _EXPECTED_SAMPWIDTH
+        ):
+            raise PermanentError(
+                f"unexpected WAV format for {audio_path.name}: "
+                f"framerate={framerate} channels={nchannels} sampwidth={sampwidth}; "
+                f"expected {_SAMPLING_RATE}Hz mono {_EXPECTED_SAMPWIDTH * 8}-bit PCM",
+                step=_WAV_READ_STEP,
+            )
         n_frames = wf.getnframes()
         start_sample = max(0, min(start_sample, n_frames))
         end_sample = max(start_sample, min(end_sample, n_frames))

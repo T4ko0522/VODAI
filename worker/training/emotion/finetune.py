@@ -45,11 +45,12 @@ from torch.utils.data import DataLoader, Dataset, random_split
 from transformers import Wav2Vec2Processor
 
 # Reuse model classes from infra (same architecture for training)
-from src.infra.emotion_model import _EmotionModel
+from src.infra.emotion import EmotionRegressionModel
 from training.emotion.avd_mapping import MappingVariant
 from training.emotion.dataset import EmotionSample, load_dataset, load_wav_signal
+from training.emotion.model_registry import BASE_FT_MODEL
 
-_BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
+_BASE_MODEL = BASE_FT_MODEL
 _SAMPLING_RATE = 16000
 
 
@@ -103,7 +104,7 @@ def _ccc(pred: np.ndarray, gold: np.ndarray) -> float:
     return float(2.0 * covariance / denominator)
 
 
-def _freeze_encoder_layers(model: _EmotionModel, unfreeze_top_n: int = 2) -> None:
+def _freeze_encoder_layers(model: EmotionRegressionModel, unfreeze_top_n: int = 2) -> None:
     """Freeze wav2vec2 encoder except top N transformer layers."""
     for param in model.wav2vec2.parameters():
         param.requires_grad = False
@@ -192,8 +193,8 @@ def train(
 
     print(f"Loading model from {base_model}...")
     processor = Wav2Vec2Processor.from_pretrained(base_model)
-    _loaded = _EmotionModel.from_pretrained(base_model)
-    model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
+    _loaded = EmotionRegressionModel.from_pretrained(base_model)
+    model = cast(EmotionRegressionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
     _freeze_encoder_layers(model, unfreeze_top_n=unfreeze_top_n)
 
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -323,8 +324,8 @@ def evaluate_on_test(
     print(f"  {len(samples)} test samples")
 
     processor = Wav2Vec2Processor.from_pretrained(model_dir)
-    loaded = _EmotionModel.from_pretrained(model_dir)
-    model = cast(_EmotionModel, loaded.to(device))  # ty: ignore[invalid-argument-type]
+    loaded = EmotionRegressionModel.from_pretrained(model_dir)
+    model = cast(EmotionRegressionModel, loaded.to(device))  # ty: ignore[invalid-argument-type]
     model.eval()
 
     ds = _EmotionDataset(samples, processor)

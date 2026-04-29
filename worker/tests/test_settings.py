@@ -7,6 +7,7 @@ from unittest import mock
 
 import pytest
 
+from src.infra.emotion import DEFAULT_EMOTION_MODEL
 from src.settings import load_settings
 
 
@@ -54,7 +55,7 @@ def test_load_settings_defaults_chirp() -> None:
     assert s.chirp.language == "ja-JP"
     assert s.chirp.gcs_bucket == ""
     assert s.huggingface_token == "hf-test-token"
-    assert "wav2vec2" in s.emotion_model
+    assert s.emotion_model == DEFAULT_EMOTION_MODEL
     assert s.emotion_device == "cpu"
 
 

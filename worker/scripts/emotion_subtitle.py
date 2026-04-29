@@ -25,15 +25,19 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.domain.emotion import EmotionValue  # noqa: E402
-from src.infra.emotion_model import EmotionPredictor  # noqa: E402
+from src.infra.emotion import EmotionPredictor  # noqa: E402
+from training.emotion.model_registry import (  # noqa: E402
+    BASE_FT_MODEL,
+    EMOTION_MODELS,
+)
 
 _SAMPLING_RATE = 16000
 _WORKER_ROOT = Path(__file__).resolve().parent.parent
-_BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
+_BASE_MODEL = BASE_FT_MODEL
 _MODELS: dict[str, str] = {
-    "v1": str(_WORKER_ROOT / "emotion-ja" / "best"),
-    "v2": str(_WORKER_ROOT / "emotion-ja-v2" / "best"),
-    "v3": str(_WORKER_ROOT / "models" / "emotion-ja-v3" / "best"),
+    entry.label: str(_WORKER_ROOT / entry.name_or_path)
+    for entry in EMOTION_MODELS
+    if entry.status != "external"
 }
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -234,8 +238,8 @@ def main() -> None:
     parser.add_argument(
         "--model",
         choices=list(_MODELS.keys()),
-        default="v3",
-        help="Emotion model key (default: v3)",
+        default="v5",
+        help="Emotion model key (default: v5)",
     )
     parser.add_argument(
         "--compare",

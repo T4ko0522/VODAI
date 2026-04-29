@@ -6,6 +6,8 @@ import os
 import sys
 from dataclasses import dataclass
 
+from src.infra.emotion import DEFAULT_EMOTION_MODEL
+
 _VALID_ASR_BACKENDS = ("voxtral", "chirp")
 
 
@@ -117,9 +119,6 @@ def load_settings() -> WorkerSettings:
         mistral_api_key=mistral_api_key,
         chirp=chirp,
         huggingface_token=_require_env("HF_TOKEN"),
-        emotion_model=os.environ.get(
-            "EMOTION_MODEL",
-            "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
-        ).strip(),
+        emotion_model=os.environ.get("EMOTION_MODEL", DEFAULT_EMOTION_MODEL).strip(),
         emotion_device=os.environ.get("EMOTION_DEVICE", "cpu").strip(),
     )

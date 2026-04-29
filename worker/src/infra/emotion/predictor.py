@@ -1,4 +1,4 @@
-"""Emotion detection model wrapper (audeering wav2vec2)."""
+"""Runtime emotion inference wrapper around the wav2vec2 regression model."""
 
 from __future__ import annotations
 
@@ -8,56 +8,16 @@ from typing import cast
 
 import numpy as np
 import torch
-import torch.nn as nn
-from transformers import Wav2Vec2Config, Wav2Vec2Processor
-from transformers.models.wav2vec2.modeling_wav2vec2 import (
-    Wav2Vec2Model,
-    Wav2Vec2PreTrainedModel,
-)
+from transformers import Wav2Vec2Processor
 
 from src.domain.emotion import EmotionValue
 from src.errors import PermanentError, TransientError
+from src.infra.emotion.constants import DEFAULT_EMOTION_MODEL
+from src.infra.emotion.wav2vec2_regression import EmotionRegressionModel
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
 _SAMPLING_RATE = 16000
-
-
-class _RegressionHead(nn.Module):
-    """Regression head for AVD prediction."""
-
-    def __init__(self, config: Wav2Vec2Config) -> None:
-        super().__init__()
-        self.dense = nn.Linear(config.hidden_size, config.hidden_size)
-        self.dropout = nn.Dropout(config.final_dropout)
-        self.out_proj = nn.Linear(config.hidden_size, config.num_labels)
-
-    def forward(self, features: torch.Tensor) -> torch.Tensor:
-        x = self.dropout(features)
-        x = self.dense(x)
-        x = torch.tanh(x)
-        x = self.dropout(x)
-        return self.out_proj(x)
-
-
-class _EmotionModel(Wav2Vec2PreTrainedModel):
-    """wav2vec2 model with regression head for dimensional emotion."""
-
-    _tied_weights_keys: list[str] = []
-
-    def __init__(self, config: Wav2Vec2Config) -> None:
-        super().__init__(config)
-        self.wav2vec2 = Wav2Vec2Model(config)
-        self.classifier = _RegressionHead(config)
-        self.post_init()
-
-    def forward(self, input_values: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        outputs = self.wav2vec2(input_values)
-        hidden_states = outputs[0]
-        hidden_states = torch.mean(hidden_states, dim=1)
-        logits = self.classifier(hidden_states)
-        return hidden_states, logits
 
 
 class EmotionPredictor:
@@ -65,7 +25,7 @@ class EmotionPredictor:
 
     def __init__(
         self,
-        model_name: str = _DEFAULT_MODEL,
+        model_name: str = DEFAULT_EMOTION_MODEL,
         device: str = "cpu",
     ) -> None:
         self._device = device
@@ -82,14 +42,14 @@ class EmotionPredictor:
         started = time.perf_counter()
         try:
             self._processor = Wav2Vec2Processor.from_pretrained(model_name)
-            _loaded = _EmotionModel.from_pretrained(model_name)
+            _loaded = EmotionRegressionModel.from_pretrained(model_name)
         except OSError as exc:
             raise TransientError(
                 f"failed to download emotion model '{model_name}': {exc}",
                 step=step,
             ) from exc
 
-        self._model = cast(_EmotionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
+        self._model = cast(EmotionRegressionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
         self._model.eval()
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)

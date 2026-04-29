@@ -63,4 +63,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src", "training"]
+# `training` is a repository tool (FT scripts, model registry) and is
+# intentionally excluded from the production wheel — it depends on
+# `src` one-way and is invoked directly via `uv run --group training`.
+packages = ["src"]

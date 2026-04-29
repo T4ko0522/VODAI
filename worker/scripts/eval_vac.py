@@ -37,20 +37,25 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.infra.emotion_model import EmotionPredictor  # noqa: E402
+from src.infra.emotion import EmotionPredictor  # noqa: E402
 from training.emotion.avd_mapping import (  # noqa: E402
     AVDTarget,
     MappingVariant,
     map_category_to_avd,
 )
 from training.emotion.dataset import load_wav_signal  # noqa: E402
+from training.emotion.model_registry import (  # noqa: E402
+    BASE_FT_MODEL,
+    EMOTION_MODELS,
+)
 
 _WORKER_ROOT = Path(__file__).resolve().parent.parent
-_BASE_MODEL = "audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim"
+_BASE_MODEL = BASE_FT_MODEL
+# label -> absolute path on disk; only FT entries (i.e. not the audeering base).
 _MODELS: dict[str, str] = {
-    "v1": str(_WORKER_ROOT / "emotion-ja" / "best"),
-    "v2": str(_WORKER_ROOT / "emotion-ja-v2" / "best"),
-    "v3": str(_WORKER_ROOT / "models" / "emotion-ja-v3" / "best"),
+    entry.label: str(_WORKER_ROOT / entry.name_or_path)
+    for entry in EMOTION_MODELS
+    if entry.status != "external"
 }
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -158,8 +163,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate emotion model on VAC")
     parser.add_argument(
         "--model",
-        default="v3",
-        help="Model key (v1/v2/v3) or path to a HuggingFace model directory",
+        default="v5",
+        help=(
+            "Registry label (v1/v2/v3/v4/v5) or path/HuggingFace id. "
+            "See training.emotion.model_registry for the full list."
+        ),
     )
     parser.add_argument(
         "--compare",

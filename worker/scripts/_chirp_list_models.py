@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from google.cloud.speech_v2 import SpeechClient
-from google.cloud.speech_v2.types import ListRecognizersRequest
-from google.oauth2 import service_account
-
-import json
+from google.cloud.speech_v2 import SpeechClient  # noqa: E402
+from google.cloud.speech_v2.types import ListRecognizersRequest  # noqa: E402
+from google.oauth2 import service_account  # noqa: E402
 
 _CREDS_PATH = os.environ["GOOGLE_APPLICATION_CREDENTIALS"]
 _PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT") or json.loads(

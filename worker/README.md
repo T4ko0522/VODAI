@@ -74,8 +74,25 @@ Job Loop 実行時は以下の環境変数が必要（`worker/.env` に保存し
 | `CHIRP_LANGUAGE` | - | `ja-JP` | BCP-47 言語コード |
 | `CHIRP_GCS_BUCKET` | - | - | 55 秒超の音声 (`batch_recognize`) を中継する GCS バケット |
 | `HF_TOKEN` | ✅ | - | pyannote (HuggingFace) アクセストークン |
-| `EMOTION_MODEL` | - | `audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` | 感情検出モデル |
+| `EMOTION_MODEL` | - | `models/emotion-ja-v5` | 感情検出モデル(下記「感情モデルの採用ステータス」参照) |
 | `EMOTION_DEVICE` | - | `cpu` | `cpu` or `cuda` |
+
+### 感情モデルの採用ステータス
+
+production default は最新の日本語 FT モデル `models/emotion-ja-v5` (worker/ ディレクトリ相対のローカルパス)。新しい FT 版を昇格するときは `src/infra/emotion/constants.py` の `DEFAULT_EMOTION_MODEL` 1 箇所を更新する。
+
+| label | 配置 / 識別子 | ステータス | 備考 |
+|---|---|---|---|
+| `audeering-base` | `audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` | external | Stage 1 / 2 FT のベースモデル。HuggingFace Hub 経由で取得 |
+| `v1` | `worker/emotion-ja/best` | archived | 初期 FT プロトタイプ |
+| `v2` | `worker/emotion-ja-v2/best` | archived | 第 2 世代 |
+| `v3` | `worker/models/emotion-ja-v3/best` | archived | 表面 CCC 0.811 はリーク込みの値、v4 で解消 |
+| `v4` | `worker/models/emotion-ja-v4` | archived | speaker-disjoint holdout、unseen-speaker CCC 0.7561 |
+| `v5` | `worker/models/emotion-ja-v5` | **production** | 現行 production default |
+
+ローカルに該当モデルが無い環境では `EMOTION_MODEL=audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` でベースモデルにフォールバックできる(精度は production 比較で劣る)。
+
+評価・可視化スクリプト (`scripts/eval_vac.py`, `scripts/eval_jvnv.py`, `scripts/emotion_subtitle.py`) は `training/emotion/model_registry.py` の `EMOTION_MODELS` を真の参照元とする。
 
 ## Job Loop 実行（Redis 連携）
 

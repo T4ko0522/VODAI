@@ -17,11 +17,14 @@ export type AnalyzeStatusResponse = {
   resultPrefix: string | null
 };
 
+export type HighlightSource = "arousal" | "volume";
+
 export type HighlightItem = {
   start_ms: number
   end_ms: number
-  arousal_max: number
-  arousal_mean: number
+  source: HighlightSource
+  metric_max: number
+  metric_mean: number
   z_score_max: number
   segment_count: number
 };
@@ -30,12 +33,15 @@ export type HighlightsResult = {
   algorithm: string
   parameters: {
     threshold_z: number
+    volume_threshold_z: number
     min_duration_ms: number
     merge_gap_ms: number
   }
   stats: {
     arousal_mean: number
     arousal_std: number
+    rms_mean: number
+    rms_std: number
     segment_count: number
   }
   highlights: HighlightItem[]

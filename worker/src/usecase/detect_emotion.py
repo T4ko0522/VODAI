@@ -11,7 +11,6 @@ from typing import Any
 import numpy as np
 
 from src.domain.emotion import EmotionResult, EmotionSegment
-
 from src.errors import PermanentError
 from src.infra.emotion import DEFAULT_EMOTION_MODEL, EmotionPredictor
 from src.utils.io import read_json, write_json

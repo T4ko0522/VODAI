@@ -9,7 +9,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from src.config import create_config
 from src.errors import PermanentError, TransientError
@@ -76,8 +76,7 @@ def _validate_input(raw_input: dict[str, Any]) -> JobInput:
                 f"invalid asr_backend: {raw_backend!r} "
                 f"(expected one of {_VALID_ASR_BACKENDS})"
             )
-        # mypy/ty: validated against the literal tuple above
-        asr_backend = raw_backend  # type: ignore[assignment]
+        asr_backend = cast(ASRBackend, raw_backend)
 
     raw_bias = raw_input.get("context_bias")
     context_bias: list[str] | None = None
@@ -121,7 +120,11 @@ def _process_job(job: JobMessage, settings: WorkerSettings) -> ResultMessage:
         )
 
         # Resolve per-job ASR backend override; otherwise fall back to env.
-        asr_backend: ASRBackend = job_input.asr_backend or settings.asr_backend  # type: ignore[assignment]
+        # ``settings.asr_backend`` is validated by ``_load_asr_backend`` at startup,
+        # so the cast is safe.
+        asr_backend: ASRBackend = job_input.asr_backend or cast(
+            ASRBackend, settings.asr_backend
+        )
         logger.info(
             "asr backend resolved: job_id=%s backend=%s source=%s",
             job.job_id,

@@ -62,7 +62,15 @@ Job Loop 実行時は以下の環境変数が必要（`worker/.env` に保存し
 | `MINIO_SECRET_KEY` | ✅ | - | MinIO シークレットキー |
 | `MINIO_BUCKET` | - | `vodai` | バケット名 |
 | `MINIO_SECURE` | - | `false` | HTTPS で接続するなら `true` |
-| `MISTRAL_API_KEY` | ✅ | - | Voxtral (Mistral) API キー |
+| `ASR_BACKEND` | - | `chirp` | `voxtral` or `chirp` |
+| `MISTRAL_API_KEY` | ⚠️ | - | `ASR_BACKEND=voxtral` のとき必須 |
+| `GCP_PROJECT_ID` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須 |
+| `GOOGLE_APPLICATION_CREDENTIALS` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須 (サービスアカウント JSON のパス) |
+| `CHIRP_LOCATION` | - | `asia-south1` | Chirp 3 のリージョン |
+| `CHIRP_MODEL` | - | `chirp_3` | Chirp モデル ID |
+| `CHIRP_LANGUAGE` | - | `ja-JP` | BCP-47 言語コード |
+| `CHIRP_GCS_BUCKET` | - | - | 55 秒超の音声 (`batch_recognize`) を中継する GCS バケット |
+| `HF_TOKEN` | ✅ | - | pyannote (HuggingFace) アクセストークン |
 | `EMOTION_MODEL` | - | `audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim` | 感情検出モデル |
 | `EMOTION_DEVICE` | - | `cpu` | `cpu` or `cuda` |
 
@@ -73,6 +81,22 @@ Go backend の dispatcher が Redis に LPUSH したジョブを BRPOP で受け
 ```bash
 uv run vodai-job-loop
 ```
+
+### Per-job ASR backend 上書き
+
+`JobMessage.input` に `asr_backend` / `context_bias` を含めると、その job だけ env 既定値を上書きできる。
+
+```json
+{
+  "file_key": "raw/u/p/clip.mp4",
+  "asr_backend": "voxtral",
+  "context_bias": ["VODAI", "Remotion"]
+}
+```
+
+- `asr_backend`: `"voxtral"` または `"chirp"`。未指定/不在のときは env の `ASR_BACKEND` を採用。
+- `context_bias`: ASR backend に渡す語彙バイアス。両 backend で共通。
+- 不正値 (`asr_backend="whisper"` 等) は `ERR_INVALID_INPUT` で即 failed になる。
 
 ## パイプライン実行（CLI 単体）
 
@@ -86,12 +110,16 @@ uv run python -m vodai_worker.cli run --input <動画ファイル.mp4>
 # 出力先を指定
 uv run vodai-worker run --input video.mp4 --out runs/my-run
 
-# CUDA + whisperx を使用
+# Voxtral に切替（Mistral API キー必須）
 uv run vodai-worker run \
   --input video.mp4 \
-  --asr-backend whisperx \
-  --whisper-device cuda \
-  --whisper-compute-type float16
+  --asr-backend voxtral
+
+# Chirp 3 で context bias を指定（GCP_PROJECT_ID と GOOGLE_APPLICATION_CREDENTIALS が必要）
+uv run vodai-worker run \
+  --input video.mp4 \
+  --asr-backend chirp \
+  --context-bias VODAI Remotion
 ```
 
 ### 主なオプション
@@ -100,10 +128,14 @@ uv run vodai-worker run \
 |------------|------------|------|
 | `--input` | (必須) | 入力動画ファイル |
 | `--out` | `runs/<run_id>` | 出力ディレクトリ |
-| `--asr-backend` | `faster-whisper` | `faster-whisper` or `whisperx` |
-| `--whisper-model` | `large-v3` | Whisper モデル名 |
-| `--whisper-device` | `cpu` | `cpu` or `cuda` |
-| `--whisper-compute-type` | `float32` | `float32`, `float16`, `int8` |
+| `--asr-backend` | `chirp` | `voxtral` or `chirp` |
+| `--context-bias` | - | ASR backend に渡す語彙バイアス（複数語可） |
+| `--chirp-project` | `$GCP_PROJECT_ID` | GCP プロジェクト ID |
+| `--chirp-location` | `asia-south1` | Chirp 3 のリージョン |
+| `--chirp-model` | `chirp_3` | Chirp モデル ID |
+| `--chirp-language` | `ja-JP` | BCP-47 言語コード |
+| `--chirp-gcs-bucket` | - | 55 秒超音声の `batch_recognize` 中継バケット |
+| `--no-diarize` | - | pyannote 話者分離をスキップ |
 | `--scene-threshold` | `27.0` | シーン検出の閾値 |
 | `--silence-db` | `-35.0` | 無音検出の閾値 (dB) |
 

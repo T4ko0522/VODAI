@@ -7,6 +7,7 @@ import shutil
 import signal
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +22,27 @@ from src.infra.redis_queue import (
     push_result,
 )
 from src.pipeline.runner import run_pipeline
-from src.settings import load_settings
+from src.pipeline.types import ASRBackend
+from src.settings import WorkerSettings, load_settings
 
 logger = logging.getLogger(__name__)
 
 HANDLED_JOB_TYPE = "analyze"
+_VALID_ASR_BACKENDS = ("voxtral", "chirp")
+
+
+@dataclass(frozen=True)
+class JobInput:
+    """Validated payload pulled from ``JobMessage.input``.
+
+    ``asr_backend`` and ``context_bias`` are per-job overrides applied on
+    top of the env-level ``WorkerSettings`` defaults so that a single
+    worker process can serve jobs that target different ASR backends.
+    """
+
+    file_key: str
+    asr_backend: ASRBackend | None = None
+    context_bias: list[str] | None = None
 
 
 def _setup_logging() -> None:
@@ -37,17 +54,45 @@ def _setup_logging() -> None:
     )
 
 
-def _validate_input(raw_input: dict[str, Any]) -> str:
-    """Validate job input and return ``file_key``.
+def _validate_input(raw_input: dict[str, Any]) -> JobInput:
+    """Validate ``JobMessage.input`` and return a typed ``JobInput``.
 
-    Raises ValueError when ``file_key`` is missing. ``file_key`` is the MinIO
-    object key of the source media; the job itself is identified by
-    ``job.job_id``, so no additional asset identifier is required here.
+    Required:
+        ``file_key`` — MinIO object key for the source media.
+
+    Optional per-job overrides (fall back to env settings when absent):
+        ``asr_backend`` — ``"voxtral"`` or ``"chirp"``.
+        ``context_bias`` — list of strings forwarded to the ASR backend.
     """
     file_key = raw_input.get("file_key", "")
     if not file_key:
         raise ValueError(f"missing required input field: file_key={file_key!r}")
-    return str(file_key)
+
+    raw_backend = raw_input.get("asr_backend")
+    asr_backend: ASRBackend | None = None
+    if raw_backend is not None:
+        if not isinstance(raw_backend, str) or raw_backend not in _VALID_ASR_BACKENDS:
+            raise ValueError(
+                f"invalid asr_backend: {raw_backend!r} "
+                f"(expected one of {_VALID_ASR_BACKENDS})"
+            )
+        # mypy/ty: validated against the literal tuple above
+        asr_backend = raw_backend  # type: ignore[assignment]
+
+    raw_bias = raw_input.get("context_bias")
+    context_bias: list[str] | None = None
+    if raw_bias is not None:
+        if not isinstance(raw_bias, list) or not all(isinstance(t, str) for t in raw_bias):
+            raise ValueError(
+                f"invalid context_bias: expected list[str], got {type(raw_bias).__name__}"
+            )
+        context_bias = list(raw_bias)
+
+    return JobInput(
+        file_key=str(file_key),
+        asr_backend=asr_backend,
+        context_bias=context_bias,
+    )
 
 
 def _build_result_prefix(user_id: str, project_id: str, job_id: str) -> str:
@@ -59,20 +104,29 @@ def _build_result_prefix(user_id: str, project_id: str, job_id: str) -> str:
     return f"analysis/{user_id}/{project_id}/{job_id}"
 
 
-def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
+def _process_job(job: JobMessage, settings: WorkerSettings) -> ResultMessage:
     """Download, run pipeline, upload results, return result message."""
-    file_key = _validate_input(job.input)
+    job_input = _validate_input(job.input)
     work_dir = Path(tempfile.mkdtemp(prefix=f"vodai-{job.job_id}-"))
 
     try:
         # Download input video from MinIO
         minio_client = create_minio_client(settings.minio)
         input_path = work_dir / "input_video"
-        download_file(minio_client, settings.minio.bucket, file_key, input_path)
+        download_file(minio_client, settings.minio.bucket, job_input.file_key, input_path)
         logger.info(
             "downloaded input: job_id=%s file_key=%s",
             job.job_id,
-            file_key,
+            job_input.file_key,
+        )
+
+        # Resolve per-job ASR backend override; otherwise fall back to env.
+        asr_backend: ASRBackend = job_input.asr_backend or settings.asr_backend  # type: ignore[assignment]
+        logger.info(
+            "asr backend resolved: job_id=%s backend=%s source=%s",
+            job.job_id,
+            asr_backend,
+            "job" if job_input.asr_backend else "env",
         )
 
         # Build pipeline config
@@ -80,7 +134,14 @@ def _process_job(job: JobMessage, settings: Any) -> ResultMessage:
         config = create_config(
             input_file=str(input_path),
             out_dir=str(out_dir),
+            asr_backend=asr_backend,
+            asr_context_bias=job_input.context_bias,
             mistral_api_key=settings.mistral_api_key,
+            gcp_project_id=settings.chirp.project_id,
+            chirp_location=settings.chirp.location,
+            chirp_model=settings.chirp.model,
+            chirp_language=settings.chirp.language,
+            chirp_gcs_bucket=settings.chirp.gcs_bucket,
             huggingface_token=settings.huggingface_token,
             emotion_model=settings.emotion_model,
             emotion_device=settings.emotion_device,
@@ -168,7 +229,11 @@ def main() -> int:
     settings = load_settings()
 
     redis_client = create_redis_client(settings.redis)
-    logger.info("job loop started: type=%s", HANDLED_JOB_TYPE)
+    logger.info(
+        "job loop started: type=%s asr_backend=%s",
+        HANDLED_JOB_TYPE,
+        settings.asr_backend,
+    )
 
     running = True
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/signal"
@@ -12,8 +13,10 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
 )
 
 const (
@@ -30,7 +33,18 @@ const (
 )
 
 // dispatchableTypes lists job types that should be dispatched to Redis.
-var dispatchableTypes = []job.Type{job.TypeAnalyze}
+// codegen is dispatched here and consumed by the in-process codegen
+// executor goroutine; analyze is consumed by the Python worker.
+var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen}
+
+// codegenJobPopTimeout bounds how long a single BRPOP blocks on the
+// codegen job queue before the loop checks ctx.Done().
+const codegenJobPopTimeout = 5 * time.Second
+
+// codegenErrorCode is the error_code stored on render_jobs when the
+// codegen LLM step fails. It is intentionally generic; the human-readable
+// reason is stored in the error column.
+const codegenErrorCode = "ERR_CODEGEN_LLM"
 
 // inflightTracker holds the IDs of jobs that this Go worker has dispatched
 // to Redis and is still waiting on a result for. It is consulted by the
@@ -111,6 +125,15 @@ func main() {
 	}
 	defer rdb.Close()
 	queue := infraredis.NewQueue(rdb)
+	codegenStore := infraredis.NewCodegenStore(rdb)
+
+	// LLM client is required by the in-process codegen executor.
+	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
+	if err != nil {
+		log.Error("failed to create llm client", "error", err)
+		os.Exit(1)
+	}
+	codegenSvc := codegen.NewService(llmClient, log)
 
 	inflight := newInflightTracker()
 
@@ -209,6 +232,11 @@ func main() {
 			}
 		}
 	}()
+
+	// Goroutine: codegen executor (Redis BRPOP jobs:codegen → LLM →
+	// CodegenStore + Redis results:codegen). The result consumer above
+	// then translates the result message into a DB status transition.
+	go runCodegenExecutor(ctx, queue, codegenStore, codegenSvc, log)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -338,6 +366,116 @@ func consumeResult(
 		log.Error("unknown result status; releasing lease for stale-lock recovery",
 			"job_id", msg.JobID, "status", msg.Status)
 		inflight.Remove(msg.JobID)
+	}
+}
+
+// runCodegenExecutor pulls jobs from vodai:jobs:codegen, runs the code
+// generation LLM, and pushes a ResultMessage to vodai:results:codegen so
+// the existing result consumer transitions the DB row to done/failed.
+//
+// On success, the validated JobOutput is also written to CodegenStore so
+// the API process can serve it via GET /jobs/{jobId}/codegen.
+//
+// This function does not touch render_jobs directly: all DB writes flow
+// through the result consumer to keep the codegen path on the same
+// attempt-tracking and stale-lock recovery semantics as analyze jobs.
+func runCodegenExecutor(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	store *infraredis.CodegenStore,
+	svc *codegen.Service,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	const jType = string(job.TypeCodegen)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		msg, err := queue.PopJob(ctx, jType, codegenJobPopTimeout)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Error("pop codegen job failed", "error", err)
+			continue
+		}
+		if msg == nil {
+			continue
+		}
+		executeCodegenJob(ctx, queue, store, svc, msg, log)
+	}
+}
+
+func executeCodegenJob(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	store *infraredis.CodegenStore,
+	svc *codegen.Service,
+	msg *infraredis.JobMessage,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	var input codegen.JobInput
+	if err := json.Unmarshal(msg.Input, &input); err != nil {
+		log.Error("decode codegen input failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+		pushCodegenFailure(ctx, queue, msg, "ERR_CODEGEN_INPUT", err.Error(), log)
+		return
+	}
+
+	out, err := svc.Run(ctx, input)
+	if err != nil {
+		log.Warn("codegen execution failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+		pushCodegenFailure(ctx, queue, msg, codegenErrorCode, err.Error(), log)
+		return
+	}
+
+	if err := store.SaveJSON(ctx, msg.JobID, out); err != nil {
+		// Persisting the result is required for the frontend to consume
+		// it. Treat a save failure as a job failure so the user sees a
+		// clear retryable state instead of a "done" job with no payload.
+		log.Error("save codegen result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+		pushCodegenFailure(ctx, queue, msg, "ERR_CODEGEN_PERSIST", err.Error(), log)
+		return
+	}
+
+	if err := queue.PushResult(ctx, string(job.TypeCodegen), infraredis.ResultMessage{
+		JobID:   msg.JobID,
+		Attempt: msg.Attempt,
+		Status:  "done",
+	}); err != nil {
+		log.Error("push codegen done result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+}
+
+func pushCodegenFailure(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	msg *infraredis.JobMessage,
+	errCode, errMsg string,
+	log interface {
+		Error(string, ...any)
+	},
+) {
+	if err := queue.PushResult(ctx, string(job.TypeCodegen), infraredis.ResultMessage{
+		JobID:     msg.JobID,
+		Attempt:   msg.Attempt,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+	}); err != nil {
+		log.Error("push codegen failed result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
 	}
 }
 

@@ -86,6 +86,30 @@ func (q *Queue) PopResult(ctx context.Context, jobType string, timeout time.Dura
 	return &msg, nil
 }
 
+// PopJob blocks until a job is available on the type-specific job queue.
+// Returns (nil, nil) when no job is available within timeout or when ctx
+// is cancelled, mirroring PopResult so callers can use a uniform loop.
+func (q *Queue) PopJob(ctx context.Context, jobType string, timeout time.Duration) (*JobMessage, error) {
+	key := JobQueuePrefix + jobType
+	result, err := q.client.BRPop(ctx, timeout, key).Result()
+	if err != nil {
+		if err == redis.Nil {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("brpop %s: %w", key, err)
+	}
+
+	if len(result) < 2 {
+		return nil, nil
+	}
+
+	var msg JobMessage
+	if err := json.Unmarshal([]byte(result[1]), &msg); err != nil {
+		return nil, fmt.Errorf("unmarshal job message: %w", err)
+	}
+	return &msg, nil
+}
+
 // PushResult enqueues a result message (used by tests or if worker pushes via Go).
 func (q *Queue) PushResult(ctx context.Context, jobType string, msg ResultMessage) error {
 	data, err := json.Marshal(msg)

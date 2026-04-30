@@ -257,13 +257,12 @@ export const Editor: React.FC = () => {
     })));
   }, []);
 
-  // プロジェクト切替時のみローカル state をリセットする。マウント時は
-  // useState の初期値が既に空なので実行不要（無駄な再レンダー/副作用の連鎖を避ける）。
-  const prevLogProjectIdRef = useRef(logProjectId);
-  useEffect(() => {
-    if (prevLogProjectIdRef.current === logProjectId)
-      return;
-    prevLogProjectIdRef.current = logProjectId;
+  // プロジェクト切替時のみローカル state をリセットする。レンダー中に
+  // 前回値と比較して setState する React 推奨パターン (Resetting all state when
+  // a prop changes) を使い、useEffect での setState 連鎖を避ける。
+  const [prevLogProjectId, setPrevLogProjectId] = useState(logProjectId);
+  if (prevLogProjectId !== logProjectId) {
+    setPrevLogProjectId(logProjectId);
     setMedia([]);
     setTimelineClips([]);
     setRestoredFonts([]);
@@ -271,7 +270,7 @@ export const Editor: React.FC = () => {
     hydratedMediaRef.current = false;
     lastAppliedSignatureRef.current = null;
     resetCurrentTime();
-  }, [logProjectId, setMedia, setTimelineClips, resetCurrentTime]);
+  }
 
   // ワークスペース hydration 完了後に public/ のバイナリを各パネルに復元
   // timeline-data.ts にクリップがある場合は useWorkspaceRemotionSync がメディアを上書きする

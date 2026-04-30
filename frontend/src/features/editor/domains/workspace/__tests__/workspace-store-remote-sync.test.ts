@@ -74,6 +74,7 @@ describe("workspace remote sync", () => {
     useWorkspaceStore.setState({
       projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
       hasMultiTabConflict: false,
+      hydrationState: "ready",
     });
 
     const ok = await useWorkspaceStore.getState().saveWorkspaceToServer();
@@ -90,6 +91,7 @@ describe("workspace remote sync", () => {
     useWorkspaceStore.setState({
       projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
       hasMultiTabConflict: false,
+      hydrationState: "ready",
     });
 
     const ok = await useWorkspaceStore.getState().saveWorkspaceToServer();

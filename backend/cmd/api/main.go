@@ -14,6 +14,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
+	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 )
@@ -58,8 +59,19 @@ func main() {
 		log.Error("failed to create llm client", "error", err)
 		os.Exit(1)
 	}
+
+	// Redis is required so the codegen result endpoint can read the
+	// JSON the worker writes after finishing a codegen job.
+	rdb, err := infraredis.NewClient(context.Background(), cfg.Redis)
+	if err != nil {
+		log.Error("failed to connect redis", "error", err)
+		os.Exit(1)
+	}
+	defer rdb.Close()
+	codegenStore := infraredis.NewCodegenStore(rdb)
+
 	chatSvc := chat.NewService(llmClient, log)
-	chatHandler := appapi.NewChatHandler(chatSvc, log)
+	chatHandler := appapi.NewChatHandler(chatSvc, jobs, codegenStore, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
 
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)

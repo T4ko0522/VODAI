@@ -6,7 +6,11 @@ import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
 import { useCallback, useRef, useState } from "react";
-import { applyChatCodeChanges, sendChatMessage } from "../../workspace/services/chat-api";
+import {
+  applyChatCodeChanges,
+  sendChatMessage,
+  waitForCodegenResult,
+} from "../../workspace/services/chat-api";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
 const FAVORITES_STORAGE_PREFIX = "vodai-editor-favorites-";
@@ -152,33 +156,36 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
 
     const files = useWorkspaceStore.getState().files;
     sendChatMessage(projectId, content, files)
-      .then((response) => {
+      .then(async (response) => {
         // アシスタント応答を追加
         setChatMessages(prev => [
           ...prev,
           { id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "assistant", content: response.content },
         ]);
 
-        // コード変更がある場合は workspace に適用
-        if (response.code) {
-          const store = useWorkspaceStore.getState();
-          const applied = applyChatCodeChanges(response, {
-            createFile: store.createFile,
-            updateFile: store.updateFile,
-            deleteFile: store.deleteFile,
-          });
-          if (applied > 0) {
-            // workspace の変更を timeline state に反映（プレビューに即座に反映される）
-            onApplyWorkspaceToTimelineRef.current();
-            setChatMessages(prev => [
-              ...prev,
-              {
-                id: `system-${Date.now()}`,
-                role: "assistant",
-                content: `${applied}個のファイルを更新しました: ${response.code!.explanation}`,
-              },
-            ]);
-          }
+        // code_request の場合、コード生成は非同期ジョブとして実行されているので
+        // 完了をポーリングして待ち、結果を workspace に適用する。
+        if (!response.codegen_job_id)
+          return;
+
+        const code = await waitForCodegenResult(response.codegen_job_id);
+        const store = useWorkspaceStore.getState();
+        const applied = applyChatCodeChanges(code, {
+          createFile: store.createFile,
+          updateFile: store.updateFile,
+          deleteFile: store.deleteFile,
+        });
+        if (applied > 0) {
+          // workspace の変更を timeline state に反映（プレビューに即座に反映される）
+          onApplyWorkspaceToTimelineRef.current();
+          setChatMessages(prev => [
+            ...prev,
+            {
+              id: `system-${Date.now()}`,
+              role: "assistant",
+              content: `${applied}個のファイルを更新しました: ${code.explanation}`,
+            },
+          ]);
         }
       })
       .catch((error: unknown) => {

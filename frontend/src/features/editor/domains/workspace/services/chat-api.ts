@@ -1,6 +1,14 @@
 import type { WorkspaceFile } from "../state/workspace-store";
-import type { ChatMessageResponse } from "@/app/api/v1/chat/messages/schema";
-import { ChatMessageResponseSchema } from "@/app/api/v1/chat/messages/schema";
+import type {
+  ChatCodeResponse,
+  ChatMessageResponse,
+  JobStatusResponse,
+} from "@/app/api/v1/chat/messages/schema";
+import {
+  ChatCodeResponseSchema,
+  ChatMessageResponseSchema,
+  JobStatusResponseSchema,
+} from "@/app/api/v1/chat/messages/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
 type ChatApiFile = {
@@ -9,6 +17,10 @@ type ChatApiFile = {
   language: string
   read_only?: boolean
 };
+
+/** Codegen ジョブ完了監視のポーリング設定。 */
+const CODEGEN_POLL_INTERVAL_MS = 1500;
+const CODEGEN_POLL_TIMEOUT_MS = 180_000;
 
 /**
  * Collect workspace source files for LLM context.
@@ -27,6 +39,10 @@ export function collectWorkspaceFiles(files: Map<string, WorkspaceFile>): ChatAp
 
 /**
  * Send a chat message with workspace context to the Go backend (via Next.js API proxy).
+ *
+ * 戻り値の `codegen_job_id` が含まれる場合、コード生成は非同期ジョブとして
+ * バックエンドの Redis キューに積まれている。`waitForCodegenResult` を使って
+ * ポーリングし、done になった時点で結果を取得する。
  */
 export async function sendChatMessage(
   projectId: string,
@@ -73,7 +89,7 @@ export async function sendChatMessage(
   logEditorEvent("info", "editor.chat.send", {
     projectId,
     responseType: data.response_type,
-    filesChanged: data.code?.files.length ?? 0,
+    codegenJobId: data.codegen_job_id ?? null,
     duration: Date.now() - startedAt,
     error: null,
   });
@@ -82,22 +98,118 @@ export async function sendChatMessage(
 }
 
 /**
- * Apply code changes from LLM response to the workspace store.
+ * codegen ジョブの完了を待ち、生成された code 結果を返す。
+ *
+ * - `GET /api/v1/jobs/{jobId}` で status をポーリング
+ * - `done` になったら `GET /api/v1/jobs/{jobId}/codegen` で結果取得
+ * - `failed` / `dlq` / `cancelled` は例外として throw
+ * - タイムアウト時は throw（呼び出し側で UI 表示）
+ *
+ * AbortSignal を渡すと中断できる（メッセージ削除や離脱時に呼ぶ）。
+ */
+export async function waitForCodegenResult(
+  jobId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ChatCodeResponse> {
+  const deadline = Date.now() + CODEGEN_POLL_TIMEOUT_MS;
+
+  while (Date.now() < deadline) {
+    if (options.signal?.aborted) {
+      throw new DOMException("aborted", "AbortError");
+    }
+
+    const status = await fetchJobStatus(jobId, options.signal);
+
+    if (status.status === "done") {
+      return await fetchCodegenResult(jobId, options.signal);
+    }
+
+    if (
+      status.status === "failed"
+      || status.status === "dlq"
+      || status.status === "cancelled"
+    ) {
+      const reason = status.error ?? status.error_code ?? "コード生成に失敗しました";
+      throw new Error(reason);
+    }
+
+    await sleep(CODEGEN_POLL_INTERVAL_MS, options.signal);
+  }
+
+  throw new Error("コード生成がタイムアウトしました");
+}
+
+async function fetchJobStatus(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<JobStatusResponse> {
+  const res = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res));
+  }
+  const raw: unknown = await res.json();
+  const parsed = JobStatusResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("ジョブ状態のスキーマが不正です");
+  }
+  return parsed.data;
+}
+
+async function fetchCodegenResult(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<ChatCodeResponse> {
+  const res = await fetch(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/codegen`,
+    { credentials: "include", signal },
+  );
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res));
+  }
+  const raw: unknown = await res.json();
+  const parsed = ChatCodeResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("コード生成結果のスキーマが不正です");
+  }
+  return parsed.data;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("aborted", "AbortError"));
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onAbort = () => {
+      if (timer != null)
+        clearTimeout(timer);
+      reject(new DOMException("aborted", "AbortError"));
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Apply code changes from the codegen result to the workspace store.
  */
 export function applyChatCodeChanges(
-  response: ChatMessageResponse,
+  code: ChatCodeResponse,
   actions: {
     createFile: (path: string, content: string) => void
     updateFile: (path: string, content: string) => void
     deleteFile: (path: string) => void
   },
 ): number {
-  if (!response.code) {
-    return 0;
-  }
-
   let applied = 0;
-  for (const fileChange of response.code.files) {
+  for (const fileChange of code.files) {
     switch (fileChange.action) {
       case "create":
         actions.createFile(fileChange.path, fileChange.content);

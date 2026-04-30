@@ -223,7 +223,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   hydrateWorkspace: async (projectId: string) => {
     const hydrateVersion = ++currentHydrateVersion;
     const lockAcquired = switchWorkspaceLock(projectId);
+    // 別プロジェクトの残骸 (files / directories / activeFilePath / cleanSnapshot) を
+    // 同期的に消し、ロード中に旧プロジェクトの内容が表示されるのを防ぐ。
+    clearCleanSnapshot();
     set({
+      files: new Map(),
+      directories: new Set(),
+      activeFilePath: null,
       hydrationState: "loading",
       projectId,
       hasMultiTabConflict: !lockAcquired,
@@ -231,11 +237,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       lastRemoteSavedAt: null,
       remoteSaveError: null,
     });
+
+    const isStale = () => hydrateVersion !== currentHydrateVersion;
+
     try {
-      const canLoadRemote = !isScratchProjectId(projectId);
-      if (canLoadRemote) {
-        const remote = await loadWorkspaceFromApi(projectId);
-        if (hydrateVersion !== currentHydrateVersion)
+      // 1. API (scratch 以外)
+      if (!isScratchProjectId(projectId)) {
+        let remote: Awaited<ReturnType<typeof loadWorkspaceFromApi>> | null = null;
+        try {
+          remote = await loadWorkspaceFromApi(projectId);
+        }
+        catch {
+          // API 失敗時は IDB → template フォールバックに進む
+          remote = null;
+        }
+        if (isStale())
           return;
         if (remote) {
           const files = new Map<string, WorkspaceFile>();
@@ -280,9 +296,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         }
       }
 
+      // 2. IndexedDB
       const persisted = await loadWorkspace(projectId);
-      // Guard: another hydration was triggered while we were loading
-      if (hydrateVersion !== currentHydrateVersion)
+      if (isStale())
         return;
       if (persisted) {
         const files = new Map<string, WorkspaceFile>();
@@ -311,16 +327,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           activeFilePath: persisted.activeFilePath,
           hydrationState: "ready",
         });
+        return;
       }
-      else {
-        await get().initFromTemplate();
-        set({ hydrationState: "ready" });
-      }
+
+      // 3. Template
+      await get().initFromTemplate();
+      if (isStale())
+        return;
+      set({ hydrationState: "ready" });
     }
     catch {
-      if (hydrateVersion !== currentHydrateVersion)
+      if (isStale())
         return;
       await get().initFromTemplate();
+      if (isStale())
+        return;
       set({ hydrationState: "ready" });
     }
   },

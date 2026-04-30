@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from src.infra.emotion import DEFAULT_EMOTION_MODEL
 
@@ -66,6 +68,29 @@ def _require_env(key: str) -> str:
     return value
 
 
+def _read_project_id_from_credentials() -> str:
+    """Extract ``project_id`` from the GOOGLE_APPLICATION_CREDENTIALS JSON file.
+
+    Returns an empty string when the env var is unset, the file is unreadable,
+    or the JSON has no ``project_id`` field. ``GCP_PROJECT_ID`` env always takes
+    precedence — this is only used as a fallback.
+    """
+    creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    if not creds_path:
+        return ""
+    try:
+        with Path(creds_path).open("r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(
+            f"failed to read GOOGLE_APPLICATION_CREDENTIALS at {creds_path}: {exc}",
+            file=sys.stderr,
+        )
+        return ""
+    project_id = data.get("project_id", "") if isinstance(data, dict) else ""
+    return str(project_id).strip() if isinstance(project_id, str) else ""
+
+
 def _load_asr_backend() -> str:
     """Read ASR_BACKEND env var with validation. Defaults to ``chirp``."""
     raw = os.environ.get("ASR_BACKEND", "chirp").strip().lower()
@@ -88,10 +113,18 @@ def load_settings() -> WorkerSettings:
     else:
         mistral_api_key = os.environ.get("MISTRAL_API_KEY", "").strip()
 
+    gcp_project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
     if asr_backend == "chirp":
-        gcp_project_id = _require_env("GCP_PROJECT_ID")
-    else:
-        gcp_project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
+        if not gcp_project_id:
+            gcp_project_id = _read_project_id_from_credentials()
+        if not gcp_project_id:
+            print(
+                "missing required env var: GCP_PROJECT_ID "
+                "(or GOOGLE_APPLICATION_CREDENTIALS pointing to a service "
+                "account JSON containing project_id)",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     chirp = ChirpSettings(
         project_id=gcp_project_id,

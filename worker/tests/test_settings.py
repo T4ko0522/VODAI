@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -100,10 +102,42 @@ def test_load_settings_custom_values() -> None:
 
 
 def test_load_settings_chirp_missing_project_id_exits() -> None:
-    """Chirp backend without GCP_PROJECT_ID exits."""
+    """Chirp backend without GCP_PROJECT_ID and no credentials JSON exits."""
     env = {k: v for k, v in _base_env_chirp().items() if k != "GCP_PROJECT_ID"}
     with mock.patch.dict(os.environ, env, clear=True), pytest.raises(SystemExit):
         load_settings()
+
+
+def test_load_settings_chirp_falls_back_to_credentials_json(tmp_path: Path) -> None:
+    """When GCP_PROJECT_ID is unset, project_id is read from the SA JSON."""
+    creds = tmp_path / "sa.json"
+    creds.write_text(
+        json.dumps({"type": "service_account", "project_id": "from-json-project"}),
+        encoding="utf-8",
+    )
+    env = {k: v for k, v in _base_env_chirp().items() if k != "GCP_PROJECT_ID"}
+    env["GOOGLE_APPLICATION_CREDENTIALS"] = str(creds)
+
+    with mock.patch.dict(os.environ, env, clear=True):
+        s = load_settings()
+
+    assert s.chirp.project_id == "from-json-project"
+
+
+def test_load_settings_chirp_env_overrides_credentials_json(tmp_path: Path) -> None:
+    """GCP_PROJECT_ID env always wins over the SA JSON's project_id."""
+    creds = tmp_path / "sa.json"
+    creds.write_text(json.dumps({"project_id": "from-json"}), encoding="utf-8")
+    env = {
+        **_base_env_chirp(),
+        "GCP_PROJECT_ID": "from-env",
+        "GOOGLE_APPLICATION_CREDENTIALS": str(creds),
+    }
+
+    with mock.patch.dict(os.environ, env, clear=True):
+        s = load_settings()
+
+    assert s.chirp.project_id == "from-env"
 
 
 def test_load_settings_voxtral_missing_api_key_exits() -> None:

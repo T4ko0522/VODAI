@@ -54,6 +54,7 @@ import {
   setProjectToDeleteId,
   setThumbnailError,
 } from "@/features/projects/projectsSlice";
+import { deleteProjectAndClearWorkspace } from "@/features/projects/services/delete-project-with-cleanup";
 import { ThumbnailCropDialog } from "@/features/projects/ThumbnailCropDialog";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -377,7 +378,10 @@ export function ProjectsDashboard() {
       return;
     }
     try {
-      await deleteProject(projectToDelete.id).unwrap();
+      await deleteProjectAndClearWorkspace(
+        projectToDelete.id,
+        id => deleteProject(id).unwrap(),
+      );
       await refetch();
       dispatch(setProjectToDeleteId(null));
     }

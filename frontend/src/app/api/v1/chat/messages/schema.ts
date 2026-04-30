@@ -33,16 +33,24 @@ const ChatFileChangeSchema = z.object({
   action: z.enum(["create", "update", "delete"]),
 });
 
-const ChatCodeResponseSchema = z.object({
+export const ChatCodeResponseSchema = z.object({
   files: z.array(ChatFileChangeSchema),
   explanation: z.string(),
 });
 
+/**
+ * チャット応答スキーマ。
+ *
+ * code_request の場合、コード生成は非同期ジョブとして実行され、
+ * `codegen_job_id` が返る。フロントは GET /api/v1/jobs/{id} で
+ * 状態をポーリングし、done になったら GET /api/v1/jobs/{id}/codegen
+ * で生成結果を取得する。
+ */
 export const ChatMessageResponseSchema = z.object({
   response_type: z.enum(["chat_reply", "needs_clarification", "code_request"]),
   content: z.string().default(""),
   requirements: ChatRequirementsSchema.optional(),
-  code: ChatCodeResponseSchema.optional(),
+  codegen_job_id: z.string().optional(),
 });
 
 export type ChatAction = z.infer<typeof ChatActionSchema>;
@@ -50,3 +58,24 @@ export type ChatRequirements = z.infer<typeof ChatRequirementsSchema>;
 export type ChatFileChange = z.infer<typeof ChatFileChangeSchema>;
 export type ChatCodeResponse = z.infer<typeof ChatCodeResponseSchema>;
 export type ChatMessageResponse = z.infer<typeof ChatMessageResponseSchema>;
+
+// Job status / codegen result schemas (for polling)
+
+export const JobStatusResponseSchema = z.object({
+  job_id: z.string(),
+  status: z.enum([
+    "queued",
+    "running",
+    "uploading",
+    "done",
+    "failed",
+    "cancel_requested",
+    "cancelled",
+    "dlq",
+  ]),
+  type: z.string(),
+  error: z.string().nullable(),
+  error_code: z.string().nullable(),
+});
+
+export type JobStatusResponse = z.infer<typeof JobStatusResponseSchema>;

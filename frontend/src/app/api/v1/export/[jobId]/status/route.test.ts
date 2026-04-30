@@ -40,7 +40,7 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
   },
 }));
 
-vi.mock("../../(lib)/go-bridge", () => ({
+vi.mock("@v1/(lib)/go-bridge", () => ({
   goFetch: mocks.goFetch,
 }));
 

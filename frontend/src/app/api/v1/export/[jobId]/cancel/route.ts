@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
+import { goFetch } from "@v1/(lib)/go-bridge";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { goFetch } from "../../(lib)/go-bridge";
 
 import "server-only";
 

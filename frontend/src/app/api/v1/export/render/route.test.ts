@@ -46,7 +46,7 @@ vi.mock("@v1/projects/[projectId]/workspace/data/workspaceRepo", () => ({
   getWorkspaceArtifact: mocks.getWorkspaceArtifact,
 }));
 
-vi.mock("../(lib)/go-bridge", () => ({
+vi.mock("@v1/(lib)/go-bridge", () => ({
   goFetch: mocks.goFetch,
 }));
 

@@ -26,7 +26,7 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
     ],
   },
 }));
-vi.mock("../../(lib)/go-bridge", () => ({ goFetch: mocks.goFetch }));
+vi.mock("@v1/(lib)/go-bridge", () => ({ goFetch: mocks.goFetch }));
 
 const USER_ID = "user-aaa";
 const JOB_ID = "job-123";

@@ -29,7 +29,7 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
     ],
   },
 }));
-vi.mock("../../(lib)/go-bridge", () => ({ goFetch: mocks.goFetch }));
+vi.mock("@v1/(lib)/go-bridge", () => ({ goFetch: mocks.goFetch }));
 vi.mock("../../(lib)/output-repo", () => ({ getRenderOutput: mocks.getRenderOutput }));
 
 const USER_ID = "user-aaa";

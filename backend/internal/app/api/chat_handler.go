@@ -41,6 +41,7 @@ type ChatHandler struct {
 	jobs          *postgres.JobRepository
 	storage       *miniostore.ChatStorage
 	codegenStore  *infraredis.CodegenStore
+	pubsub        *infraredis.ChatPubSub
 	log           *slog.Logger
 }
 
@@ -50,6 +51,7 @@ func NewChatHandler(
 	jobs *postgres.JobRepository,
 	storage *miniostore.ChatStorage,
 	codegenStore *infraredis.CodegenStore,
+	pubsub *infraredis.ChatPubSub,
 	log *slog.Logger,
 ) *ChatHandler {
 	return &ChatHandler{
@@ -58,6 +60,7 @@ func NewChatHandler(
 		jobs:          jobs,
 		storage:       storage,
 		codegenStore:  codegenStore,
+		pubsub:        pubsub,
 		log:           log,
 	}
 }
@@ -65,6 +68,7 @@ func NewChatHandler(
 // Register registers the chat endpoints on the mux.
 func (h *ChatHandler) Register(mux *http.ServeMux, authMiddleware func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("POST /chat/messages", authMiddleware(h.handleChatMessage))
+	mux.HandleFunc("GET /chat/messages/{messageId}/stream", authMiddleware(h.handleChatMessageStream))
 	mux.HandleFunc("GET /jobs/{jobId}/codegen", authMiddleware(h.handleGetCodegenResult))
 }
 

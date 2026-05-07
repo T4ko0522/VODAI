@@ -71,6 +71,7 @@ func main() {
 	}
 	defer rdb.Close()
 	codegenStore := infraredis.NewCodegenStore(rdb)
+	chatPubSub := infraredis.NewChatPubSub(rdb)
 
 	// Conversations / chat history endpoints (Storage-backed message bodies).
 	minioClient, err := miniostore.NewClient(cfg)
@@ -85,7 +86,7 @@ func main() {
 	conversationHandler.Register(mux, apiServer.WithAuth)
 
 	// Chat: enqueues chat_understanding jobs; the worker drives the LLM.
-	chatHandler := appapi.NewChatHandler(conversations, chatMessages, jobs, chatStorage, codegenStore, log)
+	chatHandler := appapi.NewChatHandler(conversations, chatMessages, jobs, chatStorage, codegenStore, chatPubSub, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
 
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)

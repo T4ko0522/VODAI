@@ -2,191 +2,335 @@
 
 ## 1. 目的
 
-エディタ上のチャットUIからユーザーが自然言語で動画編集を指示し、AIが意図を理解してRemotionコードを生成・適用するパイプラインを構築する。
+エディタ上のチャットUIからユーザーが自然言語で動画編集を指示し、AIが意図を理解してRemotionコードを生成・適用するパイプラインを構築する。**ページをリロードしても会話履歴は失われず、進行中の応答も裏で生成され続ける**ことを保証する。
 
 ---
 
 ## 2. 設計方針
 
-### 2.1 同期チャット + 非同期コード生成
+### 2.1 全 LLM ステップを Redis キューで非同期化
 
-チャットは「会話理解」と「コード生成」の 2 ステップに分かれる。**会話理解は同期**で即時応答するが、**コード生成は Redis キュー経由の非同期ジョブ**として実行する。
+会話理解とコード生成の両方を **`render_jobs` 経由の非同期ジョブ**として実行する。HTTP リクエストはジョブを enqueue するだけで即座にレスポンスを返し、生成中のチャンクは **Redis Pub/Sub → SSE** でフロントへ配信する。
 
-- **会話理解 LLM**: Go API のリクエストハンドラ内で同期実行。即時にレスポンスを返す。
-- **コード生成 LLM**: `code_request` のときのみ `codegen` ジョブを enqueue。Go ワーカーが Redis から消費し、結果を Redis に短期保存。
-- **フロントエンドはポーリング**で完了を待ち、結果取得後に workspace に適用する。
-
-理由:
-- コード生成は LLM 呼び出しが長時間化することがあり、HTTP レスポンスを保持し続けるとタイムアウトやリソース占有のリスクがある。
-- 既存の `analyze` / `plan` ジョブと同じ制御面（DB ジョブテーブル + Redis キュー + 状態遷移）に乗せて、リトライ・ステイル lock 検出・優先度制御を再利用できる。
+理由（リロード耐性）:
+- 同期実装は HTTP コネクション切断 = 処理中断と同義になる。リロードすると LLM 呼出も止まり、ユーザーは応答を見逃す。
+- 非同期化すれば worker が独立に走り続け、フロントは「進行中の message_id」を再取得 → SSE 再接続するだけで途中から復帰できる。
+- 既存の `render_jobs` + Redis ジョブキュー + 状態遷移を再利用できる（`codegen` と同じ制御面）。
 
 ### 2.2 LLM 責務分担
 
 ```
 ユーザー発話
     ↓
-  会話理解 LLM（開発: Gemma / 本番: Gemini） — 同期
-    ├─ chat_reply → 通常の会話応答
-    ├─ needs_clarification → 追加質問
-    └─ code_request → 要件要約 + codegen ジョブ enqueue
-                        ↓
-                  Redis キュー (vodai:jobs:codegen)
-                        ↓
-                  Go コード生成ワーカー
-                        ↓
-                  コード生成 LLM（Gemini API）
-                        ↓
-                  バリデーション → CodegenStore (vodai:codegen:result:{jobId})
-                        ↓
-                  フロントポーリング → workspace 適用
+  POST /chat/messages (HTTP は即時 message_id を返して切断)
+    ↓
+  Redis: vodai:jobs:chat_understanding
+    ↓
+  Worker: 会話理解 LLM ストリーム
+    ├─ chunk → Redis Pub/Sub: vodai:chat:stream:{messageId}
+    └─ 完了 → Storage 保存 + chat_messages.status=completed
+                ↓
+              code_request の場合のみ codegen ジョブを enqueue
+                ↓
+              vodai:jobs:codegen → Worker: コード生成 LLM
+                ↓
+              CodegenStore + chat_messages.metadata.code_artifact_id
+                ↓
+              Pub/Sub: vodai:chat:stream:{messageId} (codegen 完了通知)
 ```
 
-- **会話理解 LLM**: 意図分類、要件構造化、嗜好メモリ参照。コードは生成しない。
-- **コード生成 LLM**: 構造化された要件からRemotionコードを生成。会話は行わない。
-- OpenAI互換APIで統一（Ollama / vLLM / TGI / Gemini で切り替え可能）
-
-**注**: Python Worker は ASR・感情検出・シーン検出（ML処理）に専念。LLM チャットパイプラインには関与しない。
+- **会話理解 LLM**: 意図分類 (`chat_reply` / `needs_clarification` / `code_request`) と要件構造化。
+- **コード生成 LLM**: 構造化された要件から Remotion コードを生成。
+- **OpenAI 互換 API** で統一（Gemini / Ollama / vLLM 切替可能）。
+- **Python Worker は関与しない**（ASR・感情検出・シーン検出専任）。
 
 ### 2.3 通信アーキテクチャ
 
 ```
 Frontend (Next.js)
-    │
     │ ① POST /api/v1/chat/messages
-    │     ↓ (Next.js が Supabase JWT 検証 → service token で Go へ転送)
-    │
+    │     (Next.js が Supabase JWT 検証 → service token で Go へ転送)
     ▼
 Go API
-    │ 会話理解 LLM (sync)        → response (chat_reply / needs_clarification / code_request + codegen_job_id)
-    │ code_request 時のみ:
-    │   render_jobs に queued で INSERT (type=codegen)
-    │
+    │ user メッセージを Storage 保存 + chat_messages に role=user, status=completed で INSERT
+    │ assistant メッセージを role=assistant, status=pending で INSERT (id 確定)
+    │ chat_understanding ジョブを render_jobs に queued で INSERT
+    │ レスポンス: { user_message_id, assistant_message_id, job_id }
     ▼ (DB)
                 ⇡ ② Worker dispatcher (DB queued → Redis LPUSH)
-                ⇡ ③ Codegen executor (Redis BRPOP → Code LLM → 結果保存 + Result push)
+                ⇡ ③ Chat understanding executor (Redis BRPOP → LLM stream)
+                ⇡    ├─ chunk → Pub/Sub: vodai:chat:stream:{messageId}
+                ⇡    ├─ 完了 → Storage 保存 + chat_messages.status=completed
+                ⇡    └─ code_request 時: codegen ジョブを enqueue (既存パイプライン)
                 ⇡ ④ Result consumer (Redis BRPOP results → DB 完了状態へ)
 
 Frontend (Next.js)
-    │ ⑤ GET /api/v1/jobs/{id} を 1.5s 間隔でポーリング
-    │ ⑥ status=done になったら GET /api/v1/jobs/{id}/codegen で結果取得
-    │ ⑦ workspace に file 変更を適用
+    │ ⑤ GET /api/v1/chat/messages/{messageId}/stream で SSE 接続
+    │   - Pub/Sub から流れてくる chunk をそのまま受信
+    │   - status=completed なら Storage の本文を一発返却して close
+    │ ⑥ 完了したら GET /api/v1/conversations/{id}/messages で履歴再取得
 ```
 
-- **Frontend → Go**: Supabase JWT を Next.js が検証し、service token で Go へ転送（既存の analyze と同パターン）。
-- **Go → Redis**: 既存の Job/Result キュー (`vodai:jobs:{type}` / `vodai:results:{type}`) を再利用。
-- **Codegen 結果保存**: MinIO 統合まではの暫定として Redis に短期保存（`vodai:codegen:result:{jobId}`、TTL 1時間）。将来的に MinIO へ移行予定。
+- **Frontend → Go**: Supabase JWT を Next.js が検証し、service token で Go へ転送。
+- **Storage**: 本文は MinIO に保存。DB は Storage パスのみ保持。
+- **Redis Pub/Sub**: 生成中のチャンクを SSE にブリッジするための短命チャネル。
+- **既存 codegen パイプラインは再利用**: code_request 時にこれまで通り codegen ジョブを enqueue する。
+
+### 2.4 リロード耐性
+
+リロードされた瞬間:
+1. SSE コネクションは切断される。
+2. Worker は引き続き処理を継続（ジョブは render_jobs / Redis キューに残る）。
+3. フロントは再マウント時に `GET /conversations/{id}/messages` で履歴復元。
+4. `status` が `pending` または `streaming` のメッセージがあれば、それに対して `GET /chat/messages/{id}/stream` を再接続。
+5. SSE エンドポイントは「既に完了済みなら Storage の本文を一括返却して close」「進行中なら Pub/Sub を購読」のどちらかを返す。
+
+これによりユーザーから見ると「リロードしても続きが見える」体験になる。
 
 ---
 
 ## 3. DB スキーマ
 
-### conversations
+### 3.1 既存テーブル（`supabase/migrations/00019_conversations_and_chat_messages.sql`）
 
-`id`, `user_id`, `project_id`, `title`, `message_count`, `created_at`, `updated_at`
+```sql
+conversations (id, user_id, project_id, title, message_count, created_at, updated_at)
+chat_messages (id, user_id, conversation_id, role, content, status, metadata, created_at, updated_at)
+```
 
-### chat_messages
+### 3.2 新マイグレーション 00023_chat_storage_and_ttl
 
-`id`, `user_id`, `conversation_id`, `role`(user/assistant/system), `content`, `status`(pending/streaming/completed/failed), `metadata`(jsonb), `created_at`, `updated_at`
+A+B 実装のため以下を変更する:
 
-**metadata** には `response_type`, `model`, `code_artifact_id`, `token_usage` 等を格納。
+```sql
+-- conversations: TTL 起点となる last_message_at を追加
+ALTER TABLE conversations
+  ADD COLUMN last_message_at timestamptz NOT NULL DEFAULT now();
 
-RLS: `user_id = (SELECT auth.uid())`。Go は service role で迂回。
+CREATE INDEX conversations_last_message_at_idx
+  ON conversations (last_message_at);
 
-### render_jobs (codegen 用に再利用)
+-- chat_messages: 本文を Storage に逃がし、リトライ世代管理を追加
+ALTER TABLE chat_messages
+  ADD COLUMN content_storage_key text,
+  ADD COLUMN attempt int NOT NULL DEFAULT 0;
 
-- `type = 'codegen'` で既存の `render_jobs` テーブルを使う
-- `input` には `JobInput` (`user_id`, `project_id`, `workspace`, `requirements`, `relevant_files`) を JSON で格納
-- 状態遷移は既存の queued → running → done/failed をそのまま使う
+-- 既存の content NOT NULL を NULL 許可化（status=pending 時は本文がまだ無い）
+ALTER TABLE chat_messages
+  ALTER COLUMN content DROP NOT NULL;
+
+-- メッセージ追加・更新で conversations.last_message_at と message_count を同期するトリガー
+CREATE FUNCTION chat_messages_update_conversation()
+RETURNS trigger AS $$
+BEGIN
+  UPDATE conversations
+  SET last_message_at = NEW.created_at,
+      message_count = message_count + 1
+  WHERE id = NEW.conversation_id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER chat_messages_after_insert
+  AFTER INSERT ON chat_messages
+  FOR EACH ROW EXECUTE FUNCTION chat_messages_update_conversation();
+```
+
+> **注**: `content` カラムは「短い chat_reply はそのまま DB に持ち、長文や code_request は Storage に置く」のような将来の最適化余地として残す。基本方針としては `content_storage_key` を主、`content` は migration 完了後に DROP する選択肢もある（後続 migration で判断）。
+
+### 3.3 RLS
+
+既存の `user_id = (SELECT auth.uid())` ポリシーをそのまま再利用。Go Backend は service role で迂回する。
 
 ---
 
-## 4. API エンドポイント
+## 4. Storage 配置
 
-### Go API
+```
+chat/{userId}/{projectId}/{conversationId}/{messageId}.json
+```
 
-| メソッド | パス | 用途 |
-|----------|------|------|
-| `POST` | `/chat/messages` | チャット送信（会話理解 LLM 同期実行 + 必要なら codegen ジョブ作成） |
-| `GET` | `/jobs/{jobId}` | ジョブ状態取得（既存） |
-| `GET` | `/jobs/{jobId}/codegen` | codegen 結果 JSON 取得 |
-| `POST` | `/jobs/render` 等 | 既存ジョブ作成 API |
-
-認証: service token（Next.js 経由）または Supabase JWT（HS256, `aud=authenticated`）。`backend/internal/auth/` で検証し、`Server.WithAuth` が両方を受理する。`SUPABASE_JWT_SECRET` 未設定なら JWT パスは無効化される。
-
-### Next.js API（フロント向けプロキシ）
-
-| メソッド | パス | 用途 |
-|----------|------|------|
-| `POST` | `/api/v1/chat/messages` | チャット送信プロキシ（Supabase JWT → service token） |
-| `GET` | `/api/v1/jobs/{jobId}` | ジョブ状態プロキシ（所有権チェック付き） |
-| `GET` | `/api/v1/jobs/{jobId}/codegen` | codegen 結果プロキシ（所有権チェック付き、Go 側 status 透過） |
-
-認証: Supabase JWT（Cookie / Bearer）
-
----
-
-## 5. レスポンスフォーマット
-
-### `POST /chat/messages` レスポンス
-
+中身:
 ```jsonc
-// chat_reply
 {
-  "response_type": "chat_reply",
-  "content": "Remotion は React で動画を作るフレームワークです"
-}
-
-// needs_clarification
-{
-  "response_type": "needs_clarification",
-  "content": "具体的にどの色に変えたいですか？"
-}
-
-// code_request — codegen ジョブ ID が含まれる
-{
-  "response_type": "code_request",
-  "content": "背景色を青に変更します",
-  "requirements": { "summary": "...", "actions": [...] },
-  "codegen_job_id": "uuid"
+  "content": "Remotion は React で動画を作るフレームワークです",
+  "raw_llm_output": "...", // 検証前の生 LLM 出力（デバッグ用、optional）
+  "tokens": { "input": 120, "output": 80 },
+  "model": "gemini-2.0-flash",
+  "duration_ms": 1820,
+  "response_type": "chat_reply" // chat_reply | needs_clarification | code_request
 }
 ```
 
-### `GET /jobs/{jobId}/codegen` レスポンス
-
-| Status | 説明 | Body |
-|--------|------|------|
-| 200 | 完了 | `{ "files": [...], "explanation": "..." }` |
-| 404 (`job_not_found`) | ジョブが存在しない | エラー JSON |
-| 409 (`wrong_type`) | codegen 以外のジョブ ID | エラー JSON |
-| 425 (`not_ready`) | まだ完了していない | エラー JSON + `status` |
-| 410 (`result_expired`) | 完了済みだが TTL 切れ | エラー JSON |
-| 422 (`job_failed`) | 失敗 / DLQ / cancelled | エラー JSON + `status` |
+- バケット: 既存の MinIO バケットを再利用（`MINIO_BUCKET`）。
+- 取得方式: API プロキシ（フロントから署名 URL は使わない）。理由はサイズが小さい (数 KB) ため、署名 URL 往復より一括返却が速い。
 
 ---
 
-## 6. ポーリング規約
+## 5. TTL（7 日 hard delete）
 
-- 間隔: 1.5 秒
-- タイムアウト: 180 秒（codegen ジョブの上限）
-- 中断: フロント側で `AbortController` を使い、ユーザーが画面遷移した場合に解除
+### 5.1 起点と期間
+- 起点: `conversations.last_message_at`
+- 期間: 7 日
+- 削除: hard delete（行 + Storage オブジェクト両方）
+
+### 5.2 削除手順（Worker の reaper goroutine）
+
+```
+1h ごとに:
+  SELECT id FROM conversations
+   WHERE last_message_at < now() - INTERVAL '7 days'
+   LIMIT 100;
+  各 conversation について:
+    SELECT id FROM chat_messages WHERE conversation_id = ?
+    1. Storage の content オブジェクトを削除（chat/.../{messageId}.json）
+    2. chat_messages を DELETE (CASCADE で完結)
+    3. conversations を DELETE
+  失敗時はログ出力して次サイクルでリトライ
+```
+
+- **削除順は Storage → DB**: DB を先に消すと孤児オブジェクトが追跡不能になる。Storage 失敗時は DB 行が残るので次の reaper で再試行できる。
+- **手動削除も hard delete に統一**: ユーザーが「会話を削除」した場合も同じパスを通る。
+
+### 5.3 失敗時の冪等性
+- Storage オブジェクトが既に存在しない場合は成功扱い。
+- DB DELETE は CASCADE のため `conversation_id` が消えれば `chat_messages` も自動削除。
 
 ---
 
-## 7. セキュリティ
+## 6. ジョブ型
 
-- Frontend → Next.js: Supabase JWT
-- Next.js → Go: service token + 所有権チェック (`job.user_id === auth.uid()`)
-- Go ↔ Worker: Redis 内部ネットワーク（`requirepass` で保護）
-- 会話所有権: `conversation.user_id = JWT.sub` を DB で検証
-- ユーザーメッセージ最大長: 4000文字
-- 会話履歴送信上限: 直近20件
-- LLM出力: schema validate 必須。失敗時リトライ1回 → failed
-- 生成コード: 禁止 import/API の静的検査（`fs`, `eval`, `fetch` 等）
-- CORS: `ALLOWED_ORIGINS` 環境変数で制御
+`render_jobs.type` に以下を追加する（既存 ENUM `job_type` を ALTER）:
+- `chat_understanding`: 会話理解 LLM ジョブ
+- `codegen`: コード生成 LLM ジョブ（既存）
+
+`chat_understanding` の `input` JSON:
+```jsonc
+{
+  "user_id": "...",
+  "project_id": "...",
+  "conversation_id": "...",
+  "assistant_message_id": "...",
+  "user_message": "背景色を青に変えて",
+  "workspace": { /* 現在のファイル構成、要件抽出に必要 */ },
+  "history": [ /* 直近 20 件の messages（content は API 側で Storage から fetch して埋める） */ ]
+}
+```
 
 ---
 
-## 8. LLM 出力スキーマ
+## 7. API エンドポイント
+
+### 7.1 Go API
+
+| メソッド | パス | 用途 |
+|----------|------|------|
+| `POST` | `/conversations` | 新規会話作成（`project_id`, optional `title`） |
+| `GET` | `/conversations?project_id=` | プロジェクトごとの会話一覧（更新日時 desc） |
+| `DELETE` | `/conversations/{id}` | 会話削除（hard delete、Storage と DB 両方） |
+| `GET` | `/conversations/{id}/messages` | メッセージ一覧（content を Storage から fetch して同梱） |
+| `POST` | `/chat/messages` | チャット送信（user message 保存 + assistant message を pending で作成 + chat_understanding ジョブ enqueue） |
+| `GET` | `/chat/messages/{messageId}/stream` | SSE: 進行中チャンク配信 or 完了済み一括返却 |
+| `GET` | `/jobs/{jobId}` | 既存：ジョブ状態取得 |
+| `GET` | `/jobs/{jobId}/codegen` | 既存：codegen 結果 |
+
+認証: service token（Next.js 経由）または Supabase JWT（直接呼び出し時）。
+
+### 7.2 Next.js プロキシ
+
+各 Go API に対応するプロキシを `frontend/src/app/api/v1/` 配下に配置。SSE もプロキシし、Supabase JWT 検証 + 所有権チェック後に Go へ転送する。
+
+---
+
+## 8. レスポンスフォーマット
+
+### `POST /chat/messages` 即時応答
+
+```jsonc
+{
+  "conversation_id": "uuid",
+  "user_message_id": "uuid",         // 保存済み
+  "assistant_message_id": "uuid",    // pending で先行 INSERT
+  "job_id": "uuid"                   // chat_understanding job
+}
+```
+
+### `GET /chat/messages/{messageId}/stream` (SSE)
+
+```
+event: chunk
+data: {"text": "背景色を"}
+
+event: chunk
+data: {"text": "青に変更します"}
+
+event: meta
+data: {"response_type": "code_request", "codegen_job_id": "uuid"}
+
+event: done
+data: {"status": "completed"}
+```
+
+すでに完了している場合:
+```
+event: done
+data: {"status": "completed", "content": "...", "response_type": "chat_reply"}
+```
+
+失敗時:
+```
+event: done
+data: {"status": "failed", "error": "..."}
+```
+
+### `GET /conversations/{id}/messages`
+
+```jsonc
+{
+  "messages": [
+    {
+      "id": "uuid",
+      "role": "user",
+      "status": "completed",
+      "content": "...",         // API が Storage から取得して同梱
+      "created_at": "2026-05-07T..."
+    },
+    {
+      "id": "uuid",
+      "role": "assistant",
+      "status": "completed",
+      "content": "...",
+      "metadata": { "response_type": "code_request", "code_artifact_id": "..." },
+      "created_at": "2026-05-07T..."
+    }
+  ]
+}
+```
+
+---
+
+## 9. SSE 規約
+
+- **接続**: `EventSource` で `/chat/messages/{messageId}/stream`
+- **再接続**: 自動再接続（標準 `EventSource` 挙動）。サーバ側は接続時に「進行中なら Pub/Sub 購読」「完了済みなら本文一発返却」の判定を行う。
+- **タイムアウト**: クライアント側は keep-alive コメントを 15 秒間隔で送信し、ネットワーク異常時はリロード経路に戻る。
+- **キャンセル**: ユーザーが画面遷移したら `EventSource.close()`。Worker 側は ctx をキャンセルして LLM 呼出を中断（render_jobs を `cancel_requested` → `cancelled` に遷移）。
+
+---
+
+## 10. セキュリティ
+
+- **認証**: Frontend → Next.js は Supabase JWT、Next.js → Go は service token。
+- **所有権**: `conversation.user_id = JWT.sub` を Next.js プロキシで検証。Go は service role で迂回するが、`render_jobs.user_id` の整合性チェックは行う。
+- **ユーザー入力上限**: メッセージ 4000 文字、履歴送信 20 件まで。
+- **LLM 出力**: schema validate 必須。失敗時は worker が 1 回リトライ → なお失敗で `chat_messages.status=failed`。
+- **生成コード**: 禁止 import / API の静的検査（`fs`, `eval`, `fetch` 等）は codegen 側で実施（既存）。
+- **Storage パス検証**: `chat/{userId}/...` の userId が JWT.sub と一致することを Go 側で確認してから取得。
+- **CORS**: `CORS_ALLOWED_ORIGINS` で制御（既存）。
+
+---
+
+## 11. LLM 出力スキーマ
 
 ### 会話理解 LLM 出力
 
@@ -212,20 +356,38 @@ RLS: `user_id = (SELECT auth.uid())`。Go は service role で迂回。
 
 ---
 
-## 9. コンポーネント配置
+## 12. コンポーネント配置
 
 | 層 | 役割 | 主なファイル |
 |----|------|--------------|
-| Go API | チャット同期実行 + codegen ジョブ enqueue | `backend/internal/app/api/chat_handler.go`, `backend/internal/usecase/chat/service.go` |
-| Go ワーカー | codegen ジョブの dispatch + 実行 + 結果保存 | `backend/cmd/worker/main.go`, `backend/internal/usecase/codegen/service.go` |
-| Redis | ジョブキュー + 結果保存 | `backend/internal/infra/redis/queue.go`, `backend/internal/infra/redis/codegen_store.go` |
-| Frontend | チャット送信 + ポーリング + workspace 適用 | `frontend/src/features/editor/domains/workspace/services/chat-api.ts`, `frontend/src/features/editor/domains/layout/hooks/use-editor-ui-state.ts` |
-| Frontend API | Go へのプロキシ + 認可 | `frontend/src/app/api/v1/chat/messages/route.ts`, `frontend/src/app/api/v1/jobs/[jobId]/route.ts`, `frontend/src/app/api/v1/jobs/[jobId]/codegen/route.ts` |
+| DB | 構造化メタデータ | `supabase/migrations/00019_*.sql`, `supabase/migrations/00023_*.sql` (新規) |
+| Storage | メッセージ本文 | MinIO `chat/{userId}/{projectId}/{conversationId}/{messageId}.json` |
+| Go API | 会話 CRUD + チャット enqueue + SSE 配信 | `backend/internal/app/api/chat_handler.go`, `backend/internal/app/api/conversation_handler.go` (新規), `backend/internal/app/api/sse_handler.go` (新規) |
+| Go usecase | チャット理解ジョブの実行 | `backend/internal/usecase/chat_understanding/service.go` (新規)（既存 `chat/service.go` をリネーム） |
+| Go infra | Storage クライアント、Redis Pub/Sub | `backend/internal/infra/minio/client.go` (新規), `backend/internal/infra/redis/chat_pubsub.go` (新規) |
+| Worker | chat_understanding ジョブ実行 + reaper | `backend/cmd/worker/main.go` の executor goroutine 追加, `runChatExpiryReaper` 追加 |
+| Frontend | チャット UI + SSE 受信 + リロード復元 | `frontend/src/features/editor/domains/chat/` (再構成), API プロキシ `frontend/src/app/api/v1/chat/`, `/conversations/` |
 
 ---
 
-## 10. 将来的な拡張
+## 13. 実装フェーズ（概略）
 
-- **MinIO 統合**: codegen 結果を MinIO の `artifacts/{userId}/{projectId}/{jobId}/` に保存し、Redis CodegenStore は廃止する。
-- **SSE / WebSocket**: ポーリングを長期接続に置き換えてレイテンシを下げる選択肢がある。ただしまずはポーリングで十分な UX が得られるか確認してから判断する。
-- **会話履歴永続化**: 現状は `chat_messages` テーブル設計のみで永続化未実装。会話 ID を introducing するタイミングで実装する。
+詳細は `docs/implementation/implementation-order.md` を参照。
+
+1. マイグレーション 00023（last_message_at, content_storage_key, attempt, トリガー）
+2. Go: MinIO クライアント + chat 本文の保存/取得 helper
+3. Go: 会話 CRUD API（`/conversations`, `/conversations/{id}/messages`）
+4. Go: `chat_understanding` ジョブ型を追加 + Worker の executor 実装
+5. Go: Redis Pub/Sub クライアント + SSE エンドポイント
+6. Go: chat 削除 API + reaper goroutine（7d TTL）
+7. Frontend: API プロキシ + チャット送信 + SSE 受信 + リロード復元
+8. Frontend: 進行中/完了 UI 状態管理
+
+---
+
+## 14. 将来的な拡張
+
+- **MinIO 統合の codegen 結果**: 現在 Redis CodegenStore に短期保存している codegen 結果も、chat 本文と同様に MinIO 永続化へ移行する。
+- **会話タイトル自動生成**: 会話の最初の数メッセージから LLM でタイトル生成。
+- **会話エクスポート**: ユーザーが会話を JSON / Markdown でダウンロード。
+- **嗜好メモリ**: `preference_profiles` から会話履歴を解析してプロンプトに注入（Phase 9）。

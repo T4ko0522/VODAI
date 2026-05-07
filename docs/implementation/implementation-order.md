@@ -60,19 +60,30 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 - [x] Worker ユニットテスト追加（`worker/tests/` に 7 ファイル、43 件パス）
 - [ ] Go → Python → MinIO の E2E 連携テスト（Docker 起動での実動作確認）
 
-### Phase 8: LLM チャット機能
+### Phase 8: LLM チャット機能（A+B：非同期キュー + SSE）
 
-設計は `docs/design/chat-design.md` を参照。
+設計は `docs/design/chat-design.md` を参照。リロード耐性（履歴永続 + 進行中ストリーム再接続）を実現するため、会話理解 LLM も `render_jobs` 経由の非同期ジョブ化し、生成中チャンクは Redis Pub/Sub → SSE で配信する。
 
 > LLM（意図分類・コード生成・嗜好メモリ）は Go Backend が Gemini API を直接呼び出す。Python Worker は関与しない。
 
+#### 完了済み
 - [x] Go: CORS ミドルウェア
 - [x] Go: チャット API 骨格（SERVICE_TOKEN 認証、Gemini LLM 統合）
 - [x] Go: Supabase JWT 検証ミドルウェア（フロントエンド直接呼び出し対応） — `backend/internal/auth/`、`Server.WithAuth` 二段認証
-- [ ] Go: 意図分類 LLM（chat_reply / needs_clarification / code_request の3分岐）
-- [ ] Go: コード生成 LLM（Remotion React コード生成 + スキーマ検証 + 静的検査）
-- [ ] Go: SSE ストリーミング（Redis Pub/Sub でフロントエンドにリアルタイム配信）
-- [ ] Frontend: use-chat.ts hook + EditorChat 拡張（SSE 受信、コードブロック表示、適用）
+- [x] Go: 同期版コード生成 LLM（Remotion React コード生成 + スキーマ検証 + 静的検査）
+
+#### A+B（リロード耐性 + SSE）実装順
+1. [ ] DB: マイグレーション 00023（`conversations.last_message_at`、`chat_messages.content_storage_key` / `attempt`、メッセージ→会話の同期トリガー、`render_jobs.type` ENUM に `chat_understanding` 追加）
+2. [ ] Go: MinIO クライアント追加（`internal/infra/minio/client.go`）と chat 本文の `Save/Get/Delete` helper
+3. [ ] Go: `conversations` / `chat_messages` の repository 層（`internal/infra/db/postgres/`）と RLS 経由のクエリ
+4. [ ] Go: 会話 CRUD API（`POST/GET/DELETE /conversations`、`GET /conversations/{id}/messages` で content を Storage プロキシ）
+5. [ ] Go: `POST /chat/messages` を非同期化 — user message を保存、assistant message を pending で先行 INSERT、`chat_understanding` ジョブを enqueue
+6. [ ] Go: Worker に `chat_understanding` executor を追加（既存 `runCodegenExecutor` と同パターン、LLM ストリームを Pub/Sub に publish）
+7. [ ] Go: Redis Pub/Sub クライアント（`internal/infra/redis/chat_pubsub.go`）と SSE エンドポイント `GET /chat/messages/{messageId}/stream`
+8. [ ] Go: `code_request` 時に既存 codegen ジョブ enqueue を chat_understanding executor から呼ぶ統合
+9. [ ] Go: 7 日 TTL hard delete reaper goroutine（worker、1h 間隔、Storage → DB 順）
+10. [ ] Next.js: 各 Go API に対応するプロキシ（`/api/v1/conversations`, `/api/v1/chat/messages`, SSE プロキシ）。Supabase JWT 検証 + 所有権チェック
+11. [ ] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理
 
 ### Phase 9: 嗜好メモリ
 

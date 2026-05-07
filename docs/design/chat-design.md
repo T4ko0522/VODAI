@@ -111,7 +111,7 @@ RLS: `user_id = (SELECT auth.uid())`。Go は service role で迂回。
 | `GET` | `/jobs/{jobId}/codegen` | codegen 結果 JSON 取得 |
 | `POST` | `/jobs/render` 等 | 既存ジョブ作成 API |
 
-認証: service token（Next.js 経由）
+認証: service token（Next.js 経由）または Supabase JWT（HS256, `aud=authenticated`）。`backend/internal/auth/` で検証し、`Server.WithAuth` が両方を受理する。`SUPABASE_JWT_SECRET` 未設定なら JWT パスは無効化される。
 
 ### Next.js API（フロント向けプロキシ）
 

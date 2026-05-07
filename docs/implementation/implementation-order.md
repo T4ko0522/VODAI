@@ -68,7 +68,7 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 
 - [x] Go: CORS ミドルウェア
 - [x] Go: チャット API 骨格（SERVICE_TOKEN 認証、Gemini LLM 統合）
-- [ ] Go: Supabase JWT 検証ミドルウェア（フロントエンド直接呼び出し対応）
+- [x] Go: Supabase JWT 検証ミドルウェア（フロントエンド直接呼び出し対応） — `backend/internal/auth/`、`Server.WithAuth` 二段認証
 - [ ] Go: 意図分類 LLM（chat_reply / needs_clarification / code_request の3分岐）
 - [ ] Go: コード生成 LLM（Remotion React コード生成 + スキーマ検証 + 静的検査）
 - [ ] Go: SSE ストリーミング（Redis Pub/Sub でフロントエンドにリアルタイム配信）

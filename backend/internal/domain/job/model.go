@@ -8,10 +8,11 @@ import (
 type Type string
 
 const (
-	TypeRender  Type = "render"
-	TypeAnalyze Type = "analyze"
-	TypePlan    Type = "plan"
-	TypeCodegen Type = "codegen"
+	TypeRender            Type = "render"
+	TypeAnalyze           Type = "analyze"
+	TypePlan              Type = "plan"
+	TypeCodegen           Type = "codegen"
+	TypeChatUnderstanding Type = "chat_understanding"
 )
 
 type Job struct {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
@@ -15,7 +16,7 @@ import (
 // ErrChatPayloadNotFound is returned by Get when the object does not exist.
 var ErrChatPayloadNotFound = errors.New("chat payload not found")
 
-// ChatPayload is the JSON shape persisted under chat/.../{messageId}.json.
+// ChatPayload is the JSON shape persisted under chat/... message body keys.
 //
 // Fields outside the schema are tolerated on read so worker-side additions
 // (e.g. raw_llm_output) do not require coordinated migrations.
@@ -44,6 +45,16 @@ func ChatMessageKey(userID, projectID, conversationID, messageID string) string 
 		}
 	}
 	return "chat/" + userID + "/" + projectID + "/" + conversationID + "/" + messageID + ".json"
+}
+
+// ChatMessageAttemptKey returns a retry-generation-scoped key for assistant
+// message results, so a stale attempt cannot overwrite a newer attempt's body.
+func ChatMessageAttemptKey(userID, projectID, conversationID, messageID string, attempt int) string {
+	if attempt <= 0 {
+		panic("miniostore: ChatMessageAttemptKey received a non-positive attempt")
+	}
+	base := strings.TrimSuffix(ChatMessageKey(userID, projectID, conversationID, messageID), ".json")
+	return base + "/attempt-" + strconv.Itoa(attempt) + ".json"
 }
 
 // EncodeChatPayload marshals a ChatPayload to canonical JSON bytes.

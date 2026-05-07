@@ -615,16 +615,20 @@ func executeChatUnderstandingJob(
 		return
 	}
 
-	// pending → streaming. If this fails, the row is in an unknown state;
-	// fall through and try to mark failed so the frontend never hangs.
-	if _, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID); err != nil {
+	// pending → streaming. If this fails before the message attempt is
+	// advanced, try to fail only the initial pending generation so a retry
+	// that already moved forward is not overwritten.
+	streamingMsg, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
+	if err != nil {
 		log.Error("mark streaming failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		if failChatMessage(ctx, msgRepo, input.AssistantMessageID, 0, chatErrDBCode, err.Error(), log) {
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		}
 		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 		return
 	}
+	messageAttempt := streamingMsg.Attempt
 
 	var workspace llm.WorkspaceContext
 	if len(input.Workspace) > 0 {
@@ -643,13 +647,14 @@ func executeChatUnderstandingJob(
 	if err != nil {
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
+		if failChatMessage(ctx, msgRepo, input.AssistantMessageID, messageAttempt, chatErrLLMCode, err.Error(), log) {
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
+		}
 		pushChatFailure(ctx, queue, msg, chatErrLLMCode, err.Error(), log)
 		return
 	}
 
-	key := miniostore.ChatMessageKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID)
+	key := miniostore.ChatMessageAttemptKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID, messageAttempt)
 	payload := miniostore.ChatPayload{
 		Content:      result.Chat.Content,
 		ResponseType: string(result.Chat.ResponseType),
@@ -667,8 +672,9 @@ func executeChatUnderstandingJob(
 	if err := storage.Save(ctx, key, payload); err != nil {
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
+		if failChatMessage(ctx, msgRepo, input.AssistantMessageID, messageAttempt, chatErrPersistCode, err.Error(), log) {
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
+		}
 		pushChatFailure(ctx, queue, msg, chatErrPersistCode, err.Error(), log)
 		return
 	}
@@ -730,14 +736,20 @@ func executeChatUnderstandingJob(
 	}
 
 	metaJSON, _ := json.Marshal(completedMeta)
-	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, key, metaJSON); err != nil {
-		// Storage is the source of truth; the row will be eventually
-		// consistent on retry. Do not mark failed — that would erase the
-		// completed body. Push a failed result anyway so the job row
-		// transitions out of running and the user is not stuck.
-		log.Error("mark completed failed; falling back to failed result",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			_ = storage.Delete(ctx, key)
+			log.Warn("mark completed discarded for stale chat attempt",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
+		} else {
+			log.Error("mark completed failed; falling back to failed result",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		}
+		// Do not mark the message failed here: for a stale attempt that
+		// would overwrite the newer generation, and for a transient DB
+		// error the stored body can still become visible on a retry. Push
+		// a failed result anyway so the job row transitions out of running.
 		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 		return
 	}
@@ -895,19 +907,29 @@ func publishChatFailed(
 func failChatMessage(
 	ctx context.Context,
 	msgRepo *postgres.ChatMessageRepository,
-	messageID, errCode, errMsg string,
+	messageID string,
+	expectedAttempt int,
+	errCode, errMsg string,
 	log interface {
 		Error(string, ...any)
+		Warn(string, ...any)
 	},
-) {
+) bool {
 	meta, _ := json.Marshal(map[string]any{
 		"error_code": errCode,
 		"error":      errMsg,
 	})
-	if _, err := msgRepo.MarkFailed(ctx, messageID, meta); err != nil {
+	if _, err := msgRepo.MarkFailed(ctx, messageID, expectedAttempt, meta); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			log.Warn("mark chat message failed discarded for stale attempt",
+				"message_id", messageID, "attempt", expectedAttempt)
+			return false
+		}
 		log.Error("mark chat message failed failed",
 			"message_id", messageID, "error", err)
+		return false
 	}
+	return true
 }
 
 func pushChatFailure(

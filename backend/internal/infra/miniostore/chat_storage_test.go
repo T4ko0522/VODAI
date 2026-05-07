@@ -14,6 +14,14 @@ func TestChatMessageKey(t *testing.T) {
 	}
 }
 
+func TestChatMessageAttemptKey(t *testing.T) {
+	got := miniostore.ChatMessageAttemptKey("user-1", "proj-2", "conv-3", "msg-4", 2)
+	want := "chat/user-1/proj-2/conv-3/msg-4/attempt-2.json"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestChatMessageKey_PathTraversalRejected(t *testing.T) {
 	cases := []struct {
 		name string
@@ -32,6 +40,26 @@ func TestChatMessageKey_PathTraversalRejected(t *testing.T) {
 				}
 			}()
 			_ = miniostore.ChatMessageKey(tc.args[0], tc.args[1], tc.args[2], tc.args[3])
+		})
+	}
+}
+
+func TestChatMessageAttemptKey_NonPositiveAttemptRejected(t *testing.T) {
+	cases := []struct {
+		name    string
+		attempt int
+	}{
+		{"zero", 0},
+		{"negative", -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Errorf("expected panic for attempt=%d but got none", tc.attempt)
+				}
+			}()
+			_ = miniostore.ChatMessageAttemptKey("u", "p", "c", "m", tc.attempt)
 		})
 	}
 }

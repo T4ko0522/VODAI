@@ -66,10 +66,10 @@ type JobInput struct {
 // Message is a single row in chat_messages.
 //
 // `ContentStorageKey` points into MinIO when status=completed. While pending
-// or streaming, both `Content` and `ContentStorageKey` are NULL because the
-// worker has not finalised the body yet. Callers are expected to read the
-// body from Storage using `ContentStorageKey` (the legacy DB `content`
-// column is retained for migration only and should not be relied on).
+// or streaming, both `LegacyContent` and `ContentStorageKey` are NULL because
+// the worker has not finalised the body yet. Callers are expected to read the
+// body from Storage using `ContentStorageKey`; `LegacyContent` is only a
+// read-path fallback for pre-storage rows.
 type Message struct {
 	ID                string          `json:"id"`
 	UserID            string          `json:"user_id"`
@@ -77,6 +77,7 @@ type Message struct {
 	Role              Role            `json:"role"`
 	Status            MessageStatus   `json:"status"`
 	Attempt           int             `json:"attempt"`
+	LegacyContent     *string         `json:"-"`
 	ContentStorageKey *string         `json:"content_storage_key"`
 	Metadata          json.RawMessage `json:"metadata"`
 	CreatedAt         time.Time       `json:"created_at"`

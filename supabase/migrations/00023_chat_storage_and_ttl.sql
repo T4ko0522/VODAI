@@ -21,6 +21,19 @@ ALTER TABLE conversations
 COMMENT ON COLUMN conversations.last_message_at IS
   '会話の最終メッセージ作成時刻。7日 TTL hard delete の起点（docs/design/chat-design.md §5）';
 
+-- 既存 conversation の TTL 起点を migration 実行時刻ではなく実データに戻す。
+-- メッセージがない会話だけ conversation の作成/更新時刻にフォールバックする。
+UPDATE conversations c
+   SET last_message_at = COALESCE(
+     (
+       SELECT MAX(cm.created_at)
+         FROM chat_messages cm
+        WHERE cm.conversation_id = c.id
+     ),
+     c.created_at,
+     c.updated_at
+   );
+
 -- TTL reaper 用 index（cron が WHERE last_message_at < now() - INTERVAL ''7 days'' で走査）
 CREATE INDEX conversations_last_message_at_idx
   ON conversations (last_message_at);
@@ -34,11 +47,12 @@ ALTER TABLE chat_messages
   ADD COLUMN attempt int NOT NULL DEFAULT 0;
 
 COMMENT ON COLUMN chat_messages.content_storage_key IS
-  'MinIO 上の本文 JSON へのキー（chat/{userId}/{projectId}/{conversationId}/{messageId}.json）。pending/streaming 中は NULL';
+  'MinIO 上の本文 JSON へのキー（user: chat/{userId}/{projectId}/{conversationId}/{messageId}.json、assistant: .../{messageId}/attempt-{attempt}.json）。pending/streaming 中は NULL';
 COMMENT ON COLUMN chat_messages.attempt IS
   'チャット理解ジョブのリトライ世代。古い試行の遅延結果を破棄する判定に使う';
 
 -- pending/streaming 中はまだ本文が存在しないため content の NOT NULL 制約を外す。
+-- 旧 content は pre-00023 行の read-path fallback として残す。新規本文は Storage に保存する。
 -- 完了後の整合性は API/Worker 層で保証する（status=completed なら content_storage_key 必須）。
 ALTER TABLE chat_messages
   ALTER COLUMN content DROP NOT NULL;

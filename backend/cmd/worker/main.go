@@ -11,11 +11,15 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
 )
 
@@ -33,18 +37,31 @@ const (
 )
 
 // dispatchableTypes lists job types that should be dispatched to Redis.
-// codegen is dispatched here and consumed by the in-process codegen
-// executor goroutine; analyze is consumed by the Python worker.
-var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen}
+// codegen and chat_understanding are dispatched here and consumed by
+// in-process executor goroutines; analyze is consumed by the Python worker.
+var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen, job.TypeChatUnderstanding}
 
 // codegenJobPopTimeout bounds how long a single BRPOP blocks on the
 // codegen job queue before the loop checks ctx.Done().
 const codegenJobPopTimeout = 5 * time.Second
 
+// chatJobPopTimeout mirrors codegenJobPopTimeout for the chat_understanding
+// queue. Kept separate so individual queues can be tuned independently.
+const chatJobPopTimeout = 5 * time.Second
+
 // codegenErrorCode is the error_code stored on render_jobs when the
 // codegen LLM step fails. It is intentionally generic; the human-readable
 // reason is stored in the error column.
 const codegenErrorCode = "ERR_CODEGEN_LLM"
+
+// Chat understanding error codes. Persisted on chat_messages.metadata when
+// MarkFailed is called and surfaced to the frontend through the SSE stream.
+const (
+	chatErrInputCode   = "ERR_CHAT_INPUT"
+	chatErrLLMCode     = "ERR_CHAT_LLM"
+	chatErrPersistCode = "ERR_CHAT_PERSIST"
+	chatErrDBCode      = "ERR_CHAT_DB"
+)
 
 // inflightTracker holds the IDs of jobs that this Go worker has dispatched
 // to Redis and is still waiting on a result for. It is consulted by the
@@ -127,13 +144,25 @@ func main() {
 	queue := infraredis.NewQueue(rdb)
 	codegenStore := infraredis.NewCodegenStore(rdb)
 
-	// LLM client is required by the in-process codegen executor.
+	// LLM client is required by both codegen and chat_understanding executors.
 	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
 	if err != nil {
 		log.Error("failed to create llm client", "error", err)
 		os.Exit(1)
 	}
 	codegenSvc := codegen.NewService(llmClient, log)
+	chatSvc := usecasechat.NewService(llmClient, log)
+
+	// MinIO + chat_messages repository for the chat_understanding executor:
+	// the worker writes the validated LLM output to Storage and flips the
+	// row from pending → streaming → completed/failed.
+	minioClient, err := miniostore.NewClient(cfg)
+	if err != nil {
+		log.Error("failed to create minio client", "error", err)
+		os.Exit(1)
+	}
+	chatStorage := miniostore.NewChatStorage(minioClient, cfg.MinIOBucket)
+	chatMessages := postgres.NewChatMessageRepository(db)
 
 	inflight := newInflightTracker()
 
@@ -237,6 +266,12 @@ func main() {
 	// CodegenStore + Redis results:codegen). The result consumer above
 	// then translates the result message into a DB status transition.
 	go runCodegenExecutor(ctx, queue, codegenStore, codegenSvc, log)
+
+	// Goroutine: chat_understanding executor. Same shape as codegen but
+	// persists the validated chat response to MinIO and updates the
+	// chat_messages row (status=completed) instead of writing to a Redis
+	// CodegenStore.
+	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatSvc, log)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -475,6 +510,204 @@ func pushCodegenFailure(
 		ErrorCode: errCode,
 	}); err != nil {
 		log.Error("push codegen failed result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+}
+
+// runChatUnderstandingExecutor pulls jobs from vodai:jobs:chat_understanding,
+// runs the conversation understanding LLM, persists the validated body to
+// MinIO, marks the chat_messages row completed, and pushes a ResultMessage
+// to vodai:results:chat_understanding so the existing result consumer
+// transitions the DB row.
+//
+// On any failure path the handler:
+//  1. records the error on chat_messages.metadata via MarkFailed (so the
+//     frontend can render the failure cause), and
+//  2. pushes a "failed" ResultMessage so the render_jobs row exits running.
+//
+// Streaming chunk publication to Redis Pub/Sub is added in the SSE step
+// (see implementation-order #25); for now the body is delivered as a
+// single payload at completion.
+func runChatUnderstandingExecutor(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	storage *miniostore.ChatStorage,
+	msgRepo *postgres.ChatMessageRepository,
+	svc *usecasechat.Service,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	const jType = string(job.TypeChatUnderstanding)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		msg, err := queue.PopJob(ctx, jType, chatJobPopTimeout)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Error("pop chat job failed", "error", err)
+			continue
+		}
+		if msg == nil {
+			continue
+		}
+		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, svc, msg, log)
+	}
+}
+
+func executeChatUnderstandingJob(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	storage *miniostore.ChatStorage,
+	msgRepo *postgres.ChatMessageRepository,
+	svc *usecasechat.Service,
+	msg *infraredis.JobMessage,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	var input chat.JobInput
+	if err := json.Unmarshal(msg.Input, &input); err != nil {
+		log.Error("decode chat input failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+		pushChatFailure(ctx, queue, msg, chatErrInputCode, err.Error(), log)
+		return
+	}
+
+	// pending → streaming. If this fails, the row is in an unknown state;
+	// fall through and try to mark failed so the frontend never hangs.
+	if _, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID); err != nil {
+		log.Error("mark streaming failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+		return
+	}
+
+	var workspace llm.WorkspaceContext
+	if len(input.Workspace) > 0 {
+		if err := json.Unmarshal(input.Workspace, &workspace); err != nil {
+			log.Warn("decode workspace failed; continuing with empty workspace",
+				"job_id", msg.JobID, "error", err)
+		}
+	}
+
+	result, err := svc.Run(ctx, llm.ChatRequest{
+		UserMessage: input.UserMessage,
+		Workspace:   workspace,
+		ProjectID:   input.ProjectID,
+		UserID:      input.UserID,
+	})
+	if err != nil {
+		log.Warn("chat understanding llm failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
+		pushChatFailure(ctx, queue, msg, chatErrLLMCode, err.Error(), log)
+		return
+	}
+
+	key := miniostore.ChatMessageKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID)
+	payload := miniostore.ChatPayload{
+		Content:      result.Chat.Content,
+		ResponseType: string(result.Chat.ResponseType),
+	}
+	if result.Chat.Requirements != nil {
+		raw, marshalErr := json.Marshal(result.Chat.Requirements)
+		if marshalErr == nil {
+			payload.Requirements = raw
+		}
+	}
+	if len(result.Chat.RelevantFiles) > 0 {
+		payload.RelevantFiles = result.Chat.RelevantFiles
+	}
+
+	if err := storage.Save(ctx, key, payload); err != nil {
+		log.Error("save chat result failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
+		pushChatFailure(ctx, queue, msg, chatErrPersistCode, err.Error(), log)
+		return
+	}
+
+	completedMeta := map[string]any{
+		"response_type": string(result.Chat.ResponseType),
+	}
+	if result.Chat.Requirements != nil {
+		completedMeta["requirements"] = result.Chat.Requirements
+	}
+	if len(result.Chat.RelevantFiles) > 0 {
+		completedMeta["relevant_files"] = result.Chat.RelevantFiles
+	}
+	metaJSON, _ := json.Marshal(completedMeta)
+	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, key, metaJSON); err != nil {
+		// Storage is the source of truth; the row will be eventually
+		// consistent on retry. Do not mark failed — that would erase the
+		// completed body. Push a failed result anyway so the job row
+		// transitions out of running and the user is not stuck.
+		log.Error("mark completed failed; falling back to failed result",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+		return
+	}
+
+	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
+		JobID:   msg.JobID,
+		Attempt: msg.Attempt,
+		Status:  "done",
+	}); err != nil {
+		log.Error("push chat done result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+
+	log.Info("chat understanding done",
+		"job_id", msg.JobID,
+		"message_id", input.AssistantMessageID,
+		"response_type", result.Chat.ResponseType,
+	)
+}
+
+func failChatMessage(
+	ctx context.Context,
+	msgRepo *postgres.ChatMessageRepository,
+	messageID, errCode, errMsg string,
+	log interface {
+		Error(string, ...any)
+	},
+) {
+	meta, _ := json.Marshal(map[string]any{
+		"error_code": errCode,
+		"error":      errMsg,
+	})
+	if _, err := msgRepo.MarkFailed(ctx, messageID, meta); err != nil {
+		log.Error("mark chat message failed failed",
+			"message_id", messageID, "error", err)
+	}
+}
+
+func pushChatFailure(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	msg *infraredis.JobMessage,
+	errCode, errMsg string,
+	log interface {
+		Error(string, ...any)
+	},
+) {
+	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
+		JobID:     msg.JobID,
+		Attempt:   msg.Attempt,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+	}); err != nil {
+		log.Error("push chat failed result failed",
 			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
 	}
 }

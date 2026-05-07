@@ -16,9 +16,9 @@ describe("useEditorTab", () => {
   it("setEditorTab でタブを変更できる", () => {
     const { result } = renderHook(() => useEditorTab("src/index.ts"));
     act(() => {
-      result.current.setEditorTab("diff");
+      result.current.setEditorTab("preview");
     });
-    expect(result.current.editorTab).toBe("diff");
+    expect(result.current.editorTab).toBe("preview");
   });
 
   it("setEditorTab に関数を渡して現在値に基づいて変更できる", () => {
@@ -43,14 +43,14 @@ describe("useEditorTab", () => {
       { initialProps: { path: "a.ts" } },
     );
     act(() => {
-      result.current.setEditorTab("diff");
+      result.current.setEditorTab("preview");
     });
-    expect(result.current.editorTab).toBe("diff");
+    expect(result.current.editorTab).toBe("preview");
 
     rerender({ path: "b.ts" });
     expect(result.current.editorTab).toBe("code");
 
     rerender({ path: "a.ts" });
-    expect(result.current.editorTab).toBe("diff");
+    expect(result.current.editorTab).toBe("preview");
   });
 });

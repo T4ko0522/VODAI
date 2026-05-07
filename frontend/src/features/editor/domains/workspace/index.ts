@@ -1,7 +1,4 @@
 export { CodeEditor } from "./components/code-editor";
-export { WorkspaceDiffEditor } from "./components/diff-editor";
-export { PanelFiles } from "./components/panel-files";
-export { PanelSourceControl } from "./components/panel-source-control";
 export { useEditorRuntime } from "./hooks/use-editor-runtime";
 export { useTimelineToCodeSync } from "./hooks/use-timeline-to-code-sync";
 export { useWorkspaceRead } from "./hooks/use-workspace-read";
@@ -10,7 +7,6 @@ export type { ApiWorkspaceFile } from "./services/workspace-api";
 export type { FileChange, FileChangeStatus, WorkspaceDiffResult } from "./services/workspace-diff";
 export { computeWorkspaceDiff } from "./services/workspace-diff";
 export { flushPendingWorkspaceSave } from "./state/workspace-autosave";
-export { useWorkspaceDiffStore } from "./state/workspace-diff-store";
 export { releaseWorkspaceTabLock } from "./state/workspace-lock";
 export { useWorkspaceStore } from "./state/workspace-store";
 export type { HydrationState, WorkspaceFile } from "./state/workspace-store";

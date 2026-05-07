@@ -2,7 +2,7 @@
 
 import type { ComponentType, DragEvent } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { Activity, FileCode, FolderClosed, GitCompareArrows, LayoutList, Music, Settings, Star, Type } from "lucide-react";
+import { Activity, FolderClosed, LayoutList, Music, Settings, Star, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useState } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -26,8 +26,6 @@ export type SidebarView
     | "text"
     | "presets"
     | "favorites"
-    | "files"
-    | "sourceControl"
     | "analysis"
     | "settings";
 
@@ -51,15 +49,13 @@ type NavItemConfig = {
 };
 
 const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
-  { id: "files", icon: FileCode, label: "ファイル", shortcut: "1" },
-  { id: "sourceControl", icon: GitCompareArrows, label: "ソース管理", shortcut: "2" },
-  { id: "media", icon: FolderClosed, label: "メディア", shortcut: "3" },
-  { id: "audio", icon: Music, label: "オーディオ", shortcut: "4" },
-  { id: "text", icon: Type, label: "フォント", shortcut: "5" },
-  { id: "presets", icon: LayoutList, label: "プリセット", shortcut: "6" },
-  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "7" },
-  { id: "analysis", icon: Activity, label: "分析", shortcut: "8" },
-  { id: "settings", icon: Settings, label: "設定", shortcut: "9" },
+  { id: "media", icon: FolderClosed, label: "メディア", shortcut: "1" },
+  { id: "audio", icon: Music, label: "オーディオ", shortcut: "2" },
+  { id: "text", icon: Type, label: "フォント", shortcut: "3" },
+  { id: "presets", icon: LayoutList, label: "プリセット", shortcut: "4" },
+  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "5" },
+  { id: "analysis", icon: Activity, label: "分析", shortcut: "6" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "7" },
 ];
 
 // --- Presentational: 1 nav item (no state, click via onSelect) ---

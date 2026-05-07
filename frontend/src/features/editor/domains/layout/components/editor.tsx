@@ -5,7 +5,6 @@ import type { UploadSubDir } from "../../../services/artifact-storage";
 import type { HighlightRegion, MediaItem, TimelineClip } from "../../../types";
 import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { HighlightsResult } from "../../panels/services/analyze-api";
-import type { EditorTab } from "../hooks/use-editor-tab";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -39,13 +38,10 @@ import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
-import { PanelFiles } from "../../workspace/components/panel-files";
-import { PanelSourceControl } from "../../workspace/components/panel-source-control";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { syncTimelineToCode, useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
 import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
-import { useWorkspaceDiffStore } from "../../workspace/state/workspace-diff-store";
 import { releaseWorkspaceTabLock } from "../../workspace/state/workspace-lock";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 import { useEditorResize } from "../hooks/use-editor-resize";
@@ -59,11 +55,6 @@ import { StatusBar } from "./status-bar";
 
 const CodeEditor = dynamic(
   () => import("../../workspace/components/code-editor").then(m => ({ default: m.CodeEditor })),
-  { ssr: false },
-);
-
-const WorkspaceDiffEditor = dynamic(
-  () => import("../../workspace/components/diff-editor").then(m => ({ default: m.WorkspaceDiffEditor })),
   { ssr: false },
 );
 
@@ -140,24 +131,7 @@ export const Editor: React.FC = () => {
 
   const activeFilePath = useWorkspaceStore(s => s.activeFilePath);
   const workspaceFiles = useWorkspaceStore(s => s.files);
-  const { editorTab: rawEditorTab, setEditorTab } = useEditorTab(activeFilePath);
-
-  const selectedDiffPath = useWorkspaceDiffStore(s => s.selectedDiffPath);
-
-  // diff タブが選択されているが selectedDiffPath が null（revert 等で消えた）→ preview にフォールバック
-  const editorTab: EditorTab = (rawEditorTab === "diff" && !selectedDiffPath) ? "preview" : rawEditorTab;
-  const remoteSnapshot = useWorkspaceDiffStore(s => s.remoteSnapshot);
-  const diffResult = useWorkspaceDiffStore(s => s.diffResult);
-  const setSelectedDiffPath = useWorkspaceDiffStore(s => s.setSelectedDiffPath);
-
-  const handleSelectDiffFile = useCallback((_path: string) => {
-    setEditorTab("diff");
-  }, [setEditorTab]);
-
-  const handleCloseDiffEditor = useCallback(() => {
-    setSelectedDiffPath(null);
-    setEditorTab(activeFilePath ? "code" : "preview");
-  }, [setSelectedDiffPath, setEditorTab, activeFilePath]);
+  const { editorTab, setEditorTab } = useEditorTab(activeFilePath);
   const fps = PLAYBACK_CONSTANTS.DEFAULT_FPS;
   const effectiveDuration = Math.max(timelineDuration, defaultDuration);
   const { currentTime, isPlaying, setCurrentTime, setIsPlaying, handleSeek } = useEditorPlayback(effectiveDuration);
@@ -628,28 +602,6 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
-                      {activeView === "sourceControl" && (
-                        <PanelErrorBoundary fallbackTitle="Source Control Error" componentName="PanelSourceControl" projectId={logProjectId}>
-                          <PanelSourceControl
-                            projectId={logProjectId}
-                            onClose={() => setIsPanelOpen(false)}
-                            onSelectDiffFile={handleSelectDiffFile}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "files" && (
-                        <PanelErrorBoundary fallbackTitle="Files Error" componentName="PanelFiles" projectId={logProjectId}>
-                          <PanelFiles
-                            tracks={tracks}
-                            clips={timelineClips}
-                            media={media}
-                            mediaMap={mediaMap}
-                            selectedClipIds={selectedClipIds}
-                            onClose={() => setIsPanelOpen(false)}
-                            onSelectClips={handleSelectClips}
-                          />
-                        </PanelErrorBoundary>
-                      )}
                       {activeView === "analysis" && (
                         <PanelErrorBoundary fallbackTitle="Analysis Error" componentName="PanelAnalysis" projectId={logProjectId}>
                           <PanelAnalysis
@@ -674,22 +626,20 @@ export const Editor: React.FC = () => {
               </SidebarPanelWrapper>
               {/* Main preview area */}
               <div className="flex min-w-0 flex-1 flex-col bg-(--surface-0)">
-                {/* Tab bar (only when a file is active or diff is selected) */}
-                {(activeFilePath || selectedDiffPath) && (
+                {/* Tab bar (only when a file is active) */}
+                {activeFilePath && (
                   <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
-                    {activeFilePath && (
-                      <button
-                        type="button"
-                        onClick={() => setEditorTab("code")}
-                        className={`h-full px-4 text-[11px] font-medium transition-colors ${
-                          editorTab === "code"
-                            ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
-                            : "text-(--text-secondary) hover:text-(--text-primary)"
-                        }`}
-                      >
-                        コード
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab("code")}
+                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                        editorTab === "code"
+                          ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
+                      }`}
+                    >
+                      コード
+                    </button>
                     <button
                       type="button"
                       onClick={() => setEditorTab("preview")}
@@ -701,46 +651,8 @@ export const Editor: React.FC = () => {
                     >
                       プレビュー
                     </button>
-                    {selectedDiffPath && (
-                      <button
-                        type="button"
-                        onClick={() => setEditorTab("diff")}
-                        className={`h-full px-4 text-[11px] font-medium transition-colors ${
-                          editorTab === "diff"
-                            ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
-                            : "text-(--text-secondary) hover:text-(--text-primary)"
-                        }`}
-                      >
-                        差分
-                      </button>
-                    )}
                   </div>
                 )}
-
-                {/* DiffEditor (shown when tab is "diff" and diff file is selected) */}
-                {editorTab === "diff" && selectedDiffPath && (() => {
-                  const change = diffResult?.changes.find(c => c.path === selectedDiffPath);
-                  if (!change || change.isBinary)
-                    return null;
-
-                  const localFile = workspaceFiles.get(selectedDiffPath);
-                  const remoteFile = remoteSnapshot?.get(selectedDiffPath);
-                  const originalContent = remoteFile?.content ?? "";
-                  const modifiedContent = localFile?.content ?? "";
-                  const language = localFile?.language ?? remoteFile?.language ?? "plaintext";
-
-                  return (
-                    <PanelErrorBoundary fallbackTitle="Diff Editor Error" componentName="DiffEditor" projectId={logProjectId}>
-                      <WorkspaceDiffEditor
-                        filePath={selectedDiffPath}
-                        originalContent={originalContent}
-                        modifiedContent={modifiedContent}
-                        language={language}
-                        onClose={handleCloseDiffEditor}
-                      />
-                    </PanelErrorBoundary>
-                  );
-                })()}
 
                 {/* Code Editor (shown when tab is "code" and file is active) */}
                 {activeFilePath && editorTab === "code" && (
@@ -749,8 +661,8 @@ export const Editor: React.FC = () => {
                   </PanelErrorBoundary>
                 )}
 
-                {/* Preview Player (shown when tab is "preview" or no file/diff active) */}
-                {(!activeFilePath || editorTab === "preview") && editorTab !== "diff" && (
+                {/* Preview Player (shown when tab is "preview" or no file active) */}
+                {(!activeFilePath || editorTab === "preview") && (
                   <PanelErrorBoundary fallbackTitle="Preview Error" componentName="PreviewPlayer" projectId={logProjectId}>
                     <PreviewPlayer
                       isPlaying={isPlaying}

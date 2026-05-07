@@ -3,7 +3,7 @@
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 
-export type EditorTab = "code" | "preview" | "diff";
+export type EditorTab = "code" | "preview";
 
 type UseEditorTabResult = {
   editorTab: EditorTab

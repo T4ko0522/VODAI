@@ -25,9 +25,9 @@ function getToken(request: NextRequest) {
   return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
 }
 
-type AuthResult =
-  | { ok: true, userId: string }
-  | { ok: false, code: 401, message: string };
+type AuthResult
+  = | { ok: true, userId: string }
+    | { ok: false, code: 401, message: string };
 
 async function authenticate(request: NextRequest): Promise<AuthResult> {
   const token = getToken(request);

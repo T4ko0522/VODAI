@@ -43,16 +43,14 @@ func main() {
 	defer db.Close()
 	repo := postgres.NewJobRepository(db)
 
-	// MinIO のデフォルトリージョン。Region を空のまま PresignedGetObject を
-	// 呼ぶと minio-go は GetBucketLocation を HTTP で問い合わせてしまう。
-	// sandbox 用クライアントは endpoint=vodai-minio:9000 だがホスト側からは
-	// DNS 解決できないため、明示指定で probe をスキップする。
-	const minioRegion = "us-east-1"
-
+	// MinIO リージョン。Region を空のまま PresignedGetObject を呼ぶと
+	// minio-go は GetBucketLocation を HTTP で問い合わせてしまうため明示指定する。
+	// MinIO 側で MINIO_REGION を非デフォルトにしている環境で署名スコープを揃えるため、
+	// cfg.MinIORegion (env: MINIO_REGION, デフォルト "us-east-1") を両クライアントで使う。
 	mc, err := minio.New(cfg.MinIOEndpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
 		Secure: cfg.MinIOUseSSL,
-		Region: minioRegion,
+		Region: cfg.MinIORegion,
 	})
 	if err != nil {
 		log.Error("failed to create minio client", "error", err)
@@ -66,7 +64,7 @@ func main() {
 	mcSandbox, err := minio.New(cfg.MinIOSandboxEndpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
 		Secure: cfg.MinIOUseSSL,
-		Region: minioRegion,
+		Region: cfg.MinIORegion,
 	})
 	if err != nil {
 		log.Error("failed to create minio sandbox client", "error", err)

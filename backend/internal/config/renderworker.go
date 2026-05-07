@@ -20,6 +20,11 @@ type RenderWorkerConfig struct {
 	MinIOSecretKey       string
 	MinIOBucket          string
 	MinIOUseSSL          bool
+	// MinIORegion は presigned URL 署名と GetObject に使う AWS リージョン名。
+	// MinIO 側で MINIO_REGION を非デフォルトに設定している場合に署名スコープが
+	// 一致しないと GetObject も presigned URL も失敗するため、env で上書きできるようにしている。
+	// デフォルト "us-east-1" は frontend 側 (`src/app/api/v1/(lib)/minio.ts`) と揃えている。
+	MinIORegion string
 
 	Env      string
 	LogLevel string
@@ -45,6 +50,7 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		MinIOSecretKey:       strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
 		MinIOBucket:          getenvOrDefault("MINIO_BUCKET", "vodai"),
 		MinIOUseSSL:          os.Getenv("MINIO_USE_SSL") == "true",
+		MinIORegion:          getenvOrDefault("MINIO_REGION", "us-east-1"),
 		Env:                  getenvOrDefault("ENV", "development"),
 		LogLevel:             getenvOrDefault("LOG_LEVEL", "info"),
 
@@ -88,6 +94,7 @@ func (c *RenderWorkerConfig) LogSafe() []any {
 		"minio_endpoint", c.MinIOEndpoint,
 		"minio_sandbox_endpoint", c.MinIOSandboxEndpoint,
 		"minio_bucket", c.MinIOBucket,
+		"minio_region", c.MinIORegion,
 		"worker_id", c.WorkerID,
 		"poll_interval_ms", c.PollIntervalMs,
 		"sandbox_image", c.SandboxImage,

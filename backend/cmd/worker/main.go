@@ -49,6 +49,11 @@ const codegenJobPopTimeout = 5 * time.Second
 // queue. Kept separate so individual queues can be tuned independently.
 const chatJobPopTimeout = 5 * time.Second
 
+// codegenJobMaxAttemptsFromChat caps automatic retries for codegen jobs
+// that the chat_understanding executor enqueues. Mirrors the constant in
+// the API ChatHandler so the two enqueue paths agree.
+const codegenJobMaxAttemptsFromChat = 3
+
 // codegenErrorCode is the error_code stored on render_jobs when the
 // codegen LLM step fails. It is intentionally generic; the human-readable
 // reason is stored in the error column.
@@ -272,8 +277,10 @@ func main() {
 	// persists the validated chat response to MinIO and updates the
 	// chat_messages row (status=completed) instead of writing to a Redis
 	// CodegenStore. Lifecycle events are published to chatPubSub so the
-	// SSE endpoint can forward them to the frontend.
-	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, log)
+	// SSE endpoint can forward them to the frontend. When the response
+	// classifies as code_request the executor also enqueues a codegen
+	// job through `repo` so the existing codegen pipeline takes over.
+	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -537,6 +544,7 @@ func runChatUnderstandingExecutor(
 	msgRepo *postgres.ChatMessageRepository,
 	pubsub *infraredis.ChatPubSub,
 	svc *usecasechat.Service,
+	jobRepo *postgres.JobRepository,
 	log interface {
 		Info(string, ...any)
 		Error(string, ...any)
@@ -559,7 +567,7 @@ func runChatUnderstandingExecutor(
 		if msg == nil {
 			continue
 		}
-		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, pubsub, svc, msg, log)
+		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, pubsub, svc, jobRepo, msg, log)
 	}
 }
 
@@ -570,6 +578,7 @@ func executeChatUnderstandingJob(
 	msgRepo *postgres.ChatMessageRepository,
 	pubsub *infraredis.ChatPubSub,
 	svc *usecasechat.Service,
+	jobRepo *postgres.JobRepository,
 	msg *infraredis.JobMessage,
 	log interface {
 		Info(string, ...any)
@@ -652,6 +661,53 @@ func executeChatUnderstandingJob(
 	if len(result.Chat.RelevantFiles) > 0 {
 		completedMeta["relevant_files"] = result.Chat.RelevantFiles
 	}
+
+	// code_request: enqueue a codegen job and surface the codegen_job_id
+	// (or codegen_error) on the assistant message metadata. Failure here
+	// does not roll back the chat reply — the user still sees the
+	// natural-language response.
+	if result.Chat.ResponseType == llm.ResponseTypeCodeRequest && result.Chat.Requirements != nil {
+		var workspaceForCodegen llm.WorkspaceContext
+		if len(input.Workspace) > 0 {
+			_ = json.Unmarshal(input.Workspace, &workspaceForCodegen)
+		}
+		codegenInput := codegen.JobInput{
+			UserID:        input.UserID,
+			ProjectID:     input.ProjectID,
+			Workspace:     workspaceForCodegen,
+			Requirements:  *result.Chat.Requirements,
+			RelevantFiles: result.Chat.RelevantFiles,
+		}
+		codegenInputJSON, marshalErr := json.Marshal(codegenInput)
+		if marshalErr != nil {
+			log.Error("marshal codegen input failed",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
+			completedMeta["codegen_error"] = marshalErr.Error()
+		} else {
+			created, createErr := jobRepo.CreateJob(ctx, postgres.CreateJobParams{
+				UserID:      input.UserID,
+				ProjectID:   input.ProjectID,
+				Type:        job.TypeCodegen,
+				Status:      job.StatusQueued,
+				Priority:    0,
+				MaxAttempts: codegenJobMaxAttemptsFromChat,
+				Input:       codegenInputJSON,
+			})
+			if createErr != nil {
+				log.Error("enqueue codegen from chat failed",
+					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", createErr)
+				completedMeta["codegen_error"] = createErr.Error()
+			} else {
+				log.Info("codegen enqueued from chat",
+					"chat_job_id", msg.JobID,
+					"codegen_job_id", created.ID,
+					"message_id", input.AssistantMessageID,
+				)
+				completedMeta["codegen_job_id"] = created.ID
+			}
+		}
+	}
+
 	metaJSON, _ := json.Marshal(completedMeta)
 	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, key, metaJSON); err != nil {
 		// Storage is the source of truth; the row will be eventually

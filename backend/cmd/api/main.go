@@ -15,6 +15,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
@@ -83,6 +84,18 @@ func main() {
 	chatSvc := chat.NewService(llmClient, log)
 	chatHandler := appapi.NewChatHandler(chatSvc, jobs, codegenStore, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
+
+	// Conversations / chat history endpoints (Storage-backed message bodies).
+	minioClient, err := miniostore.NewClient(cfg)
+	if err != nil {
+		log.Error("failed to create minio client", "error", err)
+		os.Exit(1)
+	}
+	chatStorage := miniostore.NewChatStorage(minioClient, cfg.MinIOBucket)
+	conversations := postgres.NewConversationRepository(db)
+	chatMessages := postgres.NewChatMessageRepository(db)
+	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log)
+	conversationHandler.Register(mux, apiServer.WithAuth)
 
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
 

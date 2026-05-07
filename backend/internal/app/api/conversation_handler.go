@@ -1,0 +1,263 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/T4ko0522/VODAI/backend/internal/auth"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
+)
+
+const (
+	maxConversationTitleLen = 200
+	defaultConversationList = 50
+)
+
+// ConversationHandler exposes the per-project conversation CRUD plus the
+// message list endpoint that proxies bodies from Storage.
+//
+// Ownership: when the request is authenticated via Supabase JWT, the user_id
+// is taken from context. When authenticated via service token (Next.js
+// proxy), the caller must pass `user_id` in the body or as a query
+// parameter. The handler always filters DB queries by the resolved user_id.
+type ConversationHandler struct {
+	conversations *postgres.ConversationRepository
+	messages      *postgres.ChatMessageRepository
+	storage       *miniostore.ChatStorage
+	log           *slog.Logger
+}
+
+func NewConversationHandler(
+	conversations *postgres.ConversationRepository,
+	messages *postgres.ChatMessageRepository,
+	storage *miniostore.ChatStorage,
+	log *slog.Logger,
+) *ConversationHandler {
+	return &ConversationHandler{
+		conversations: conversations,
+		messages:      messages,
+		storage:       storage,
+		log:           log,
+	}
+}
+
+// Register binds the conversation routes onto mux through the given auth
+// wrapper.
+func (h *ConversationHandler) Register(mux *http.ServeMux, authMiddleware func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("POST /conversations", authMiddleware(h.handleCreate))
+	mux.HandleFunc("GET /conversations", authMiddleware(h.handleList))
+	mux.HandleFunc("DELETE /conversations/{id}", authMiddleware(h.handleDelete))
+	mux.HandleFunc("GET /conversations/{id}/messages", authMiddleware(h.handleListMessages))
+}
+
+type createConversationRequest struct {
+	UserID    string `json:"user_id"`
+	ProjectID string `json:"project_id"`
+	Title     string `json:"title"`
+}
+
+func (h *ConversationHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
+	var req createConversationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+		return
+	}
+
+	userID, err := resolveUserID(r, req.UserID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	projectID := strings.TrimSpace(req.ProjectID)
+	if projectID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id is required"})
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if len(title) > maxConversationTitleLen {
+		title = title[:maxConversationTitleLen]
+	}
+
+	created, err := h.conversations.Create(r.Context(), userID, projectID, title)
+	if err != nil {
+		h.log.Error("create conversation failed", "error", err, "user_id", userID, "project_id", projectID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to create conversation"})
+		return
+	}
+	h.log.Info("conversation created", "conversation_id", created.ID, "user_id", userID, "project_id", projectID)
+	writeJSON(w, http.StatusCreated, map[string]any{"conversation": created})
+}
+
+func (h *ConversationHandler) handleList(w http.ResponseWriter, r *http.Request) {
+	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	projectID := strings.TrimSpace(r.URL.Query().Get("project_id"))
+	if projectID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id is required"})
+		return
+	}
+
+	limit := defaultConversationList
+	if v := r.URL.Query().Get("limit"); v != "" {
+		// Ignore parse errors; ListByProject clamps the value anyway.
+		_, _ = fmt.Sscanf(v, "%d", &limit)
+	}
+
+	out, err := h.conversations.ListByProject(r.Context(), userID, projectID, limit)
+	if err != nil {
+		h.log.Error("list conversations failed", "error", err, "user_id", userID, "project_id", projectID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to list conversations"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
+}
+
+func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id is required"})
+		return
+	}
+	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+
+	// Verify ownership before any destructive action.
+	if _, err := h.conversations.Get(r.Context(), id, userID); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
+			return
+		}
+		h.log.Error("get conversation for delete failed", "error", err, "id", id)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
+		return
+	}
+
+	// Storage 先削除 → DB 削除（孤児回避、reaper と同パスを共有）。
+	keys, err := h.messages.StorageKeysByConversation(r.Context(), id)
+	if err != nil {
+		h.log.Error("collect storage keys failed", "error", err, "id", id)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
+		return
+	}
+	for _, key := range keys {
+		if err := h.storage.Delete(r.Context(), key); err != nil {
+			h.log.Error("delete storage object failed", "error", err, "id", id, "key", key)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete storage"})
+			return
+		}
+	}
+
+	if err := h.conversations.Delete(r.Context(), id, userID); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
+			return
+		}
+		h.log.Error("delete conversation failed", "error", err, "id", id)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
+		return
+	}
+	h.log.Info("conversation deleted", "conversation_id", id, "user_id", userID, "purged_objects", len(keys))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type messageResponse struct {
+	ID        string             `json:"id"`
+	Role      chat.Role          `json:"role"`
+	Status    chat.MessageStatus `json:"status"`
+	Content   string             `json:"content,omitempty"`
+	Metadata  json.RawMessage    `json:"metadata,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+}
+
+func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id is required"})
+		return
+	}
+	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+
+	if _, err := h.conversations.Get(r.Context(), id, userID); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
+			return
+		}
+		h.log.Error("get conversation for messages failed", "error", err, "id", id)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to fetch"})
+		return
+	}
+
+	rows, err := h.messages.ListByConversation(r.Context(), id, userID)
+	if err != nil {
+		h.log.Error("list messages failed", "error", err, "id", id)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to fetch"})
+		return
+	}
+
+	out := make([]messageResponse, 0, len(rows))
+	for _, m := range rows {
+		resp := messageResponse{
+			ID:        m.ID,
+			Role:      m.Role,
+			Status:    m.Status,
+			Metadata:  m.Metadata,
+			CreatedAt: m.CreatedAt,
+		}
+		if m.Status == chat.StatusCompleted && m.ContentStorageKey != nil {
+			resp.Content = h.fetchContent(r.Context(), m.ID, *m.ContentStorageKey)
+		}
+		out = append(out, resp)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
+}
+
+// fetchContent reads the body JSON from MinIO and returns the `content`
+// field. Errors (network, missing object, parse) are logged and the
+// content is omitted from the response so the rest of the conversation
+// is still rendered. This matches the design's "TTL or transient miss
+// degrades gracefully" stance.
+//
+// TODO: parallelise with a small worker pool when conversations grow.
+// Serial fetch is ~50ms per object on local MinIO, acceptable up to ~30
+// messages.
+func (h *ConversationHandler) fetchContent(ctx context.Context, messageID, key string) string {
+	payload, err := h.storage.Get(ctx, key)
+	if err != nil {
+		h.log.Warn("fetch chat content failed", "error", err, "message_id", messageID, "key", key)
+		return ""
+	}
+	return payload.Content
+}
+
+// resolveUserID picks the authenticated user from JWT context first and
+// falls back to a body/query value when the request was authenticated via
+// service token (Next.js proxy). Returns an error if neither source
+// supplies a non-empty user_id.
+func resolveUserID(r *http.Request, fallback string) (string, error) {
+	if uid, ok := auth.UserIDFromContext(r.Context()); ok {
+		return uid, nil
+	}
+	uid := strings.TrimSpace(fallback)
+	if uid == "" {
+		return "", errors.New("user_id is required")
+	}
+	return uid, nil
+}

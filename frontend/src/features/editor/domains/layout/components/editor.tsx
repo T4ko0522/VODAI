@@ -41,8 +41,6 @@ import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { syncTimelineToCode, useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
-import { flushPendingWorkspaceSave } from "../../workspace/state/workspace-autosave";
-import { releaseWorkspaceTabLock } from "../../workspace/state/workspace-lock";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
@@ -71,7 +69,6 @@ export const Editor: React.FC = () => {
 
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
   const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
-  const hasMultiTabConflict = useWorkspaceStore(s => s.hasMultiTabConflict);
   const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
   const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
   const remoteSaveError = useWorkspaceStore(s => s.remoteSaveError);
@@ -87,8 +84,6 @@ export const Editor: React.FC = () => {
     return () => {
       pendingImportObjectUrls.forEach(url => URL.revokeObjectURL(url));
       pendingImportObjectUrls.clear();
-      flushPendingWorkspaceSave();
-      releaseWorkspaceTabLock();
     };
   }, []);
 
@@ -887,22 +882,6 @@ export const Editor: React.FC = () => {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={hasMultiTabConflict} onOpenChange={() => {}}>
-          <DialogContent className="border-(--border-default) bg-(--surface-1) sm:max-w-[520px]">
-            <DialogHeader>
-              <DialogTitle>同一プロジェクトが別タブで編集中です</DialogTitle>
-            </DialogHeader>
-            <p className="py-2 text-sm text-(--text-secondary)">
-              このタブは競合防止のためオートセーブを停止しています。このタブでの変更は保存されません。
-              編集を保存したい場合は、別タブを閉じてからこのタブを再読み込みしてください。
-            </p>
-            <DialogFooter>
-              <Button onClick={() => window.location.reload()}>
-                再読み込み
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       </div>
     </SidebarProvider>
   );

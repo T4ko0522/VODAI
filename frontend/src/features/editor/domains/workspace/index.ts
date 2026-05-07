@@ -6,7 +6,5 @@ export { useWorkspaceRemotionSync } from "./hooks/use-workspace-remotion-sync";
 export type { ApiWorkspaceFile } from "./services/workspace-api";
 export type { FileChange, FileChangeStatus, WorkspaceDiffResult } from "./services/workspace-diff";
 export { computeWorkspaceDiff } from "./services/workspace-diff";
-export { flushPendingWorkspaceSave } from "./state/workspace-autosave";
-export { releaseWorkspaceTabLock } from "./state/workspace-lock";
 export { useWorkspaceStore } from "./state/workspace-store";
 export type { HydrationState, WorkspaceFile } from "./state/workspace-store";

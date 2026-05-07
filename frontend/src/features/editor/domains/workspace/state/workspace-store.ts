@@ -2,9 +2,7 @@ import type { CleanFileData } from "./clean-snapshot";
 import { create } from "zustand";
 import { isScratchProjectId } from "../../project/utils/project-id";
 import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../services/workspace-api";
-import { clearWorkspace, loadWorkspace, saveWorkspace } from "../services/workspace-persistence";
 import { clearCleanSnapshot, setCleanSnapshot } from "./clean-snapshot";
-import { bindMultiTabConflictSetter, switchWorkspaceLock } from "./workspace-lock";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
 /** テンプレート用静的アセットを fetch し、URL → dataUrl の Map を返す。失敗した URL は含まれない。 */
@@ -55,7 +53,6 @@ type WorkspaceState = {
   activeFilePath: string | null
   hydrationState: HydrationState
   projectId: string | null
-  hasMultiTabConflict: boolean
   remoteSaveState: "idle" | "saving" | "success" | "error"
   lastRemoteSavedAt: string | null
   remoteSaveError: string | null
@@ -213,7 +210,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeFilePath: null,
   hydrationState: "idle" as HydrationState,
   projectId: null,
-  hasMultiTabConflict: false,
   remoteSaveState: "idle",
   lastRemoteSavedAt: null,
   remoteSaveError: null,
@@ -222,7 +218,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   hydrateWorkspace: async (projectId: string) => {
     const hydrateVersion = ++currentHydrateVersion;
-    const lockAcquired = switchWorkspaceLock(projectId);
     // 別プロジェクトの残骸 (files / directories / activeFilePath / cleanSnapshot) を
     // 同期的に消し、ロード中に旧プロジェクトの内容が表示されるのを防ぐ。
     clearCleanSnapshot();
@@ -232,7 +227,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       activeFilePath: null,
       hydrationState: "loading",
       projectId,
-      hasMultiTabConflict: !lockAcquired,
       remoteSaveState: "idle",
       lastRemoteSavedAt: null,
       remoteSaveError: null,
@@ -248,7 +242,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           remote = await loadWorkspaceFromApi(projectId);
         }
         catch {
-          // API 失敗時は IDB → template フォールバックに進む
+          // API 失敗時は template フォールバックに進む
           remote = null;
         }
         if (isStale())
@@ -291,46 +285,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             hydrationState: "ready",
             lastRemoteSavedAt: remote.savedAt,
           });
-          void saveWorkspace(projectId, files, directories, firstFilePath);
           return;
         }
       }
 
-      // 2. IndexedDB
-      const persisted = await loadWorkspace(projectId);
-      if (isStale())
-        return;
-      if (persisted) {
-        const files = new Map<string, WorkspaceFile>();
-        for (const f of persisted.files) {
-          const file: WorkspaceFile = {
-            path: f.path,
-            content: f.content,
-            language: f.language,
-          };
-          if (f.readOnly) {
-            file.readOnly = true;
-          }
-          if (f.dataUrl) {
-            file.dataUrl = f.dataUrl;
-            file.mimeType = f.mimeType;
-          }
-          if (f.storageObjectKey) {
-            file.storageObjectKey = f.storageObjectKey;
-          }
-          files.set(f.path, file);
-        }
-        const directories = new Set(persisted.directories);
-        set({
-          files,
-          directories: rebuildDirectorySet(files, directories),
-          activeFilePath: persisted.activeFilePath,
-          hydrationState: "ready",
-        });
-        return;
-      }
-
-      // 3. Template
+      // 2. Template
       await get().initFromTemplate();
       if (isStale())
         return;
@@ -347,13 +306,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   resetWorkspace: async () => {
-    const { projectId } = get();
     clearCleanSnapshot();
     await get().initFromTemplate();
     set({ hydrationState: "ready" });
-    if (projectId) {
-      void clearWorkspace(projectId);
-    }
   },
 
   initFromTemplate: async () => {
@@ -615,7 +570,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   saveWorkspaceToServer: async () => {
     const state = get();
-    const { projectId, files, hasMultiTabConflict, hydrationState } = state;
+    const { projectId, files, hydrationState } = state;
     if (!projectId || isScratchProjectId(projectId))
       return false;
     // hydration 未完了中の保存は、前プロジェクトのデータを新プロジェクトへ
@@ -624,13 +579,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set({
         remoteSaveState: "error",
         remoteSaveError: "ワークスペースの読み込み中は保存できません",
-      });
-      return false;
-    }
-    if (hasMultiTabConflict) {
-      set({
-        remoteSaveState: "error",
-        remoteSaveError: "他タブで編集中のため保存できません",
       });
       return false;
     }
@@ -680,5 +628,3 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     return inFlightSavePromise;
   },
 }));
-
-bindMultiTabConflictSetter(hasConflict => useWorkspaceStore.setState({ hasMultiTabConflict: hasConflict }));

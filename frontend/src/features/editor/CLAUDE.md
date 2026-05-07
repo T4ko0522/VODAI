@@ -11,7 +11,7 @@ editor/
 │   ├── layout/        # レイアウト・UI 制御（Context, ヘッダー, サイドバー, リサイズ, ショートカット）
 │   ├── timeline/      # タイムライン状態管理（クリップ/トラック CRUD, D&D, 選択, スナップ, Undo/Redo）
 │   ├── preview/       # Remotion プレビュー（Player, MainComposition, ClipSequence）
-│   ├── workspace/     # コードエディタ・ビルド（Monaco, Sucrase バンドル, IndexedDB/API 永続化, マルチタブロック）
+│   ├── workspace/     # コードエディタ・ビルド（Monaco, Sucrase バンドル, API 永続化）
 │   ├── panels/        # サイドパネル群（メディア, テキスト, インスペクタ, チャット, エラー）
 │   └── project/       # プロジェクト管理（ID/タイトル, 再生状態）
 ├── services/          # artifact-storage（メディア MinIO アップロード）
@@ -37,7 +37,7 @@ Editor (layout/editor.tsx)
 ## 変更時の注意
 
 - `types.ts` の型変更は全ドメインに波及する。影響範囲を確認してから変更する
-- `workspace-store.ts` の state 変更は永続化（`workspace-persistence.ts`）との整合性を確認
+- `workspace-store.ts` の state 変更は API 永続化（`saveWorkspaceToServer` / `workspace-api.ts`）との整合性を確認
 - `use-timeline-state.ts` のハンドラ追加時は `timeline-history.ts` の Undo/Redo 対応を検討
 - トラックは汎用コンテナ（`Track.type` は廃止済み）。クリップ種別は `MediaItem.type` + `clip.textOverlay` で判定
 - `TimelineClip.offset` は秒単位、Remotion の `startFrom` はフレーム単位（`offset * fps`）

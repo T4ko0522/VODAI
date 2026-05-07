@@ -1,34 +1,20 @@
 // @vitest-environment jsdom
 import type { RemoteWorkspacePayload } from "../services/workspace-api";
-import type { PersistedWorkspace } from "../services/workspace-persistence";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hasCleanSnapshot, setCleanSnapshot } from "../state/clean-snapshot";
-import { releaseWorkspaceTabLock } from "../state/workspace-lock";
 import { useWorkspaceStore } from "../state/workspace-store";
 
 const {
   loadWorkspaceFromApiMock,
   saveWorkspaceToApiMock,
-  loadWorkspaceMock,
-  saveWorkspaceMock,
-  clearWorkspaceMock,
 } = vi.hoisted(() => ({
   loadWorkspaceFromApiMock: vi.fn<(projectId: string) => Promise<RemoteWorkspacePayload | null>>(async () => null),
   saveWorkspaceToApiMock: vi.fn(async () => ({ savedAt: "2026-03-03T01:23:45.000Z" })),
-  loadWorkspaceMock: vi.fn<(projectId: string) => Promise<PersistedWorkspace | null>>(async () => null),
-  saveWorkspaceMock: vi.fn(async () => {}),
-  clearWorkspaceMock: vi.fn(async () => {}),
 }));
 
 vi.mock("../services/workspace-api", () => ({
   loadWorkspaceFromApi: loadWorkspaceFromApiMock,
   saveWorkspaceToApi: saveWorkspaceToApiMock,
-}));
-
-vi.mock("../services/workspace-persistence", () => ({
-  clearWorkspace: clearWorkspaceMock,
-  loadWorkspace: loadWorkspaceMock,
-  saveWorkspace: saveWorkspaceMock,
 }));
 
 function resetStore() {
@@ -38,7 +24,6 @@ function resetStore() {
     activeFilePath: null,
     hydrationState: "idle",
     projectId: null,
-    hasMultiTabConflict: false,
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,
@@ -48,11 +33,6 @@ function resetStore() {
 afterEach(() => {
   loadWorkspaceFromApiMock.mockReset();
   saveWorkspaceToApiMock.mockReset();
-  loadWorkspaceMock.mockReset();
-  saveWorkspaceMock.mockReset();
-  clearWorkspaceMock.mockReset();
-  releaseWorkspaceTabLock();
-  window.localStorage.clear();
   resetStore();
 });
 
@@ -115,30 +95,8 @@ describe("hydrateWorkspace - state isolation between projects", () => {
 });
 
 describe("hydrateWorkspace - API failure fallback", () => {
-  it("API が throw しても IndexedDB のデータがあれば復元する", async () => {
+  it("API が throw した場合はテンプレで復元する", async () => {
     loadWorkspaceFromApiMock.mockRejectedValueOnce(new Error("network error"));
-    loadWorkspaceMock.mockResolvedValueOnce({
-      schemaVersion: 1,
-      files: [
-        { path: "src/Idb.tsx", content: "// from indexeddb", language: "typescript" },
-      ],
-      directories: ["src"],
-      activeFilePath: "src/Idb.tsx",
-      savedAt: Date.now(),
-    });
-
-    await useWorkspaceStore.getState().hydrateWorkspace(PROJECT_A);
-
-    const state = useWorkspaceStore.getState();
-    expect(state.hydrationState).toBe("ready");
-    expect(state.files.get("src/Idb.tsx")?.content).toBe("// from indexeddb");
-    expect(state.activeFilePath).toBe("src/Idb.tsx");
-    expect(loadWorkspaceMock).toHaveBeenCalledWith(PROJECT_A);
-  });
-
-  it("API が throw して IndexedDB も空ならテンプレで復元する", async () => {
-    loadWorkspaceFromApiMock.mockRejectedValueOnce(new Error("network error"));
-    loadWorkspaceMock.mockResolvedValueOnce(null);
 
     await useWorkspaceStore.getState().hydrateWorkspace(PROJECT_A);
 

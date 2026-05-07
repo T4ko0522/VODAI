@@ -14,7 +14,6 @@ function resetStore() {
     activeFilePath: null,
     hydrationState: "idle",
     projectId: null,
-    hasMultiTabConflict: false,
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,

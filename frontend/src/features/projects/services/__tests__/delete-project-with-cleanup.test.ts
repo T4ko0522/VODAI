@@ -32,11 +32,18 @@ describe("deleteProjectAndClearWorkspace", () => {
     expect(clearWorkspaceMock).not.toHaveBeenCalled();
   });
 
-  it("IndexedDB クリアの失敗は握りつぶさず投げる", async () => {
+  it("IndexedDB クリア失敗は best-effort で握りつぶし、サーバ削除は成功扱いにする", async () => {
+    // サーバ削除済みで IDB だけ失敗した場合、例外を投げると呼び出し元
+    // (ProjectsDashboard) が refetch / dialog close を行わず、削除済みの
+    // プロジェクトが UI に残ったままになる。それを防ぐため握りつぶす。
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const deleteFn = vi.fn(async (id: string) => ({ project: { id } }));
     clearWorkspaceMock.mockRejectedValueOnce(new Error("idb error"));
 
-    await expect(deleteProjectAndClearWorkspace("proj-3", deleteFn)).rejects.toThrow("idb error");
+    await expect(deleteProjectAndClearWorkspace("proj-3", deleteFn)).resolves.toBeUndefined();
     expect(deleteFn).toHaveBeenCalledWith("proj-3");
+    expect(clearWorkspaceMock).toHaveBeenCalledWith("proj-3");
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });

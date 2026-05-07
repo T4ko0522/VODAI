@@ -1,0 +1,129 @@
+package miniostore
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/minio/minio-go/v7"
+)
+
+// ErrChatPayloadNotFound is returned by Get when the object does not exist.
+var ErrChatPayloadNotFound = errors.New("chat payload not found")
+
+// ChatPayload is the JSON shape persisted under chat/.../{messageId}.json.
+//
+// Fields outside the schema are tolerated on read so worker-side additions
+// (e.g. raw_llm_output) do not require coordinated migrations.
+type ChatPayload struct {
+	Content      string         `json:"content"`
+	ResponseType string         `json:"response_type,omitempty"`
+	Model        string         `json:"model,omitempty"`
+	DurationMs   int64          `json:"duration_ms,omitempty"`
+	Tokens       map[string]int `json:"tokens,omitempty"`
+	Requirements json.RawMessage `json:"requirements,omitempty"`
+	RelevantFiles []string       `json:"relevant_files,omitempty"`
+}
+
+// ChatMessageKey returns the deterministic Storage key for a chat message.
+// All four IDs must be non-empty and must not contain path separators or
+// traversal sequences (`..`, `/`). Violations panic — callers are expected
+// to feed UUIDs that come from the DB, not user input.
+func ChatMessageKey(userID, projectID, conversationID, messageID string) string {
+	parts := [4]string{userID, projectID, conversationID, messageID}
+	for _, p := range parts {
+		if p == "" {
+			panic("miniostore: ChatMessageKey received an empty id")
+		}
+		if strings.Contains(p, "/") || strings.Contains(p, "\\") || strings.Contains(p, "..") {
+			panic("miniostore: ChatMessageKey received an unsafe id: " + p)
+		}
+	}
+	return "chat/" + userID + "/" + projectID + "/" + conversationID + "/" + messageID + ".json"
+}
+
+// EncodeChatPayload marshals a ChatPayload to canonical JSON bytes.
+func EncodeChatPayload(p ChatPayload) ([]byte, error) {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return nil, fmt.Errorf("marshal chat payload: %w", err)
+	}
+	return data, nil
+}
+
+// DecodeChatPayload parses bytes as a ChatPayload.
+func DecodeChatPayload(data []byte) (ChatPayload, error) {
+	var p ChatPayload
+	if err := json.Unmarshal(data, &p); err != nil {
+		return ChatPayload{}, fmt.Errorf("unmarshal chat payload: %w", err)
+	}
+	return p, nil
+}
+
+// ChatStorage persists chat message payloads in MinIO.
+type ChatStorage struct {
+	client *minio.Client
+	bucket string
+}
+
+// NewChatStorage wires the storage with a MinIO client and bucket name.
+func NewChatStorage(client *minio.Client, bucket string) *ChatStorage {
+	return &ChatStorage{client: client, bucket: bucket}
+}
+
+// Save writes the encoded ChatPayload at the given key.
+func (s *ChatStorage) Save(ctx context.Context, key string, payload ChatPayload) error {
+	data, err := EncodeChatPayload(payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.PutObject(ctx, s.bucket, key, bytes.NewReader(data), int64(len(data)),
+		minio.PutObjectOptions{ContentType: "application/json"})
+	if err != nil {
+		return fmt.Errorf("put %s/%s: %w", s.bucket, key, err)
+	}
+	return nil
+}
+
+// Get reads and decodes the ChatPayload at the given key.
+// Returns ErrChatPayloadNotFound when the object does not exist.
+func (s *ChatStorage) Get(ctx context.Context, key string) (ChatPayload, error) {
+	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return ChatPayload{}, fmt.Errorf("get %s/%s: %w", s.bucket, key, err)
+	}
+	defer obj.Close()
+
+	data, err := io.ReadAll(obj)
+	if err != nil {
+		if isNoSuchKey(err) {
+			return ChatPayload{}, ErrChatPayloadNotFound
+		}
+		return ChatPayload{}, fmt.Errorf("read %s/%s: %w", s.bucket, key, err)
+	}
+	return DecodeChatPayload(data)
+}
+
+// Delete removes the object at the given key. A missing object is treated
+// as success so the TTL reaper is idempotent on retry.
+func (s *ChatStorage) Delete(ctx context.Context, key string) error {
+	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+	if err != nil && !isNoSuchKey(err) {
+		return fmt.Errorf("remove %s/%s: %w", s.bucket, key, err)
+	}
+	return nil
+}
+
+// isNoSuchKey detects MinIO's NoSuchKey response across both PutObject/GetObject
+// and the io.ReadAll path (where the error surfaces only when the body is read).
+func isNoSuchKey(err error) bool {
+	var resp minio.ErrorResponse
+	if errors.As(err, &resp) {
+		return resp.Code == "NoSuchKey"
+	}
+	return false
+}

@@ -2,15 +2,13 @@ import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
+import { goFetch } from "@v1/(lib)/go-bridge";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { ChatMessageRequestSchema, ChatMessageResponseSchema } from "./schema";
 
 import "server-only";
 
 export const runtime = "nodejs";
-
-const GO_BACKEND_URL = process.env.GO_BACKEND_URL ?? "http://localhost:8081";
-const GO_SERVICE_TOKEN = process.env.GO_SERVICE_TOKEN ?? "";
 
 function getToken(request: NextRequest) {
   const authorization = request.headers.get("Authorization");
@@ -23,12 +21,20 @@ function getToken(request: NextRequest) {
   return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
 }
 
+/**
+ * チャット送信プロキシ（非同期）。
+ *
+ * チャット理解 LLM は Go worker が処理するため、ここでは Go API に
+ * 転送して即座に {conversation_id, user_message_id, assistant_message_id, job_id}
+ * を返す。フロントは assistant_message_id に対して SSE を貼り、生成完了を
+ * 受け取る。リロード耐性は SSE が「completed なら Storage から一発返却」、
+ * 「進行中なら Pub/Sub 購読」を判定することで成立する。
+ */
 export async function POST(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
 
   try {
-    // --- 1. 認証 ---
     const token = getToken(request);
     if (!token) {
       return AppResponse(
@@ -49,7 +55,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // --- 2. リクエストボディ検証 ---
     const body = await request.json().catch(() => null);
     if (!body) {
       return AppResponse(
@@ -60,32 +65,37 @@ export async function POST(request: NextRequest) {
 
     const parsed = ChatMessageRequestSchema.safeParse(body);
     if (!parsed.success) {
-      const first = parsed.error.flatten();
-      const message = first.formErrors[0] ?? "入力が不正です";
+      const message = parsed.error.flatten().formErrors[0] ?? "入力が不正です";
       return AppResponse(
         ...ErrResp.parse({ code: 400, message }),
         { requestId, userId },
       );
     }
 
-    // --- 3. Go backend に転送 ---
-    const goPayload = {
-      user_id: userId,
-      project_id: parsed.data.project_id,
-      user_message: parsed.data.user_message,
-      workspace: parsed.data.workspace,
-    };
-
-    const goResponse = await fetch(`${GO_BACKEND_URL}/chat/messages`, {
+    const goResponse = await goFetch("/chat/messages", {
       method: "POST",
-      headers: {
-        "Authorization": `Bearer ${GO_SERVICE_TOKEN}`,
-        "Content-Type": "application/json",
+      body: {
+        user_id: userId,
+        project_id: parsed.data.project_id,
+        conversation_id: parsed.data.conversation_id,
+        user_message: parsed.data.user_message,
+        workspace: parsed.data.workspace,
       },
-      body: JSON.stringify(goPayload),
-      signal: AbortSignal.timeout(600_000),
+      timeoutMs: 30_000,
     });
 
+    if (goResponse.status === 404) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 404, message: "会話が見つかりません" }),
+        { requestId, userId },
+      );
+    }
+    if (goResponse.status === 403) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 403, message: "会話への権限がありません" }),
+        { requestId, userId },
+      );
+    }
     if (!goResponse.ok) {
       logger.error("[chat] Go backend error", {
         status: goResponse.status,
@@ -112,13 +122,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // --- 4. レスポンス ---
     return AppResponse(validated.data, undefined, { requestId, userId });
   }
   catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
       return AppResponse(
-        ...ErrResp.parse({ code: 504, message: "LLM応答がタイムアウトしました" }),
+        ...ErrResp.parse({ code: 504, message: "チャット enqueue がタイムアウトしました" }),
         { requestId: request.headers.get("x-request-id") ?? "" },
       );
     }

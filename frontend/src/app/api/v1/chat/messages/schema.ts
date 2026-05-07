@@ -11,18 +11,39 @@ export const ChatMessageRequestSchema = z.object({
     })),
   }),
   project_id: z.string().uuid(),
+  conversation_id: z.string().uuid(),
 });
 
 export type ChatMessageRequest = z.infer<typeof ChatMessageRequestSchema>;
 
-// Go backend response schemas
+/**
+ * 非同期チャット送信のレスポンス。
+ *
+ * チャット理解 LLM は worker で動くので、HTTP 応答は ID 群だけを返す。
+ * フロントは {assistant_message_id} に対して SSE を貼り、
+ * `done` または `failed` イベントを受け取って表示を確定させる。
+ * リロード時は GET /conversations/{id}/messages で履歴を復元し、
+ * 進行中 (status=pending|streaming) があれば SSE を貼り直せばよい。
+ */
+export const ChatMessageResponseSchema = z.object({
+  conversation_id: z.string().uuid(),
+  user_message_id: z.string().uuid(),
+  assistant_message_id: z.string().uuid(),
+  job_id: z.string().uuid(),
+});
+
+export type ChatMessageResponse = z.infer<typeof ChatMessageResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// 既存 (codegen ジョブのポーリング用) — チャット非同期化後も互換のまま使う
+// ---------------------------------------------------------------------------
 
 const ChatActionSchema = z.object({
   type: z.string(),
   description: z.string(),
 });
 
-const ChatRequirementsSchema = z.object({
+export const ChatRequirementsSchema = z.object({
   summary: z.string(),
   actions: z.array(ChatActionSchema),
 });
@@ -38,28 +59,10 @@ export const ChatCodeResponseSchema = z.object({
   explanation: z.string(),
 });
 
-/**
- * チャット応答スキーマ。
- *
- * code_request の場合、コード生成は非同期ジョブとして実行され、
- * `codegen_job_id` が返る。フロントは GET /api/v1/jobs/{id} で
- * 状態をポーリングし、done になったら GET /api/v1/jobs/{id}/codegen
- * で生成結果を取得する。
- */
-export const ChatMessageResponseSchema = z.object({
-  response_type: z.enum(["chat_reply", "needs_clarification", "code_request"]),
-  content: z.string().default(""),
-  requirements: ChatRequirementsSchema.optional(),
-  codegen_job_id: z.string().optional(),
-});
-
 export type ChatAction = z.infer<typeof ChatActionSchema>;
 export type ChatRequirements = z.infer<typeof ChatRequirementsSchema>;
 export type ChatFileChange = z.infer<typeof ChatFileChangeSchema>;
 export type ChatCodeResponse = z.infer<typeof ChatCodeResponseSchema>;
-export type ChatMessageResponse = z.infer<typeof ChatMessageResponseSchema>;
-
-// Job status / codegen result schemas (for polling)
 
 export const JobStatusResponseSchema = z.object({
   job_id: z.string(),

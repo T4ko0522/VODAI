@@ -14,11 +14,9 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
-	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
-	"github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 )
 
 func main() {
@@ -64,13 +62,6 @@ func main() {
 	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens, jwtVerifier)
 	apiServer.Register(mux)
 
-	// Chat (LLM) endpoint
-	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
-	if err != nil {
-		log.Error("failed to create llm client", "error", err)
-		os.Exit(1)
-	}
-
 	// Redis is required so the codegen result endpoint can read the
 	// JSON the worker writes after finishing a codegen job.
 	rdb, err := infraredis.NewClient(context.Background(), cfg.Redis)
@@ -80,10 +71,6 @@ func main() {
 	}
 	defer rdb.Close()
 	codegenStore := infraredis.NewCodegenStore(rdb)
-
-	chatSvc := chat.NewService(llmClient, log)
-	chatHandler := appapi.NewChatHandler(chatSvc, jobs, codegenStore, log)
-	chatHandler.Register(mux, apiServer.WithAuth)
 
 	// Conversations / chat history endpoints (Storage-backed message bodies).
 	minioClient, err := miniostore.NewClient(cfg)
@@ -96,6 +83,10 @@ func main() {
 	chatMessages := postgres.NewChatMessageRepository(db)
 	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log)
 	conversationHandler.Register(mux, apiServer.WithAuth)
+
+	// Chat: enqueues chat_understanding jobs; the worker drives the LLM.
+	chatHandler := appapi.NewChatHandler(conversations, chatMessages, jobs, chatStorage, codegenStore, log)
+	chatHandler.Register(mux, apiServer.WithAuth)
 
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
 

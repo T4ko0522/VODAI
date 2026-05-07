@@ -7,157 +7,214 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
-	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
-	"github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
-	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
 )
 
-// codegenJobMaxAttempts caps automatic retries for the codegen worker.
+// chatJobMaxAttempts caps automatic retries for a chat_understanding job.
 // Validation failures inside the worker also count an attempt.
-const codegenJobMaxAttempts = 3
+const chatJobMaxAttempts = 3
 
-// ChatHandler runs the synchronous chat understanding LLM and, when the
-// response classifies the user message as a code_request, persists a
-// queued codegen job whose ID is returned to the frontend for polling.
+// userMessageMaxLen limits a single user message size. Mirrors the value
+// documented in `docs/design/chat-design.md` §10.
+const userMessageMaxLen = 4000
+
+// ChatHandler now enqueues chat_understanding jobs instead of running the
+// LLM synchronously. The HTTP request returns as soon as DB+Storage writes
+// for the user message and pending assistant row are committed, and the
+// worker takes over the LLM stream. This is the change that makes the
+// UI reload-tolerant: even if the user reloads, the job continues, the
+// frontend re-fetches history, and SSE re-attaches to the assistant
+// message in flight.
 //
-// The codegen job is picked up by the Go worker dispatcher (DB → Redis)
-// and consumed by the codegen executor goroutine in the same worker
-// process. Pushing to Redis is the dispatcher's job, not the API's.
+// `codegenStore` is retained because the existing
+// `GET /jobs/{jobId}/codegen` endpoint still needs it; the chat-driven
+// codegen pipeline is unchanged from §13 of the design doc.
 type ChatHandler struct {
-	svc          *chat.Service
-	jobs         *postgres.JobRepository
-	codegenStore *infraredis.CodegenStore
-	log          *slog.Logger
+	conversations *postgres.ConversationRepository
+	messages      *postgres.ChatMessageRepository
+	jobs          *postgres.JobRepository
+	storage       *miniostore.ChatStorage
+	codegenStore  *infraredis.CodegenStore
+	log           *slog.Logger
 }
 
-// NewChatHandler wires the handler with the dependencies it needs both for
-// the synchronous chat step and for codegen job creation/result lookup.
 func NewChatHandler(
-	svc *chat.Service,
+	conversations *postgres.ConversationRepository,
+	messages *postgres.ChatMessageRepository,
 	jobs *postgres.JobRepository,
+	storage *miniostore.ChatStorage,
 	codegenStore *infraredis.CodegenStore,
 	log *slog.Logger,
 ) *ChatHandler {
-	return &ChatHandler{svc: svc, jobs: jobs, codegenStore: codegenStore, log: log}
+	return &ChatHandler{
+		conversations: conversations,
+		messages:      messages,
+		jobs:          jobs,
+		storage:       storage,
+		codegenStore:  codegenStore,
+		log:           log,
+	}
 }
 
-// Register registers the chat endpoint on the mux.
-func (h *ChatHandler) Register(mux *http.ServeMux, auth func(http.HandlerFunc) http.HandlerFunc) {
-	mux.HandleFunc("POST /chat/messages", auth(h.handleChatMessage))
-	mux.HandleFunc("GET /jobs/{jobId}/codegen", auth(h.handleGetCodegenResult))
+// Register registers the chat endpoints on the mux.
+func (h *ChatHandler) Register(mux *http.ServeMux, authMiddleware func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("POST /chat/messages", authMiddleware(h.handleChatMessage))
+	mux.HandleFunc("GET /jobs/{jobId}/codegen", authMiddleware(h.handleGetCodegenResult))
+}
+
+type chatMessageRequest struct {
+	UserID         string          `json:"user_id"`
+	ProjectID      string          `json:"project_id"`
+	ConversationID string          `json:"conversation_id"`
+	UserMessage    string          `json:"user_message"`
+	Workspace      json.RawMessage `json:"workspace"`
+}
+
+type chatMessageResponse struct {
+	ConversationID     string `json:"conversation_id"`
+	UserMessageID      string `json:"user_message_id"`
+	AssistantMessageID string `json:"assistant_message_id"`
+	JobID              string `json:"job_id"`
 }
 
 func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) {
-	var req llm.ChatRequest
+	var req chatMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
 		return
 	}
 
-	req.UserID = strings.TrimSpace(req.UserID)
-	req.ProjectID = strings.TrimSpace(req.ProjectID)
-	req.UserMessage = strings.TrimSpace(req.UserMessage)
-
-	if req.UserID == "" || req.ProjectID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_id and project_id are required"})
+	userID, err := resolveUserID(r, req.UserID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
-	if req.UserMessage == "" {
+	projectID := strings.TrimSpace(req.ProjectID)
+	conversationID := strings.TrimSpace(req.ConversationID)
+	userMessage := strings.TrimSpace(req.UserMessage)
+
+	if projectID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id is required"})
+		return
+	}
+	if conversationID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "conversation_id is required"})
+		return
+	}
+	if userMessage == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_message is required"})
 		return
 	}
-	if len(req.UserMessage) > 4000 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_message exceeds 4000 characters"})
+	if len(userMessage) > userMessageMaxLen {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_message exceeds maximum length"})
 		return
 	}
 
-	result, err := h.svc.Run(r.Context(), req)
+	conv, err := h.conversations.Get(r.Context(), conversationID, userID)
 	if err != nil {
-		h.log.Error("chat pipeline failed",
-			"error", err,
-			"user_id", req.UserID,
-			"project_id", req.ProjectID,
-		)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "chat pipeline failed",
-		})
-		return
-	}
-
-	resp := map[string]any{
-		"response_type": result.Chat.ResponseType,
-		"content":       result.Chat.Content,
-	}
-	if result.Chat.Requirements != nil {
-		resp["requirements"] = result.Chat.Requirements
-	}
-
-	if result.Chat.ResponseType == llm.ResponseTypeCodeRequest && result.Chat.Requirements != nil {
-		jobID, err := h.enqueueCodegenJob(r, req, result.Chat)
-		if err != nil {
-			h.log.Error("enqueue codegen job failed",
-				"error", err,
-				"user_id", req.UserID,
-				"project_id", req.ProjectID,
-			)
-			writeJSON(w, http.StatusInternalServerError, map[string]any{
-				"error": "failed to enqueue codegen job",
-			})
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		resp["codegen_job_id"] = jobID
+		h.log.Error("get conversation for chat failed", "error", err, "conversation_id", conversationID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to send chat"})
+		return
+	}
+	if conv.ProjectID != projectID {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "conversation does not belong to project"})
+		return
 	}
 
-	writeJSON(w, http.StatusOK, resp)
-}
+	userMessageID := uuid.NewString()
+	assistantMessageID := uuid.NewString()
+	userKey := miniostore.ChatMessageKey(userID, projectID, conversationID, userMessageID)
 
-// enqueueCodegenJob persists the codegen input as a queued render_jobs row.
-// The Go worker dispatcher will subsequently claim the row, push it to the
-// Redis job queue, and the codegen executor goroutine will consume it.
-func (h *ChatHandler) enqueueCodegenJob(
-	r *http.Request,
-	req llm.ChatRequest,
-	chatResp *llm.ChatResponse,
-) (string, error) {
-	input := codegen.JobInput{
-		UserID:        req.UserID,
-		ProjectID:     req.ProjectID,
-		Workspace:     req.Workspace,
-		Requirements:  *chatResp.Requirements,
-		RelevantFiles: chatResp.RelevantFiles,
+	// Persist the user message body before any DB writes so a Storage
+	// failure does not leave a row with NULL content_storage_key.
+	if err := h.storage.Save(r.Context(), userKey, miniostore.ChatPayload{Content: userMessage}); err != nil {
+		h.log.Error("save user message body failed", "error", err, "conversation_id", conversationID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to persist message"})
+		return
 	}
-	inputJSON, err := json.Marshal(input)
+
+	if _, err := h.messages.InsertUserMessage(r.Context(), userMessageID, userID, conversationID, userKey); err != nil {
+		h.log.Error("insert user message failed", "error", err, "conversation_id", conversationID)
+		// Best-effort cleanup of the orphan Storage object.
+		_ = h.storage.Delete(r.Context(), userKey)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to persist message"})
+		return
+	}
+
+	if _, err := h.messages.InsertPendingAssistantMessage(r.Context(), assistantMessageID, userID, conversationID); err != nil {
+		// The user message is already committed; surface the error and
+		// let the frontend retry. The dangling user message is fine —
+		// it will appear on the next history fetch.
+		h.log.Error("insert pending assistant message failed", "error", err, "conversation_id", conversationID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
+		return
+	}
+
+	jobInput := chat.JobInput{
+		UserID:             userID,
+		ProjectID:          projectID,
+		ConversationID:     conversationID,
+		AssistantMessageID: assistantMessageID,
+		UserMessage:        userMessage,
+		Workspace:          req.Workspace,
+	}
+	inputJSON, err := json.Marshal(jobInput)
 	if err != nil {
-		return "", err
+		h.log.Error("marshal chat job input failed", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
+		return
 	}
 
 	created, err := h.jobs.CreateJob(r.Context(), postgres.CreateJobParams{
-		UserID:      req.UserID,
-		ProjectID:   req.ProjectID,
-		Type:        job.TypeCodegen,
+		UserID:      userID,
+		ProjectID:   projectID,
+		Type:        job.TypeChatUnderstanding,
 		Status:      job.StatusQueued,
 		Priority:    0,
-		MaxAttempts: codegenJobMaxAttempts,
+		MaxAttempts: chatJobMaxAttempts,
 		Input:       inputJSON,
 	})
 	if err != nil {
-		return "", err
+		h.log.Error("enqueue chat_understanding job failed", "error", err, "conversation_id", conversationID)
+		// Mark the assistant message failed so the frontend's polling/SSE
+		// surfaces the failure instead of waiting indefinitely.
+		failMeta, _ := json.Marshal(map[string]any{"error_code": "ERR_ENQUEUE_CHAT", "error": err.Error()})
+		if _, markErr := h.messages.MarkFailed(r.Context(), assistantMessageID, failMeta); markErr != nil {
+			h.log.Error("mark assistant failed after enqueue error failed", "error", markErr, "assistant_message_id", assistantMessageID)
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
+		return
 	}
 
-	h.log.Info("codegen job enqueued",
+	h.log.Info("chat enqueued",
+		"conversation_id", conversationID,
+		"user_message_id", userMessageID,
+		"assistant_message_id", assistantMessageID,
 		"job_id", created.ID,
-		"user_id", req.UserID,
-		"project_id", req.ProjectID,
 	)
-	return created.ID, nil
+
+	writeJSON(w, http.StatusOK, chatMessageResponse{
+		ConversationID:     conversationID,
+		UserMessageID:      userMessageID,
+		AssistantMessageID: assistantMessageID,
+		JobID:              created.ID,
+	})
 }
 
 // handleGetCodegenResult returns the validated code LLM output for a
-// finished codegen job. The frontend polls this after seeing the job
-// reach status=done via GET /jobs/{jobId}.
+// finished codegen job. Behavior unchanged by the chat async refactor —
+// codegen is still triggered from the worker side when the conversation
+// understanding LLM classifies a message as code_request.
 //
 // Status code policy:
 //   - 200: result available, body is the JobOutput JSON

@@ -222,7 +222,7 @@ func bearerToken(authorization string) string {
 	return strings.TrimSpace(parts[1])
 }
 
-func writeJSON(w http.ResponseWriter, status int, body map[string]any) {
+func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)

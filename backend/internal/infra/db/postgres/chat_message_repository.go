@@ -25,17 +25,19 @@ func NewChatMessageRepository(db *sql.DB) *ChatMessageRepository {
 
 // InsertUserMessage appends a user-authored message that is already
 // finalized (status=completed). The body has been written to Storage and
-// `contentStorageKey` points at it.
+// `contentStorageKey` points at it. The caller supplies the id so the
+// Storage key (which embeds the message id) can be computed before the
+// row exists.
 func (r *ChatMessageRepository) InsertUserMessage(
 	ctx context.Context,
-	userID, conversationID, contentStorageKey string,
+	id, userID, conversationID, contentStorageKey string,
 ) (chat.Message, error) {
 	const q = `
-INSERT INTO chat_messages (user_id, conversation_id, role, status, content_storage_key, metadata)
-VALUES ($1, $2, 'user', 'completed', $3, '{}'::jsonb)
+INSERT INTO chat_messages (id, user_id, conversation_id, role, status, content_storage_key, metadata)
+VALUES ($1, $2, $3, 'user', 'completed', $4, '{}'::jsonb)
 RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
 `
-	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, userID, conversationID, contentStorageKey))
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID, contentStorageKey))
 	if err != nil {
 		return chat.Message{}, fmt.Errorf("insert user message: %w", err)
 	}
@@ -43,18 +45,18 @@ RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_k
 }
 
 // InsertPendingAssistantMessage allocates the assistant message row before
-// the worker has produced any content. The row's id is returned so the
-// frontend can subscribe to its SSE stream immediately.
+// the worker has produced any content. The caller supplies the id so the
+// frontend can subscribe to its SSE stream as soon as the API responds.
 func (r *ChatMessageRepository) InsertPendingAssistantMessage(
 	ctx context.Context,
-	userID, conversationID string,
+	id, userID, conversationID string,
 ) (chat.Message, error) {
 	const q = `
-INSERT INTO chat_messages (user_id, conversation_id, role, status, metadata)
-VALUES ($1, $2, 'assistant', 'pending', '{}'::jsonb)
+INSERT INTO chat_messages (id, user_id, conversation_id, role, status, metadata)
+VALUES ($1, $2, $3, 'assistant', 'pending', '{}'::jsonb)
 RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
 `
-	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, userID, conversationID))
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID))
 	if err != nil {
 		return chat.Message{}, fmt.Errorf("insert pending assistant message: %w", err)
 	}

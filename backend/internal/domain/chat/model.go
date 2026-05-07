@@ -50,6 +50,19 @@ type Conversation struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+// JobInput is the payload stored in `render_jobs.input` for a
+// `chat_understanding` job. The worker decodes this when it claims the
+// job, then resolves the conversation history from DB+Storage on its own
+// to keep the input compact.
+type JobInput struct {
+	UserID             string          `json:"user_id"`
+	ProjectID          string          `json:"project_id"`
+	ConversationID     string          `json:"conversation_id"`
+	AssistantMessageID string          `json:"assistant_message_id"`
+	UserMessage        string          `json:"user_message"`
+	Workspace          json.RawMessage `json:"workspace"`
+}
+
 // Message is a single row in chat_messages.
 //
 // `ContentStorageKey` points into MinIO when status=completed. While pending

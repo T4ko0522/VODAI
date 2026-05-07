@@ -1,0 +1,243 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+)
+
+// ChatMessageRepository persists chat_messages rows.
+//
+// Like ConversationRepository, ownership filtering is enforced at the
+// application layer (user_id = ?). Body content lives in MinIO; this repo
+// handles only the structured row metadata.
+type ChatMessageRepository struct {
+	db *sql.DB
+}
+
+func NewChatMessageRepository(db *sql.DB) *ChatMessageRepository {
+	return &ChatMessageRepository{db: db}
+}
+
+// InsertUserMessage appends a user-authored message that is already
+// finalized (status=completed). The body has been written to Storage and
+// `contentStorageKey` points at it.
+func (r *ChatMessageRepository) InsertUserMessage(
+	ctx context.Context,
+	userID, conversationID, contentStorageKey string,
+) (chat.Message, error) {
+	const q = `
+INSERT INTO chat_messages (user_id, conversation_id, role, status, content_storage_key, metadata)
+VALUES ($1, $2, 'user', 'completed', $3, '{}'::jsonb)
+RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, userID, conversationID, contentStorageKey))
+	if err != nil {
+		return chat.Message{}, fmt.Errorf("insert user message: %w", err)
+	}
+	return out, nil
+}
+
+// InsertPendingAssistantMessage allocates the assistant message row before
+// the worker has produced any content. The row's id is returned so the
+// frontend can subscribe to its SSE stream immediately.
+func (r *ChatMessageRepository) InsertPendingAssistantMessage(
+	ctx context.Context,
+	userID, conversationID string,
+) (chat.Message, error) {
+	const q = `
+INSERT INTO chat_messages (user_id, conversation_id, role, status, metadata)
+VALUES ($1, $2, 'assistant', 'pending', '{}'::jsonb)
+RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, userID, conversationID))
+	if err != nil {
+		return chat.Message{}, fmt.Errorf("insert pending assistant message: %w", err)
+	}
+	return out, nil
+}
+
+// MarkStreaming flips the row from pending to streaming, increments attempt,
+// and is idempotent: repeated calls advance the attempt counter, so the
+// status state machine cannot regress.
+func (r *ChatMessageRepository) MarkStreaming(ctx context.Context, id string) (chat.Message, error) {
+	const q = `
+UPDATE chat_messages
+   SET status = 'streaming',
+       attempt = attempt + 1
+ WHERE id = $1 AND status IN ('pending', 'streaming', 'failed')
+RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("mark streaming: %w", err)
+	}
+	return out, nil
+}
+
+// MarkCompleted finalises the assistant message after the worker has
+// written the body to Storage. metadata may carry response_type, tokens,
+// model, etc.
+func (r *ChatMessageRepository) MarkCompleted(
+	ctx context.Context,
+	id, contentStorageKey string,
+	metadata json.RawMessage,
+) (chat.Message, error) {
+	if len(metadata) == 0 {
+		metadata = json.RawMessage(`{}`)
+	}
+	const q = `
+UPDATE chat_messages
+   SET status = 'completed',
+       content_storage_key = $2,
+       metadata = $3
+ WHERE id = $1
+RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, contentStorageKey, metadata))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("mark completed: %w", err)
+	}
+	return out, nil
+}
+
+// MarkFailed records the terminal failure for a message. metadata should
+// include `error` and `error_code` so the frontend can surface the cause.
+func (r *ChatMessageRepository) MarkFailed(ctx context.Context, id string, metadata json.RawMessage) (chat.Message, error) {
+	if len(metadata) == 0 {
+		metadata = json.RawMessage(`{}`)
+	}
+	const q = `
+UPDATE chat_messages
+   SET status = 'failed',
+       metadata = $2
+ WHERE id = $1
+RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, metadata))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("mark failed: %w", err)
+	}
+	return out, nil
+}
+
+// GetByID fetches a message scoped to userID for ownership.
+func (r *ChatMessageRepository) GetByID(ctx context.Context, id, userID string) (chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE id = $1 AND user_id = $2
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("get message: %w", err)
+	}
+	return out, nil
+}
+
+// ListByConversation returns messages in chronological order. The caller
+// is responsible for fetching message bodies from Storage using
+// `content_storage_key`.
+func (r *ChatMessageRepository) ListByConversation(ctx context.Context, conversationID, userID string) ([]chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE conversation_id = $1 AND user_id = $2
+ORDER BY created_at ASC
+`
+	rows, err := r.db.QueryContext(ctx, q, conversationID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list messages: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]chat.Message, 0)
+	for rows.Next() {
+		m, err := scanChatMessage(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan message: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate messages: %w", err)
+	}
+	return out, nil
+}
+
+// StorageKeysByConversation collects the non-NULL content_storage_key
+// values for every message in a conversation. Used by the reaper to
+// remove Storage objects before deleting the DB rows (CASCADE).
+func (r *ChatMessageRepository) StorageKeysByConversation(ctx context.Context, conversationID string) ([]string, error) {
+	const q = `
+SELECT content_storage_key
+FROM chat_messages
+WHERE conversation_id = $1 AND content_storage_key IS NOT NULL
+`
+	rows, err := r.db.QueryContext(ctx, q, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("list storage keys: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]string, 0)
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, fmt.Errorf("scan storage key: %w", err)
+		}
+		out = append(out, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate storage keys: %w", err)
+	}
+	return out, nil
+}
+
+func scanChatMessage(r rowScanner) (chat.Message, error) {
+	var (
+		m       chat.Message
+		key     sql.NullString
+		metaRaw []byte
+	)
+	if err := r.Scan(
+		&m.ID,
+		&m.UserID,
+		&m.ConversationID,
+		&m.Role,
+		&m.Status,
+		&m.Attempt,
+		&key,
+		&metaRaw,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	); err != nil {
+		return chat.Message{}, err
+	}
+	if key.Valid {
+		s := key.String
+		m.ContentStorageKey = &s
+	}
+	if len(metaRaw) > 0 {
+		m.Metadata = json.RawMessage(metaRaw)
+	} else {
+		m.Metadata = json.RawMessage(`{}`)
+	}
+	return m, nil
+}

@@ -38,7 +38,7 @@ const userMessageMaxLen = 4000
 type ChatHandler struct {
 	conversations *postgres.ConversationRepository
 	messages      *postgres.ChatMessageRepository
-	jobs          *postgres.JobRepository
+	jobs          jobStore
 	storage       *miniostore.ChatStorage
 	codegenStore  *infraredis.CodegenStore
 	pubsub        *infraredis.ChatPubSub
@@ -245,6 +245,13 @@ func (h *ChatHandler) handleGetCodegenResult(w http.ResponseWriter, r *http.Requ
 		}
 		h.log.Error("get codegen job failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get job"})
+		return
+	}
+	if !canAccessJob(r, found.UserID) {
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error": "job not found",
+			"code":  "job_not_found",
+		})
 		return
 	}
 

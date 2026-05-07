@@ -17,9 +17,16 @@ import (
 
 type Server struct {
 	log           *slog.Logger
-	jobs          *postgres.JobRepository
+	jobs          jobStore
 	allowedTokens map[string]struct{}
 	jwtVerifier   *auth.SupabaseVerifier
+}
+
+type jobStore interface {
+	CreateJob(context.Context, postgres.CreateJobParams) (job.Job, error)
+	GetJob(context.Context, string) (job.Job, error)
+	CancelJob(context.Context, string) (job.Job, error)
+	RetryJob(context.Context, string, time.Time, *string, *string) (postgres.RetryJobResult, error)
 }
 
 // NewServer constructs the API server.
@@ -77,8 +84,13 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 		}
 		req.UserID = strings.TrimSpace(req.UserID)
 		req.ProjectID = strings.TrimSpace(req.ProjectID)
-		if req.UserID == "" || req.ProjectID == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_id and project_id are required"})
+		userID, err := resolveUserID(r, req.UserID)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if req.ProjectID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id is required"})
 			return
 		}
 		if len(req.Input) == 0 {
@@ -89,7 +101,7 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 		}
 
 		created, err := s.jobs.CreateJob(r.Context(), postgres.CreateJobParams{
-			UserID:      req.UserID,
+			UserID:      userID,
 			ProjectID:   req.ProjectID,
 			Type:        jobType,
 			Status:      job.StatusQueued,
@@ -123,6 +135,10 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get job"})
 		return
 	}
+	if !canAccessJob(r, found.UserID) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "job not found"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"job": found})
 }
 
@@ -130,6 +146,21 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 	jobID := strings.TrimSpace(r.PathValue("jobId"))
 	if jobID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "jobId is required"})
+		return
+	}
+
+	found, err := s.jobs.GetJob(r.Context(), jobID)
+	if err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
+			return
+		}
+		s.log.Error("get job for cancel failed", "error", err, "job_id", jobID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to cancel job"})
+		return
+	}
+	if !canAccessJob(r, found.UserID) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 		return
 	}
 
@@ -166,6 +197,21 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		req.ErrorMessage = &trimmed
 	}
 
+	found, err := s.jobs.GetJob(r.Context(), jobID)
+	if err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
+			return
+		}
+		s.log.Error("get job for retry failed", "error", err, "job_id", jobID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to retry job"})
+		return
+	}
+	if !canAccessJob(r, found.UserID) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
+		return
+	}
+
 	retried, err := s.jobs.RetryJob(r.Context(), jobID, time.Now().UTC(), req.ErrorCode, req.ErrorMessage)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
@@ -176,6 +222,11 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
+}
+
+func canAccessJob(r *http.Request, ownerID string) bool {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	return !ok || ownerID == userID
 }
 
 // WithAuth wraps a handler with two-stage authentication:

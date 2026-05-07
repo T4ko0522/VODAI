@@ -3,10 +3,9 @@ import { HeaderBase } from "@/components/HeaderBase";
 import { Button } from "@/components/ui/button";
 
 const publicHeaderNavLinks = [
-  { label: "利用規約", href: "/terms" },
-  { label: "プライバシーポリシー", href: "/privacy" },
+  { label: "VODAIとは", href: "/about" },
+  { label: "機能", href: "/features" },
   { label: "料金", href: "/pricing" },
-  { label: "Docs", href: "/docs" },
   { label: "問い合わせ", href: "/contact" },
 ] as const;
 

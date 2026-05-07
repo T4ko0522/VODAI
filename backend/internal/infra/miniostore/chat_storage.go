@@ -20,13 +20,13 @@ var ErrChatPayloadNotFound = errors.New("chat payload not found")
 // Fields outside the schema are tolerated on read so worker-side additions
 // (e.g. raw_llm_output) do not require coordinated migrations.
 type ChatPayload struct {
-	Content      string         `json:"content"`
-	ResponseType string         `json:"response_type,omitempty"`
-	Model        string         `json:"model,omitempty"`
-	DurationMs   int64          `json:"duration_ms,omitempty"`
-	Tokens       map[string]int `json:"tokens,omitempty"`
-	Requirements json.RawMessage `json:"requirements,omitempty"`
-	RelevantFiles []string       `json:"relevant_files,omitempty"`
+	Content       string          `json:"content"`
+	ResponseType  string          `json:"response_type,omitempty"`
+	Model         string          `json:"model,omitempty"`
+	DurationMs    int64           `json:"duration_ms,omitempty"`
+	Tokens        map[string]int  `json:"tokens,omitempty"`
+	Requirements  json.RawMessage `json:"requirements,omitempty"`
+	RelevantFiles []string        `json:"relevant_files,omitempty"`
 }
 
 // ChatMessageKey returns the deterministic Storage key for a chat message.

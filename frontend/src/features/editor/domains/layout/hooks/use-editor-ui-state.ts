@@ -5,7 +5,7 @@ import type { Marker, TimelineClip } from "../../../types";
 import type { ChatMessage } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyChatCodeChanges,
   sendChatMessage,
@@ -119,10 +119,29 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
+  // codegen ジョブごとの AbortController。プロジェクト切替/unmount で
+  // in-flight ポーリングを中断し、別プロジェクトの workspace に結果が
+  // 適用されるのを防ぐ。
+  const inFlightCodegenControllersRef = useRef<Map<string, AbortController>>(new Map());
+
   if (storageKeyRef.current !== storageKey) {
+    for (const ctrl of inFlightCodegenControllersRef.current.values()) {
+      ctrl.abort();
+    }
+    inFlightCodegenControllersRef.current.clear();
     storageKeyRef.current = storageKey;
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
   }
+
+  useEffect(() => {
+    const controllers = inFlightCodegenControllersRef.current;
+    return () => {
+      for (const ctrl of controllers.values()) {
+        ctrl.abort();
+      }
+      controllers.clear();
+    };
+  }, []);
 
   const toggleFavoriteMedia = useCallback((mediaId: string) => {
     setFavoriteMediaIds((prev) => {
@@ -168,27 +187,46 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         if (!response.codegen_job_id)
           return;
 
-        const code = await waitForCodegenResult(response.codegen_job_id);
-        const store = useWorkspaceStore.getState();
-        const applied = applyChatCodeChanges(code, {
-          createFile: store.createFile,
-          updateFile: store.updateFile,
-          deleteFile: store.deleteFile,
-        });
-        if (applied > 0) {
-          // workspace の変更を timeline state に反映（プレビューに即座に反映される）
-          onApplyWorkspaceToTimelineRef.current();
-          setChatMessages(prev => [
-            ...prev,
-            {
-              id: `system-${Date.now()}`,
-              role: "assistant",
-              content: `${applied}個のファイルを更新しました: ${code.explanation}`,
-            },
-          ]);
+        const jobId = response.codegen_job_id;
+        const controller = new AbortController();
+        inFlightCodegenControllersRef.current.set(jobId, controller);
+
+        try {
+          const code = await waitForCodegenResult(jobId, { signal: controller.signal });
+
+          // 適用直前にプロジェクト ID を再確認する。ポーリング中に
+          // プロジェクトを切り替えていた場合、別プロジェクトの workspace
+          // に結果が混入するのを防ぐ。
+          if (useWorkspaceStore.getState().projectId !== projectId)
+            return;
+
+          const store = useWorkspaceStore.getState();
+          const applied = applyChatCodeChanges(code, {
+            createFile: store.createFile,
+            updateFile: store.updateFile,
+            deleteFile: store.deleteFile,
+          });
+          if (applied > 0) {
+            // workspace の変更を timeline state に反映（プレビューに即座に反映される）
+            onApplyWorkspaceToTimelineRef.current();
+            setChatMessages(prev => [
+              ...prev,
+              {
+                id: `system-${Date.now()}`,
+                role: "assistant",
+                content: `${applied}個のファイルを更新しました: ${code.explanation}`,
+              },
+            ]);
+          }
+        }
+        finally {
+          inFlightCodegenControllersRef.current.delete(jobId);
         }
       })
       .catch((error: unknown) => {
+        // プロジェクト切替 / unmount による中断はユーザー向けエラーにしない。
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
         const message = error instanceof Error ? error.message : "エラーが発生しました";
         setChatMessages(prev => [
           ...prev,

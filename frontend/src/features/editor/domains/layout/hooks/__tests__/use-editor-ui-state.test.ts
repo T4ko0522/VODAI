@@ -1,23 +1,39 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  applyChatCodeChanges,
+  sendChatMessage,
+  waitForCodegenResult,
+} from "../../../workspace/services/chat-api";
+import { useWorkspaceStore } from "../../../workspace/state/workspace-store";
 import { useEditorUiState } from "../use-editor-ui-state";
 
 vi.mock("../../../workspace/services/chat-api", () => ({
   sendChatMessage: vi.fn(),
   applyChatCodeChanges: vi.fn(),
+  waitForCodegenResult: vi.fn(),
 }));
 
 vi.mock("../../../workspace/state/workspace-store", () => ({
   useWorkspaceStore: {
-    getState: vi.fn(() => ({
-      projectId: "proj-1",
-      files: new Map(),
-      createFile: vi.fn(),
-      updateFile: vi.fn(),
-      deleteFile: vi.fn(),
-    })),
+    getState: vi.fn(),
   },
 }));
+
+const sendChatMessageMock = vi.mocked(sendChatMessage);
+const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
+const waitForCodegenResultMock = vi.mocked(waitForCodegenResult);
+const getWorkspaceStateMock = vi.mocked(useWorkspaceStore.getState);
+
+function makeStoreState(projectId: string = "proj-1") {
+  return {
+    projectId,
+    files: new Map(),
+    createFile: vi.fn(),
+    updateFile: vi.fn(),
+    deleteFile: vi.fn(),
+  };
+}
 
 function makeParams(overrides: Record<string, unknown> = {}) {
   return {
@@ -32,8 +48,9 @@ function makeParams(overrides: Record<string, unknown> = {}) {
 
 describe("useEditorUiState", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
+    getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -162,5 +179,97 @@ describe("useEditorUiState", () => {
     });
 
     expect(params.onSeek).toHaveBeenCalledWith(7.5);
+  });
+
+  describe("codegen ポーリングの projectId 隔離", () => {
+    it("ポーリング中にプロジェクトが切り替わったら applyChatCodeChanges を呼ばない", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        response_type: "code_request",
+        content: "ok",
+        codegen_job_id: "job-1",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      let resolveWait: (value: Awaited<ReturnType<typeof waitForCodegenResult>>) => void = () => {};
+      waitForCodegenResultMock.mockImplementationOnce(
+        () => new Promise((resolve) => { resolveWait = resolve; }),
+      );
+
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+      });
+
+      // ポーリング中にプロジェクト切替が発生
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-2"));
+
+      await act(async () => {
+        resolveWait({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "",
+        } as Awaited<ReturnType<typeof waitForCodegenResult>>);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
+    });
+
+    it("storageKey 変更で in-flight ポーリングが abort される", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        response_type: "code_request",
+        content: "ok",
+        codegen_job_id: "job-2",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      let capturedSignal: AbortSignal | undefined;
+      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
+        capturedSignal = options?.signal;
+        return new Promise(() => {});
+      });
+
+      const initialParams = makeParams();
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: initialParams },
+      );
+
+      await act(async () => {
+        result.current.handleSendChatMessage("test");
+        await Promise.resolve();
+      });
+
+      expect(capturedSignal?.aborted).toBe(false);
+
+      rerender(makeParams({ storageKey: "test-project-other" }));
+
+      expect(capturedSignal?.aborted).toBe(true);
+    });
+
+    it("unmount で in-flight ポーリングが abort される", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        response_type: "code_request",
+        content: "ok",
+        codegen_job_id: "job-3",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      let capturedSignal: AbortSignal | undefined;
+      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
+        capturedSignal = options?.signal;
+        return new Promise(() => {});
+      });
+
+      const { result, unmount } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("test");
+        await Promise.resolve();
+      });
+
+      expect(capturedSignal?.aborted).toBe(false);
+      unmount();
+      expect(capturedSignal?.aborted).toBe(true);
+    });
   });
 });

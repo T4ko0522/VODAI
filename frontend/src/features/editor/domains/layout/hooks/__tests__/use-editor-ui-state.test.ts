@@ -26,13 +26,36 @@ const waitForCodegenResultMock = vi.mocked(waitForCodegenResult);
 const getWorkspaceStateMock = vi.mocked(useWorkspaceStore.getState);
 
 function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWorkspaceStore.getState> {
-  return {
+  const state = {
     projectId,
     files: new Map(),
+    directories: new Set(),
+    activeFilePath: null,
+    hydrationState: "idle",
+    remoteSaveState: "idle",
+    lastRemoteSavedAt: null,
+    remoteSaveError: null,
+    initFromTemplate: vi.fn(),
+    hydrateWorkspace: vi.fn(),
+    resetWorkspace: vi.fn(),
     createFile: vi.fn(),
+    createBinaryFile: vi.fn(),
     updateFile: vi.fn(),
     deleteFile: vi.fn(),
-  } as unknown as ReturnType<typeof useWorkspaceStore.getState>;
+    renameFile: vi.fn(),
+    createDirectory: vi.fn(),
+    deleteDirectory: vi.fn(),
+    renameDirectory: vi.fn(),
+    movePath: vi.fn(),
+    setActiveFile: vi.fn(),
+    getFile: vi.fn(),
+    getFilesByDirectory: vi.fn(() => []),
+    setPackageDependencies: vi.fn(),
+    saveWorkspaceToServer: vi.fn(async () => true),
+    onApplyToTimeline: null,
+    setOnApplyToTimeline: vi.fn(),
+  } satisfies ReturnType<typeof useWorkspaceStore.getState>;
+  return state;
 }
 
 function makeParams(overrides: Record<string, unknown> = {}) {

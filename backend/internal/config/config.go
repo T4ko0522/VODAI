@@ -21,6 +21,11 @@ type Config struct {
 
 	GoServiceTokens []string
 
+	// SupabaseJWTSecret is the project's HS256 JWT secret used to verify
+	// end-user access tokens forwarded directly from the frontend. Empty
+	// means JWT verification is disabled (service-token-only mode).
+	SupabaseJWTSecret string
+
 	LLM LLMConfig
 
 	CORSAllowedOrigins []string
@@ -70,6 +75,7 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.GoServiceTokens = splitCSV(tokens)
+	cfg.SupabaseJWTSecret = strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
 	cfg.CORSAllowedOrigins = splitCSV(strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")))
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
@@ -172,6 +178,7 @@ func (c Config) LogSafe() []any {
 		"redis_port", c.Redis.Port,
 		"redis_db", c.Redis.DB,
 		"go_service_tokens_count", len(c.GoServiceTokens),
+		"supabase_jwt_secret_set", c.SupabaseJWTSecret != "",
 		"env", c.Env,
 		"log_level", c.LogLevel,
 		"api_port", c.APIPort,

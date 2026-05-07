@@ -25,14 +25,14 @@ const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
 const waitForCodegenResultMock = vi.mocked(waitForCodegenResult);
 const getWorkspaceStateMock = vi.mocked(useWorkspaceStore.getState);
 
-function makeStoreState(projectId: string = "proj-1") {
+function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWorkspaceStore.getState> {
   return {
     projectId,
     files: new Map(),
     createFile: vi.fn(),
     updateFile: vi.fn(),
     deleteFile: vi.fn(),
-  };
+  } as unknown as ReturnType<typeof useWorkspaceStore.getState>;
 }
 
 function makeParams(overrides: Record<string, unknown> = {}) {

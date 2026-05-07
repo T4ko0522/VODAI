@@ -173,13 +173,30 @@ func (h *ChatHandler) emitTerminalCompleted(
 }
 
 func emitTerminalFailed(w http.ResponseWriter, flusher http.Flusher, metadata json.RawMessage) {
+	errMsg, errCode := failureFieldsFromMetadata(metadata)
 	event := infraredis.ChatEvent{
-		Type:     infraredis.ChatEventFailed,
-		Status:   string(chat.StatusFailed),
-		Metadata: metadata,
+		Type:      infraredis.ChatEventFailed,
+		Status:    string(chat.StatusFailed),
+		Metadata:  metadata,
+		Error:     errMsg,
+		ErrorCode: errCode,
 	}
 	_ = writeSSEEvent(w, string(event.Type), event)
 	flusher.Flush()
+}
+
+func failureFieldsFromMetadata(metadata json.RawMessage) (string, string) {
+	var fields struct {
+		Error     string `json:"error"`
+		ErrorCode string `json:"error_code"`
+	}
+	if len(metadata) == 0 {
+		return "", ""
+	}
+	if err := json.Unmarshal(metadata, &fields); err != nil {
+		return "", ""
+	}
+	return fields.Error, fields.ErrorCode
 }
 
 // writeSSEEvent serialises one Server-Sent Event with a named event type.

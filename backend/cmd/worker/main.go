@@ -54,6 +54,10 @@ const chatJobPopTimeout = 5 * time.Second
 // the API ChatHandler so the two enqueue paths agree.
 const codegenJobMaxAttemptsFromChat = 3
 
+// chatJobMaxAttempts mirrors the API enqueue default and is used only as a
+// fallback for legacy Redis messages that predate JobMessage.MaxAttempts.
+const chatJobMaxAttempts = 3
+
 // chatExpiryTTL is the TTL after which a conversation (and all its
 // messages and Storage objects) is purged. Anchored on
 // `conversations.last_message_at`.
@@ -298,9 +302,9 @@ func main() {
 	// job through `repo` so the existing codegen pipeline takes over.
 	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log)
 
-	// Goroutine: chat expiry reaper. 1h tick deletes Storage objects then
-	// the conversations row (CASCADE removes chat_messages) for any
-	// conversation whose last_message_at is older than 7 days.
+	// Goroutine: chat expiry reaper. 1h tick tombstones expired conversations,
+	// deletes Storage objects, then hard-deletes the conversations row
+	// (CASCADE removes chat_messages).
 	go runChatExpiryReaper(ctx, conversations, chatMessages, chatStorage, log)
 
 	sig := make(chan os.Signal, 1)
@@ -334,13 +338,14 @@ func dispatchJobs(
 		}
 
 		msg := infraredis.JobMessage{
-			JobID:     claimed.ID,
-			UserID:    claimed.UserID,
-			ProjectID: claimed.ProjectID,
-			Type:      string(claimed.Type),
-			Input:     claimed.Input,
-			Attempt:   claimed.Attempt,
-			CreatedAt: claimed.CreatedAt,
+			JobID:       claimed.ID,
+			UserID:      claimed.UserID,
+			ProjectID:   claimed.ProjectID,
+			Type:        string(claimed.Type),
+			Input:       claimed.Input,
+			Attempt:     claimed.Attempt,
+			MaxAttempts: claimed.MaxAttempts,
+			CreatedAt:   claimed.CreatedAt,
 		}
 		if err := queue.Push(ctx, msg); err != nil {
 			log.Error("redis push failed", "job_id", claimed.ID, "error", err)
@@ -413,6 +418,24 @@ func consumeResult(
 		inflight.Remove(msg.JobID)
 		log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
 	case "failed":
+		if jType == string(job.TypeChatUnderstanding) {
+			retried, err := repo.RequeueRunningJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error)
+			if err == nil {
+				inflight.Remove(msg.JobID)
+				log.Warn("chat job retry scheduled",
+					"job_id", msg.JobID,
+					"attempt", msg.Attempt,
+					"next_run_at", retried.NextRunAt,
+					"error_code", msg.ErrorCode,
+					"error", msg.Error,
+				)
+				return
+			}
+			if !errors.Is(err, postgres.ErrNotFound) {
+				handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
+				return
+			}
+		}
 		if _, err := repo.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
 				log.Warn("fail result discarded (no matching running attempt)",
@@ -550,10 +573,10 @@ func pushCodegenFailure(
 // to vodai:results:chat_understanding so the existing result consumer
 // transitions the DB row.
 //
-// On any failure path the handler:
-//  1. records the error on chat_messages.metadata via MarkFailed (so the
-//     frontend can render the failure cause), and
-//  2. pushes a "failed" ResultMessage so the render_jobs row exits running.
+// On any failure path the handler pushes a "failed" ResultMessage so the
+// render_jobs row exits running. Only the final attempt records the error on
+// chat_messages.metadata and publishes a terminal SSE failure; earlier attempts
+// are requeued without showing a false terminal state to the user.
 //
 // Streaming chunk publication to Redis Pub/Sub is added in the SSE step
 // (see implementation-order #25); for now the body is delivered as a
@@ -616,13 +639,12 @@ func executeChatUnderstandingJob(
 	}
 
 	// pending → streaming. If this fails, the row is in an unknown state;
-	// fall through and try to mark failed so the frontend never hangs.
+	// only the final attempt is surfaced as terminal failed so automatic
+	// retries do not show a false failure to the user.
 	if _, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID); err != nil {
 		log.Error("mark streaming failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
-		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, pubsub, msg, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
 		return
 	}
 
@@ -643,9 +665,7 @@ func executeChatUnderstandingJob(
 	if err != nil {
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
-		pushChatFailure(ctx, queue, msg, chatErrLLMCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, pubsub, msg, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
 		return
 	}
 
@@ -667,9 +687,7 @@ func executeChatUnderstandingJob(
 	if err := storage.Save(ctx, key, payload); err != nil {
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
-		pushChatFailure(ctx, queue, msg, chatErrPersistCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, pubsub, msg, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
 		return
 	}
 
@@ -737,7 +755,9 @@ func executeChatUnderstandingJob(
 		// transitions out of running and the user is not stuck.
 		log.Error("mark completed failed; falling back to failed result",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		if isFinalChatAttempt(msg) {
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		}
 		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 		return
 	}
@@ -773,10 +793,10 @@ func executeChatUnderstandingJob(
 	)
 }
 
-// runChatExpiryReaper periodically purges conversations that have been
-// idle for longer than chatExpiryTTL. Storage objects are deleted before
-// the DB row so a Storage failure leaves the conversation in place for
-// retry on the next tick (rather than orphaning bytes on MinIO).
+// runChatExpiryReaper periodically purges conversations that have been idle
+// for longer than chatExpiryTTL or were manually tombstoned. Rows are
+// tombstoned before object deletion, so a purge failure can be retried without
+// leaving visible conversations that point at deleted Storage bodies.
 //
 // The first scan runs ~chatExpiryReapInterval after worker start; this
 // is intentional so a freshly-restarted worker isn't competing with
@@ -819,7 +839,7 @@ func reapExpiredChats(
 	cutoff := time.Now().UTC().Add(-chatExpiryTTL)
 	expired, err := convRepo.ListExpired(ctx, cutoff, chatExpiryReapBatch)
 	if err != nil {
-		log.Error("list expired conversations failed", "error", err, "cutoff", cutoff)
+		log.Error("list chat purge candidates failed", "error", err, "cutoff", cutoff)
 		return
 	}
 	if len(expired) == 0 {
@@ -830,6 +850,18 @@ func reapExpiredChats(
 	for _, conv := range expired {
 		if ctx.Err() != nil {
 			return
+		}
+
+		if err := convRepo.Delete(ctx, conv.ID, conv.UserID); err != nil {
+			if errors.Is(err, postgres.ErrNotFound) {
+				// Already gone (e.g. another reaper instance or manual
+				// delete raced ahead) — count it as purged for telemetry.
+				purged++
+				continue
+			}
+			log.Error("reaper conversation tombstone failed",
+				"error", err, "conversation_id", conv.ID)
+			continue
 		}
 
 		keys, err := msgRepo.StorageKeysByConversation(ctx, conv.ID)
@@ -848,18 +880,18 @@ func reapExpiredChats(
 			}
 		}
 		if storageFailed {
-			// Leave the conversation row so the next tick retries.
+			// Leave the tombstoned conversation row so the next tick retries.
 			continue
 		}
 
-		if err := convRepo.Delete(ctx, conv.ID, conv.UserID); err != nil {
+		if err := convRepo.HardDelete(ctx, conv.ID, conv.UserID); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
 				// Already gone (e.g. another reaper instance or manual
 				// delete raced ahead) — count it as purged for telemetry.
 				purged++
 				continue
 			}
-			log.Error("reaper conversation delete failed",
+			log.Error("reaper conversation hard delete failed",
 				"error", err, "conversation_id", conv.ID)
 			continue
 		}
@@ -890,6 +922,45 @@ func publishChatFailed(
 		log.Error("publish chat failed event failed",
 			"message_id", messageID, "error", err)
 	}
+}
+
+func handleChatAttemptFailure(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	msgRepo *postgres.ChatMessageRepository,
+	pubsub *infraredis.ChatPubSub,
+	msg *infraredis.JobMessage,
+	messageID, errCode, errMsg string,
+	log interface {
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	if isFinalChatAttempt(msg) {
+		failChatMessage(ctx, msgRepo, messageID, errCode, errMsg, log)
+		publishChatFailed(ctx, pubsub, messageID, errCode, errMsg, log)
+	} else {
+		log.Warn("chat attempt failed; retry pending",
+			"job_id", msg.JobID,
+			"message_id", messageID,
+			"attempt", msg.Attempt,
+			"max_attempts", chatAttemptMax(msg),
+			"error_code", errCode,
+			"error", errMsg,
+		)
+	}
+	pushChatFailure(ctx, queue, msg, errCode, errMsg, log)
+}
+
+func isFinalChatAttempt(msg *infraredis.JobMessage) bool {
+	return msg.Attempt >= chatAttemptMax(msg)
+}
+
+func chatAttemptMax(msg *infraredis.JobMessage) int {
+	if msg.MaxAttempts > 0 {
+		return msg.MaxAttempts
+	}
+	return chatJobMaxAttempts
 }
 
 func failChatMessage(

@@ -17,13 +17,14 @@ const (
 
 // JobMessage is the payload pushed to the Redis job queue.
 type JobMessage struct {
-	JobID     string          `json:"job_id"`
-	UserID    string          `json:"user_id"`
-	ProjectID string          `json:"project_id"`
-	Type      string          `json:"type"`
-	Input     json.RawMessage `json:"input"`
-	Attempt   int             `json:"attempt"`
-	CreatedAt time.Time       `json:"created_at"`
+	JobID       string          `json:"job_id"`
+	UserID      string          `json:"user_id"`
+	ProjectID   string          `json:"project_id"`
+	Type        string          `json:"type"`
+	Input       json.RawMessage `json:"input"`
+	Attempt     int             `json:"attempt"`
+	MaxAttempts int             `json:"max_attempts,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
 }
 
 // ResultMessage is the payload pushed by the worker to the result queue.

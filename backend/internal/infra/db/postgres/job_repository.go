@@ -169,6 +169,59 @@ RETURNING
 	}, nil
 }
 
+// RequeueRunningJob releases a failed running attempt back to queued without
+// incrementing attempt. ClaimQueuedJob increments attempt when the retry is
+// actually dispatched, so this preserves the max_attempts budget.
+func (r *JobRepository) RequeueRunningJob(
+	ctx context.Context,
+	id string,
+	attempt int,
+	now time.Time,
+	errorCode string,
+	errorMessage string,
+) (RetryJobResult, error) {
+	next := job.ComputeNextRunAt(now, attempt)
+	const q = `
+UPDATE render_jobs
+SET status = 'queued',
+    locked_by = NULL,
+    locked_at = NULL,
+    started_at = NULL,
+    finished_at = NULL,
+    error_code = $3,
+    error = $4,
+    next_run_at = $5,
+    updated_at = now()
+WHERE id = $1
+  AND status = 'running'
+  AND attempt = $2
+  AND attempt < max_attempts
+RETURNING
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+`
+	out, err := scanJob(r.db.QueryRowContext(
+		ctx,
+		q,
+		id,
+		attempt,
+		errorCode,
+		errorMessage,
+		next,
+	))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return RetryJobResult{}, ErrNotFound
+		}
+		return RetryJobResult{}, fmt.Errorf("requeue running job: %w", err)
+	}
+	return RetryJobResult{
+		Job:       out,
+		NextRunAt: next,
+	}, nil
+}
+
 func (r *JobRepository) CancelJob(ctx context.Context, id string) (job.Job, error) {
 	const q = `
 UPDATE render_jobs

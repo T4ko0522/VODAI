@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 )
@@ -18,9 +19,20 @@ type Server struct {
 	log           *slog.Logger
 	jobs          *postgres.JobRepository
 	allowedTokens map[string]struct{}
+	jwtVerifier   *auth.SupabaseVerifier
 }
 
-func NewServer(log *slog.Logger, jobs *postgres.JobRepository, tokens []string) *Server {
+// NewServer constructs the API server.
+//
+// jwtVerifier may be nil when SUPABASE_JWT_SECRET is not configured; in that
+// case only service-token authentication is accepted. When non-nil, the
+// middleware additionally accepts Supabase end-user JWTs (HS256, aud=authenticated).
+func NewServer(
+	log *slog.Logger,
+	jobs *postgres.JobRepository,
+	tokens []string,
+	jwtVerifier *auth.SupabaseVerifier,
+) *Server {
 	allowedTokens := make(map[string]struct{}, len(tokens))
 	for _, t := range tokens {
 		allowedTokens[t] = struct{}{}
@@ -29,6 +41,7 @@ func NewServer(log *slog.Logger, jobs *postgres.JobRepository, tokens []string) 
 		log:           log,
 		jobs:          jobs,
 		allowedTokens: allowedTokens,
+		jwtVerifier:   jwtVerifier,
 	}
 }
 
@@ -165,7 +178,17 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
 }
 
-// WithAuth wraps a handler with service token authentication.
+// WithAuth wraps a handler with two-stage authentication:
+//
+//  1. Bearer matches an allowed service token → request proceeds with no
+//     user_id attached (server-to-server traffic from Next.js).
+//  2. Otherwise, if a Supabase JWT verifier is configured, the bearer is
+//     parsed as a Supabase end-user JWT (HS256, aud=authenticated). On
+//     success, the user_id (sub claim) is stored on the request context
+//     and downstream handlers may read it via auth.UserIDFromContext.
+//
+// Any other case responds 401. JWT failures are logged at warn level
+// without including the token.
 func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearerToken(r.Header.Get("Authorization"))
@@ -173,12 +196,21 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "missing bearer token"})
 			return
 		}
-		if _, ok := s.allowedTokens[token]; !ok {
-			s.log.Warn("service auth failed", "path", r.URL.Path)
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid token"})
+		if _, ok := s.allowedTokens[token]; ok {
+			next(w, r)
 			return
 		}
-		next(w, r)
+		if s.jwtVerifier != nil {
+			claims, err := s.jwtVerifier.Verify(r.Context(), token)
+			if err == nil {
+				ctx := auth.WithUserID(r.Context(), claims.Subject)
+				next(w, r.WithContext(ctx))
+				return
+			}
+			s.log.Warn("supabase jwt verify failed", "path", r.URL.Path, "error", err)
+		}
+		s.log.Warn("auth failed", "path", r.URL.Path)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid token"})
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	appapi "github.com/T4ko0522/VODAI/backend/internal/app/api"
+	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
@@ -50,7 +51,16 @@ func main() {
 	))
 
 	jobs := postgres.NewJobRepository(db)
-	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens)
+
+	var jwtVerifier *auth.SupabaseVerifier
+	if cfg.SupabaseJWTSecret != "" {
+		jwtVerifier = auth.NewSupabaseVerifier([]byte(cfg.SupabaseJWTSecret))
+		log.Info("supabase jwt verifier enabled")
+	} else {
+		log.Info("supabase jwt verifier disabled (SUPABASE_JWT_SECRET not set)")
+	}
+
+	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens, jwtVerifier)
 	apiServer.Register(mux)
 
 	// Chat (LLM) endpoint

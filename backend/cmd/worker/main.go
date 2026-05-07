@@ -163,6 +163,7 @@ func main() {
 	}
 	chatStorage := miniostore.NewChatStorage(minioClient, cfg.MinIOBucket)
 	chatMessages := postgres.NewChatMessageRepository(db)
+	chatPubSub := infraredis.NewChatPubSub(rdb)
 
 	inflight := newInflightTracker()
 
@@ -270,8 +271,9 @@ func main() {
 	// Goroutine: chat_understanding executor. Same shape as codegen but
 	// persists the validated chat response to MinIO and updates the
 	// chat_messages row (status=completed) instead of writing to a Redis
-	// CodegenStore.
-	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatSvc, log)
+	// CodegenStore. Lifecycle events are published to chatPubSub so the
+	// SSE endpoint can forward them to the frontend.
+	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, log)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -533,6 +535,7 @@ func runChatUnderstandingExecutor(
 	queue *infraredis.Queue,
 	storage *miniostore.ChatStorage,
 	msgRepo *postgres.ChatMessageRepository,
+	pubsub *infraredis.ChatPubSub,
 	svc *usecasechat.Service,
 	log interface {
 		Info(string, ...any)
@@ -556,7 +559,7 @@ func runChatUnderstandingExecutor(
 		if msg == nil {
 			continue
 		}
-		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, svc, msg, log)
+		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, pubsub, svc, msg, log)
 	}
 }
 
@@ -565,6 +568,7 @@ func executeChatUnderstandingJob(
 	queue *infraredis.Queue,
 	storage *miniostore.ChatStorage,
 	msgRepo *postgres.ChatMessageRepository,
+	pubsub *infraredis.ChatPubSub,
 	svc *usecasechat.Service,
 	msg *infraredis.JobMessage,
 	log interface {
@@ -587,6 +591,7 @@ func executeChatUnderstandingJob(
 		log.Error("mark streaming failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
 		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
 		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 		return
 	}
@@ -609,6 +614,7 @@ func executeChatUnderstandingJob(
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
 		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
+		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
 		pushChatFailure(ctx, queue, msg, chatErrLLMCode, err.Error(), log)
 		return
 	}
@@ -632,6 +638,7 @@ func executeChatUnderstandingJob(
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
 		failChatMessage(ctx, msgRepo, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
+		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
 		pushChatFailure(ctx, queue, msg, chatErrPersistCode, err.Error(), log)
 		return
 	}
@@ -653,8 +660,24 @@ func executeChatUnderstandingJob(
 		// transitions out of running and the user is not stuck.
 		log.Error("mark completed failed; falling back to failed result",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
 		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 		return
+	}
+
+	// Notify any active SSE subscribers so they can close immediately
+	// instead of waiting for the next poll. New subscribers connecting
+	// after this point pick up status=completed from DB and read the
+	// body from Storage.
+	doneEvent := infraredis.ChatEvent{
+		Type:     infraredis.ChatEventDone,
+		Status:   "completed",
+		Content:  result.Chat.Content,
+		Metadata: metaJSON,
+	}
+	if err := pubsub.Publish(ctx, input.AssistantMessageID, doneEvent); err != nil {
+		log.Warn("publish chat done event failed",
+			"message_id", input.AssistantMessageID, "error", err)
 	}
 
 	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
@@ -671,6 +694,25 @@ func executeChatUnderstandingJob(
 		"message_id", input.AssistantMessageID,
 		"response_type", result.Chat.ResponseType,
 	)
+}
+
+func publishChatFailed(
+	ctx context.Context,
+	pubsub *infraredis.ChatPubSub,
+	messageID, errCode, errMsg string,
+	log interface {
+		Error(string, ...any)
+	},
+) {
+	if err := pubsub.Publish(ctx, messageID, infraredis.ChatEvent{
+		Type:      infraredis.ChatEventFailed,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+	}); err != nil {
+		log.Error("publish chat failed event failed",
+			"message_id", messageID, "error", err)
+	}
 }
 
 func failChatMessage(

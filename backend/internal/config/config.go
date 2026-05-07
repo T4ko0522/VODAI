@@ -16,6 +16,11 @@ type Config struct {
 	MinIOAccessKey string
 	MinIOSecretKey string
 	MinIOBucket    string
+	MinIOUseSSL    bool
+	// MinIORegion は presigned URL 署名と GetObject で使う AWS リージョン名。
+	// 空のまま使うと minio-go が GetBucketLocation を HTTP で問い合わせるため明示する。
+	// renderworker と同じ既定値 "us-east-1" を共有する。
+	MinIORegion string
 
 	Redis RedisConfig
 
@@ -62,6 +67,8 @@ func Load() (Config, error) {
 		MinIOAccessKey: strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
 		MinIOSecretKey: strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
 		MinIOBucket:    strings.TrimSpace(os.Getenv("MINIO_BUCKET")),
+		MinIOUseSSL:    os.Getenv("MINIO_USE_SSL") == "true",
+		MinIORegion:    getenvOrDefault("MINIO_REGION", "us-east-1"),
 		Env:            getenvOrDefault("ENV", "development"),
 		LogLevel:       getenvOrDefault("LOG_LEVEL", "info"),
 		APIPort:        getenvOrDefault("API_PORT", "8081"),
@@ -174,6 +181,8 @@ func (c Config) LogSafe() []any {
 		"database_url", maskURL(c.DatabaseURL),
 		"minio_endpoint", c.MinIOEndpoint,
 		"minio_bucket", c.MinIOBucket,
+		"minio_use_ssl", c.MinIOUseSSL,
+		"minio_region", c.MinIORegion,
 		"redis_host", c.Redis.Host,
 		"redis_port", c.Redis.Port,
 		"redis_db", c.Redis.DB,

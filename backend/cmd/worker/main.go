@@ -54,6 +54,21 @@ const chatJobPopTimeout = 5 * time.Second
 // the API ChatHandler so the two enqueue paths agree.
 const codegenJobMaxAttemptsFromChat = 3
 
+// chatExpiryTTL is the TTL after which a conversation (and all its
+// messages and Storage objects) is purged. Anchored on
+// `conversations.last_message_at`.
+const chatExpiryTTL = 7 * 24 * time.Hour
+
+// chatExpiryReapInterval is how often the reaper goroutine wakes up to
+// scan for expired conversations. Sized to amortise scan cost while
+// keeping deletion lag well below the day granularity of the TTL.
+const chatExpiryReapInterval = 1 * time.Hour
+
+// chatExpiryReapBatch caps how many expired conversations we attempt per
+// tick. Repeated ticks make eventual progress when the backlog exceeds
+// this batch size.
+const chatExpiryReapBatch = 100
+
 // codegenErrorCode is the error_code stored on render_jobs when the
 // codegen LLM step fails. It is intentionally generic; the human-readable
 // reason is stored in the error column.
@@ -168,6 +183,7 @@ func main() {
 	}
 	chatStorage := miniostore.NewChatStorage(minioClient, cfg.MinIOBucket)
 	chatMessages := postgres.NewChatMessageRepository(db)
+	conversations := postgres.NewConversationRepository(db)
 	chatPubSub := infraredis.NewChatPubSub(rdb)
 
 	inflight := newInflightTracker()
@@ -281,6 +297,11 @@ func main() {
 	// classifies as code_request the executor also enqueues a codegen
 	// job through `repo` so the existing codegen pipeline takes over.
 	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log)
+
+	// Goroutine: chat expiry reaper. 1h tick deletes Storage objects then
+	// the conversations row (CASCADE removes chat_messages) for any
+	// conversation whose last_message_at is older than 7 days.
+	go runChatExpiryReaper(ctx, conversations, chatMessages, chatStorage, log)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -749,6 +770,106 @@ func executeChatUnderstandingJob(
 		"job_id", msg.JobID,
 		"message_id", input.AssistantMessageID,
 		"response_type", result.Chat.ResponseType,
+	)
+}
+
+// runChatExpiryReaper periodically purges conversations that have been
+// idle for longer than chatExpiryTTL. Storage objects are deleted before
+// the DB row so a Storage failure leaves the conversation in place for
+// retry on the next tick (rather than orphaning bytes on MinIO).
+//
+// The first scan runs ~chatExpiryReapInterval after worker start; this
+// is intentional so a freshly-restarted worker isn't competing with
+// other startup goroutines for the DB. If you need to flush expired
+// rows on demand, run a one-shot script that performs the same query.
+func runChatExpiryReaper(
+	ctx context.Context,
+	convRepo *postgres.ConversationRepository,
+	msgRepo *postgres.ChatMessageRepository,
+	storage *miniostore.ChatStorage,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	ticker := time.NewTicker(chatExpiryReapInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			reapExpiredChats(ctx, convRepo, msgRepo, storage, log)
+		}
+	}
+}
+
+func reapExpiredChats(
+	ctx context.Context,
+	convRepo *postgres.ConversationRepository,
+	msgRepo *postgres.ChatMessageRepository,
+	storage *miniostore.ChatStorage,
+	log interface {
+		Info(string, ...any)
+		Error(string, ...any)
+		Warn(string, ...any)
+	},
+) {
+	cutoff := time.Now().UTC().Add(-chatExpiryTTL)
+	expired, err := convRepo.ListExpired(ctx, cutoff, chatExpiryReapBatch)
+	if err != nil {
+		log.Error("list expired conversations failed", "error", err, "cutoff", cutoff)
+		return
+	}
+	if len(expired) == 0 {
+		return
+	}
+
+	purged := 0
+	for _, conv := range expired {
+		if ctx.Err() != nil {
+			return
+		}
+
+		keys, err := msgRepo.StorageKeysByConversation(ctx, conv.ID)
+		if err != nil {
+			log.Error("collect storage keys for reaper failed", "error", err, "conversation_id", conv.ID)
+			continue
+		}
+
+		storageFailed := false
+		for _, key := range keys {
+			if err := storage.Delete(ctx, key); err != nil {
+				log.Error("reaper storage delete failed",
+					"error", err, "conversation_id", conv.ID, "key", key)
+				storageFailed = true
+				break
+			}
+		}
+		if storageFailed {
+			// Leave the conversation row so the next tick retries.
+			continue
+		}
+
+		if err := convRepo.Delete(ctx, conv.ID, conv.UserID); err != nil {
+			if errors.Is(err, postgres.ErrNotFound) {
+				// Already gone (e.g. another reaper instance or manual
+				// delete raced ahead) — count it as purged for telemetry.
+				purged++
+				continue
+			}
+			log.Error("reaper conversation delete failed",
+				"error", err, "conversation_id", conv.ID)
+			continue
+		}
+		purged++
+	}
+
+	log.Info("chat expiry reaper tick",
+		"cutoff", cutoff,
+		"scanned", len(expired),
+		"purged", purged,
 	)
 }
 

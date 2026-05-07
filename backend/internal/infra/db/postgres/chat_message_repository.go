@@ -34,11 +34,17 @@ func (r *ChatMessageRepository) InsertUserMessage(
 ) (chat.Message, error) {
 	const q = `
 INSERT INTO chat_messages (id, user_id, conversation_id, role, status, content_storage_key, metadata)
-VALUES ($1, $2, $3, 'user', 'completed', $4, '{}'::jsonb)
+SELECT $1, $2, $3, 'user', 'completed', $4, '{}'::jsonb
+FROM conversations
+WHERE id = $3 AND user_id = $2 AND deleted_at IS NULL
+FOR SHARE
 RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
 `
 	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID, contentStorageKey))
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
 		return chat.Message{}, fmt.Errorf("insert user message: %w", err)
 	}
 	return out, nil
@@ -53,11 +59,17 @@ func (r *ChatMessageRepository) InsertPendingAssistantMessage(
 ) (chat.Message, error) {
 	const q = `
 INSERT INTO chat_messages (id, user_id, conversation_id, role, status, metadata)
-VALUES ($1, $2, $3, 'assistant', 'pending', '{}'::jsonb)
+SELECT $1, $2, $3, 'assistant', 'pending', '{}'::jsonb
+FROM conversations
+WHERE id = $3 AND user_id = $2 AND deleted_at IS NULL
+FOR SHARE
 RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
 `
 	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID))
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
 		return chat.Message{}, fmt.Errorf("insert pending assistant message: %w", err)
 	}
 	return out, nil

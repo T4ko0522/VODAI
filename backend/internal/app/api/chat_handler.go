@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -115,7 +116,7 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_message is required"})
 		return
 	}
-	if len(userMessage) > userMessageMaxLen {
+	if userMessageTooLong(userMessage) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_message exceeds maximum length"})
 		return
 	}
@@ -151,6 +152,10 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		h.log.Error("insert user message failed", "error", err, "conversation_id", conversationID)
 		// Best-effort cleanup of the orphan Storage object.
 		_ = h.storage.Delete(r.Context(), userKey)
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to persist message"})
 		return
 	}
@@ -160,6 +165,10 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		// let the frontend retry. The dangling user message is fine —
 		// it will appear on the next history fetch.
 		h.log.Error("insert pending assistant message failed", "error", err, "conversation_id", conversationID)
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
 		return
 	}
@@ -213,6 +222,10 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		AssistantMessageID: assistantMessageID,
 		JobID:              created.ID,
 	})
+}
+
+func userMessageTooLong(message string) bool {
+	return utf8.RuneCountInString(message) > userMessageMaxLen
 }
 
 // handleGetCodegenResult returns the validated code LLM output for a

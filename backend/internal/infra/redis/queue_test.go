@@ -10,13 +10,14 @@ func TestJobMessageRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	original := JobMessage{
-		JobID:     "job-123",
-		UserID:    "user-456",
-		ProjectID: "proj-789",
-		Type:      "analyze",
-		Input:     json.RawMessage(`{"asset_id":"a1","file_key":"projects/p/assets/a1/original.mp4"}`),
-		Attempt:   1,
-		CreatedAt: time.Date(2026, 4, 12, 0, 0, 0, 0, time.UTC),
+		JobID:       "job-123",
+		UserID:      "user-456",
+		ProjectID:   "proj-789",
+		Type:        "analyze",
+		Input:       json.RawMessage(`{"asset_id":"a1","file_key":"projects/p/assets/a1/original.mp4"}`),
+		Attempt:     1,
+		MaxAttempts: 3,
+		CreatedAt:   time.Date(2026, 4, 12, 0, 0, 0, 0, time.UTC),
 	}
 
 	data, err := json.Marshal(original)
@@ -43,6 +44,9 @@ func TestJobMessageRoundTrip(t *testing.T) {
 	}
 	if decoded.Attempt != original.Attempt {
 		t.Errorf("attempt: got %d, want %d", decoded.Attempt, original.Attempt)
+	}
+	if decoded.MaxAttempts != original.MaxAttempts {
+		t.Errorf("max_attempts: got %d, want %d", decoded.MaxAttempts, original.MaxAttempts)
 	}
 	if string(decoded.Input) != string(original.Input) {
 		t.Errorf("input: got %s, want %s", decoded.Input, original.Input)

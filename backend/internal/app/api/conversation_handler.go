@@ -146,29 +146,39 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Storage 先削除 → DB 削除（孤児回避、reaper と同パスを共有）。
-	keys, err := h.messages.StorageKeysByConversation(r.Context(), id)
-	if err != nil {
-		h.log.Error("collect storage keys failed", "error", err, "id", id)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
-		return
-	}
-	for _, key := range keys {
-		if err := h.storage.Delete(r.Context(), key); err != nil {
-			h.log.Error("delete storage object failed", "error", err, "id", id, "key", key)
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete storage"})
-			return
-		}
-	}
-
+	// Tombstone first so a DB failure never leaves visible rows pointing at
+	// deleted Storage objects. Storage purge/hard delete can be retried by the
+	// TTL reaper while the conversation is already hidden from API reads.
 	if err := h.conversations.Delete(r.Context(), id, userID); err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		h.log.Error("delete conversation failed", "error", err, "id", id)
+		h.log.Error("tombstone conversation failed", "error", err, "id", id)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
 		return
+	}
+
+	keys, err := h.messages.StorageKeysByConversation(r.Context(), id)
+	if err != nil {
+		h.log.Warn("collect storage keys after tombstone failed; purge deferred", "error", err, "id", id)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	for _, key := range keys {
+		if err := h.storage.Delete(r.Context(), key); err != nil {
+			h.log.Warn("delete storage object failed; purge deferred", "error", err, "id", id, "key", key)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+
+	if err := h.conversations.HardDelete(r.Context(), id, userID); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			h.log.Info("conversation already hard deleted", "conversation_id", id, "user_id", userID)
+		} else {
+			h.log.Warn("hard delete conversation failed; purge deferred", "error", err, "id", id)
+		}
 	}
 	h.log.Info("conversation deleted", "conversation_id", id, "user_id", userID, "purged_objects", len(keys))
 	w.WriteHeader(http.StatusNoContent)

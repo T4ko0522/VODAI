@@ -67,8 +67,8 @@ Job Loop 実行時は以下の環境変数が必要（`worker/.env` に保存し
 | `MINIO_SECURE` | - | `false` | HTTPS で接続するなら `true` |
 | `ASR_BACKEND` | - | `chirp` | `voxtral` or `chirp` |
 | `MISTRAL_API_KEY` | ⚠️ | - | `ASR_BACKEND=voxtral` のとき必須 |
-| `GCP_PROJECT_ID` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須 |
-| `GOOGLE_APPLICATION_CREDENTIALS` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須 (サービスアカウント JSON のパス) |
+| `GCP_PROJECT_ID` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須。`GOOGLE_APPLICATION_CREDENTIALS` が指す SA JSON に `project_id` があれば省略可 |
+| `GOOGLE_APPLICATION_CREDENTIALS` | ⚠️ | - | `ASR_BACKEND=chirp` のとき必須 (サービスアカウント JSON のパス)。env に `GCP_PROJECT_ID` が無ければここから自動抽出する |
 | `CHIRP_LOCATION` | - | `asia-south1` | Chirp 3 のリージョン |
 | `CHIRP_MODEL` | - | `chirp_3` | Chirp モデル ID |
 | `CHIRP_LANGUAGE` | - | `ja-JP` | BCP-47 言語コード |

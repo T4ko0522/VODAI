@@ -10,25 +10,25 @@ const mocks = vi.hoisted(() => ({
     const status = (init as { status?: number } | null)?.status ?? 200;
     return new Response(JSON.stringify(body), { status });
   }),
-  readTextFromMinio: vi.fn(),
-  uploadToMinio: vi.fn().mockResolvedValue(undefined),
   authenticateRequest: vi.fn(),
   getWorkspaceArtifact: vi.fn(),
   createWorkspaceArtifact: vi.fn(),
+  getProjectById: vi.fn(),
+  goFetch: vi.fn(),
 }));
 
 vi.mock("@v1/(lib)/apiLogger", () => ({
   apiLogger: () => ({ AppResponse: mocks.appResponse }),
-}));
-
-vi.mock("@v1/(lib)/minio", () => ({
-  readTextFromMinio: mocks.readTextFromMinio,
-  uploadToMinio: mocks.uploadToMinio,
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
 vi.mock("@v1/(lib)/storage", () => ({
   getToken: (request: NextRequest) => request.headers.get("authorization")?.replace(/^Bearer\s+/, "") ?? null,
   authenticateRequest: mocks.authenticateRequest,
+}));
+
+vi.mock("@v1/(lib)/go-bridge", () => ({
+  goFetch: mocks.goFetch,
 }));
 
 vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
@@ -43,6 +43,10 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
 vi.mock("@v1/projects/[projectId]/workspace/data/workspaceRepo", () => ({
   getWorkspaceArtifact: mocks.getWorkspaceArtifact,
   createWorkspaceArtifact: mocks.createWorkspaceArtifact,
+}));
+
+vi.mock("@v1/projects/data/projectsRepo", () => ({
+  getProjectById: mocks.getProjectById,
 }));
 
 const PROJECT_ID = "550e8400-e29b-41d4-a716-446655440000";
@@ -72,10 +76,13 @@ function makeReq(body?: unknown, auth = "Bearer valid-token"): NextRequest {
   } as unknown as NextRequest;
 }
 
+function okGoResponse() {
+  return new Response(JSON.stringify({ ok: true }), { status: 200 });
+}
+
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
-  mocks.uploadToMinio.mockResolvedValue(undefined);
 });
 
 describe("POST /storage/upload", () => {
@@ -86,11 +93,12 @@ describe("POST /storage/upload", () => {
         .mockReturnValue("artifact-uuid"),
     });
     mocks.authenticateRequest.mockResolvedValue(USER_ID);
+    mocks.getProjectById.mockResolvedValue({ id: PROJECT_ID });
   });
 
-  it("manifest がない場合は storage ref の manifest を新規作成する", async () => {
+  it("既存 artifact がある場合: Go の manifest upsert を呼んで object_key を返す", async () => {
     mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
-    mocks.readTextFromMinio.mockResolvedValueOnce(null);
+    mocks.goFetch.mockResolvedValueOnce(okGoResponse());
 
     const res = await POST(makeReq({
       project_id: PROJECT_ID,
@@ -102,66 +110,50 @@ describe("POST /storage/upload", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as Record<string, unknown>;
     expect(body.object_key).toBe(`${ARTIFACT.object_key_prefix}public/media/upload-entry-uuid-hero.mp4`);
-    expect(body).not.toHaveProperty("put_url");
-    expect(body).not.toHaveProperty("get_url");
-    expect(mocks.uploadToMinio).toHaveBeenCalledOnce();
-    const call = mocks.uploadToMinio.mock.calls[0] as [{ objectKey: string, body: Uint8Array, contentType: string }];
-    expect(call[0].objectKey).toBe(MANIFEST_KEY);
-    expect(call[0].contentType).toBe("application/json; charset=utf-8");
 
-    const manifest = JSON.parse(new TextDecoder().decode(call[0].body)) as {
-      artifact_id: string
-      files: Array<{ path: string, object_key: string, language: string, mime_type?: string, is_storage_ref?: boolean }>
-    };
-    expect(manifest.artifact_id).toBe(ARTIFACT_ID);
-    expect(manifest.files).toEqual([
-      {
-        path: "public/media/upload-entry-uuid-hero.mp4",
-        object_key: `${ARTIFACT.object_key_prefix}public/media/upload-entry-uuid-hero.mp4`,
-        language: "binary",
-        bytes: 0,
-        mime_type: "video/mp4",
-        is_storage_ref: true,
-      },
-    ]);
+    expect(mocks.goFetch).toHaveBeenCalledOnce();
+    const [path, options] = mocks.goFetch.mock.calls[0] as [string, {
+      method: string
+      userId?: string
+      body: { manifest_key: string, artifact_id: string, entry: Record<string, unknown> }
+    }];
+    expect(path).toBe("/storage/workspace/manifest/upsert");
+    expect(options.method).toBe("POST");
+    expect(options.userId).toBe(USER_ID);
+    expect(options.body.manifest_key).toBe(MANIFEST_KEY);
+    expect(options.body.artifact_id).toBe(ARTIFACT_ID);
+    expect(options.body.entry).toEqual({
+      path: "public/media/upload-entry-uuid-hero.mp4",
+      object_key: `${ARTIFACT.object_key_prefix}public/media/upload-entry-uuid-hero.mp4`,
+      language: "binary",
+      bytes: 0,
+      mime_type: "video/mp4",
+      is_storage_ref: true,
+    });
   });
 
-  it("既存 manifest がある場合は既存 entries を保持して追加する", async () => {
-    mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
-    mocks.readTextFromMinio.mockResolvedValueOnce(JSON.stringify({
-      version: 1,
-      artifact_id: ARTIFACT_ID,
-      saved_at: "2026-03-18T00:00:00.000Z",
-      files: [
-        {
-          path: "src/Composition.tsx",
-          object_key: `${ARTIFACT.object_key_prefix}src/Composition.tsx`,
-          language: "typescript",
-          bytes: 100,
-        },
-      ],
-    }));
+  it("artifact がない場合は新規作成してから Go の manifest upsert を呼ぶ", async () => {
+    mocks.getWorkspaceArtifact.mockResolvedValueOnce(null);
+    mocks.createWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
+    mocks.goFetch.mockResolvedValueOnce(okGoResponse());
 
-    await POST(makeReq({
+    const res = await POST(makeReq({
       project_id: PROJECT_ID,
       sub_dir: "audio",
       file_name: "voice.mp3",
       content_type: "audio/mpeg",
     }));
 
-    const call = mocks.uploadToMinio.mock.calls[0] as [{ body: Uint8Array }];
-    const manifest = JSON.parse(new TextDecoder().decode(call[0].body)) as {
-      files: Array<{ path: string }>
-    };
-    expect(manifest.files.map(file => file.path)).toEqual([
-      "public/audio/upload-entry-uuid-voice.mp3",
-      "src/Composition.tsx",
-    ]);
+    expect(res.status).toBe(200);
+    expect(mocks.createWorkspaceArtifact).toHaveBeenCalledOnce();
+    expect(mocks.goFetch).toHaveBeenCalledOnce();
   });
 
-  it("manifest が壊れている場合は 500 を返す", async () => {
+  it("Go backend が失敗したら 502 を返す", async () => {
     mocks.getWorkspaceArtifact.mockResolvedValueOnce(ARTIFACT);
-    mocks.readTextFromMinio.mockResolvedValueOnce("not-json");
+    mocks.goFetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "boom" }), { status: 500 }),
+    );
 
     const res = await POST(makeReq({
       project_id: PROJECT_ID,
@@ -170,7 +162,20 @@ describe("POST /storage/upload", () => {
       content_type: "video/mp4",
     }));
 
-    expect(res.status).toBe(500);
-    expect(mocks.uploadToMinio).not.toHaveBeenCalled();
+    expect(res.status).toBe(502);
+  });
+
+  it("プロジェクトが他ユーザー所有なら 404", async () => {
+    mocks.getProjectById.mockResolvedValueOnce(null);
+
+    const res = await POST(makeReq({
+      project_id: PROJECT_ID,
+      sub_dir: "media",
+      file_name: "hero.mp4",
+      content_type: "video/mp4",
+    }));
+
+    expect(res.status).toBe(404);
+    expect(mocks.goFetch).not.toHaveBeenCalled();
   });
 });

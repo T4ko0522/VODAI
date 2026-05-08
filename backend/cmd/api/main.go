@@ -80,6 +80,7 @@ func main() {
 		os.Exit(1)
 	}
 	chatStorage := miniostore.NewChatStorage(minioClient, cfg.MinIOBucket)
+	manifestStorage := miniostore.NewWorkspaceManifestStorage(minioClient, cfg.MinIOBucket)
 	conversations := postgres.NewConversationRepository(db)
 	chatMessages := postgres.NewChatMessageRepository(db)
 	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log)
@@ -88,6 +89,10 @@ func main() {
 	// Chat: enqueues chat_understanding jobs; the worker drives the LLM.
 	chatHandler := appapi.NewChatHandler(conversations, chatMessages, jobs, chatStorage, codegenStore, chatPubSub, log)
 	chatHandler.Register(mux, apiServer.WithAuth)
+
+	// Storage: workspace manifest など、Frontend に持たせたくない複合操作を担う。
+	storageHandler := appapi.NewStorageHandler(manifestStorage, log)
+	storageHandler.Register(mux, apiServer.WithAuth)
 
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
 

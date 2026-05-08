@@ -45,7 +45,14 @@ func NewSupabaseVerifier(secret []byte) *SupabaseVerifier {
 // extracted claims on success. Any failure mode is collapsed into
 // ErrInvalidToken (with a wrapped reason for logs) so callers can respond
 // with a single 401 path without leaking specifics.
-func (v *SupabaseVerifier) Verify(_ context.Context, tokenString string) (*SupabaseClaims, error) {
+//
+// JWT 検証は純粋な CPU 処理で I/O が無いため ctx 自体は parser に渡さないが、
+// 親 ctx が既にキャンセル済みの場合は無駄な計算をせず即時に return する。
+func (v *SupabaseVerifier) Verify(ctx context.Context, tokenString string) (*SupabaseClaims, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidToken, err.Error())
+	}
+
 	if tokenString == "" {
 		return nil, fmt.Errorf("%w: empty token", ErrInvalidToken)
 	}

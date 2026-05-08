@@ -60,8 +60,12 @@ def create_redis_client(settings: RedisSettings) -> redis.Redis:
     return client
 
 
-def pop_job(client: redis.Redis, job_type: str, timeout: int = 5) -> JobMessage | None:
-    """Block-pop a job from the type-specific queue. Returns None on timeout."""
+def pop_job(client: redis.Redis, job_type: str, timeout: float = 5) -> JobMessage | None:
+    """Block-pop a job from the type-specific queue. Returns None on timeout.
+
+    redis-py は timeout に float を受け付けるため、シャットダウン応答性
+    向上のため小数秒指定を許容する。
+    """
     key = JOB_QUEUE_PREFIX + job_type
     result = cast("tuple[Any, Any] | None", client.brpop(key, timeout=timeout))
     if result is None:

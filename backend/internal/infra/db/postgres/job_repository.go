@@ -12,7 +12,11 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 )
 
-var ErrNotFound = errors.New("job not found")
+var (
+	ErrNotFound           = errors.New("job not found")
+	ErrJobNotRetryable    = errors.New("job is not retryable")
+	ErrRetryLimitExceeded = errors.New("retry limit exceeded")
+)
 
 type JobRepository struct {
 	db *sql.DB
@@ -136,13 +140,13 @@ func (r *JobRepository) RetryJob(
 		return RetryJobResult{}, ErrNotFound
 	}
 	if !job.CanTransition(current.Status, job.StatusQueued) {
-		return RetryJobResult{}, fmt.Errorf("job is not retryable from status=%s", current.Status)
+		return RetryJobResult{}, fmt.Errorf("%w from status=%s", ErrJobNotRetryable, current.Status)
 	}
 
 	next := job.ComputeNextRunAt(now, current.Attempt)
 	newAttempt := current.Attempt + 1
 	if newAttempt > current.MaxAttempts {
-		return RetryJobResult{}, fmt.Errorf("retry limit exceeded: attempt=%d max_attempts=%d", newAttempt, current.MaxAttempts)
+		return RetryJobResult{}, fmt.Errorf("%w: attempt=%d max_attempts=%d", ErrRetryLimitExceeded, newAttempt, current.MaxAttempts)
 	}
 
 	const q = `

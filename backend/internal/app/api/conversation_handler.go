@@ -295,6 +295,16 @@ func (h *ConversationHandler) fetchContent(ctx context.Context, messageID, key s
 // falls back to a body/query value when the request was authenticated via
 // service token (Next.js proxy). Returns an error if neither source
 // supplies a non-empty user_id.
+//
+// 信頼境界:
+//   - JWT 認証経路: Supabase が署名した sub 主張で確定するため信頼できる。
+//   - service token 経路: Next.js proxy が X-Vodai-User-Id を必ず付ける
+//     という前提でコンテキストに格納される。万一 proxy がヘッダを付けずに
+//     呼び出した場合は fallback の query/body 値が採用されるため、
+//     service token を持つ攻撃者が任意の user_id をセットできる懸念がある。
+//     現状の go-bridge.goFetch は userId が指定された場合に必ず
+//     X-Vodai-User-Id を付けて転送するため事実上問題ないが、新しい proxy
+//     経路を追加する際はヘッダ付与を必ず行うこと。
 func resolveUserID(r *http.Request, fallback string) (string, error) {
 	if uid, ok := auth.UserIDFromContext(r.Context()); ok {
 		return uid, nil

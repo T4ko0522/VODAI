@@ -97,7 +97,13 @@ export const PanelSection = memo(({
 
   return (
     <div className="flex flex-col">
-      <button type="button" onClick={() => setIsOpen(!isOpen)} className="group flex items-center justify-between py-2">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={`${title}セクションを${isOpen ? "閉じる" : "開く"}`}
+        onClick={() => setIsOpen(!isOpen)}
+        className="group flex items-center justify-between py-2"
+      >
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold text-(--text-secondary) uppercase transition-colors group-hover:text-(--text-tertiary)">
             {title}

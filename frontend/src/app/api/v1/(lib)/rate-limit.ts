@@ -6,6 +6,10 @@ import "server-only";
  */
 
 type WindowEntry = {
+  /** このエントリの有効ウィンドウ幅。エントリごとに保持し、
+   *  異なる windowMs を持つ別エンドポイントが同じ store を共有しても
+   *  互いに誤って削除しないようにする。 */
+  windowMs: number
   timestamps: number[]
 };
 
@@ -15,14 +19,14 @@ const store = new Map<string, WindowEntry>();
 const CLEANUP_INTERVAL_MS = 60_000;
 let lastCleanup = Date.now();
 
-function cleanup(windowMs: number) {
+function cleanup() {
   const now = Date.now();
   if (now - lastCleanup < CLEANUP_INTERVAL_MS)
     return;
   lastCleanup = now;
 
-  const cutoff = now - windowMs;
   for (const [key, entry] of store) {
+    const cutoff = now - entry.windowMs;
     entry.timestamps = entry.timestamps.filter(t => t > cutoff);
     if (entry.timestamps.length === 0)
       store.delete(key);
@@ -41,15 +45,19 @@ export type RateLimitResult = {
  * @param windowMs ウィンドウ幅（ミリ秒）
  */
 export function checkRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
-  cleanup(windowMs);
+  cleanup();
 
   const now = Date.now();
   const cutoff = now - windowMs;
 
   let entry = store.get(key);
   if (!entry) {
-    entry = { timestamps: [] };
+    entry = { windowMs, timestamps: [] };
     store.set(key, entry);
+  }
+  else {
+    // 同一 key の windowMs が変わるユースケース（テスト等）でも壊れないよう更新
+    entry.windowMs = windowMs;
   }
 
   // ウィンドウ外のタイムスタンプを除去

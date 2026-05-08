@@ -44,7 +44,9 @@ def build_pattern(config: RunnerConfig, duration_ms: int | None) -> dict[str, st
         ensure_ascii=False,
         sort_keys=True,
     )
-    pattern_id = f"pat-{hashlib.sha1(hash_source.encode('utf-8')).hexdigest()[:12]}"
+    # 識別子用途のため衝突耐性は短縮 hash で十分。usedforsecurity=False を
+    # 明示し Bandit S324 (sha1 警告) を抑制する（暗号目的ではない）。
+    pattern_id = f"pat-{hashlib.sha1(hash_source.encode('utf-8'), usedforsecurity=False).hexdigest()[:12]}"
 
     payload = {
         "pattern_id": pattern_id,

@@ -644,16 +644,27 @@ func executeChatUnderstandingJob(
 	// pending → streaming. The streamingMsg.Attempt value is the
 	// authoritative retry generation for everything that follows: storage key,
 	// MarkCompleted, and any MarkFailed for this attempt's failures. A
-	// MarkStreaming error means the row was not advanced, so any failure path
-	// here scopes to attempt=0 (the freshly-inserted pending state). If a
-	// concurrent retry has already moved the row past attempt=0, MarkFailed
-	// returns ErrNotFound and we drop the failure to avoid clobbering the
-	// newer generation.
+	// MarkStreaming error means the row was not advanced, so the row is at
+	// whatever attempt the previous successful MarkStreaming (if any) left
+	// it. On a retried job (msg.Attempt > 1) that is typically >= 1, so a
+	// hardcoded 0 here would make the final-attempt MarkFailed mismatch and
+	// silently drop as stale, leaving the message in a non-terminal state
+	// (typically streaming) even though retries have been exhausted. Re-read
+	// the row to learn the current attempt; if the lookup itself fails, fall
+	// back to 0 — the worst case is one orphan terminal-failure miss, but
+	// the job result is still pushed so render_jobs exits running.
 	streamingMsg, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
 	if err != nil {
 		log.Error("mark streaming failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, 0, chatErrDBCode, err.Error(), log)
+		expectedAttempt := 0
+		if existing, fetchErr := msgRepo.GetByID(ctx, input.AssistantMessageID, input.UserID); fetchErr == nil {
+			expectedAttempt = existing.Attempt
+		} else {
+			log.Warn("fetch chat message after MarkStreaming failure failed; using attempt=0",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", fetchErr)
+		}
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, chatErrDBCode, err.Error(), log)
 		return
 	}
 	messageAttempt := streamingMsg.Attempt
@@ -775,14 +786,22 @@ func executeChatUnderstandingJob(
 			pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
 			return
 		}
-		// Storage is the source of truth; the row will be eventually
-		// consistent on retry. Do not mark failed — that would erase the
-		// completed body. Push a failed result anyway so the job row
-		// transitions out of running and the user is not stuck. Only
-		// publish a terminal failed event on the final job attempt so
-		// in-progress retries don't surface a false failure.
+		// Non-stale failure: the UPDATE almost certainly never reached the
+		// DB, so the row is still streaming with no content_storage_key
+		// pointer at this body. The next retry writes to a fresh attempt
+		// key, leaving this attempt's object reachable from neither the
+		// row nor StorageKeysByConversation — a permanent reaper-invisible
+		// orphan. Best-effort delete to avoid the leak; if the rare case
+		// "UPDATE applied but ack lost" actually happened, the user can
+		// re-send to recover.
 		log.Error("mark completed failed; falling back to failed result",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		if delErr := storage.Delete(ctx, key); delErr != nil {
+			log.Warn("delete unreferenced chat attempt body failed",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
+		}
+		// Only publish a terminal failed event on the final job attempt so
+		// in-progress retries don't surface a false failure.
 		if msg.Attempt >= resolveChatMaxAttempts(ctx, jobRepo, msg, log) {
 			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
 		}

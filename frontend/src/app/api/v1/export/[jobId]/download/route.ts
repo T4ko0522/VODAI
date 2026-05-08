@@ -1,26 +1,15 @@
 import type { NextRequest } from "next/server";
-import { apiLogger } from "@v1/(lib)/apiLogger";
+import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { goFetch } from "@v1/(lib)/go-bridge";
 import { getMinioSignedUrl } from "@v1/(lib)/minio";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { getRenderOutput } from "../../(lib)/output-repo";
 
 import "server-only";
 
 export const runtime = "nodejs";
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 export async function GET(
   request: NextRequest,
@@ -55,6 +44,17 @@ export async function GET(
     // --- ジョブの所有者確認 ---
     const goResponse = await goFetch(`/jobs/${jobId}`, { method: "GET" });
     if (!goResponse.ok) {
+      // 404 は本当に存在しないか所有者ミスマッチ。500/503 は上流障害。
+      // どちらもクライアントには 404 を返すが、上流障害の場合は監視できるよう
+      // ログを残す（404 として握り潰す M-N8 の指摘）。
+      if (goResponse.status >= 500) {
+        logger.error("[export download] upstream error from Go", {
+          status: goResponse.status,
+          jobId,
+          requestId,
+          userId,
+        });
+      }
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },

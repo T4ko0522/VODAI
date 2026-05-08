@@ -3,8 +3,8 @@ import type { WorkspaceManifest } from "../schema";
 import { Buffer } from "node:buffer";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { uploadToMinio } from "@v1/(lib)/minio";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { getProjectById } from "@v1/projects/data/projectsRepo";
 import {
@@ -23,17 +23,6 @@ import "server-only";
 export const runtime = "nodejs";
 
 const encoder = new TextEncoder();
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 function getContentType(language: string, mimeType?: string): string {
   if (language === "binary" && mimeType) {

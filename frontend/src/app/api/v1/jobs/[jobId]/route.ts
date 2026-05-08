@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { goFetch } from "@v1/(lib)/go-bridge";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 
 import "server-only";
@@ -18,17 +18,6 @@ type GoJob = {
   Error?: string | null
   ErrorCode?: string | null
 };
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 /**
  * Job 状態取得（汎用）

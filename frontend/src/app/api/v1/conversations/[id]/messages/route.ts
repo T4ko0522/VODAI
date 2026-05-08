@@ -1,25 +1,14 @@
 import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { goFetch } from "@v1/(lib)/go-bridge";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { ListMessagesResponseSchema } from "../../schema";
 
 import "server-only";
 
 export const runtime = "nodejs";
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 /**
  * 会話メッセージ一覧プロキシ。
@@ -65,6 +54,9 @@ export async function GET(
       );
     }
 
+    // メッセージ一覧は MinIO から body を読み込むため、Storage GET の通常レイテンシ
+    // (数秒〜数十秒) を許容できる長めのタイムアウトを設定する。go-bridge のデフォルト
+    // 30s と同値だが、明示してデフォルト変更時に意図が消えないようにする。
     const goResponse = await goFetch(
       `/conversations/${encodeURIComponent(id)}/messages?user_id=${encodeURIComponent(userId)}`,
       { method: "GET", timeoutMs: 30_000 },

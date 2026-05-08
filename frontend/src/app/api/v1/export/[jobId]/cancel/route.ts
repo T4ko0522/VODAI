@@ -1,24 +1,13 @@
 import type { NextRequest } from "next/server";
-import { apiLogger } from "@v1/(lib)/apiLogger";
+import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { goFetch } from "@v1/(lib)/go-bridge";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 
 import "server-only";
 
 export const runtime = "nodejs";
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 export async function POST(
   request: NextRequest,
@@ -58,6 +47,14 @@ export async function POST(
     if (!goResponse.ok) {
       const status = goResponse.status === 404 ? 404 : 502;
       const message = status === 404 ? "Job not found" : "キャンセルに失敗しました";
+      if (status !== 404) {
+        logger.error("[export cancel] Go backend error", {
+          status: goResponse.status,
+          jobId,
+          requestId,
+          userId,
+        });
+      }
       return AppResponse(
         ...ErrResp.parse({ code: status, message }),
         { requestId, userId },

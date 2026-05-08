@@ -1,4 +1,5 @@
-import type { ProjectOrder, ProjectsListStatus } from "@v1/projects/schema";
+import type { Project, ProjectOrder, ProjectsListStatus } from "@v1/projects/schema";
+import { getMinioSignedUrl } from "@v1/(lib)/minio";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 export type ProjectRow = {
@@ -161,4 +162,19 @@ export async function deleteProject(userId: string, projectId: string) {
   }
 
   return data as ProjectRow;
+}
+
+/**
+ * DB の ProjectRow に thumbnail の署名 URL を付与してレスポンス DTO に変換する。
+ * 各 route で重複していた mapProject をここに集約 (M-N6)。
+ */
+export async function mapProject(row: ProjectRow): Promise<Project> {
+  return {
+    ...row,
+    thumbnail_url: await getMinioSignedUrl({
+      objectKey: row.thumbnail_object_key,
+      method: "GET",
+      expiresIn: 3600,
+    }),
+  };
 }

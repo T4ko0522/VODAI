@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
 import { goFetch } from "@v1/(lib)/go-bridge";
 import { readTextFromMinio } from "@v1/(lib)/minio";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { NextResponse } from "next/server";
 
@@ -30,17 +30,6 @@ type GoJob = {
   Status: string
   Input?: Record<string, unknown>
 };
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 export async function GET(
   request: NextRequest,

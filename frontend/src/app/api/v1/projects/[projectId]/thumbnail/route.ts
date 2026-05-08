@@ -1,12 +1,11 @@
-import type { Project } from "@v1/projects/schema";
 import type { NextRequest } from "next/server";
 import { Buffer } from "node:buffer";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
-import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
-import { deleteFromMinio, getMinioSignedUrl, uploadToMinio } from "@v1/(lib)/minio";
+import { deleteFromMinio, uploadToMinio } from "@v1/(lib)/minio";
+import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { getProjectById, updateProject } from "@v1/projects/data/projectsRepo";
+import { getProjectById, mapProject, updateProject } from "@v1/projects/data/projectsRepo";
 import z from "zod";
 
 import "server-only";
@@ -17,17 +16,6 @@ const THUMBNAIL_MAX_BYTES = 5 * 1024 * 1024; // 5MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 const ProjectIdSchema = z.string().uuid("projectId が不正です");
-
-function getToken(request: NextRequest) {
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    const [type, token] = authorization.replace(/ +/g, " ").split(" ");
-    if (type === "Bearer" && token) {
-      return token;
-    }
-  }
-  return request.cookies.get(AUTH_ACCESS_TOKEN_COOKIE)?.value ?? null;
-}
 
 function getExtension(mimeType: string): string {
   switch (mimeType) {
@@ -40,26 +28,6 @@ function getExtension(mimeType: string): string {
     default:
       return "jpg";
   }
-}
-
-async function mapProject(row: {
-  id: string
-  title: string
-  description: string | null
-  status: "active" | "archived"
-  thumbnail_object_key: string | null
-  created_at: string
-  updated_at: string
-  deleted_at: string | null
-}): Promise<Project> {
-  return {
-    ...row,
-    thumbnail_url: await getMinioSignedUrl({
-      objectKey: row.thumbnail_object_key,
-      method: "GET",
-      expiresIn: 3600,
-    }),
-  };
 }
 
 export async function POST(

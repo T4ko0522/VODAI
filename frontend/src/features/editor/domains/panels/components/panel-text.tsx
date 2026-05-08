@@ -102,7 +102,8 @@ function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
   );
 }
 
-/** フォント読み込み用 link を document に追加（Google Fonts 全フォント一括）。
+/**
+ * フォント読み込み用 link を document に追加（Google Fonts 全フォント一括）。
  *
  * 参照カウントは持たない。一度追加した link は以降そのままにしておくことで、
  * HMR / React Strict Mode の二重 mount/unmount で link が消失する経路を排除する。

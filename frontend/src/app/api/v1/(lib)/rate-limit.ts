@@ -6,9 +6,11 @@ import "server-only";
  */
 
 type WindowEntry = {
-  /** このエントリの有効ウィンドウ幅。エントリごとに保持し、
+  /**
+   * このエントリの有効ウィンドウ幅。エントリごとに保持し、
    *  異なる windowMs を持つ別エンドポイントが同じ store を共有しても
-   *  互いに誤って削除しないようにする。 */
+   *  互いに誤って削除しないようにする。
+   */
   windowMs: number
   timestamps: number[]
 };

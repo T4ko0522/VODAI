@@ -114,7 +114,7 @@ func (s *ChatStorage) Get(ctx context.Context, key string) (ChatPayload, error) 
 
 	data, err := io.ReadAll(obj)
 	if err != nil {
-		if isNoSuchKey(err) {
+		if isStorageNotFound(err) {
 			return ChatPayload{}, ErrChatPayloadNotFound
 		}
 		return ChatPayload{}, fmt.Errorf("read %s/%s: %w", s.bucket, key, err)
@@ -122,22 +122,65 @@ func (s *ChatStorage) Get(ctx context.Context, key string) (ChatPayload, error) 
 	return DecodeChatPayload(data)
 }
 
-// Delete removes the object at the given key. A missing object is treated
-// as success so the TTL reaper is idempotent on retry.
+// Delete removes the object at the given key. A missing object is
+// treated as success so a partially-completed handler purge cannot leave
+// the reaper looping forever on already-deleted keys (and so the reaper
+// itself is idempotent on retry across multiple ticks). A missing bucket
+// is NOT treated as success — see isObjectMissing.
 func (s *ChatStorage) Delete(ctx context.Context, key string) error {
 	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
-	if err != nil && !isNoSuchKey(err) {
+	if err != nil && !isObjectMissing(err) {
 		return fmt.Errorf("remove %s/%s: %w", s.bucket, key, err)
 	}
 	return nil
 }
 
-// isNoSuchKey detects MinIO's NoSuchKey response across both PutObject/GetObject
-// and the io.ReadAll path (where the error surfaces only when the body is read).
-func isNoSuchKey(err error) bool {
+// isObjectMissing classifies RemoveObject errors that mean "this key is
+// already gone": canonical NoSuchKey, plus a defensive 404 catch-all for
+// variants where the XML body is empty/unparseable.
+//
+// NoSuchBucket is deliberately excluded: a missing bucket signals
+// infrastructure misconfiguration (e.g. a typo'd bucket env), not
+// idempotent purge progress. Folding it into success would let the
+// reaper hard-delete the DB row while the would-be storage object lives
+// on (or never existed) — silent data loss. Surfacing it as an error
+// keeps purge progress halted until the operator notices.
+func isObjectMissing(err error) bool {
 	var resp minio.ErrorResponse
 	if errors.As(err, &resp) {
-		return resp.Code == "NoSuchKey"
+		if resp.Code == "NoSuchKey" {
+			return true
+		}
+		if resp.StatusCode == 404 && resp.Code != "NoSuchBucket" {
+			return true
+		}
+	}
+	return false
+}
+
+// isStorageNotFound classifies MinIO/S3 errors that should be treated as
+// "object is gone, that's fine". We match three signals so the convention
+// is uniform regardless of how the error surfaced:
+//
+//  1. XML Code "NoSuchKey" — the canonical S3 error for a missing object
+//     and the form returned via GetObject + io.ReadAll.
+//  2. XML Code "NoSuchBucket" — the bucket itself is gone (or never
+//     existed); from the caller's perspective the object is unreachable
+//     and a retry would never recover it.
+//  3. HTTP StatusCode 404 — a defensive catch-all for variants where the
+//     XML body is empty or unparseable but the status code still says
+//     "not found". Without this catch, a 404 with no XML body would
+//     reach the reaper as an opaque error and stall purge progress.
+func isStorageNotFound(err error) bool {
+	var resp minio.ErrorResponse
+	if errors.As(err, &resp) {
+		if resp.StatusCode == 404 {
+			return true
+		}
+		switch resp.Code {
+		case "NoSuchKey", "NoSuchBucket":
+			return true
+		}
 	}
 	return false
 }

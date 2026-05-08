@@ -7,7 +7,7 @@ import type {
   HighlightsResult,
 } from "../services/analyze-api";
 import { Activity, AlertCircle, CheckCircle2, Loader2, Play, Sparkles } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PanelContainer, PanelHeader } from "../primitives/panel-primitives";
 import {
@@ -198,14 +198,25 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
   );
 
   // 実行中ジョブの状態をポーリング
+  // pendingJobIds 自体は jobs の変化で都度新しい配列になるため、
+  // useEffect の依存に使うと poll 応答ごとに setInterval がリセット
+  // されてしまう。最新値は ref に保持し、useEffect は「ポーリング
+  // すべきか」というブール値だけに依存させる。
+  const pendingJobIdsRef = useRef<string[]>(pendingJobIds);
+  pendingJobIdsRef.current = pendingJobIds;
+  const hasPending = pendingJobIds.length > 0;
+
   useEffect(() => {
-    if (pendingJobIds.length === 0) {
+    if (!hasPending) {
       return;
     }
     let cancelled = false;
     const interval = setInterval(async () => {
+      const ids = pendingJobIdsRef.current;
+      if (ids.length === 0)
+        return;
       const updates = await Promise.all(
-        pendingJobIds.map(async (id): Promise<AnalyzeStatusResponse | null> => {
+        ids.map(async (id): Promise<AnalyzeStatusResponse | null> => {
           try {
             return await getAnalyzeStatus(id);
           }
@@ -230,7 +241,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
       cancelled = true;
       clearInterval(interval);
     };
-  }, [pendingJobIds]);
+  }, [hasPending]);
 
   const handleShowResult = useCallback(async (jobId: string) => {
     setSelectedJobId(jobId);

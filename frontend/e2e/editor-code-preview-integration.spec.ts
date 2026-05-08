@@ -102,8 +102,7 @@ test.describe("ソース管理パネル", () => {
     // ソース管理パネルを開く
     await sidebarNavButton(page, "ソース管理").click();
 
-    // パネルが開いたことを確認
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toBeVisible();
+    // パネルが開いたことを「差分」タブが描画されることで判定する
+    await expect(page.getByRole("button", { name: "差分" })).toBeVisible({ timeout: 5_000 });
   });
 });

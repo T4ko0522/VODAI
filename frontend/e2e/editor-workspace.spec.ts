@@ -26,11 +26,12 @@ test.describe("エディタ画面の表示", () => {
     await page.goto(EDITOR_URL);
     await expect(page.locator("[data-sidebar='sidebar']")).toBeVisible({ timeout: 30_000 });
 
-    // プレビュープレイヤーが存在する（タブが「プレビュー」のとき）
-    // activeFilePath が null → プレビューが表示される
-    const _previewArea = page.locator("text=Preview Error").or(page.locator("video, canvas").first());
-    // エラーバウンダリかプレビューコンテンツのどちらかが存在する
-    await expect(page.locator("body")).toBeVisible();
+    // プレビューコンテンツ（video/canvas）かエラーバウンダリの
+    // どちらかが見えていれば、プレビューエリアが描画されたとみなす。
+    const previewArea = page
+      .locator("text=Preview Error")
+      .or(page.locator("video, canvas").first());
+    await expect(previewArea).toBeVisible({ timeout: 30_000 });
   });
 
   test("タイムラインが表示される", async ({ page }) => {

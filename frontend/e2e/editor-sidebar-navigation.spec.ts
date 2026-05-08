@@ -40,14 +40,14 @@ test.describe("サイドバーナビゲーション", () => {
 
   test("フォントパネルを開くとフォント関連UIが表示される", async ({ page }) => {
     await sidebarNavButton(page, "フォント").click();
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toBeVisible();
+    // panel-text のプレビュー文言で開閉を判定
+    await expect(page.locator("text=プレビューテキスト")).toBeVisible({ timeout: 5_000 });
   });
 
   test("設定パネルを開くと設定UIが表示される", async ({ page }) => {
     await sidebarNavButton(page, "設定").click();
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toBeVisible();
+    // settings-panel のプロジェクト名ラベルで開閉を判定
+    await expect(page.locator("text=プロジェクト名")).toBeVisible({ timeout: 5_000 });
   });
 
   test("パネル間を切り替えられる", async ({ page }) => {

@@ -163,10 +163,10 @@ describe("POST /projects", () => {
       expect(res.status).toBe(400);
     });
 
-    it("正常系 → 200 + 作成されたプロジェクト", async () => {
+    it("正常系 → 201 + 作成されたプロジェクト", async () => {
       mocks.createProject.mockResolvedValueOnce(PROJECT_ROW);
       const res = await POST(makePostReq(undefined, { title: "New Project" }));
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(201);
       expect(mocks.createProject).toHaveBeenCalledWith(USER_ID, {
         title: "New Project",
         description: null,

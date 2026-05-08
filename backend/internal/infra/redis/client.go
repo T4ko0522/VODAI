@@ -4,6 +4,8 @@ package redis
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
 
 	"github.com/redis/go-redis/v9"
 
@@ -13,7 +15,7 @@ import (
 // NewClient creates a Redis client from config and verifies connectivity.
 func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, error) {
 	client := redis.NewClient(&redis.Options{
-		Addr:     fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Addr:     net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
 		Password: cfg.Password,
 		DB:       cfg.DB,
 	})

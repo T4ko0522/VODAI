@@ -202,7 +202,7 @@ export async function POST(request: NextRequest) {
 
     return AppResponse(
       { project: await mapProject(project) },
-      undefined,
+      { status: 201 },
       { requestId, userId },
     );
   }

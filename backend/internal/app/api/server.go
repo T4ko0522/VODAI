@@ -25,8 +25,15 @@ type Server struct {
 type jobStore interface {
 	CreateJob(context.Context, postgres.CreateJobParams) (job.Job, error)
 	GetJob(context.Context, string) (job.Job, error)
-	CancelJob(context.Context, string) (job.Job, error)
-	RetryJob(context.Context, string, time.Time, *string, *string) (postgres.RetryJobResult, error)
+	CancelJob(ctx context.Context, id string, ownerID *string) (job.Job, error)
+	RetryJob(
+		ctx context.Context,
+		id string,
+		now time.Time,
+		errorCode *string,
+		errorMessage *string,
+		ownerID *string,
+	) (postgres.RetryJobResult, error)
 }
 
 // NewServer constructs the API server.
@@ -151,22 +158,7 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	found, err := s.jobs.GetJob(r.Context(), jobID)
-	if err != nil {
-		if errors.Is(err, postgres.ErrNotFound) {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
-			return
-		}
-		s.log.Error("get job for cancel failed", "error", err, "job_id", jobID)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to cancel job"})
-		return
-	}
-	if !canMutateJob(r, found.UserID) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
-		return
-	}
-
-	cancelled, err := s.jobs.CancelJob(r.Context(), jobID)
+	cancelled, err := s.jobs.CancelJob(r.Context(), jobID, jobOwnerFilter(r))
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
@@ -199,22 +191,14 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		req.ErrorMessage = &trimmed
 	}
 
-	found, err := s.jobs.GetJob(r.Context(), jobID)
-	if err != nil {
-		if errors.Is(err, postgres.ErrNotFound) {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
-			return
-		}
-		s.log.Error("get job for retry failed", "error", err, "job_id", jobID)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to retry job"})
-		return
-	}
-	if !canMutateJob(r, found.UserID) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
-		return
-	}
-
-	retried, err := s.jobs.RetryJob(r.Context(), jobID, time.Now().UTC(), req.ErrorCode, req.ErrorMessage)
+	retried, err := s.jobs.RetryJob(
+		r.Context(),
+		jobID,
+		time.Now().UTC(),
+		req.ErrorCode,
+		req.ErrorMessage,
+		jobOwnerFilter(r),
+	)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
@@ -226,14 +210,21 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
 }
 
+// canAccessJob is for read paths where a single SELECT already returned
+// the owner; cancel/retry must use jobOwnerFilter to avoid TOCTOU.
 func canAccessJob(r *http.Request, ownerID string) bool {
 	userID, ok := auth.UserIDFromContext(r.Context())
 	return !ok || ownerID == userID
 }
 
-func canMutateJob(r *http.Request, ownerID string) bool {
+// jobOwnerFilter returns nil for trusted service-token traffic so the
+// repository skips the owner constraint.
+func jobOwnerFilter(r *http.Request) *string {
 	userID, ok := auth.UserIDFromContext(r.Context())
-	return ok && ownerID == userID
+	if !ok {
+		return nil
+	}
+	return &userID
 }
 
 // WithAuth wraps a handler with two-stage authentication:

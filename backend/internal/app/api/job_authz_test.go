@@ -15,11 +15,15 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 )
 
+// Mirrors the real UPDATE: owner-mismatch maps to ErrNotFound so handler
+// behavior is verified against the same outcome as the SQL constraint.
 type fakeJobStore struct {
-	jobs         map[string]job.Job
-	createParams *postgres.CreateJobParams
-	cancelCalled bool
-	retryCalled  bool
+	jobs          map[string]job.Job
+	createParams  *postgres.CreateJobParams
+	cancelCalls   int
+	cancelOwnerID *string
+	retryCalls    int
+	retryOwnerID  *string
 }
 
 func (f *fakeJobStore) CreateJob(_ context.Context, p postgres.CreateJobParams) (job.Job, error) {
@@ -44,11 +48,15 @@ func (f *fakeJobStore) GetJob(_ context.Context, id string) (job.Job, error) {
 	return found, nil
 }
 
-func (f *fakeJobStore) CancelJob(_ context.Context, id string) (job.Job, error) {
-	f.cancelCalled = true
-	found, err := f.GetJob(context.Background(), id)
-	if err != nil {
-		return job.Job{}, err
+func (f *fakeJobStore) CancelJob(_ context.Context, id string, ownerID *string) (job.Job, error) {
+	f.cancelCalls++
+	f.cancelOwnerID = ownerID
+	found, ok := f.jobs[id]
+	if !ok {
+		return job.Job{}, postgres.ErrNotFound
+	}
+	if ownerID != nil && found.UserID != *ownerID {
+		return job.Job{}, postgres.ErrNotFound
 	}
 	found.Status = job.StatusCancelRequested
 	return found, nil
@@ -60,11 +68,16 @@ func (f *fakeJobStore) RetryJob(
 	now time.Time,
 	_ *string,
 	_ *string,
+	ownerID *string,
 ) (postgres.RetryJobResult, error) {
-	f.retryCalled = true
-	found, err := f.GetJob(context.Background(), id)
-	if err != nil {
-		return postgres.RetryJobResult{}, err
+	f.retryCalls++
+	f.retryOwnerID = ownerID
+	found, ok := f.jobs[id]
+	if !ok {
+		return postgres.RetryJobResult{}, postgres.ErrNotFound
+	}
+	if ownerID != nil && found.UserID != *ownerID {
+		return postgres.RetryJobResult{}, postgres.ErrNotFound
 	}
 	found.Status = job.StatusQueued
 	return postgres.RetryJobResult{Job: found, NextRunAt: now}, nil
@@ -159,12 +172,36 @@ func TestCancelJob_DoesNotUpdateOtherUsersJobForAuthenticatedUser(t *testing.T) 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.cancelCalled {
-		t.Fatal("CancelJob should not be called for a non-owner")
+	if store.cancelCalls != 1 {
+		t.Fatalf("expected exactly one CancelJob call (atomic owner check), got %d", store.cancelCalls)
+	}
+	if store.cancelOwnerID == nil || *store.cancelOwnerID != "other-user" {
+		t.Fatalf("expected CancelJob to receive owner filter %q, got %v", "other-user", store.cancelOwnerID)
 	}
 }
 
-func TestCancelJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
+func TestCancelJob_AllowsOwnerRequest(t *testing.T) {
+	store := &fakeJobStore{
+		jobs: map[string]job.Job{
+			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusQueued},
+		},
+	}
+	server := newJobAuthzTestServer(store)
+	req := requestWithUser(http.MethodPost, "/jobs/job-1/cancel", "owner-user")
+	req.SetPathValue("jobId", "job-1")
+	rec := httptest.NewRecorder()
+
+	server.handleCancelJob(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if store.cancelOwnerID == nil || *store.cancelOwnerID != "owner-user" {
+		t.Fatalf("expected CancelJob to receive owner filter %q, got %v", "owner-user", store.cancelOwnerID)
+	}
+}
+
+func TestCancelJob_PassesNilOwnerForServiceToken(t *testing.T) {
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
 			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusQueued},
@@ -177,11 +214,11 @@ func TestCancelJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
 
 	server.handleCancelJob(rec, req)
 
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.cancelCalled {
-		t.Fatal("CancelJob should not be called without user context")
+	if store.cancelOwnerID != nil {
+		t.Fatalf("expected nil owner filter for service-token traffic, got %q", *store.cancelOwnerID)
 	}
 }
 
@@ -201,12 +238,36 @@ func TestRetryJob_DoesNotUpdateOtherUsersJobForAuthenticatedUser(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.retryCalled {
-		t.Fatal("RetryJob should not be called for a non-owner")
+	if store.retryCalls != 1 {
+		t.Fatalf("expected exactly one RetryJob call (atomic owner check), got %d", store.retryCalls)
+	}
+	if store.retryOwnerID == nil || *store.retryOwnerID != "other-user" {
+		t.Fatalf("expected RetryJob to receive owner filter %q, got %v", "other-user", store.retryOwnerID)
 	}
 }
 
-func TestRetryJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
+func TestRetryJob_AllowsOwnerRequest(t *testing.T) {
+	store := &fakeJobStore{
+		jobs: map[string]job.Job{
+			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusFailed},
+		},
+	}
+	server := newJobAuthzTestServer(store)
+	req := requestWithUser(http.MethodPost, "/jobs/job-1/retry", "owner-user")
+	req.SetPathValue("jobId", "job-1")
+	rec := httptest.NewRecorder()
+
+	server.handleRetryJob(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if store.retryOwnerID == nil || *store.retryOwnerID != "owner-user" {
+		t.Fatalf("expected RetryJob to receive owner filter %q, got %v", "owner-user", store.retryOwnerID)
+	}
+}
+
+func TestRetryJob_PassesNilOwnerForServiceToken(t *testing.T) {
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
 			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusFailed},
@@ -219,11 +280,11 @@ func TestRetryJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
 
 	server.handleRetryJob(rec, req)
 
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.retryCalled {
-		t.Fatal("RetryJob should not be called without user context")
+	if store.retryOwnerID != nil {
+		t.Fatalf("expected nil owner filter for service-token traffic, got %q", *store.retryOwnerID)
 	}
 }
 

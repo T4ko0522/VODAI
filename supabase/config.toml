@@ -19,6 +19,11 @@ max_rows = 1000
 
 [api.tls]
 # Enable HTTPS endpoints locally using a self-signed certificate.
+# 開発環境は 127.0.0.1 ループバックのみで HTTPS 不要。本番（hosted）は
+# Supabase 側で自動的に TLS 終端されるため、ここで enabled = true にする
+# 必要は無い。Cookie の secure 属性は production ビルドでのみ立てており
+# (NODE_ENV=production の判定)、ローカルで HTTP を使うことが前提のため
+# `false` のままで意図通り。
 enabled = false
 # Paths to self-signed certificate pair.
 # cert_path = "../certs/my-cert.pem"

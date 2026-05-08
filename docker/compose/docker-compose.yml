@@ -25,7 +25,10 @@ services:
       MINIO_BUCKET: ${MINIO_BUCKET:-vodai}
       WORKER_ID: renderworker-1
       POLL_INTERVAL_MS: "5000"
-      SANDBOX_IMAGE: vodai-render-sandbox:latest
+      # vodai-render-sandbox はローカルで `docker build` するイメージで
+      # registry には push しない。dev / 検証環境では :latest で十分だが、
+      # 本番デプロイ時は git SHA タグに差し替えて再現性を担保すること。
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-vodai-render-sandbox:latest}
       SANDBOX_TIMEOUT_MS: "600000"
       SANDBOX_MEMORY: "4294967296"
       SANDBOX_CPUS: "2000000000"

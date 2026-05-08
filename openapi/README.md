@@ -1,22 +1,31 @@
 # OpenAPI
 
-VODAI の API 契約を管理するディレクトリ。
+VODAI の API 契約を管理するディレクトリ。`public` と `internal-control` の
+2 系統に分かれており、対象クライアントが異なる。
 
 ## ディレクトリ構造
 
 ```
 openapi/
 ├── README.md
-└── public/
+├── public/                       # フロントエンド ↔ Next.js Backend (CRUD)
+│   └── v1/
+│       ├── openapi.yaml          # 正本（単一ファイル・生成物）
+│       ├── paths/                # @redocly/cli split 生成物
+│       └── components/           # @redocly/cli split 生成物
+│           ├── schemas/
+│           ├── parameters/
+│           ├── responses/
+│           └── security/
+└── internal-control/             # Next.js Backend ↔ Go Backend (ジョブ制御)
     └── v1/
-        ├── openapi.yaml          # 正本（単一ファイル・生成物）
-        ├── paths/                # @redocly/cli split 生成物
-        └── components/           # @redocly/cli split 生成物
-            ├── schemas/
-            ├── parameters/
-            ├── responses/
-            └── security/
+        └── openapi.yaml          # SERVICE_TOKEN で認証する内部 API
 ```
+
+- `public/`: ブラウザ JS から叩く `/api/v1/...`。Bearer (Supabase JWT) で認証。
+- `internal-control/`: Next.js から Go に投げるジョブ制御 API。
+  service token と end-user JWT のどちらでも認証できる
+  （end-user JWT を直接通せるため、Next.js を介さない疎通テストにも使える）。
 
 ## 生成手順
 

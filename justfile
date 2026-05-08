@@ -14,7 +14,10 @@ infra_dir    := "docker/infra"
 # --- Docker Compose (開発用) ---
 compose := "docker compose --env-file " + infra_dir + "/.env.dev -f " + infra_dir + "/compose.yml -f " + infra_dir + "/compose.dev.yml"
 
-# 既定: レシピ一覧
+# `@` プレフィックスはコマンド本体の表示を抑止する。just のデフォルト挙動は
+# レシピのコマンドを stdout に再表示するため、Write-Host や `just --list` のように
+# 出力自体が目的のレシピでは `@` を付け、ビルド/テスト系のレシピでは付けない
+# （実行コマンドが見えた方がデバッグしやすい）。
 default:
     @just --list
 

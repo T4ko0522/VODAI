@@ -152,6 +152,8 @@ func (t *inflightTracker) DropMissing(checked, present []string) {
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
+		log := logger.New("development", "error", "go-worker")
+		log.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
 

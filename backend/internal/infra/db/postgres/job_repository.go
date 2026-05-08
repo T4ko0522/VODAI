@@ -118,16 +118,22 @@ RETURNING
 	return out, nil
 }
 
+// RetryJob folds the owner constraint into the UPDATE; non-owner callers
+// receive ErrNotFound. Pass ownerID=nil to bypass for service-token traffic.
 func (r *JobRepository) RetryJob(
 	ctx context.Context,
 	id string,
 	now time.Time,
 	errorCode *string,
 	errorMessage *string,
+	ownerID *string,
 ) (RetryJobResult, error) {
 	current, err := r.GetJob(ctx, id)
 	if err != nil {
 		return RetryJobResult{}, err
+	}
+	if ownerID != nil && current.UserID != *ownerID {
+		return RetryJobResult{}, ErrNotFound
 	}
 	if !job.CanTransition(current.Status, job.StatusQueued) {
 		return RetryJobResult{}, fmt.Errorf("job is not retryable from status=%s", current.Status)
@@ -142,7 +148,9 @@ func (r *JobRepository) RetryJob(
 	const q = `
 UPDATE render_jobs
 SET status = $2, attempt = $3, next_run_at = $4, error_code = $5, error = $6, updated_at = now()
-WHERE id = $1 AND status = $7
+WHERE id = $1
+  AND status = $7
+  AND ($8::text IS NULL OR user_id = $8)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
@@ -158,8 +166,12 @@ RETURNING
 		errorCode,
 		errorMessage,
 		current.Status,
+		ownerID,
 	))
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return RetryJobResult{}, ErrNotFound
+		}
 		return RetryJobResult{}, fmt.Errorf("retry job: %w", err)
 	}
 
@@ -222,17 +234,21 @@ RETURNING
 	}, nil
 }
 
-func (r *JobRepository) CancelJob(ctx context.Context, id string) (job.Job, error) {
+// CancelJob folds the owner constraint into the UPDATE; non-owner callers
+// receive ErrNotFound. Pass ownerID=nil to bypass for service-token traffic.
+func (r *JobRepository) CancelJob(ctx context.Context, id string, ownerID *string) (job.Job, error) {
 	const q = `
 UPDATE render_jobs
 SET status = $2, updated_at = now()
-WHERE id = $1 AND status IN ('queued', 'running')
+WHERE id = $1
+  AND status IN ('queued', 'running')
+  AND ($3::text IS NULL OR user_id = $3)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, job.StatusCancelRequested))
+	out, err := scanJob(r.db.QueryRowContext(ctx, q, id, job.StatusCancelRequested, ownerID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, ErrNotFound

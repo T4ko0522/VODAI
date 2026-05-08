@@ -106,7 +106,12 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 
 	// Re-fetch in case the worker completed between the first GetByID and
 	// the subscribe.
-	if recheck, err := h.messages.GetByID(streamCtx, messageID, userID); err == nil {
+	recheck, recheckErr := h.messages.GetByID(streamCtx, messageID, userID)
+	if recheckErr != nil {
+		// 致命ではない（pubsub に切り替えるだけ）が、原因解析のためログは残す。
+		h.log.Warn("chat stream recheck failed",
+			"error", recheckErr, "message_id", messageID, "user_id", userID)
+	} else {
 		if recheck.Status == chat.StatusCompleted {
 			h.emitTerminalCompleted(streamCtx, w, flusher, recheck)
 			return

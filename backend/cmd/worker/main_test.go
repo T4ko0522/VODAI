@@ -9,9 +9,24 @@ import (
 	"testing"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
+
+type stubJobMaxAttemptsGetter struct {
+	calls int
+	job   job.Job
+	err   error
+}
+
+func (s *stubJobMaxAttemptsGetter) GetJob(_ context.Context, _ string) (job.Job, error) {
+	s.calls++
+	if s.err != nil {
+		return job.Job{}, s.err
+	}
+	return s.job, nil
+}
 
 func newDiscardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -75,6 +90,49 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 		msg := &infraredis.JobMessage{JobID: "job-1"}
 		if got := resolveChatMaxAttempts(context.Background(), nil, msg, log); got != chatJobMaxAttemptsFallback {
 			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		}
+	})
+
+	t.Run("uses DB MaxAttempts when message lacks it", func(t *testing.T) {
+		t.Parallel()
+		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 7}}
+		msg := &infraredis.JobMessage{JobID: "job-1"}
+		got := resolveChatMaxAttempts(context.Background(), repo, msg, log)
+		if got != 7 {
+			t.Fatalf("got %d, want 7", got)
+		}
+		if repo.calls != 1 {
+			t.Errorf("GetJob calls: got %d, want 1", repo.calls)
+		}
+	})
+
+	t.Run("falls back to constant when DB row has zero MaxAttempts", func(t *testing.T) {
+		t.Parallel()
+		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 0}}
+		msg := &infraredis.JobMessage{JobID: "job-1"}
+		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != chatJobMaxAttemptsFallback {
+			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		}
+	})
+
+	t.Run("falls back to constant when DB lookup fails", func(t *testing.T) {
+		t.Parallel()
+		repo := &stubJobMaxAttemptsGetter{err: errors.New("db down")}
+		msg := &infraredis.JobMessage{JobID: "job-1"}
+		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != chatJobMaxAttemptsFallback {
+			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		}
+	})
+
+	t.Run("skips DB lookup when message MaxAttempts is positive", func(t *testing.T) {
+		t.Parallel()
+		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 99}}
+		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
+		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != 5 {
+			t.Fatalf("got %d, want 5", got)
+		}
+		if repo.calls != 0 {
+			t.Errorf("GetJob must not be called when message MaxAttempts is set; got %d calls", repo.calls)
 		}
 	})
 }

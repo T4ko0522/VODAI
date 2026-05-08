@@ -986,6 +986,14 @@ type inflightRemover interface {
 	Remove(id string)
 }
 
+// jobMaxAttemptsGetter is the JobRepository.GetJob seam used by
+// resolveChatMaxAttempts to fall back to the DB row when JobMessage.MaxAttempts
+// is missing. Defining it as an interface keeps the DB-backed fallback path
+// unit-testable without standing up Postgres.
+type jobMaxAttemptsGetter interface {
+	GetJob(ctx context.Context, id string) (job.Job, error)
+}
+
 func publishChatFailed(
 	ctx context.Context,
 	pubsub chatEventPublisher,
@@ -1009,7 +1017,7 @@ func handleChatAttemptFailure(
 	ctx context.Context,
 	queue chatResultPusher,
 	msgRepo chatMessageFailer,
-	jobRepo *postgres.JobRepository,
+	jobRepo jobMaxAttemptsGetter,
 	pubsub chatEventPublisher,
 	msg *infraredis.JobMessage,
 	messageID string,
@@ -1048,12 +1056,19 @@ func handleChatAttemptFailure(
 // worker's "is this the final attempt?" decision agrees with the result
 // consumer's RequeueRunningJob SQL guard. The constant is the last-resort
 // safety net so a malformed payload cannot loop forever.
+//
+// A DB lookup failure is logged at Error (not Warn): falling back to the
+// constant when the DB has a divergent max_attempts re-introduces the
+// SQL-guard mismatch this function exists to prevent (e.g. DB row says
+// max_attempts=5 → SQL guard allows requeue at attempt=4, but worker uses
+// fallback=3 and treats attempt=3 as final). Treating it as an error
+// surfaces the inconsistency for operator follow-up.
 func resolveChatMaxAttempts(
 	ctx context.Context,
-	jobRepo *postgres.JobRepository,
+	jobRepo jobMaxAttemptsGetter,
 	msg *infraredis.JobMessage,
 	log interface {
-		Warn(string, ...any)
+		Error(string, ...any)
 	},
 ) int {
 	if msg.MaxAttempts > 0 {
@@ -1064,7 +1079,7 @@ func resolveChatMaxAttempts(
 	}
 	found, err := jobRepo.GetJob(ctx, msg.JobID)
 	if err != nil {
-		log.Warn("chat job max_attempts lookup failed; using fallback",
+		log.Error("chat job max_attempts lookup failed; using fallback may diverge from SQL guard",
 			"job_id", msg.JobID, "error", err)
 		return chatJobMaxAttemptsFallback
 	}

@@ -41,6 +41,15 @@ type SandboxResult struct {
 	Stderr   string
 }
 
+// 専用 ExitCode のセンチネル。コンテナの実 exit code と衝突しないよう
+// 負値を割り当てる（POSIX の exit code は通常 0..255）。
+const (
+	// SandboxExitTimeout はタイムアウトでコンテナを KILL したことを示す。
+	SandboxExitTimeout = -1
+	// SandboxExitCancelled はユーザーが cancel_requested を立てて KILL したことを示す。
+	SandboxExitCancelled = -2
+)
+
 // RunSandbox creates and runs a disposable sandbox container.
 func RunSandbox(
 	ctx context.Context,
@@ -150,7 +159,7 @@ func RunSandbox(
 			log.Warn("sandbox timed out, killing", "container", shortID, "timeout_ms", policy.TimeoutMs)
 			_ = cli.ContainerKill(ctx, containerID, "KILL")
 			return &SandboxResult{
-				ExitCode: -1,
+				ExitCode: SandboxExitTimeout,
 				Stderr:   fmt.Sprintf("Container timed out after %dms", policy.TimeoutMs),
 			}, nil
 
@@ -172,7 +181,7 @@ func RunSandbox(
 				}
 				cleanupCancel()
 				return &SandboxResult{
-					ExitCode: -2,
+					ExitCode: SandboxExitCancelled,
 					Stderr:   "Cancelled by user",
 				}, nil
 			}

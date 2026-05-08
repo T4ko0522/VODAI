@@ -111,7 +111,7 @@ func Process(
 	}
 
 	// Cancelled
-	if result.ExitCode == -2 {
+	if result.ExitCode == SandboxExitCancelled {
 		jobLog.Info("job cancelled")
 		return true, nil
 	}
@@ -119,7 +119,7 @@ func Process(
 	// Container failure
 	if result.ExitCode != 0 {
 		var classified ClassifiedError
-		if result.ExitCode == -1 {
+		if result.ExitCode == SandboxExitTimeout {
 			classified = ClassifiedError{
 				Code:    ErrResourceTimeout,
 				Message: "Sandbox timed out",

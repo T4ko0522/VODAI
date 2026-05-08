@@ -159,6 +159,10 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// 以降の Storage purge と HardDelete はベストエフォート。
+	// Tombstone は既にコミット済みなので、ここで失敗してもユーザーには
+	// 「削除済み」として見えており（list/get の tombstone フィルタで除外）、
+	// 残骸は TTL reaper が後追いで掃除する。よってクライアントには 204 を返す。
 	keys, err := h.messages.StorageKeysByConversation(r.Context(), id)
 	if err != nil {
 		h.log.Warn("collect storage keys after tombstone failed; purge deferred", "error", err, "id", id)
@@ -177,6 +181,7 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 		if errors.Is(err, postgres.ErrNotFound) {
 			h.log.Info("conversation already hard deleted", "conversation_id", id, "user_id", userID)
 		} else {
+			// Tombstone 後の HardDelete 失敗もベストエフォート扱い: reaper が後追い
 			h.log.Warn("hard delete conversation failed; purge deferred", "error", err, "id", id)
 		}
 	}

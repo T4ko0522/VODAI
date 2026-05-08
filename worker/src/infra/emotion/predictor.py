@@ -49,6 +49,14 @@ class EmotionPredictor:
                 step=step,
             ) from exc
 
+        if _loaded is None:
+            # PyannoteDiarizer 同様、None が返ってきた場合は明示的に
+            # PermanentError として扱う（再試行しても同じ結果になる）。
+            raise PermanentError(
+                f"emotion model '{model_name}' loaded as None",
+                step=step,
+            )
+
         self._model = cast(EmotionRegressionModel, _loaded.to(device))  # ty: ignore[invalid-argument-type]
         self._model.eval()
 

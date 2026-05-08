@@ -124,14 +124,26 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   // 適用されるのを防ぐ。
   const inFlightCodegenControllersRef = useRef<Map<string, AbortController>>(new Map());
 
-  if (storageKeyRef.current !== storageKey) {
+  // storageKey 変化検知は commit 後の effect に置く。render 本体で
+  // setState / abort を呼ぶと Strict Mode の二重 render で abort が
+  // 重複発火し、まだ進行中の codegen ジョブを意図せず中断するリスクが
+  // ある。ref ガードにより同じ key の再 render では何もしないため、
+  // 初回 mount の StrictMode 二重実行でも追加 abort は発生しない。
+  // setFavoriteMediaIds は localStorage 由来の derived state を
+  // storageKey 変化に同期させる正規パターン（React 公式の「Adjusting
+  // state when a prop changes」相当）なので、eslint ルールを抑止する。
+  useEffect(() => {
+    if (storageKeyRef.current === storageKey) {
+      return;
+    }
     for (const ctrl of inFlightCodegenControllersRef.current.values()) {
       ctrl.abort();
     }
     inFlightCodegenControllersRef.current.clear();
     storageKeyRef.current = storageKey;
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
-  }
+  }, [storageKey]);
 
   useEffect(() => {
     const controllers = inFlightCodegenControllersRef.current;

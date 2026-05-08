@@ -1,7 +1,9 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
-import { memo } from "react";
+import type { RemoteSaveState } from "../../workspace/state/workspace-store";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { useEditorProjectTitle } from "../../project/hooks/use-editor-project";
 
 type StatusBarProps = {
@@ -11,9 +13,37 @@ type StatusBarProps = {
   zoomLevel: number
   fps?: number
   uploadingCount?: number
-  isSaving?: boolean
   isBuilding?: boolean
+  saveState?: RemoteSaveState
+  lastSavedAt?: string | null
 };
+
+function formatRelativeTime(savedAt: string, nowMs: number): string {
+  const savedMs = new Date(savedAt).getTime();
+  if (Number.isNaN(savedMs))
+    return "保存済み";
+  const diffSec = Math.max(0, Math.round((nowMs - savedMs) / 1000));
+  if (diffSec < 5)
+    return "たった今保存";
+  if (diffSec < 60)
+    return `${diffSec}秒前に保存`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60)
+    return `${diffMin}分前に保存`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24)
+    return `${diffHour}時間前に保存`;
+  return new Date(savedAt).toLocaleString("ja-JP");
+}
+
+function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
 
 export const StatusBar = memo(({
   totalDuration,
@@ -22,10 +52,12 @@ export const StatusBar = memo(({
   zoomLevel,
   fps = 30,
   uploadingCount = 0,
-  isSaving = false,
   isBuilding = false,
+  saveState = "idle",
+  lastSavedAt = null,
 }: StatusBarProps) => {
   const projectName = useEditorProjectTitle({ fallbackTitle: "Scratch (local)" });
+  const now = useNow(15_000);
 
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -34,7 +66,31 @@ export const StatusBar = memo(({
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
   };
 
-  const hasActivity = uploadingCount > 0 || isSaving || isBuilding;
+  const isSaving = saveState === "saving";
+  const isSaveError = saveState === "error" || saveState === "conflict";
+  const isDirty = saveState === "dirty";
+  const hasActivity = uploadingCount > 0 || isSaving || isBuilding || isSaveError;
+
+  let activityLabel = "";
+  if (uploadingCount > 0)
+    activityLabel = `${uploadingCount}件アップロード中`;
+  if (isSaving)
+    activityLabel = activityLabel ? `${activityLabel} / 保存中` : "保存中";
+  if (isBuilding)
+    activityLabel = activityLabel ? `${activityLabel} / ビルド中` : "ビルド中";
+  if (saveState === "error")
+    activityLabel = activityLabel ? `${activityLabel} / 保存に失敗 (再試行中)` : "保存に失敗 (再試行中)";
+  if (saveState === "conflict")
+    activityLabel = activityLabel ? `${activityLabel} / 他の編集と競合` : "他の編集と競合";
+
+  let saveLabel = "";
+  if (saveState === "dirty") {
+    saveLabel = lastSavedAt ? `未保存 (前回 ${formatRelativeTime(lastSavedAt, now)})` : "未保存";
+  }
+  else if (saveState === "success" || saveState === "idle") {
+    if (lastSavedAt)
+      saveLabel = formatRelativeTime(lastSavedAt, now);
+  }
 
   return (
     <div
@@ -67,20 +123,26 @@ export const StatusBar = memo(({
       <div className="flex items-center gap-3">
         {hasActivity && (
           <div className="flex items-center gap-2 text-[10px]">
-            <Loader2 className="size-3 animate-spin text-blue-400" />
-            <span className="text-blue-400">
-              {[
-                uploadingCount > 0 && `${uploadingCount}件アップロード中`,
-                isSaving && "保存中",
-                isBuilding && "ビルド中",
-              ].filter(Boolean).join(" / ")}
+            {isSaveError
+              ? <AlertTriangle className="size-3 text-red-400" aria-hidden />
+              : <Loader2 className="size-3 animate-spin text-blue-400" aria-hidden />}
+            <span className={cn(isSaveError ? "text-red-400" : "text-blue-400")}>
+              {activityLabel}
             </span>
           </div>
         )}
       </div>
 
-      {/* Right - Zoom and FPS */}
+      {/* Right - Save state, Zoom and FPS */}
       <div className="flex items-center gap-3 font-mono">
+        {saveLabel && (
+          <>
+            <span className={cn(isDirty ? "text-amber-400" : "text-neutral-400")} title={lastSavedAt ?? undefined}>
+              {saveLabel}
+            </span>
+            <span className="text-white/10">|</span>
+          </>
+        )}
         <span>
           Zoom:
           {Math.round(zoomLevel * 10)}

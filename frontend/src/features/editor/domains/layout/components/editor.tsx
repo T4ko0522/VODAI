@@ -38,9 +38,11 @@ import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
-import { syncTimelineToCode, useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
+import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
 import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
+import { flushNow as flushAutosave } from "../../workspace/state/autosave-scheduler";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
@@ -71,8 +73,6 @@ export const Editor: React.FC = () => {
   const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
   const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
   const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
-  const remoteSaveError = useWorkspaceStore(s => s.remoteSaveError);
-  const saveWorkspaceToServer = useWorkspaceStore(s => s.saveWorkspaceToServer);
   const pendingImportObjectUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -289,8 +289,9 @@ export const Editor: React.FC = () => {
     lastAppliedSignatureRef,
   });
 
-  const isCodeEditorVisible = !!(activeFilePath && editorTab === "code");
-
+  // 自動保存のため、コードタブ表示中以外でも timeline 変更を files へ常時同期する。
+  // 旧仕様 (isCodeEditorVisible のみ) ではプレビュータブ編集中の変更が files に乗らず、
+  // 自動保存スケジューラが dirty を検知できなかった。
   useTimelineToCodeSync({
     clips: timelineClips,
     tracks,
@@ -298,7 +299,15 @@ export const Editor: React.FC = () => {
     fps,
     lastAppliedSignatureRef,
     hydrationState,
-    enabled: isCodeEditorVisible,
+    enabled: true,
+  });
+
+  useAutosave({
+    clips: timelineClips,
+    tracks,
+    media,
+    fps,
+    lastAppliedSignatureRef,
   });
 
   const uploadAndReplaceUrl = useCallback((mediaId: string, file: File, blobUrl: string, subDir: UploadSubDir) => {
@@ -492,32 +501,6 @@ export const Editor: React.FC = () => {
               onShowShortcuts={() => setIsShortcutsOpen(true)}
               isPanelOpen={isPanelOpen}
               onTogglePanel={() => setIsPanelOpen(p => !p)}
-              onSave={() => {
-                // アップロード中のメディアは storageObjectKey が未確定のため
-                // 保存すると manifest から除外され、再ロード時に失われる。
-                // 完了を待たせる方が安全。
-                if (media.some(m => m.status === "uploading")) {
-                  toast.error("アップロード中のメディアがあります", {
-                    description: "すべてのアップロードが完了してから保存してください",
-                  });
-                  return;
-                }
-                // useTimelineToCodeSync はコードエディタ表示中のみ自動同期するため、
-                // プレビュータブでテキストクリップ等を編集したまま保存すると
-                // src/clips/*.tsx や timeline-data.ts が古いままになる。
-                // 保存直前に明示的に timeline → code へ同期する。
-                syncTimelineToCode({
-                  clips: timelineClips,
-                  tracks,
-                  media,
-                  fps,
-                  lastAppliedSignatureRef,
-                });
-                void saveWorkspaceToServer();
-              }}
-              isSaving={remoteSaveState === "saving"}
-              savedAt={lastRemoteSavedAt}
-              saveError={remoteSaveError}
               isScratchMode={isScratchMode}
               onExport={() => setIsExportDialogOpen(true)}
               isExporting={exportStatus !== "idle" && exportStatus !== "done" && exportStatus !== "failed" && exportStatus !== "cancelled" && exportStatus !== "dlq"}
@@ -836,7 +819,8 @@ export const Editor: React.FC = () => {
           trackCount={tracks.length}
           zoomLevel={zoomLevel}
           uploadingCount={media.filter(m => m.status === "uploading").length}
-          isSaving={remoteSaveState === "saving"}
+          saveState={remoteSaveState}
+          lastSavedAt={lastRemoteSavedAt}
           isBuilding={isBuilding}
         />
 
@@ -845,9 +829,10 @@ export const Editor: React.FC = () => {
           open={isExportDialogOpen}
           onOpenChange={setIsExportDialogOpen}
           onStartExport={async () => {
-            if (remoteSaveState !== "success" && remoteSaveState !== "idle") {
-              await saveWorkspaceToServer();
-            }
+            // 自動保存スケジューラ経由で確実に最新状態を保存してからエクスポート開始。
+            // beforeFlush 内で syncTimelineToCode が走るため、プレビュータブでの
+            // 編集も保存対象に含まれる。
+            await flushAutosave({ trigger: "export-prep" });
             await exportActions.startExport();
           }}
           onCancel={exportActions.cancelExport}

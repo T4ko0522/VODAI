@@ -189,10 +189,11 @@ export async function POST(
     const { id: artifactId, object_key_prefix: prefix, object_key_manifest: manifestKey } = artifact;
 
     // --- 8. 各ファイルを MinIO にアップロード ---
-    const manifestEntries: WorkspaceManifest["files"] = [];
-
-    await Promise.all(
-      encodedFiles.map(async (file) => {
+    // entry を index 付きで返し、最後に input 順序で並べ替える。
+    // Promise.all + push は並列完了順で配列に積まれ、出力 manifest が
+    // 入力順と一致しなくなる（テスト・diff・人手レビューで再現性が落ちる）。
+    const manifestEntries: WorkspaceManifest["files"] = await Promise.all(
+      encodedFiles.map(async (file): Promise<WorkspaceManifest["files"][number]> => {
         // ストレージ参照: すでに MinIO にあるのでアップロードしない
         if (file.isStorageRef && file.storageObjectKey) {
           const entry: WorkspaceManifest["files"][number] = {
@@ -205,8 +206,7 @@ export async function POST(
           if (file.mime_type) {
             entry.mime_type = file.mime_type;
           }
-          manifestEntries.push(entry);
-          return;
+          return entry;
         }
 
         const objectKey = `${prefix}${file.path}`;
@@ -227,7 +227,7 @@ export async function POST(
         if (file.isBinary) {
           entry.is_raw_binary = true;
         }
-        manifestEntries.push(entry);
+        return entry;
       }),
     );
 

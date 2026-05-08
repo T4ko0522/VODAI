@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, PanelLeftClose } from "../../../shared/components/icons";
 
 /**
@@ -221,10 +221,12 @@ export const Select = memo(({
   options: { value: string | number, label: string }[]
   onChange: (value: string) => void
 }) => {
+  const selectId = useId();
   return (
     <div className="space-y-1.5">
-      <label className="text-xs text-(--text-tertiary)">{label}</label>
+      <label htmlFor={selectId} className="text-xs text-(--text-tertiary)">{label}</label>
       <select
+        id={selectId}
         value={value}
         onChange={e => onChange(e.target.value)}
         className="w-full cursor-pointer appearance-none rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2 text-sm text-(--text-primary) focus:border-(--accent-primary) focus:outline-none"
@@ -261,11 +263,13 @@ export const NumberInput = memo(({
   unit?: string
   onChange: (value: number) => void
 }) => {
+  const inputId = useId();
   return (
     <div className="space-y-1.5">
-      <label className="text-xs text-(--text-tertiary)">{label}</label>
+      <label htmlFor={inputId} className="text-xs text-(--text-tertiary)">{label}</label>
       <div className="flex items-center gap-2">
         <input
+          id={inputId}
           type="number"
           min={min}
           max={max}

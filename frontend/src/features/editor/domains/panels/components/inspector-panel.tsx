@@ -2,7 +2,7 @@
 
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
@@ -527,13 +527,16 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
     return Math.round(pct * 10) / 10;
   }, [unit]);
 
-  const inputProps = useCallback((axis: "x" | "y") => {
+  const getAxisRangeAttrs = useCallback((axis: "x" | "y") => {
     if (unit === "px") {
       const max = axis === "x" ? CANVAS_W : CANVAS_H;
       return { min: 0, max, step: 1 };
     }
     return { min: 0, max: 100, step: 0.1 };
   }, [unit]);
+
+  const xInputId = useId();
+  const yInputId = useId();
 
   return (
     <PanelSection title="位置">
@@ -556,26 +559,28 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] text-(--text-muted)">X（横）</label>
+            <label htmlFor={xInputId} className="text-[10px] text-(--text-muted)">X（横）</label>
             <div className="relative">
               <input
+                id={xInputId}
                 type="number"
                 value={displayVal(pos.x, "x")}
                 onChange={e => updatePos("x", Number(e.target.value))}
-                {...inputProps("x")}
+                {...getAxisRangeAttrs("x")}
                 className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
               />
               <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">{unit}</span>
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] text-(--text-muted)">Y（縦）</label>
+            <label htmlFor={yInputId} className="text-[10px] text-(--text-muted)">Y（縦）</label>
             <div className="relative">
               <input
+                id={yInputId}
                 type="number"
                 value={displayVal(pos.y, "y")}
                 onChange={e => updatePos("y", Number(e.target.value))}
-                {...inputProps("y")}
+                {...getAxisRangeAttrs("y")}
                 className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
               />
               <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">{unit}</span>
@@ -819,6 +824,9 @@ export const InspectorPanel = memo(({
   const track = clip ? tracks.find(t => t.id === clip.trackId) : null;
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
 
+  const startInputId = useId();
+  const durationInputId = useId();
+
   const isTextClip = !!clip?.textOverlay;
   const isLocked = !!clip?.isLocked;
 
@@ -909,9 +917,10 @@ export const InspectorPanel = memo(({
                   <PanelSection title="タイミング">
                     <div className="grid grid-cols-2 gap-3">
                       <div className="flex flex-col gap-1">
-                        <label className="text-[9px] text-(--text-muted) uppercase">開始</label>
+                        <label htmlFor={startInputId} className="text-[9px] text-(--text-muted) uppercase">開始</label>
                         <div className="relative">
                           <input
+                            id={startInputId}
                             type="number"
                             value={clip.start.toFixed(2)}
                             onChange={e => onUpdateClip(clip.id, { start: Number(e.target.value) })}
@@ -923,9 +932,10 @@ export const InspectorPanel = memo(({
                         </div>
                       </div>
                       <div className="flex flex-col gap-1">
-                        <label className="text-[9px] text-(--text-muted) uppercase">長さ</label>
+                        <label htmlFor={durationInputId} className="text-[9px] text-(--text-muted) uppercase">長さ</label>
                         <div className="relative">
                           <input
+                            id={durationInputId}
                             type="number"
                             value={clip.duration.toFixed(2)}
                             onChange={e => onUpdateClip(clip.id, { duration: Number(e.target.value) })}
@@ -1333,13 +1343,13 @@ export const InspectorPanel = memo(({
                       <PanelSection title="情報" defaultOpen={false}>
                         <div className="grid grid-cols-2 gap-3">
                           <div className="flex flex-col gap-1">
-                            <label className="text-[9px] text-(--text-muted) uppercase">トラック</label>
+                            <span className="text-[9px] text-(--text-muted) uppercase">トラック</span>
                             <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
                               {track?.name || clip.trackId}
                             </div>
                           </div>
                           <div className="flex flex-col gap-1">
-                            <label className="text-[9px] text-(--text-muted) uppercase">種類</label>
+                            <span className="text-[9px] text-(--text-muted) uppercase">種類</span>
                             <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
                               {media.type === "video"
                                 ? <FilmIcon className="size-3 text-(--tertiary)" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useId, useState } from "react";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
 import { SettingsIcon } from "../../../shared/components/icons";
 import {
@@ -46,6 +46,7 @@ export const SettingsPanel = memo(({
 
   const [localProjectNameEdit, setLocalProjectNameEdit] = useState<string | null>(null);
   const displayProjectName = localProjectNameEdit ?? projectTitle;
+  const projectNameInputId = useId();
 
   const [settings, setSettings] = useState<ProjectSettings>({
     aspectRatio: projectSettings?.aspectRatio || "16:9",
@@ -84,8 +85,9 @@ export const SettingsPanel = memo(({
         {/* Project Info Section */}
         <PanelSectionBordered title="プロジェクト" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
           <div className="space-y-1.5">
-            <label className="text-xs text-neutral-400">プロジェクト名</label>
+            <label htmlFor={projectNameInputId} className="text-xs text-neutral-400">プロジェクト名</label>
             <input
+              id={projectNameInputId}
               type="text"
               value={displayProjectName}
               onChange={e => setLocalProjectNameEdit(e.target.value || null)}

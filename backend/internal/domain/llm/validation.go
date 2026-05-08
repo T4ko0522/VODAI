@@ -18,13 +18,32 @@ var bannedImports = []string{
 }
 
 // bannedAPIPatterns lists dangerous API calls that must not appear in generated code.
-// Patterns match calls outside of comments and string literals.
+// 適用前にコメント (// ... と /* ... */) を {@link stripComments} で除去するため、
+// パターン側はコメント検出を行わず単純な単語境界マッチに統一する。
 var bannedAPIPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?m)^[^/]*\beval\s*\(`),
-	regexp.MustCompile(`(?m)^[^/]*\bnew\s+Function\s*\(`),
-	regexp.MustCompile(`(?m)^[^/]*\bfetch\s*\(`),
-	regexp.MustCompile(`(?m)^[^/]*\bXMLHttpRequest\b`),
-	regexp.MustCompile(`(?m)^[^/]*\bimportScripts\s*\(`),
+	regexp.MustCompile(`\beval\s*\(`),
+	regexp.MustCompile(`\bnew\s+Function\s*\(`),
+	regexp.MustCompile(`\bfetch\s*\(`),
+	regexp.MustCompile(`\bXMLHttpRequest\b`),
+	regexp.MustCompile(`\bimportScripts\s*\(`),
+}
+
+// blockCommentPattern は /* ... */ のブロックコメント全体を貪欲に
+// マッチさせる（複数行対応のため (?s) で . が改行にもマッチ）。
+var blockCommentPattern = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+// lineCommentPattern は //... 改行直前までをマッチさせる。改行は残す。
+var lineCommentPattern = regexp.MustCompile(`//[^\n]*`)
+
+// stripComments はコード文字列から JS/TS のコメントを取り除く。
+// 文字列リテラル内の / も削除されうるが、
+//   - 文字列内に "eval(" 等が裸で書かれることは禁止 API の意図上問題ない
+//   - 静的検出の目的では多少の偽陽性より偽陰性のほうが危険
+// であるため、シンプルな実装で許容する。
+func stripComments(s string) string {
+	s = blockCommentPattern.ReplaceAllString(s, "")
+	s = lineCommentPattern.ReplaceAllString(s, "")
+	return s
 }
 
 var importPattern = regexp.MustCompile(`(?:import\s+.*from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))`)
@@ -134,8 +153,9 @@ func validateFileContent(path, content string) error {
 		}
 	}
 
+	stripped := stripComments(content)
 	for _, pattern := range bannedAPIPatterns {
-		if pattern.MatchString(content) {
+		if pattern.MatchString(stripped) {
 			return fmt.Errorf("banned API call detected by %s in %s", pattern.String(), path)
 		}
 	}

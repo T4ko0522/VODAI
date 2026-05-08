@@ -16,7 +16,6 @@ import {
 } from "../primitives/panel-primitives";
 
 type ProjectSettings = {
-  projectName: string
   aspectRatio: string
   frameRate: number
   defaultClipDuration: number
@@ -49,7 +48,6 @@ export const SettingsPanel = memo(({
   const displayProjectName = localProjectNameEdit ?? projectTitle;
 
   const [settings, setSettings] = useState<ProjectSettings>({
-    projectName: projectSettings?.projectName || projectTitle,
     aspectRatio: projectSettings?.aspectRatio || "16:9",
     frameRate: projectSettings?.frameRate || PLAYBACK_CONSTANTS.DEFAULT_FPS,
     defaultClipDuration: defaultDuration,

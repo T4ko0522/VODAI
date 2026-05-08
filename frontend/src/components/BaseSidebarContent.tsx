@@ -18,14 +18,33 @@ import {
 const SIDEBAR_MENU_BUTTON_CLASS
   = "sidebar-active-bar px-4 py-6 text-xl data-[active=true]:relative [&>svg]:size-6";
 
-/** サイドバー1項目の定義。各グループはこの配列。 */
+/**
+ * サイドバー1項目の定義。各グループはこの配列。
+ *
+ * activeness 判定はシリアライズ可能な data shape にする
+ * （Server Component の親から navItems を渡せるようにするため）。
+ *
+ * - 既定: `pathname === href` で active
+ * - `activePrefix` 指定: `pathname.startsWith(activePrefix)` で active
+ * - `alsoActiveOn` 指定: その配列内のパスとも一致したら active
+ */
 export type SidebarNavItem = {
   label: string
   href: string
   icon: LucideIcon
-  /** 未指定時は pathname === href。特別な一致条件がある場合のみ指定する。 */
-  isActive?: (pathname: string, href: string) => boolean
+  activePrefix?: string
+  alsoActiveOn?: ReadonlyArray<string>
 };
+
+function isItemActive(pathname: string, item: SidebarNavItem): boolean {
+  if (item.activePrefix && pathname.startsWith(item.activePrefix)) {
+    return true;
+  }
+  if (item.alsoActiveOn?.includes(pathname)) {
+    return true;
+  }
+  return pathname === item.href;
+}
 
 export type BaseSidebarContentProps = {
   /**
@@ -49,29 +68,30 @@ export function BaseSidebarContent({ groups }: BaseSidebarContentProps) {
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
-                {items.map(({ label, href, icon: Icon, isActive }) => (
-                  <SidebarMenuItem key={href}>
-                    <Ripple className="flex w-full items-center gap-3">
-                      <SidebarMenuButton
-                        asChild
-                        isActive={
-                          isActive ? isActive(pathname, href) : pathname === href
-                        }
-                        tooltip={label}
-                        className={SIDEBAR_MENU_BUTTON_CLASS}
-                      >
-                        <Link href={href}>
-                          <Icon
-                            className="size-6 shrink-0"
-                            strokeWidth={1.5}
-                            aria-hidden
-                          />
-                          <span>{label}</span>
-                        </Link>
-                      </SidebarMenuButton>
-                    </Ripple>
-                  </SidebarMenuItem>
-                ))}
+                {items.map((item) => {
+                  const { label, href, icon: Icon } = item;
+                  return (
+                    <SidebarMenuItem key={href}>
+                      <Ripple className="flex w-full items-center gap-3">
+                        <SidebarMenuButton
+                          asChild
+                          isActive={isItemActive(pathname, item)}
+                          tooltip={label}
+                          className={SIDEBAR_MENU_BUTTON_CLASS}
+                        >
+                          <Link href={href}>
+                            <Icon
+                              className="size-6 shrink-0"
+                              strokeWidth={1.5}
+                              aria-hidden
+                            />
+                            <span>{label}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </Ripple>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

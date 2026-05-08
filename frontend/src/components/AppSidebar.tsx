@@ -1,5 +1,3 @@
-"use client";
-
 import type { SidebarNavItem } from "@/components/BaseSidebarContent";
 import { BookOpen, CreditCard, Home, Settings } from "lucide-react";
 import { BaseSidebarContent } from "@/components/BaseSidebarContent";
@@ -10,14 +8,13 @@ const mainNavItems: ReadonlyArray<SidebarNavItem> = [
     label: "ホーム",
     href: "/home",
     icon: Home,
-    isActive: (pathname, href) =>
-      pathname === "/" || pathname === href,
+    alsoActiveOn: ["/"],
   },
   {
     label: "設定",
     href: "/settings/profile",
     icon: Settings,
-    isActive: pathname => pathname.startsWith("/settings"),
+    activePrefix: "/settings",
   },
 ];
 

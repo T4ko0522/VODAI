@@ -1,5 +1,3 @@
-"use client";
-
 import type { SidebarNavItem } from "@/components/BaseSidebarContent";
 import { CreditCard, HardDrive, Home, Palette, User } from "lucide-react";
 import { BaseSidebarContent } from "@/components/BaseSidebarContent";

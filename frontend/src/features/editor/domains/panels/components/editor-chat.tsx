@@ -35,9 +35,14 @@ export const EditorChat = memo(({
 }: EditorChatProps) => {
   const [input, setInput] = useState("");
   const [revertTarget, setRevertTarget] = useState<TimelineClip[] | null>(null);
-  const [skipConfirm, setSkipConfirm] = useState(() =>
-    typeof window !== "undefined" && localStorage.getItem(SKIP_REVERT_CONFIRM_KEY) === "true",
-  );
+  // SSR (Suspense fallback) と CSR で値が一致するよう false で初期化し、
+  // mount 後に localStorage から読み出す（hydration mismatch 防止）
+  const [skipConfirm, setSkipConfirm] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined")
+      return;
+    setSkipConfirm(localStorage.getItem(SKIP_REVERT_CONFIRM_KEY) === "true");
+  }, []);
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 

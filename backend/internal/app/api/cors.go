@@ -7,7 +7,12 @@ import (
 )
 
 // CORSMiddleware returns a handler that adds CORS headers.
+//
 // allowedOrigins が空の場合、すべてのオリジンを許可する（開発用）。
+// 警告: 本番環境では allowedOrigins を必ず明示すること。allowAll=true で
+// 起動すると、Origin を echo して Allow-Credentials: true を付ける挙動になり、
+// 任意サイトから Cookie 付きリクエストが通る = ほぼ "*" 同等のリスクがある。
+// CSRF 攻撃の入り口になり得るため、allowAll は development 専用と解釈する。
 func CORSMiddleware(allowedOrigins []string, next http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(allowedOrigins))
 	for _, o := range allowedOrigins {
@@ -21,9 +26,13 @@ func CORSMiddleware(allowedOrigins []string, next http.Handler) http.Handler {
 		if origin != "" {
 			if allowAll || isOriginAllowed(origin, allowed) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
+				// allowAll は dev のみの想定。Allow-Credentials は許可
+				// オリジンに対してのみ付ける。allowAll でないオリジンに
+				// echo した上で credentials を付けるのは意味がないため、
+				// 許可されたオリジンのみに限定する。
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
 			}
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
 		}
 
 		// Preflight

@@ -13,7 +13,6 @@ export const makeStore = () =>
     middleware: getDefaultMiddleware =>
       getDefaultMiddleware({
         serializableCheck: false,
-        immutableCheck: false,
       }).concat(projectsApi.middleware),
   });
 

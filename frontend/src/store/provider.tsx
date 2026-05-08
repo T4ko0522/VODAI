@@ -5,8 +5,17 @@ import type { AppStore } from "@/store";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { useEffect, useRef } from "react";
 import { Provider } from "react-redux";
+import { z } from "zod";
 import { clearAuth, hydrateAuth } from "@/features/auth/authSlice";
 import { makeStore } from "@/store";
+
+/** /api/v1/auth/session のクライアント側で参照するフィールドを zod で型安全に解釈する */
+const SessionBodySchema = z.object({
+  token: z.string(),
+  user: z.record(z.string(), z.unknown()),
+  profile: z.record(z.string(), z.unknown()).nullable().optional(),
+  refreshed: z.boolean().optional(),
+});
 
 export default function StoreProvider({ children }: { children: ReactNode }) {
   const storeRef = useRef<AppStore | undefined>(undefined);
@@ -36,19 +45,20 @@ export default function StoreProvider({ children }: { children: ReactNode }) {
           storeRef.current?.dispatch(clearAuth());
           return;
         }
-        const body = await response.json().catch(() => ({}));
+        const raw: unknown = await response.json().catch(() => ({}));
+        const parsed = SessionBodySchema.safeParse(raw);
 
         // リフレッシュが行われた場合、新しい Cookie で再読み込み
-        if (body?.refreshed) {
+        if (parsed.success && parsed.data.refreshed) {
           window.location.reload();
           return;
         }
 
-        if (body?.token && body?.user) {
+        if (parsed.success) {
           storeRef.current?.dispatch(hydrateAuth({
-            token: body.token as string,
-            user: body.user,
-            profile: body.profile ?? null,
+            token: parsed.data.token,
+            user: parsed.data.user,
+            profile: parsed.data.profile ?? null,
           }));
         }
         else {

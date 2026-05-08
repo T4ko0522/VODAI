@@ -122,8 +122,15 @@ RETURNING
 	return out, nil
 }
 
-// RetryJob folds the owner constraint into the UPDATE; non-owner callers
-// receive ErrNotFound. Pass ownerID=nil to bypass for service-token traffic.
+// RetryJob folds the owner constraint into the SELECT FOR UPDATE so
+// authorization, status / attempt-budget validation, and the status-transition
+// UPDATE all run inside a single row-locked transaction. This eliminates the
+// GetJob → UPDATE TOCTOU window that the prior 2-step implementation had,
+// matching the atomicity guarantee that CancelJob already provides.
+//
+// Pass ownerID=nil to bypass the owner check for service-token traffic.
+// Non-owner callers receive ErrNotFound (indistinguishable from a missing row
+// by design).
 func (r *JobRepository) RetryJob(
 	ctx context.Context,
 	id string,
@@ -132,51 +139,66 @@ func (r *JobRepository) RetryJob(
 	errorMessage *string,
 	ownerID *string,
 ) (RetryJobResult, error) {
-	current, err := r.GetJob(ctx, id)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return RetryJobResult{}, err
+		return RetryJobResult{}, fmt.Errorf("begin retry tx: %w", err)
 	}
-	if ownerID != nil && current.UserID != *ownerID {
-		return RetryJobResult{}, ErrNotFound
+	// Rollback after a successful Commit is documented as a no-op; we
+	// rely on that to keep the happy-path code linear.
+	defer func() { _ = tx.Rollback() }()
+
+	const selQ = `
+SELECT
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+FROM render_jobs
+WHERE id = $1
+  AND ($2::uuid IS NULL OR user_id = $2::uuid)
+FOR UPDATE
+`
+	current, err := scanJob(tx.QueryRowContext(ctx, selQ, id, ownerID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return RetryJobResult{}, ErrNotFound
+		}
+		return RetryJobResult{}, fmt.Errorf("retry select: %w", err)
 	}
+
 	if !job.CanTransition(current.Status, job.StatusQueued) {
 		return RetryJobResult{}, fmt.Errorf("%w from status=%s", ErrJobNotRetryable, current.Status)
 	}
-
-	next := job.ComputeNextRunAt(now, current.Attempt)
 	newAttempt := current.Attempt + 1
 	if newAttempt > current.MaxAttempts {
 		return RetryJobResult{}, fmt.Errorf("%w: attempt=%d max_attempts=%d", ErrRetryLimitExceeded, newAttempt, current.MaxAttempts)
 	}
+	next := job.ComputeNextRunAt(now, current.Attempt)
 
-	const q = `
+	const updQ = `
 UPDATE render_jobs
 SET status = $2, attempt = $3, next_run_at = $4, error_code = $5, error = $6, updated_at = now()
 WHERE id = $1
-  AND status = $7
-  AND ($8::uuid IS NULL OR user_id = $8::uuid)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(
+	out, err := scanJob(tx.QueryRowContext(
 		ctx,
-		q,
+		updQ,
 		id,
 		job.StatusQueued,
 		newAttempt,
 		next,
 		errorCode,
 		errorMessage,
-		current.Status,
-		ownerID,
 	))
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return RetryJobResult{}, ErrNotFound
-		}
-		return RetryJobResult{}, fmt.Errorf("retry job: %w", err)
+		return RetryJobResult{}, fmt.Errorf("retry update: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return RetryJobResult{}, fmt.Errorf("commit retry: %w", err)
 	}
 
 	return RetryJobResult{
@@ -316,6 +338,11 @@ func (r *JobRepository) ResolveStaleJob(
 		return job.Job{}, fmt.Errorf("stale recovery requires running status, got=%s", current.Status)
 	}
 
+	// Stale recovery writes back attempt = newAttempt, so a follow-up manual
+	// RetryJob would see current.Attempt == newAttempt and reject as
+	// (newAttempt+1) > MaxAttempts. Sending the row to DLQ at newAttempt ==
+	// MaxAttempts therefore prevents a non-recoverable failed state from
+	// remaining in the queue.
 	newAttempt := current.Attempt + 1
 	nextStatus := job.StatusFailed
 	if newAttempt >= current.MaxAttempts {

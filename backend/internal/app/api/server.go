@@ -160,12 +160,20 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 
 	ownerID, ok := jobOwnerFilter(r)
 	if !ok {
+		// Mutating endpoint reached without an end-user context (service
+		// token only). Logged so misconfigured clients are observable.
+		s.log.Warn("cancel rejected: missing user context", "job_id", jobID)
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 		return
 	}
 	cancelled, err := s.jobs.CancelJob(r.Context(), jobID, ownerID)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
+			// ErrNotFound from the atomic UPDATE collapses three cases:
+			// row missing, owner mismatch, or status not in queued|running.
+			// Logged at Warn for audit; the response stays 404 so the
+			// caller cannot distinguish which case applied.
+			s.log.Warn("cancel target not found or not cancellable", "job_id", jobID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 			return
 		}
@@ -198,6 +206,9 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 
 	ownerID, ok := jobOwnerFilter(r)
 	if !ok {
+		// Mutating endpoint reached without an end-user context (service
+		// token only). Logged so misconfigured clients are observable.
+		s.log.Warn("retry rejected: missing user context", "job_id", jobID)
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 		return
 	}
@@ -211,11 +222,30 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
+			// Three cases collapse here: row missing, owner mismatch, or
+			// the row was concurrently updated. Logged for audit; status
+			// stays 404 so the caller cannot distinguish which case applied.
+			s.log.Warn("retry target not found", "job_id", jobID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 			return
 		}
-		if isRetryRequestError(err) {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		// Sentinel-classified business errors get a fixed code so the
+		// internal status/attempt detail wrapped via fmt.Errorf is logged
+		// only — never leaked to the HTTP response.
+		if errors.Is(err, postgres.ErrJobNotRetryable) {
+			s.log.Warn("retry not allowed in current status", "error", err, "job_id", jobID)
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error":      "retry not allowed in current status",
+				"error_code": "ERR_JOB_RETRY_NOT_ALLOWED",
+			})
+			return
+		}
+		if errors.Is(err, postgres.ErrRetryLimitExceeded) {
+			s.log.Warn("retry limit exceeded", "error", err, "job_id", jobID)
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error":      "retry limit exceeded",
+				"error_code": "ERR_JOB_RETRY_LIMIT_EXCEEDED",
+			})
 			return
 		}
 		s.log.Error("retry job failed", "error", err, "job_id", jobID)
@@ -223,12 +253,6 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
-}
-
-// isRetryRequestError は retry の業務エラー（400 で返すべきもの）を判定する。
-// それ以外（DB 障害など）は 500 として扱い、内部詳細をクライアントへ漏らさない。
-func isRetryRequestError(err error) bool {
-	return errors.Is(err, postgres.ErrJobNotRetryable) || errors.Is(err, postgres.ErrRetryLimitExceeded)
 }
 
 // canAccessJob is for read paths where a single SELECT already returned

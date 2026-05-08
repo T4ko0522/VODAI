@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -295,11 +297,23 @@ func TestRetryJob_RejectsServiceTokenWithoutUserContext(t *testing.T) {
 
 func TestRetryJob_BusinessErrorReturnsBadRequest(t *testing.T) {
 	tests := []struct {
-		name string
-		err  error
+		name        string
+		err         error
+		wantCode    string
+		leakSubstrs []string // internal detail strings that must NOT appear in body
 	}{
-		{name: "not retryable", err: postgres.ErrJobNotRetryable},
-		{name: "retry limit", err: postgres.ErrRetryLimitExceeded},
+		{
+			name:        "not retryable",
+			err:         fmt.Errorf("%w from status=running", postgres.ErrJobNotRetryable),
+			wantCode:    "ERR_JOB_RETRY_NOT_ALLOWED",
+			leakSubstrs: []string{"status=running"},
+		},
+		{
+			name:        "retry limit",
+			err:         fmt.Errorf("%w: attempt=4 max_attempts=3", postgres.ErrRetryLimitExceeded),
+			wantCode:    "ERR_JOB_RETRY_LIMIT_EXCEEDED",
+			leakSubstrs: []string{"attempt=4", "max_attempts=3"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -318,8 +332,26 @@ func TestRetryJob_BusinessErrorReturnsBadRequest(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("expected 400, got %d body=%s", rec.Code, rec.Body.String())
 			}
+			body := decodeJSONBody(t, rec.Body.Bytes())
+			if got := body["error_code"]; got != tt.wantCode {
+				t.Errorf("error_code: got %v, want %s", got, tt.wantCode)
+			}
+			for _, leak := range tt.leakSubstrs {
+				if strings.Contains(rec.Body.String(), leak) {
+					t.Errorf("internal detail %q must not leak into response: %s", leak, rec.Body.String())
+				}
+			}
 		})
 	}
+}
+
+func decodeJSONBody(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode response: %v (raw=%s)", err, string(raw))
+	}
+	return body
 }
 
 func TestRetryJob_InternalErrorReturnsInternalServerError(t *testing.T) {

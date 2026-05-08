@@ -61,7 +61,8 @@ def _extract_audio(input_path: Path, out_wav: Path) -> None:
         str(out_wav),
     ]
     logger.info("extracting audio via ffmpeg: %s", input_path.name)
-    subprocess.run(cmd, check=True)
+    # 5 分を超える音声抽出は手元検証スクリプトの想定外。timeout で固まりを防ぐ。
+    subprocess.run(cmd, check=True, timeout=300)
 
 
 def _ms_to_srt_timestamp(ms: int) -> str:

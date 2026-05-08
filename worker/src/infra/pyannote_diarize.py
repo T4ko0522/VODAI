@@ -11,80 +11,98 @@ associated with the supplied token must have accepted the model terms.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from pathlib import Path
-from typing import Any, cast
-
-# pyannote-audio (<=3.4) still forwards ``use_auth_token`` to
-# ``huggingface_hub.hf_hub_download``, which removed that argument in
-# huggingface-hub >=1.0. We monkey-patch the downloader to accept the
-# legacy kwarg and translate it to the current ``token`` argument.
-# This must run before ``pyannote.audio`` is imported.
-import huggingface_hub as _hf_hub  # noqa: E402
-import torch
+from typing import TYPE_CHECKING, Any, cast
 
 from src.domain.asr import DiarizationTurn
 from src.errors import PermanentError, TransientError
 
-_ORIGINAL_HF_HUB_DOWNLOAD = _hf_hub.hf_hub_download
-
-
-def _hf_hub_download_compat(*args: Any, **kwargs: Any) -> Any:
-    if "use_auth_token" in kwargs:
-        token = kwargs.pop("use_auth_token")
-        kwargs.setdefault("token", token)
-    return _ORIGINAL_HF_HUB_DOWNLOAD(*args, **kwargs)
-
-
-_hf_hub.hf_hub_download = _hf_hub_download_compat  # type: ignore[assignment]
-
-# PyTorch 2.6 changed ``torch.load`` to default ``weights_only=True``,
-# which rejects the many pickled Python objects inside pyannote
-# checkpoints. We override the default to ``False`` for these loads —
-# the checkpoints come from the official pyannote HF repo, which is as
-# trusted as the ``transformers`` / ``mistralai`` packages already in
-# this project.
-_ORIGINAL_TORCH_LOAD = torch.load
-
-
-def _torch_load_permissive(*args: Any, **kwargs: Any) -> Any:
-    kwargs["weights_only"] = False
-    return _ORIGINAL_TORCH_LOAD(*args, **kwargs)
-
-
-torch.load = _torch_load_permissive  # type: ignore[assignment]
-
-# speechbrain 1.x wraps optional integrations (notably ``k2_fsa`` which
-# requires the hard-to-install ``k2`` wheel) in a ``LazyModule`` whose
-# ``__getattr__`` raises ``ImportError`` when the backing package is
-# missing. ``inspect.stack()`` (called from pytorch_lightning during
-# checkpoint loading) probes ``__file__`` via ``hasattr``, but
-# ``hasattr`` only swallows ``AttributeError`` — the ``ImportError``
-# leaks and kills the whole load. We intercept dunder lookups on
-# ``LazyModule`` so they cleanly report "attribute not found" instead.
-try:
-    from speechbrain.utils import importutils as _sb_importutils
-
-    _ORIGINAL_LAZY_GETATTR = _sb_importutils.LazyModule.__getattr__
-
-    def _safe_lazy_getattr(self: Any, attr: str) -> Any:
-        if attr.startswith("__"):
-            try:
-                return _ORIGINAL_LAZY_GETATTR(self, attr)
-            except ImportError as exc:
-                raise AttributeError(attr) from exc
-        return _ORIGINAL_LAZY_GETATTR(self, attr)
-
-    _sb_importutils.LazyModule.__getattr__ = _safe_lazy_getattr  # type: ignore[method-assign]
-except Exception:  # pragma: no cover - best effort compatibility
-    pass
-
-from pyannote.audio import Pipeline  # noqa: E402
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pyannote.audio import Pipeline as PyannotePipeline
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL = "pyannote/speaker-diarization-3.1"
 _STEP = "pyannote_diarize"
+
+# pyannote / speechbrain / torch まわりの monkey-patch は module import の
+# 副作用にしないため、PyannoteDiarizer の初回インスタンス化時に一度だけ実行する。
+# `_setup_lock` で多重実行・スレッド競合を防ぐ。
+_setup_done = False
+_setup_lock = threading.Lock()
+
+
+def _apply_compat_patches() -> None:
+    """pyannote-audio が動作するために必要な互換 patch をまとめて適用する。
+
+    - huggingface_hub: pyannote-audio (<=3.4) は ``use_auth_token`` を
+      ``hf_hub_download`` に渡すが、huggingface-hub >=1.0 でこの引数は削除
+      されたため legacy → ``token`` への翻訳を挟む。
+    - torch.load: PyTorch 2.6 から ``weights_only=True`` がデフォルトに
+      なったが、pyannote のチェックポイントは pickle された Python オブジェクト
+      を含むため明示的に False を渡す（モデルは公式 HF repo 由来で
+      transformers / mistralai と同等の信頼レベル）。
+    - speechbrain LazyModule: ``inspect.stack()`` 経由の ``hasattr`` 探査が
+      ``ImportError`` を漏らすバグがあるため、dunder アクセス時には
+      ``AttributeError`` に変換する。
+    """
+    import huggingface_hub as _hf_hub
+    import torch
+
+    original_hf_hub_download = _hf_hub.hf_hub_download
+
+    def _hf_hub_download_compat(*args: Any, **kwargs: Any) -> Any:
+        if "use_auth_token" in kwargs:
+            token = kwargs.pop("use_auth_token")
+            kwargs.setdefault("token", token)
+        return original_hf_hub_download(*args, **kwargs)
+
+    _hf_hub.hf_hub_download = _hf_hub_download_compat  # type: ignore[assignment]
+
+    original_torch_load = torch.load
+
+    def _torch_load_permissive(*args: Any, **kwargs: Any) -> Any:
+        kwargs["weights_only"] = False
+        return original_torch_load(*args, **kwargs)
+
+    torch.load = _torch_load_permissive  # type: ignore[assignment]
+
+    try:
+        from speechbrain.utils import importutils as _sb_importutils
+
+        original_lazy_getattr = _sb_importutils.LazyModule.__getattr__
+
+        def _safe_lazy_getattr(self: Any, attr: str) -> Any:
+            if attr.startswith("__"):
+                try:
+                    return original_lazy_getattr(self, attr)
+                except ImportError as exc:
+                    raise AttributeError(attr) from exc
+            return original_lazy_getattr(self, attr)
+
+        _sb_importutils.LazyModule.__getattr__ = _safe_lazy_getattr  # type: ignore[method-assign]
+    except Exception:  # pragma: no cover - best effort compatibility
+        pass
+
+
+def _ensure_pyannote_ready() -> tuple[type[PyannotePipeline], Any]:
+    """`pyannote.audio.Pipeline` クラスと `torch` モジュールを返す。
+
+    パッチ適用と pyannote.audio の遅延 import を 1 回だけ行うことを保証する。
+    返り値の torch は ``torch.cuda.is_available()`` / ``torch.device(...)`` に使う。
+    """
+    global _setup_done
+    if not _setup_done:
+        with _setup_lock:
+            if not _setup_done:
+                _apply_compat_patches()
+                _setup_done = True
+    import torch
+    from pyannote.audio import Pipeline
+
+    return Pipeline, torch
 
 
 class PyannoteDiarizer:
@@ -102,6 +120,8 @@ class PyannoteDiarizer:
                 "HUGGINGFACE_TOKEN is required for pyannote diarization",
                 step=_STEP,
             )
+
+        Pipeline, torch = _ensure_pyannote_ready()
 
         if device == "cuda" and not torch.cuda.is_available():
             raise PermanentError(

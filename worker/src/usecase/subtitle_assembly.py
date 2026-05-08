@@ -12,6 +12,7 @@ configuration.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
@@ -62,7 +63,6 @@ def _is_hallucination(text: str, config: AssemblyConfig) -> bool:
         return False
     if len(text) < config.repeat_min_length:
         return False
-    from collections import Counter
 
     top_char_count = Counter(text).most_common(1)[0][1]
     return top_char_count / len(text) >= config.max_repeat_ratio

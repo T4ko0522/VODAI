@@ -80,6 +80,10 @@ class RunnerConfig:
     # for faster iterations / no-HF-token env.
     diarize: bool = True
     huggingface_token: str = ""
+    # diarize_device は pyannote のデバイス指定。emotion_device とは別概念
+    # （pyannote と wav2vec2 は別モデル / 別 GPU メモリ要件）。空文字なら
+    # emotion_device の値にフォールバックする（既存挙動と互換）。
+    diarize_device: str = ""
 
     # Emotion detection settings
     emotion_model: str = DEFAULT_EMOTION_MODEL

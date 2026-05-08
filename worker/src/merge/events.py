@@ -10,6 +10,15 @@ if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
 
 
+# trim_silence イベントを生成する閾値 [ms]。
+# detect_silence は ffmpeg silencedetect の `min_duration_sec` (デフォルト 0.4s)
+# 以上の無音区間を検出するが、編集として「カット候補」になるのはもっと長い
+# 沈黙のみ。実運用で 0.7s 以上の沈黙のみをトリム提案するため、ここで二重に
+# 絞り込む。silence_min_duration_sec を 0.7s 以上に上げれば本定数は同値か
+# 不要になる。
+_TRIM_SILENCE_MIN_MS = 700
+
+
 def build_events(config: RunnerConfig) -> dict[str, str]:
     """Build edit events from transcript, shots, and silence data."""
     transcript = read_json(config.out_dir / "transcript.json")
@@ -21,13 +30,13 @@ def build_events(config: RunnerConfig) -> dict[str, str]:
     # Generate trim events for long silences
     for interval in silence.get("silences", []):
         duration = interval["end_ms"] - interval["start_ms"]
-        if duration >= 700:
+        if duration >= _TRIM_SILENCE_MIN_MS:
             events.append(
                 {
                     "type": "trim_silence",
                     "start_ms": interval["start_ms"],
                     "end_ms": interval["end_ms"],
-                    "params": {"min_trim_ms": 700},
+                    "params": {"min_trim_ms": _TRIM_SILENCE_MIN_MS},
                 }
             )
 

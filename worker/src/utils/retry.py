@@ -49,7 +49,11 @@ def retry_on_transient[T](
             )
             time.sleep(delay)
 
-    assert last_error is not None  # noqa: S101 — guaranteed by loop logic
+    # ループ仕様上ここに到達するときは TransientError を 1 回以上捕捉済みだが、
+    # `assert` は `python -O` で消えてしまうため runtime check で防御する。
+    if last_error is None:
+        msg = "retry_on_transient reached exhaustion path without a TransientError"
+        raise RuntimeError(msg)
     logger.error(
         "all retries exhausted: step=%s retries=%d error=%s",
         step or last_error.step,

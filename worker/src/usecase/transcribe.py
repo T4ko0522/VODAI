@@ -80,12 +80,17 @@ def _apply_diarization(
 def _run_voxtral(
     audio_path: Path,
     *,
-    api_key: str,
+    api_key: str | None,
     context_bias: list[str] | None,
     assembly_config: AssemblyConfig,
 ) -> TranscriptionResult:
-    """ASR via Voxtral, then char→phrase subtitle assembly."""
-    client = VoxtralClient(api_key=api_key or None)
+    """ASR via Voxtral, then char→phrase subtitle assembly.
+
+    ``api_key=None`` のときは VoxtralClient 側が ``MISTRAL_API_KEY`` 環境変数を
+    使う。空文字を渡すと "実 key" として扱われてしまうため、呼び出し側で
+    空文字を None に正規化してから渡すこと。
+    """
+    client = VoxtralClient(api_key=api_key)
     result = client.transcribe(
         audio_path=audio_path,
         diarize=False,  # Voxtral's built-in diarization is always off.
@@ -159,7 +164,8 @@ def transcribe_audio(
     if asr_backend == "voxtral":
         result = _run_voxtral(
             audio_path,
-            api_key=voxtral_api_key,
+            # 空文字は API key 未設定とみなして None に正規化する。
+            api_key=voxtral_api_key or None,
             context_bias=context_bias,
             assembly_config=assembly_config or AssemblyConfig(),
         )

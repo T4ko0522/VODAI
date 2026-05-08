@@ -6,6 +6,7 @@ not exercised here; we only verify the annotation → domain conversion.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from src.infra.pyannote_diarize import _annotation_to_turns
@@ -27,7 +28,9 @@ class _FakeAnnotation:
     def __init__(self, tracks: list[tuple[float, float, str]]) -> None:
         self._tracks = tracks
 
-    def itertracks(self, yield_label: bool = True):  # noqa: FBT001, FBT002
+    def itertracks(  # noqa: FBT001, FBT002
+        self, yield_label: bool = True,
+    ) -> Iterator[tuple[_FakeSegment, str, str]]:
         for start, end, label in self._tracks:
             yield _FakeSegment(start=start, end=end), f"track_{label}", label
 

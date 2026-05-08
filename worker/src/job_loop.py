@@ -248,23 +248,25 @@ def main() -> int:
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
 
-    while running:
-        job = pop_job(redis_client, HANDLED_JOB_TYPE, timeout=5)
-        if job is None:
-            continue
+    try:
+        while running:
+            job = pop_job(redis_client, HANDLED_JOB_TYPE, timeout=5)
+            if job is None:
+                continue
 
-        logger.info(
-            "job received: job_id=%s project_id=%s attempt=%d",
-            job.job_id,
-            job.project_id,
-            job.attempt,
-        )
+            logger.info(
+                "job received: job_id=%s project_id=%s attempt=%d",
+                job.job_id,
+                job.project_id,
+                job.attempt,
+            )
 
-        result = _process_job(job, settings)
-        push_result(redis_client, HANDLED_JOB_TYPE, result)
-
-    redis_client.close()
-    logger.info("job loop stopped")
+            result = _process_job(job, settings)
+            push_result(redis_client, HANDLED_JOB_TYPE, result)
+    finally:
+        # 例外で抜けた場合も Redis 接続を確実にクローズする。
+        redis_client.close()
+        logger.info("job loop stopped")
     return 0
 
 

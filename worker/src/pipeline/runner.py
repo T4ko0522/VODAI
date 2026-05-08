@@ -207,7 +207,7 @@ def run_pipeline(config: RunnerConfig) -> int:
                 context_bias=config.asr_context_bias,
                 diarize=config.diarize,
                 huggingface_token=config.huggingface_token,
-                diarize_device=config.emotion_device,
+                diarize_device=config.diarize_device or config.emotion_device,
             ),
         )
 

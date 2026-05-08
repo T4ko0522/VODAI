@@ -231,8 +231,13 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 			Metadata:  m.Metadata,
 			CreatedAt: m.CreatedAt,
 		}
-		if m.Status == chat.StatusCompleted && m.ContentStorageKey != nil {
-			resp.Content = h.fetchContent(r.Context(), m.ID, *m.ContentStorageKey)
+		if m.Status == chat.StatusCompleted {
+			if m.ContentStorageKey != nil {
+				resp.Content = h.fetchContent(r.Context(), m.ID, *m.ContentStorageKey)
+			}
+			if resp.Content == "" && m.LegacyContent != nil {
+				resp.Content = *m.LegacyContent
+			}
 		}
 		out = append(out, resp)
 	}

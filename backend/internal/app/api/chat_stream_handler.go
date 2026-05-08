@@ -145,28 +145,38 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 }
 
 // emitTerminalCompleted reads the validated body from Storage and emits
-// a single `done` event. A Storage failure degrades to emitting a
-// `failed` event so the frontend stops waiting.
+// a single `done` event. Pre-00023 rows fall back to LegacyContent when
+// `content_storage_key` is NULL or the Storage object is missing; only an
+// otherwise empty body degrades to `failed` so the frontend stops waiting.
 func (h *ChatHandler) emitTerminalCompleted(
 	ctx context.Context,
 	w http.ResponseWriter,
 	flusher http.Flusher,
 	msg chat.Message,
 ) {
-	if msg.ContentStorageKey == nil {
-		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
-		return
+	content := ""
+	contentFound := false
+	if msg.ContentStorageKey != nil {
+		payload, err := h.storage.Get(ctx, *msg.ContentStorageKey)
+		if err != nil {
+			h.log.Warn("fetch chat content for stream failed", "error", err, "message_id", msg.ID)
+		} else {
+			content = payload.Content
+			contentFound = true
+		}
 	}
-	payload, err := h.storage.Get(ctx, *msg.ContentStorageKey)
-	if err != nil {
-		h.log.Warn("fetch chat content for stream failed", "error", err, "message_id", msg.ID)
+	if !contentFound && msg.LegacyContent != nil {
+		content = *msg.LegacyContent
+		contentFound = true
+	}
+	if !contentFound {
 		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
 		return
 	}
 	event := infraredis.ChatEvent{
 		Type:     infraredis.ChatEventDone,
 		Status:   string(chat.StatusCompleted),
-		Content:  payload.Content,
+		Content:  content,
 		Metadata: msg.Metadata,
 	}
 	_ = writeSSEEvent(w, string(event.Type), event)

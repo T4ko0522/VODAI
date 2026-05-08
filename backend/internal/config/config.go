@@ -160,6 +160,20 @@ func getenvInt(key string, defaultValue int) int {
 	return i
 }
 
+// getenvInt64 は 32-bit プラットフォーム上でも 4 GiB / NanoCPU 等の
+// 大きな値を扱えるよう、int 経由ではなく直接 int64 にパースする。
+func getenvInt64(key string, defaultValue int64) int64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return defaultValue
+	}
+	i, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return defaultValue
+	}
+	return i
+}
+
 func splitCSV(raw string) []string {
 	if raw == "" {
 		return nil

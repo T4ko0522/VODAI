@@ -12,6 +12,18 @@ import (
 
 // PickRenderJob は queued 状態の render ジョブを 1 件取得し、running に遷移する。
 // FOR UPDATE SKIP LOCKED で排他制御。ジョブがなければ (job.Job{}, false, nil) を返す。
+//
+// 同パッケージの ClaimQueuedJob (analyze/codegen/plan 用) との差分:
+//
+//   - 2-phase で実装している。SELECT で行を取り、続く UPDATE で finished_at を
+//     NULL に戻すため。render ジョブは CHECK 制約 finished_at >= started_at を
+//     持ち、リトライで started_at を更新する際に古い finished_at が残ると
+//     違反する。1-phase の RETURNING ではクリア前後の比較が表せないため
+//     2-phase にする。
+//
+//   - attempt をインクリメントしない。render は MarkFailed → re-queue 経由で
+//     attempt を進める設計（retry ループは backoff 込みで scheduler 側）。
+//     ClaimQueuedJob は worker 側でクレーム時に attempt を進める。
 func (r *JobRepository) PickRenderJob(ctx context.Context, workerID string) (job.Job, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {

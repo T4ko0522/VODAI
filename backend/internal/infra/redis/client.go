@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 )
+
+// pingTimeout は起動時 Ping のデッドライン。postgres.Open と同じ 5s に揃え、
+// 起動経路全体で待ち時間の感覚を一致させる。
+const pingTimeout = 5 * time.Second
 
 // NewClient creates a Redis client from config and verifies connectivity.
 func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, error) {
@@ -20,7 +25,9 @@ func NewClient(ctx context.Context, cfg config.RedisConfig) (*redis.Client, erro
 		DB:       cfg.DB,
 	})
 
-	if err := client.Ping(ctx).Err(); err != nil {
+	pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+	defer cancel()
+	if err := client.Ping(pingCtx).Err(); err != nil {
 		client.Close()
 		return nil, fmt.Errorf("redis ping: %w", err)
 	}

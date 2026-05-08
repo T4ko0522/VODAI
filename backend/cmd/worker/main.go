@@ -97,6 +97,28 @@ const (
 	chatErrDBCode      = "ERR_CHAT_DB"
 )
 
+// workerLogger is the rich slog-compatible interface used by most goroutines
+// in this binary. observability/logger.Logger satisfies it. Defining it once
+// avoids the 8+ identical anonymous interface declarations that previously
+// littered each helper function.
+type workerLogger interface {
+	Info(string, ...any)
+	Warn(string, ...any)
+	Error(string, ...any)
+}
+
+// dispatchLogger は dispatchJobs のように Warn を呼ばないコードパスで使う。
+type dispatchLogger interface {
+	Info(string, ...any)
+	Error(string, ...any)
+}
+
+// errorOnlyLogger は失敗ハンドラ専用ロガー。Info/Warn を呼ばないことを
+// 型レベルで明示する。
+type errorOnlyLogger interface {
+	Error(string, ...any)
+}
+
 // inflightTracker holds the IDs of jobs that this Go worker has dispatched
 // to Redis and is still waiting on a result for. It is consulted by the
 // heartbeat loop to refresh locked_at on those rows.
@@ -332,10 +354,7 @@ func dispatchJobs(
 	queue *infraredis.Queue,
 	inflight *inflightTracker,
 	jType job.Type,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-	},
+	log dispatchLogger,
 ) int {
 	dispatched := 0
 	for {
@@ -392,11 +411,7 @@ func consumeResult(
 	queue *infraredis.Queue,
 	inflight *inflightTracker,
 	jType string,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	msg, err := queue.PopResult(ctx, jType, resultPopTimeout)
 	if err != nil {
@@ -484,11 +499,7 @@ func runCodegenExecutor(
 	queue *infraredis.Queue,
 	store *infraredis.CodegenStore,
 	svc *codegen.Service,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	const jType = string(job.TypeCodegen)
 	for {
@@ -516,11 +527,7 @@ func executeCodegenJob(
 	store *infraredis.CodegenStore,
 	svc *codegen.Service,
 	msg *infraredis.JobMessage,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	var input codegen.JobInput
 	if err := json.Unmarshal(msg.Input, &input); err != nil {
@@ -563,9 +570,7 @@ func pushCodegenFailure(
 	queue *infraredis.Queue,
 	msg *infraredis.JobMessage,
 	errCode, errMsg string,
-	log interface {
-		Error(string, ...any)
-	},
+	log errorOnlyLogger,
 ) {
 	if err := queue.PushResult(ctx, string(job.TypeCodegen), infraredis.ResultMessage{
 		JobID:     msg.JobID,
@@ -601,11 +606,7 @@ func runChatUnderstandingExecutor(
 	pubsub *infraredis.ChatPubSub,
 	svc *usecasechat.Service,
 	jobRepo *postgres.JobRepository,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	const jType = string(job.TypeChatUnderstanding)
 	for {
@@ -636,11 +637,7 @@ func executeChatUnderstandingJob(
 	svc *usecasechat.Service,
 	jobRepo *postgres.JobRepository,
 	msg *infraredis.JobMessage,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	var input chat.JobInput
 	if err := json.Unmarshal(msg.Input, &input); err != nil {
@@ -863,11 +860,7 @@ func runChatExpiryReaper(
 	convRepo *postgres.ConversationRepository,
 	msgRepo *postgres.ChatMessageRepository,
 	storage *miniostore.ChatStorage,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	ticker := time.NewTicker(chatExpiryReapInterval)
 	defer ticker.Stop()
@@ -886,11 +879,7 @@ func reapExpiredChats(
 	convRepo *postgres.ConversationRepository,
 	msgRepo *postgres.ChatMessageRepository,
 	storage *miniostore.ChatStorage,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	cutoff := time.Now().UTC().Add(-chatExpiryTTL)
 	expired, err := convRepo.ListExpired(ctx, cutoff, chatExpiryReapBatch)
@@ -1000,9 +989,7 @@ func publishChatFailed(
 	ctx context.Context,
 	pubsub chatEventPublisher,
 	messageID, errCode, errMsg string,
-	log interface {
-		Error(string, ...any)
-	},
+	log errorOnlyLogger,
 ) {
 	if err := pubsub.Publish(ctx, messageID, infraredis.ChatEvent{
 		Type:      infraredis.ChatEventFailed,
@@ -1069,9 +1056,7 @@ func resolveChatMaxAttempts(
 	ctx context.Context,
 	jobRepo jobMaxAttemptsGetter,
 	msg *infraredis.JobMessage,
-	log interface {
-		Error(string, ...any)
-	},
+	log errorOnlyLogger,
 ) int {
 	if msg.MaxAttempts > 0 {
 		return msg.MaxAttempts
@@ -1130,9 +1115,7 @@ func pushChatFailure(
 	queue chatResultPusher,
 	msg *infraredis.JobMessage,
 	errCode, errMsg string,
-	log interface {
-		Error(string, ...any)
-	},
+	log errorOnlyLogger,
 ) {
 	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
 		JobID:     msg.JobID,
@@ -1164,11 +1147,7 @@ func handleResultPersistFailure(
 	jType string,
 	msg *infraredis.ResultMessage,
 	cause error,
-	log interface {
-		Info(string, ...any)
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
+	log workerLogger,
 ) {
 	msg.PersistAttempts++
 	if msg.PersistAttempts >= resultPersistMaxAttempts {

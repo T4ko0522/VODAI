@@ -80,7 +80,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 	t.Run("uses MaxAttempts from message when positive", func(t *testing.T) {
 		t.Parallel()
 		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(context.Background(), nil, msg, log); got != 5 {
+		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != 5 {
 			t.Fatalf("got %d, want 5", got)
 		}
 	})
@@ -88,7 +88,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 	t.Run("falls back to constant when MaxAttempts is zero and jobRepo is nil", func(t *testing.T) {
 		t.Parallel()
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(context.Background(), nil, msg, log); got != chatJobMaxAttemptsFallback {
+		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != chatJobMaxAttemptsFallback {
 			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
 		}
 	})
@@ -97,7 +97,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 		t.Parallel()
 		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 7}}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		got := resolveChatMaxAttempts(context.Background(), repo, msg, log)
+		got := resolveChatMaxAttempts(t.Context(), repo, msg, log)
 		if got != 7 {
 			t.Fatalf("got %d, want 7", got)
 		}
@@ -110,7 +110,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 		t.Parallel()
 		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 0}}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != chatJobMaxAttemptsFallback {
+		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
 			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
 		}
 	})
@@ -119,7 +119,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 		t.Parallel()
 		repo := &stubJobMaxAttemptsGetter{err: errors.New("db down")}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != chatJobMaxAttemptsFallback {
+		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
 			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
 		}
 	})
@@ -128,7 +128,7 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 		t.Parallel()
 		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 99}}
 		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(context.Background(), repo, msg, log); got != 5 {
+		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != 5 {
 			t.Fatalf("got %d, want 5", got)
 		}
 		if repo.calls != 0 {
@@ -145,7 +145,7 @@ func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
 
 	handleChatAttemptFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		msgRepo,
 		nil,
@@ -186,7 +186,7 @@ func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *test
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 1, MaxAttempts: 3}
 
 	handleChatAttemptFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		msgRepo,
 		nil,
@@ -224,7 +224,7 @@ func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testi
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
 
 	handleChatAttemptFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		msgRepo,
 		nil,
@@ -277,7 +277,7 @@ func TestHandleResultPersistFailureRequeuesUnderCap(t *testing.T) {
 	msg := &infraredis.ResultMessage{JobID: "job-1", Attempt: 1, Status: "done"}
 
 	handleResultPersistFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		inflight,
 		"codegen",
@@ -313,7 +313,7 @@ func TestHandleResultPersistFailureReleasesAtCap(t *testing.T) {
 	}
 
 	handleResultPersistFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		inflight,
 		"codegen",
@@ -343,7 +343,7 @@ func TestHandleResultPersistFailureFallsBackOnPushError(t *testing.T) {
 	msg := &infraredis.ResultMessage{JobID: "job-1", Attempt: 1, Status: "done"}
 
 	handleResultPersistFailure(
-		context.Background(),
+		t.Context(),
 		queue,
 		inflight,
 		"codegen",

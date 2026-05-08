@@ -75,6 +75,12 @@ func parseTimelineMeta(inputDir string) (fps int, totalDurationSec float64) {
 }
 
 // CreateRemotionEntry generates src/index.tsx for Remotion SSR.
+//
+// timeline-data.ts には編集時の fps と全クリップ範囲（duration）が埋め込まれて
+// いる。レンダリングに使う fps は ユーザーがエクスポート時に選んだ値
+// （引数 fps）を採用するため、parseTimelineMeta の fps は捨てて duration だけ
+// 使う。fps が編集時と異なる値で出力される場合でも duration が秒単位なら
+// totalFrames = duration * 出力 fps で正しい長さが得られる。
 func CreateRemotionEntry(inputDir, compositionID string, width, height, fps int) error {
 	_, totalDuration := parseTimelineMeta(inputDir)
 	totalFrames := int(math.Max(math.Ceil(totalDuration*float64(fps)), 1))

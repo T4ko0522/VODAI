@@ -15,7 +15,7 @@
 - Next.js → Go へのジョブ投入バス
 - Go → Python Worker へのタスク受け渡し
 - BullMQ / Redis Streams / Redisベースのキューライブラリを想定
-- 実装詳細は `docs/design/backend-design.md` を参照
+- 実装は `backend/internal/infra/redis/queue.go`（Job キュー）と `backend/internal/usecase/`（ジョブ制御）を参照
 
 ### 2. ジョブ進捗通知（Pub/Sub）
 

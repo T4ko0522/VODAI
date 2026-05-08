@@ -21,7 +21,7 @@
 
 ### Phase 5 残り: Go Backend 強化
 
-Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md` を参照。
+Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/backend.md` を参照。
 
 - [ ] type ごとの `input` スキーマ検証（フロント側 Zod のみ実装、Go 側は型デコードのみ・詳細スキーマ未検証）
 - [x] 依存ID存在チェック（project_id 等） — `backend/internal/app/api/server.go:101`、FK 制約も `00003_projects.sql`

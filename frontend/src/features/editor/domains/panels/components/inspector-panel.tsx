@@ -1008,6 +1008,7 @@ export const InspectorPanel = memo(({
                                   <button
                                     type="button"
                                     onClick={() => setIsPreviewPlaying(!isPreviewPlaying)}
+                                    aria-label={isPreviewPlaying ? "プレビューを一時停止" : "プレビューを再生"}
                                     className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
                                   >
                                     {isPreviewPlaying

@@ -6,6 +6,7 @@ type ctxKey int
 
 const (
 	ctxKeyUserID ctxKey = iota
+	ctxKeyServiceToken
 )
 
 // WithUserID returns a child context carrying the authenticated Supabase
@@ -26,4 +27,18 @@ func UserIDFromContext(ctx context.Context) (string, bool) {
 		return "", false
 	}
 	return v, true
+}
+
+// WithServiceToken marks a request as authenticated by an internal service
+// token. It is intentionally separate from user_id because proxied service
+// requests may also carry a user context.
+func WithServiceToken(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ctxKeyServiceToken, true)
+}
+
+// IsServiceToken reports whether the request was authenticated by an internal
+// service token rather than directly by a Supabase end-user JWT.
+func IsServiceToken(ctx context.Context) bool {
+	v, ok := ctx.Value(ctxKeyServiceToken).(bool)
+	return ok && v
 }

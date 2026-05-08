@@ -1,0 +1,83 @@
+get:
+  tags:
+    - Chat
+  summary: 会話一覧取得
+  description: ログインユーザーが所有する会話 (conversations) を最新順で返す
+  security:
+    - BearerAuth: []
+  parameters:
+    - in: query
+      name: project_id
+      schema:
+        type: string
+        format: uuid
+      required: false
+      description: プロジェクト単位で絞り込む場合に指定
+  responses:
+    '200':
+      description: 会話一覧
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              conversations:
+                type: array
+                items:
+                  $ref: '../components/schemas/Conversation.yaml'
+            required:
+              - conversations
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/ErrorResponse.yaml'
+
+post:
+  tags:
+    - Chat
+  summary: 会話を新規作成
+  description: 指定したプロジェクト配下に新しい会話を作成する
+  security:
+    - BearerAuth: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          required:
+            - project_id
+          properties:
+            project_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+              maxLength: 200
+              default: ''
+  responses:
+    '201':
+      description: 作成された会話
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              conversation:
+                $ref: '../components/schemas/Conversation.yaml'
+            required:
+              - conversation
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/ErrorResponse.yaml'
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/ErrorResponse.yaml'

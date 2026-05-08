@@ -1,0 +1,34 @@
+type: object
+properties:
+  id:
+    type: string
+    format: uuid
+  role:
+    type: string
+    enum:
+      - user
+      - assistant
+      - system
+  status:
+    type: string
+    enum:
+      - pending
+      - streaming
+      - completed
+      - failed
+  content:
+    type: string
+    description: |
+      完了済みメッセージは Storage に保存された body を埋めて返す。
+      pending / streaming のメッセージは空欄で、SSE で進捗を購読する。
+  metadata:
+    type: object
+    additionalProperties: true
+  created_at:
+    type: string
+    format: date-time
+required:
+  - id
+  - role
+  - status
+  - created_at

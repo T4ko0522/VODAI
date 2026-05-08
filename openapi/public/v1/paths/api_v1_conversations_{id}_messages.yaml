@@ -1,0 +1,44 @@
+get:
+  tags:
+    - Chat
+  summary: 会話メッセージ一覧
+  description: |
+    指定会話に属するメッセージを時系列順で返す。完了済み (status=completed)
+    のメッセージは Storage に保存された body を埋めた状態で返るが、
+    pending / streaming のメッセージは content が空欄で返るため、
+    フロントは別途 SSE で待ち受ける。
+  security:
+    - BearerAuth: []
+  parameters:
+    - in: path
+      name: id
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    '200':
+      description: メッセージ一覧
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              messages:
+                type: array
+                items:
+                  $ref: '../components/schemas/ChatMessage.yaml'
+            required:
+              - messages
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/ErrorResponse.yaml'
+    '404':
+      description: 会話が見つかりません
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/ErrorResponse.yaml'

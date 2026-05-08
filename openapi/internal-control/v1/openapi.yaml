@@ -63,6 +63,7 @@ components:
         - plan
         - codegen
         - analyze
+        - chat_understanding
 
     Job:
       type: object

@@ -30,6 +30,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      # PAYLOAD は GitHub Webhook event body をそのまま転送する。
+      # pull_request_target / issue_comment 経由では、PR タイトル / 本文 /
+      # コミットメッセージなど **攻撃者制御の文字列** が含まれ得る。
+      # ここ（CI 上）はシェルへ展開せず env 経由で jq に渡しているだけのため
+      # コマンドインジェクションは発生しないが、受信側 (CODEX_REVIEW_URL) では
+      # PAYLOAD 内の文字列を信頼せず、ログ表示やプロンプト組み立てで
+      # エスケープ／無害化することを前提にしている。
       - name: Send webhook
         env:
           URL: ${{ secrets.CODEX_REVIEW_URL }}

@@ -4,13 +4,14 @@ import { generateOTP, getOTPExpiration, isOTPExpired } from "../otp";
 describe("generateOTP", () => {
   it("デフォルトで6桁の数字文字列を返す", () => {
     const otp = generateOTP();
-    expect(otp).toMatch(/^\d+$/);
-    expect(otp.length).toBeGreaterThanOrEqual(5);
-    expect(otp.length).toBeLessThanOrEqual(6);
+    expect(otp).toMatch(/^\d{6}$/);
+    expect(Number(otp)).toBeGreaterThanOrEqual(100000);
+    expect(Number(otp)).toBeLessThanOrEqual(999999);
   });
 
   it("指定した桁数の OTP を生成する", () => {
     const otp = generateOTP(4);
+    expect(otp).toMatch(/^\d{4}$/);
     expect(Number(otp)).toBeGreaterThanOrEqual(1000);
     expect(Number(otp)).toBeLessThanOrEqual(9999);
   });

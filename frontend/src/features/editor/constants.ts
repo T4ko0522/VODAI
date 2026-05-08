@@ -31,6 +31,14 @@ export const EXPORT_CONSTANTS = {
   AUDIO_SAMPLE_RATE: 48000,
 } as const;
 
+// Auto-save
+export const AUTOSAVE_CONSTANTS = {
+  DEBOUNCE_MS: 1500,
+  MAX_RETRY: 5,
+  BACKOFF_BASE_MS: 1000,
+  BACKOFF_CAP_MS: 30_000,
+} as const;
+
 // UI
 export const UI_CONSTANTS = {
   SIDEBAR_MIN_WIDTH: 200,

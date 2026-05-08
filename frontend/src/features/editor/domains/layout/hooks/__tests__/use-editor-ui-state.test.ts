@@ -35,6 +35,8 @@ function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWork
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,
+    retryCount: 0,
+    nextRetryAt: null,
     initFromTemplate: vi.fn(),
     hydrateWorkspace: vi.fn(),
     resetWorkspace: vi.fn(),

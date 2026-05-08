@@ -27,6 +27,8 @@ function resetStore() {
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,
+    retryCount: 0,
+    nextRetryAt: null,
   });
 }
 

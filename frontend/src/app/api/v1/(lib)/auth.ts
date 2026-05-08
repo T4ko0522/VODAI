@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import supabaseServer from "@/lib/supabase/server";
+import { supabaseServer } from "@/lib/supabase/server";
 
 import "server-only";
 
@@ -20,9 +20,9 @@ export async function verifyNext(request: NextRequest) {
   if (!authorization) {
     throw new Error("No Authorization Header");
   }
-  const authorizations = authorization.replace(/ +/g, " ").split(" ");
-  if (authorizations.length !== 2 || authorizations[0] !== "Bearer") {
+  const [scheme, token] = authorization.replace(/ +/g, " ").split(" ");
+  if (scheme !== "Bearer" || !token) {
     throw new Error("Invalid JWT Payload");
   }
-  return await verifyBearer(authorizations[1]);
+  return await verifyBearer(token);
 }

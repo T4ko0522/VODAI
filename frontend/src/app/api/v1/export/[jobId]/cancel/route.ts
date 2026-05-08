@@ -4,10 +4,13 @@ import { verifyBearer } from "@v1/(lib)/auth";
 import { goFetch } from "@v1/(lib)/go-bridge";
 import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { z } from "zod";
 
 import "server-only";
 
 export const runtime = "nodejs";
+
+const JobIdSchema = z.string().uuid();
 
 export async function POST(
   request: NextRequest,
@@ -18,6 +21,12 @@ export async function POST(
 
   try {
     const { jobId } = await params;
+    if (!JobIdSchema.safeParse(jobId).success) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 400, message: "jobId は UUID 形式で指定してください" }),
+        { requestId },
+      );
+    }
 
     const token = getToken(request);
     if (!token) {

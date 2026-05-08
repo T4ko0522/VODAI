@@ -47,13 +47,28 @@ export type HighlightsResult = {
   highlights: HighlightItem[]
 };
 
+/**
+ * 分析 API のエラー。
+ *
+ * `instanceof` は RSC 境界をまたぐと別 realm で再構築されて壊れることがあるため、
+ * 判別は `isAnalyzeApiError` (リテラル `code` フィールドの比較) で行う。
+ */
 export class AnalyzeApiError extends Error {
+  readonly code = "AnalyzeApiError" as const;
   readonly status: number;
   constructor(status: number, message: string) {
     super(message);
     this.name = "AnalyzeApiError";
     this.status = status;
   }
+}
+
+export function isAnalyzeApiError(value: unknown): value is AnalyzeApiError {
+  return (
+    typeof value === "object"
+    && value !== null
+    && (value as { code?: unknown }).code === "AnalyzeApiError"
+  );
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {

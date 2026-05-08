@@ -11,10 +11,10 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PanelContainer, PanelHeader } from "../primitives/panel-primitives";
 import {
-  AnalyzeApiError,
   createAnalyzeJob,
   getAnalyzeHighlights,
   getAnalyzeStatus,
+  isAnalyzeApiError,
 } from "../services/analyze-api";
 
 const POLL_INTERVAL_MS = 2500;
@@ -44,7 +44,7 @@ function formatMs(ms: number): string {
 }
 
 function describeError(err: unknown): string {
-  if (err instanceof AnalyzeApiError) {
+  if (isAnalyzeApiError(err)) {
     return `分析 API エラー (${err.status})`;
   }
   if (err instanceof Error) {

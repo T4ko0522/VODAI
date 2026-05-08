@@ -193,6 +193,11 @@ func (c *OpenAIClient) readStream(ctx context.Context, body io.ReadCloser, ch ch
 
 	start := time.Now()
 	scanner := bufio.NewScanner(body)
+	// LLM SSE の 1 行は数十 KB を超えることがある（特に code 生成で
+	// JSON ペイロードが大きい場合）。bufio.Scanner のデフォルト 64KB
+	// だと bufio.ErrTooLong でストリームが途中終了するため、1 MiB に拡張する。
+	const maxLineSize = 1 << 20
+	scanner.Buffer(make([]byte, 0, 64*1024), maxLineSize)
 
 	for scanner.Scan() {
 		if ctx.Err() != nil {

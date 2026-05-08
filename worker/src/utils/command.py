@@ -18,6 +18,9 @@ def run_command(
 ) -> subprocess.CompletedProcess[str]:
     """Execute command and log output to file.
 
+    ``timeout_sec`` の単位は秒 (suffix `_sec` で明示)。
+    ``subprocess.run(timeout=...)`` は秒受けなのでそのまま渡している。
+
     Raises ``PermanentError`` if the binary is missing (e.g. ffmpeg not installed)
     and ``TransientError`` if the command exceeds ``timeout_sec``. Both are
     subclasses of ``WorkerError`` so the dispatcher can classify them correctly.

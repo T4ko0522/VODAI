@@ -129,7 +129,14 @@ def _classify_and_raise(exc: Exception) -> NoReturn:
 
 
 def _to_domain(response: Any, default_model: str = _MODEL) -> TranscriptionResult:
-    """Convert Voxtral API response to domain TranscriptionResult."""
+    """Convert Voxtral API response to domain TranscriptionResult.
+
+    ``response`` は ``mistralai`` SDK が返すレスポンスオブジェクトだが、
+    SDK 側は型を公開していない（pydantic モデルが内部実装に依存）ため、
+    Protocol を切ると vendor バージョン更新で簡単に壊れる。境界レイヤー
+    として Any を許容し、`getattr` で必要なフィールドだけを引き出す
+    （domain 型 ``TranscriptionResult`` に詰め直す時点で型は閉じる）。
+    """
     text = getattr(response, "text", "") or ""
     language = getattr(response, "language", None)
     model = getattr(response, "model", default_model) or default_model

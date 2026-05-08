@@ -22,6 +22,12 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+# このスクリプトは `python scripts/emotion_subtitle.py ...` で直接起動される。
+# `python -m scripts.emotion_subtitle` 形式に書き換えれば sys.path 改変は
+# 不要になるが、worker/ 配下の dev スクリプト群は historical に直接実行する
+# 慣習で揃っており、移行する場合は scripts/ 全体の呼び出しを更新する必要が
+# ある。Low 重要度 (実行時影響は限定的) のため、現状はこの一行で
+# `from src...` が解決するようにしている。
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.domain.emotion import EmotionValue  # noqa: E402

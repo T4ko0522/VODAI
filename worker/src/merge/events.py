@@ -56,10 +56,17 @@ def build_events(config: RunnerConfig) -> dict[str, str]:
             }
         )
 
-    # Sort events by time
-    events.sort(
-        key=lambda item: (item["start_ms"], item["type"], item.get("end_ms", item["start_ms"]))
-    )
+    # 安定ソート: 同じ start_ms で trim_silence と sfx が並んだ場合、
+    # type 名の辞書順 (sfx > trim_silence) に整列したのち
+    # end_ms が早いものを先に置く。tuple のフィールド順がそのまま
+    # ソート優先度になることをコメントで明示する。
+    def _event_sort_key(item: dict[str, Any]) -> tuple[int, str, int]:
+        start_ms = int(item["start_ms"])
+        kind = str(item["type"])
+        end_ms = int(item.get("end_ms", item["start_ms"]))
+        return (start_ms, kind, end_ms)
+
+    events.sort(key=_event_sort_key)
 
     payload = {"events": events}
     events_path = config.out_dir / "events.json"

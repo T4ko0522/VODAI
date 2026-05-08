@@ -389,10 +389,8 @@ def _upload_to_gcs(
     local_path: Path,
 ) -> str:
     """Upload ``local_path`` to ``gs://{bucket}/{blob_name}`` and return the URI."""
-    from google.cloud.storage import Client as StorageClient
-
     try:
-        storage_client = StorageClient(project=project_id)
+        storage_client = _build_storage_client(project_id)
         blob = storage_client.bucket(bucket).blob(blob_name)
         blob.upload_from_filename(str(local_path))
     except Exception as exc:
@@ -403,12 +401,22 @@ def _upload_to_gcs(
     return uri
 
 
-def _delete_from_gcs(*, project_id: str, bucket: str, blob_name: str) -> None:
-    """Best-effort delete of a staging blob; logs but does not raise on failure."""
+def _build_storage_client(project_id: str) -> Any:
+    """Lazy import + instantiate ``google.cloud.storage.Client``.
+
+    google-cloud-storage は grpc を引き連れて重いので、chirp バッチを実際に
+    使うコードパスに到達したときだけ import する。複数の関数で同じ lazy
+    import を書かないよう、ここに集約する。
+    """
     from google.cloud.storage import Client as StorageClient
 
+    return StorageClient(project=project_id)
+
+
+def _delete_from_gcs(*, project_id: str, bucket: str, blob_name: str) -> None:
+    """Best-effort delete of a staging blob; logs but does not raise on failure."""
     try:
-        storage_client = StorageClient(project=project_id)
+        storage_client = _build_storage_client(project_id)
         storage_client.bucket(bucket).blob(blob_name).delete()
     except Exception as exc:
         logger.warning(

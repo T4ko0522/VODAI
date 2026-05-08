@@ -102,30 +102,22 @@ function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
   );
 }
 
-/** フォント読み込み用 link を document に追加（Google Fonts 全フォント一括） */
+/** フォント読み込み用 link を document に追加（Google Fonts 全フォント一括）。
+ *
+ * 参照カウントは持たない。一度追加した link は以降そのままにしておくことで、
+ * HMR / React Strict Mode の二重 mount/unmount で link が消失する経路を排除する。
+ * Google Fonts は CDN で強くキャッシュされるため、永続化のコストは無視できる。
+ */
 const GOOGLE_FONTS_LINK_ID = "vodai-google-fonts-link";
-let googleFontsRefCount = 0;
 function useGoogleFonts() {
   useEffect(() => {
-    // 既存の link を再利用し参照カウントで管理する (PanelText が複数マウントされても重複しない)
-    let link = document.getElementById(GOOGLE_FONTS_LINK_ID) as HTMLLinkElement | null;
-    if (!link) {
-      link = document.createElement("link");
-      link.id = GOOGLE_FONTS_LINK_ID;
-      link.rel = "stylesheet";
-      link.href = GOOGLE_FONTS_URL;
-      document.head.appendChild(link);
-    }
-    googleFontsRefCount += 1;
-    return () => {
-      googleFontsRefCount -= 1;
-      if (googleFontsRefCount <= 0) {
-        googleFontsRefCount = 0;
-        const el = document.getElementById(GOOGLE_FONTS_LINK_ID);
-        if (el)
-          el.remove();
-      }
-    };
+    if (document.getElementById(GOOGLE_FONTS_LINK_ID))
+      return;
+    const link = document.createElement("link");
+    link.id = GOOGLE_FONTS_LINK_ID;
+    link.rel = "stylesheet";
+    link.href = GOOGLE_FONTS_URL;
+    document.head.appendChild(link);
   }, []);
 }
 

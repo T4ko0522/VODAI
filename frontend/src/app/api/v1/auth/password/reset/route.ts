@@ -43,17 +43,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("user_name, display_name, avatar_url, plan, updated_at")
-      .eq("id", userData.user.id)
-      .single();
-
+    // パスワード更新成功。Cookie のみを更新し、レスポンスはステータスのみ返す
+    // （生の user / session オブジェクトはレスポンスに載せない）。
     const response = AppResponse({
       message: "Password has been reset successfully",
-      user: userData.user,
-      session: sessionData.session,
-      profile: profile ?? null,
     });
     setAuthTokens(response, sessionData.session.access_token, sessionData.session.refresh_token);
     return response;

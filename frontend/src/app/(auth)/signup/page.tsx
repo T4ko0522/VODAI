@@ -217,9 +217,9 @@ function SignupPageContent() {
         throw new Error(message);
       }
 
-      if (body?.session?.access_token && body?.user) {
+      if (body?.token && body?.user) {
         dispatch(setAuth({
-          token: body.session.access_token,
+          token: body.token,
           user: body.user,
           profile: body.profile ?? null,
         }));

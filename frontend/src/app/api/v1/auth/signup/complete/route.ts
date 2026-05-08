@@ -3,8 +3,8 @@ import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { checkAuthRateLimit } from "@v1/(lib)/rate-limit";
+import { buildAuthLoginResponse } from "@v1/(schema)/AuthDTO";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { formatPlan } from "@v1/profile/schema";
 import { generateAvatarPng } from "@/lib/avatar";
 import { isOTPExpired } from "@/lib/otp";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
@@ -141,16 +141,13 @@ export async function POST(request: NextRequest) {
       .eq("id", signInData.user.id)
       .single();
 
-    const response = AppResponse({
-      user: signInData.user,
-      session: signInData.session,
-      profile: profile
-        ? {
-            ...profile,
-            plan: formatPlan(profile.plan),
-          }
-        : null,
-    });
+    const response = AppResponse(
+      buildAuthLoginResponse({
+        session: signInData.session,
+        user: signInData.user,
+        profile,
+      }),
+    );
     setAuthTokens(response, signInData.session.access_token, signInData.session.refresh_token);
     return response;
   }

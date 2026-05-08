@@ -1,8 +1,8 @@
-import type { User } from "@supabase/supabase-js";
+import type { AuthUser } from "../authSlice";
 import { describe, expect, it } from "vitest";
 import authReducer, { clearAuth, hydrateAuth, setAuth, setAuthError, setProfile, setToken, setUser } from "../authSlice";
 
-const mockUser = { id: "user-1", email: "test@example.com" } as User;
+const mockUser: AuthUser = { id: "user-1", email: "test@example.com" };
 
 describe("authSlice", () => {
   it("初期状態は idle で null", () => {

@@ -8,8 +8,8 @@ import {
   clearAllAuthCookies,
   setAuthTokens,
 } from "@v1/(lib)/authCookie";
+import { buildAuthLoginResponse, toAuthProfileDTO, toAuthUserDTO } from "@v1/(schema)/AuthDTO";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { formatPlan } from "@v1/profile/schema";
 import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 import "server-only";
@@ -38,13 +38,8 @@ export async function GET(request: NextRequest) {
 
       return AppResponse({
         token: accessToken,
-        user,
-        profile: profile
-          ? {
-              ...profile,
-              plan: formatPlan(profile.plan),
-            }
-          : null,
+        user: toAuthUserDTO(user),
+        profile: toAuthProfileDTO(profile),
       });
     }
     catch {
@@ -85,14 +80,11 @@ export async function GET(request: NextRequest) {
 
     // 新しいトークンで Cookie を更新してレスポンスを返却
     const response = AppResponse({
-      token: refreshData.session.access_token,
-      user: refreshData.user,
-      profile: profile
-        ? {
-            ...profile,
-            plan: formatPlan(profile.plan),
-          }
-        : null,
+      ...buildAuthLoginResponse({
+        session: refreshData.session,
+        user: refreshData.user,
+        profile,
+      }),
       refreshed: true,
     });
 

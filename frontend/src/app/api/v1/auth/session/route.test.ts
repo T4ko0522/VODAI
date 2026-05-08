@@ -41,9 +41,13 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
   },
 }));
 
-vi.mock("@v1/profile/schema", () => ({
-  formatPlan: mocks.formatPlan,
-}));
+vi.mock("@v1/profile/schema", async () => {
+  const z = await import("zod");
+  return {
+    formatPlan: mocks.formatPlan,
+    FormattedPlanSchema: z.z.enum(["Free", "Pro", "Enterprise"]),
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   supabaseAdmin: mocks.supabaseAdmin,

@@ -3,8 +3,8 @@ import type { NextRequest } from "next/server";
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
 import { checkAuthRateLimit } from "@v1/(lib)/rate-limit";
+import { buildAuthLoginResponse } from "@v1/(schema)/AuthDTO";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { formatPlan } from "@v1/profile/schema";
 import { supabaseServer } from "@/lib/supabase/server";
 
 import { SigninRequestSchema } from "./schema";
@@ -49,23 +49,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // プロフィール情報を取得
     const { data: profile } = await supabase
       .from("profiles")
       .select("user_name, display_name, avatar_url, plan, updated_at")
       .eq("id", data.user.id)
       .single();
 
-    const response = AppResponse({
-      user: data.user,
-      session: data.session,
-      profile: profile
-        ? {
-            ...profile,
-            plan: formatPlan(profile.plan),
-          }
-        : null,
-    });
+    const response = AppResponse(
+      buildAuthLoginResponse({ session: data.session, user: data.user, profile }),
+    );
     setAuthTokens(response, data.session.access_token, data.session.refresh_token);
     return response;
   }

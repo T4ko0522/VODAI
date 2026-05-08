@@ -9,6 +9,12 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 )
 
+// llmCallTimeout は code 生成 LLM 呼び出し 1 回あたりのタイムアウト。
+// 親 ctx に依存させると、worker のシャットダウンや別のクライアント
+// 切断の都合で動いている LLM 呼び出しが即座に巻き込まれてしまうため、
+// Service 側で独自の上限を持つ。code 生成は chat より長めに取る。
+const llmCallTimeout = 120 * time.Second
+
 // defaultCoreFiles are used when the chat LLM did not return relevant_files
 // or all of them were filtered out before being persisted into JobInput.
 // Mirrors the previous synchronous fallback in chat.Service.
@@ -47,7 +53,9 @@ func (s *Service) Run(ctx context.Context, in JobInput) (*JobOutput, error) {
 	)
 
 	messages := llm.BuildCodeMessages(in.Workspace, &in.Requirements, relevantFiles)
-	raw, err := s.client.Complete(ctx, llm.RoleCode, messages)
+	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
+	raw, err := s.client.Complete(callCtx, llm.RoleCode, messages)
+	cancel()
 	if err != nil {
 		return nil, fmt.Errorf("code llm call: %w", err)
 	}
@@ -61,7 +69,9 @@ func (s *Service) Run(ctx context.Context, in JobInput) (*JobOutput, error) {
 			llm.Message{Role: "assistant", Content: raw},
 			llm.Message{Role: "user", Content: "出力が不正です。有効なJSONのみを出力してください。禁止APIを使わないでください。"},
 		)
-		raw, err = s.client.Complete(ctx, llm.RoleCode, retryMessages)
+		retryCtx, retryCancel := context.WithTimeout(ctx, llmCallTimeout)
+		raw, err = s.client.Complete(retryCtx, llm.RoleCode, retryMessages)
+		retryCancel()
 		if err != nil {
 			return nil, fmt.Errorf("code llm retry call: %w", err)
 		}

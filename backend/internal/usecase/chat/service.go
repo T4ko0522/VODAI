@@ -15,6 +15,12 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 )
 
+// llmCallTimeout は chat 理解 LLM 呼び出し 1 回あたりのタイムアウト。
+// 親 ctx に依存させると、SSE クライアント切断のような外部要因で
+// 動いている LLM 呼び出しが即座に巻き込まれてしまうため、
+// Service 側で独自の上限を持つ。
+const llmCallTimeout = 60 * time.Second
+
 // Result holds the outcome of the chat understanding LLM call.
 type Result struct {
 	Chat *llm.ChatResponse
@@ -42,7 +48,9 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 	)
 
 	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage)
-	raw, err := s.client.Complete(ctx, llm.RoleChat, chatMessages)
+	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
+	raw, err := s.client.Complete(callCtx, llm.RoleChat, chatMessages)
+	cancel()
 	if err != nil {
 		return nil, fmt.Errorf("chat llm call: %w", err)
 	}
@@ -56,7 +64,9 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 			llm.Message{Role: "assistant", Content: raw},
 			llm.Message{Role: "user", Content: "出力が不正です。有効なJSONのみを出力してください。前後に説明文を含めないでください。"},
 		)
-		raw, err = s.client.Complete(ctx, llm.RoleChat, retryMessages)
+		retryCtx, retryCancel := context.WithTimeout(ctx, llmCallTimeout)
+		raw, err = s.client.Complete(retryCtx, llm.RoleChat, retryMessages)
+		retryCancel()
 		if err != nil {
 			return nil, fmt.Errorf("chat llm retry call: %w", err)
 		}

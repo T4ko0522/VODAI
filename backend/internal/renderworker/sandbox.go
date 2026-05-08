@@ -90,7 +90,7 @@ func RunSandbox(
 		return nil, fmt.Errorf("container create: %w", err)
 	}
 	containerID := resp.ID
-	shortID := containerID[:12]
+	shortID := shortContainerID(containerID)
 	log.Info("sandbox created", "container", shortID, "job_id", jobID)
 
 	// Ensure container is always removed.
@@ -177,6 +177,15 @@ func RunSandbox(
 			}
 		}
 	}
+}
+
+// shortContainerID returns the first 12 characters of a Docker container ID,
+// or the full ID if it is shorter (e.g. mocks / test fixtures).
+func shortContainerID(id string) string {
+	if len(id) <= 12 {
+		return id
+	}
+	return id[:12]
 }
 
 func collectLogs(ctx context.Context, cli *client.Client, containerID string) (string, string) {

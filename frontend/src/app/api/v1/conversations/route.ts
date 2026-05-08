@@ -4,6 +4,7 @@ import { verifyBearer } from "@v1/(lib)/auth";
 import { goFetch } from "@v1/(lib)/go-bridge";
 import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
+import { z } from "zod";
 import {
   CreateConversationRequestSchema,
   CreateConversationResponseSchema,
@@ -13,6 +14,11 @@ import {
 import "server-only";
 
 export const runtime = "nodejs";
+
+const ListConversationsQuerySchema = z.object({
+  project_id: z.string().uuid("project_id が不正です"),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
 
 type AuthResult
   = | { ok: true, userId: string }
@@ -124,21 +130,24 @@ export async function GET(request: NextRequest) {
     }
     const { userId } = auth;
 
-    const projectId = request.nextUrl.searchParams.get("project_id");
-    if (!projectId) {
+    const queryParsed = ListConversationsQuerySchema.safeParse(
+      Object.fromEntries(request.nextUrl.searchParams.entries()),
+    );
+    if (!queryParsed.success) {
+      const message = queryParsed.error.issues[0]?.message ?? "クエリが不正です";
       return AppResponse(
-        ...ErrResp.parse({ code: 400, message: "project_id が必要です" }),
+        ...ErrResp.parse({ code: 400, message }),
         { requestId, userId },
       );
     }
+    const { project_id: projectId, limit } = queryParsed.data;
 
     const params = new URLSearchParams({
       user_id: userId,
       project_id: projectId,
     });
-    const limit = request.nextUrl.searchParams.get("limit");
-    if (limit) {
-      params.set("limit", limit);
+    if (limit !== undefined) {
+      params.set("limit", String(limit));
     }
 
     const goResponse = await goFetch(`/conversations?${params.toString()}`, {

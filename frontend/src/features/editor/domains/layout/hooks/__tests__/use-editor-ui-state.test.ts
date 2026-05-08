@@ -270,6 +270,39 @@ describe("useEditorUiState", () => {
       expect(capturedSignal?.aborted).toBe(true);
     });
 
+    it("同じ storageKey での再 render では in-flight が abort されない (Strict Mode 互換)", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        response_type: "code_request",
+        content: "ok",
+        codegen_job_id: "job-strict",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      let capturedSignal: AbortSignal | undefined;
+      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
+        capturedSignal = options?.signal;
+        return new Promise(() => {});
+      });
+
+      const params = makeParams();
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: params },
+      );
+
+      await act(async () => {
+        result.current.handleSendChatMessage("test");
+        await Promise.resolve();
+      });
+      expect(capturedSignal?.aborted).toBe(false);
+
+      // 同じ storageKey で複数回 rerender。Strict Mode 開発環境を擬似する。
+      rerender(makeParams());
+      rerender(makeParams());
+      rerender(makeParams());
+
+      expect(capturedSignal?.aborted).toBe(false);
+    });
+
     it("unmount で in-flight ポーリングが abort される", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         response_type: "code_request",

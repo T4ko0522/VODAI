@@ -94,5 +94,6 @@ const Ripple = React.forwardRef<HTMLDivElement, RippleProps>(
     );
   },
 );
+Ripple.displayName = "Ripple";
 
 export { Ripple, type RippleProps };

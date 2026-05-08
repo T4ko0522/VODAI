@@ -468,7 +468,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       for (const ancestor of collectAncestorDirs(normalizedPath)) {
         directories.add(ancestor);
       }
-      return { directories, ...buildRemoteDirtyPatch(state) };
+      // ディレクトリ単独の作成は files を変えず、サーバー側にも永続化経路がないため
+      // 自動保存スケジューラを起こさない。dirty に倒さず directories のみ更新する。
+      // (autosave-scheduler は files の参照変化のみを購読しているため、ここで
+      //  dirty 化すると保存されないまま remoteSaveState が固着する)
+      return { directories };
     });
   },
 

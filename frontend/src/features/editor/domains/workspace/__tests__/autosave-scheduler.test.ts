@@ -200,6 +200,80 @@ describe("autosave-scheduler", () => {
     );
   });
 
+  it("flushNow は in-flight save の完了を待ってから戻る", async () => {
+    let resolveFirst: (value: { savedAt: string }) => void = () => {};
+    saveWorkspaceToApiMock.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveFirst = resolve;
+    }));
+
+    startAutosave();
+
+    // 編集 → 1.5s で auto-debounce 経由の保存が開始される
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("saving");
+
+    // export 経路から flushNow が呼ばれる: in-flight 中なのでまだ resolve しない
+    const flushPromise = flushNow({ trigger: "export-prep" });
+    let resolved = false;
+    void flushPromise.then(() => {
+      resolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolved).toBe(false);
+
+    // in-flight が完了 → flushNow も解決する
+    resolveFirst({ savedAt: "2026-05-08T10:00:00.000Z" });
+    const result = await flushPromise;
+
+    expect(result).toBe(true);
+    // in-flight 後に files が変わっていないため再 save は走らず計 1 回のまま
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("success");
+  });
+
+  it("flushNow は in-flight 中に発生した追加編集も保存対象に含める", async () => {
+    let resolveFirst: (value: { savedAt: string }) => void = () => {};
+    saveWorkspaceToApiMock.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveFirst = resolve;
+    }));
+
+    startAutosave();
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// first");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("saving");
+
+    // in-flight 中に追加編集
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// second");
+
+    const flushPromise = flushNow({ trigger: "export-prep" });
+    resolveFirst({ savedAt: "2026-05-08T10:00:00.000Z" });
+    const result = await flushPromise;
+
+    expect(result).toBe(true);
+    // in-flight (first) と flushNow の追加保存 (second) で 2 回呼ばれる
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(2);
+    const lastCall = saveWorkspaceToApiMock.mock.calls.at(-1)!;
+    const lastFiles = lastCall[1] as Map<string, { content: string }>;
+    expect(lastFiles.get("src/Root.tsx")?.content).toBe("// second");
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("success");
+  });
+
+  it("createDirectory は remoteSaveState を変更せず scheduler を起こさない", async () => {
+    startAutosave();
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("idle");
+
+    useWorkspaceStore.getState().createDirectory("src/new-folder");
+
+    expect(useWorkspaceStore.getState().directories.has("src/new-folder")).toBe(true);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("idle");
+
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saveWorkspaceToApiMock).not.toHaveBeenCalled();
+  });
+
   it("Undo 等で files が clean snapshot と一致した場合は debounce を取り消す", async () => {
     startAutosave();
 

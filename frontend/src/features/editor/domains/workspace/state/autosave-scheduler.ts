@@ -297,12 +297,24 @@ export function stopAutosave(): void {
 /**
  * debounce を貫通して即座に保存を試みる。
  * エクスポート前 / エラー時の手動再試行 / その他の明示的 flush から呼ぶ。
+ *
+ * 進行中 save がある場合は in-flight プロミスを await してから残り dirty を再評価する。
+ * (canAutoSaveNow は "saving" を弾くため、これを await しないと
+ *  export-prep 経路が保存完了前に次工程へ進んでしまう)
  */
-export function flushNow(opts: { trigger: SaveTrigger }): Promise<boolean> {
+export async function flushNow(opts: { trigger: SaveTrigger }): Promise<boolean> {
   clearAllTimers();
   internal.retryCount = 0;
   if (useWorkspaceStore.getState().retryCount !== 0)
     useWorkspaceStore.setState({ retryCount: 0, nextRetryAt: null });
+
+  const stateBefore = useWorkspaceStore.getState();
+  if (stateBefore.remoteSaveState === "saving") {
+    // saveWorkspaceToServer は in-flight save がある場合 deduplicate のため
+    // 既存プロミスをそのまま返す。ここで await することで進行中保存の完了まで待つ。
+    await stateBefore.saveWorkspaceToServer({ trigger: opts.trigger });
+  }
+
   return runFlush(opts);
 }
 

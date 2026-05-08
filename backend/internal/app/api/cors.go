@@ -46,8 +46,17 @@ func isOriginAllowed(origin string, allowed map[string]struct{}) bool {
 }
 
 // AllowedMethods is a convenience for checking allowed HTTP methods.
+//
+// CORS Preflight (OPTIONS) は CORSMiddleware 側で先に 204 を返して
+// 終わっているはずだが、もしミドルウェア順序の都合でここに OPTIONS が
+// 到達した場合に 405 にして preflight を壊さないよう、OPTIONS だけは
+// methods 一覧に明示されていなくても素通りさせる。
 func AllowedMethods(methods []string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions {
+			next(w, r)
+			return
+		}
 		if !slices.Contains(methods, r.Method) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return

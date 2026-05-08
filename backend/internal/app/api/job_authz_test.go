@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -24,6 +25,7 @@ type fakeJobStore struct {
 	cancelOwnerID *string
 	retryCalls    int
 	retryOwnerID  *string
+	retryErr      error
 }
 
 func (f *fakeJobStore) CreateJob(_ context.Context, p postgres.CreateJobParams) (job.Job, error) {
@@ -72,6 +74,9 @@ func (f *fakeJobStore) RetryJob(
 ) (postgres.RetryJobResult, error) {
 	f.retryCalls++
 	f.retryOwnerID = ownerID
+	if f.retryErr != nil {
+		return postgres.RetryJobResult{}, f.retryErr
+	}
 	found, ok := f.jobs[id]
 	if !ok {
 		return postgres.RetryJobResult{}, postgres.ErrNotFound
@@ -285,6 +290,55 @@ func TestRetryJob_RejectsServiceTokenWithoutUserContext(t *testing.T) {
 	}
 	if store.retryCalls != 0 {
 		t.Fatalf("expected RetryJob not to be called without user context, got %d calls", store.retryCalls)
+	}
+}
+
+func TestRetryJob_BusinessErrorReturnsBadRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+	}{
+		{name: "not retryable", err: postgres.ErrJobNotRetryable},
+		{name: "retry limit", err: postgres.ErrRetryLimitExceeded},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeJobStore{
+				jobs:     map[string]job.Job{},
+				retryErr: tt.err,
+			}
+			server := newJobAuthzTestServer(store)
+			req := requestWithUser(http.MethodPost, "/jobs/job-1/retry", "owner-user")
+			req.SetPathValue("jobId", "job-1")
+			rec := httptest.NewRecorder()
+
+			server.handleRetryJob(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d body=%s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestRetryJob_InternalErrorReturnsInternalServerError(t *testing.T) {
+	store := &fakeJobStore{
+		jobs:     map[string]job.Job{},
+		retryErr: errors.New("get job: database unavailable"),
+	}
+	server := newJobAuthzTestServer(store)
+	req := requestWithUser(http.MethodPost, "/jobs/job-1/retry", "owner-user")
+	req.SetPathValue("jobId", "job-1")
+	rec := httptest.NewRecorder()
+
+	server.handleRetryJob(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "database unavailable") {
+		t.Fatalf("expected internal error details to be hidden, got body=%s", rec.Body.String())
 	}
 }
 

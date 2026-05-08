@@ -14,6 +14,7 @@ jobs:
   lint:
     name: Lint & Type Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     defaults:
@@ -56,8 +57,10 @@ jobs:
             echo "changed=true" >> $GITHUB_OUTPUT
           fi
 
+      # fork からの PR は GITHUB_TOKEN が read-only なため必ず失敗する。
+      # 直接 push されるブランチのみで自動 fix-and-push を実行する。
       - name: Commit and push lint fixes
-        if: steps.git_status.outputs.changed == 'true'
+        if: steps.git_status.outputs.changed == 'true' && github.event_name == 'push'
         run: |
           cd ..
           git config user.name "github-actions[bot]"
@@ -66,9 +69,20 @@ jobs:
           git commit -m "style(frontend): apply lint --fix (CI)"
           git push origin HEAD:refs/heads/$(git branch --show-current)
 
+      # PR で lint --fix の差分があれば、自動 push せず CI を fail させて
+      # 開発者にローカル修正を促す。
+      - name: Fail PR on uncommitted lint fixes
+        if: steps.git_status.outputs.changed == 'true' && github.event_name == 'pull_request'
+        run: |
+          echo "::error::lint --fix が差分を生成しました。ローカルで just frontend-lint を実行してコミットしてください。"
+          exit 1
+
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: frontend

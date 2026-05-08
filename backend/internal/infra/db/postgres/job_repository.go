@@ -330,9 +330,30 @@ func (r *JobRepository) ResolveStaleJob(
 	errorCode string,
 	errorMessage string,
 ) (job.Job, error) {
-	current, err := r.GetJob(ctx, id)
+	// SELECT FOR UPDATE で行ロックを取得し、attempt 計算と UPDATE を 1
+	// トランザクションに閉じる。並行 reconciler がいても他方は待ち、
+	// commit 後に同じ行を再ロードすれば status != running で弾かれる。
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return job.Job{}, err
+		return job.Job{}, fmt.Errorf("begin tx for resolve stale: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const selectQ = `
+SELECT
+  id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
+  locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
+  created_at, updated_at
+FROM render_jobs
+WHERE id = $1
+FOR UPDATE
+`
+	current, err := scanJob(tx.QueryRowContext(ctx, selectQ, id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return job.Job{}, ErrNotFound
+		}
+		return job.Job{}, fmt.Errorf("select stale job for update: %w", err)
 	}
 	if current.Status != job.StatusRunning {
 		return job.Job{}, fmt.Errorf("stale recovery requires running status, got=%s", current.Status)
@@ -356,7 +377,7 @@ func (r *JobRepository) ResolveStaleJob(
 		nextRunAt = now
 	}
 
-	const q = `
+	const updateQ = `
 UPDATE render_jobs
 SET status = $2, attempt = $3, error_code = $4, error = $5, next_run_at = $6, updated_at = now()
 WHERE id = $1 AND status = 'running'
@@ -365,9 +386,9 @@ RETURNING
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
   created_at, updated_at
 `
-	out, err := scanJob(r.db.QueryRowContext(
+	out, err := scanJob(tx.QueryRowContext(
 		ctx,
-		q,
+		updateQ,
 		id,
 		nextStatus,
 		newAttempt,
@@ -380,6 +401,10 @@ RETURNING
 			return job.Job{}, ErrNotFound
 		}
 		return job.Job{}, fmt.Errorf("resolve stale job: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return job.Job{}, fmt.Errorf("commit resolve stale: %w", err)
 	}
 	return out, nil
 }

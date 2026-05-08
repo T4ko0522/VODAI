@@ -247,7 +247,7 @@ export async function POST(
     });
 
     // --- 10. bytes を DB 更新 ---
-    await updateWorkspaceArtifactBytes(artifactId, totalBytes);
+    await updateWorkspaceArtifactBytes(artifactId, userId, totalBytes);
 
     // --- 11. レスポンス ---
     return AppResponse(

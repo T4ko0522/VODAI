@@ -75,16 +75,23 @@ export async function createWorkspaceArtifact(params: {
 
 /**
  * artifact の bytes と updated_at を更新する。
+ *
+ * supabaseAdmin() を使って RLS をバイパスするため、所有確認は
+ * userId を WHERE 条件に必ず含めて防御する。これがないと
+ * artifactId に細工された外部入力が通った場合に他ユーザーの
+ * artifact を任意更新できてしまう。
  */
 export async function updateWorkspaceArtifactBytes(
   artifactId: string,
+  userId: string,
   bytes: number,
 ): Promise<void> {
   const supabase = supabaseAdmin();
   const { error } = await supabase
     .from("code_artifacts")
     .update({ bytes, updated_at: new Date().toISOString() })
-    .eq("id", artifactId);
+    .eq("id", artifactId)
+    .eq("user_id", userId);
 
   if (error) {
     throw error;

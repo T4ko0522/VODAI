@@ -41,14 +41,7 @@ export async function GET(
   try {
     const { jobId, kind } = await params;
 
-    if (!ALLOWED_KINDS.has(kind)) {
-      return AppResponse(
-        ...ErrResp.parse({ code: 400, message: "invalid kind" }),
-        { requestId },
-      );
-    }
-
-    // --- 認証 ---
+    // --- 認証（先に行うことで「未認証 → 400 で kind の存在/不在が漏れる」を防ぐ） ---
     const token = getToken(request);
     if (!token) {
       return AppResponse(
@@ -66,6 +59,13 @@ export async function GET(
       return AppResponse(
         ...ErrResp.parse({ code: 401, message: "Unauthorized" }),
         { requestId },
+      );
+    }
+
+    if (!ALLOWED_KINDS.has(kind)) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 400, message: "invalid kind" }),
+        { requestId, userId },
       );
     }
 

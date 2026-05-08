@@ -14,7 +14,7 @@ import time
 import uuid
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from google.api_core import exceptions as gax_exceptions
 from google.cloud.speech_v2 import SpeechClient
@@ -290,7 +290,7 @@ def _probe_wav_duration_sec(audio_path: Path) -> float:
         return frames / rate
 
 
-def _classify_and_raise(exc: Exception) -> None:
+def _classify_and_raise(exc: Exception) -> NoReturn:
     """Classify a google-api-core / gRPC exception as transient or permanent."""
     if isinstance(exc, _TRANSIENT_EXCEPTIONS):
         raise TransientError(str(exc), step=_STEP) from exc

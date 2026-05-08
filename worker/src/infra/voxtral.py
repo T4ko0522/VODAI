@@ -6,7 +6,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from mistralai.client import Mistral
 
@@ -102,7 +102,7 @@ class VoxtralClient:
         return retry_on_transient(_call, step=_STEP)
 
 
-def _classify_and_raise(exc: Exception) -> None:
+def _classify_and_raise(exc: Exception) -> NoReturn:
     """Classify a Mistral SDK exception as transient or permanent, then raise."""
     msg = str(exc)
 

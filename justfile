@@ -19,8 +19,10 @@ default:
     @just --list
 
 # --- 略称エイリアス ---
-alias fe-dev     := frontend-dev
-alias fe-lint    := frontend-lint
+alias fe-dev      := frontend-dev
+alias fe-lint     := frontend-lint
+alias fe-test     := frontend-test
+alias fe-test-e2e := frontend-test-e2e
 alias be-dev     := backend-dev
 alias be-lint    := backend-lint
 alias be-test    := backend-test
@@ -58,6 +60,14 @@ frontend-dev:
 
 frontend-lint:
     Set-Location {{frontend_dir}}; pnpm lint
+
+# Vitest による単体・コンポーネントテスト
+frontend-test *args:
+    Set-Location {{frontend_dir}}; pnpm test {{args}}
+
+# Playwright による E2E テスト
+frontend-test-e2e *args:
+    Set-Location {{frontend_dir}}; pnpm test:e2e {{args}}
 
 # ==========================================================================
 # Backend (Go)

@@ -76,7 +76,10 @@ describe("POST /export/[jobId]/retry", () => {
         json: () => Promise.resolve({ job: { id: JOB_ID } }),
       });
       await POST(makeReq(), makeParams("jobId", JOB_ID));
-      expect(mocks.goFetch).toHaveBeenCalledWith(`/jobs/${JOB_ID}/retry`, { method: "POST" });
+      expect(mocks.goFetch).toHaveBeenCalledWith(
+        `/jobs/${JOB_ID}/retry`,
+        { method: "POST", userId: USER_ID },
+      );
     });
   });
 });

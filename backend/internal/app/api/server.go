@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -191,9 +192,15 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// retry リクエストの body は完全オプショナル (空 body も許容) のため、
+	// EOF (空 body) は通常ケースとして無視する。
+	// それ以外の不正 JSON は 400 で弾いて、silent な ignore を避ける。
 	var req retryJobRequest
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+			return
+		}
 	}
 	if req.ErrorCode != nil {
 		trimmed := strings.TrimSpace(*req.ErrorCode)

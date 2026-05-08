@@ -93,9 +93,11 @@ func RunSandbox(
 	shortID := containerID[:12]
 	log.Info("sandbox created", "container", shortID, "job_id", jobID)
 
-	// Ensure container is always removed
+	// Ensure container is always removed.
+	// 親 ctx がキャンセル済みでも cleanup を完走させるため WithoutCancel で派生する
+	// （context.Background() を新規生成すると backend.md のコンテキスト規約に反する）。
 	defer func() {
-		rmCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		_ = cli.ContainerRemove(rmCtx, containerID, container.RemoveOptions{Force: true})
 		log.Info("sandbox removed", "container", shortID)
@@ -161,7 +163,13 @@ func RunSandbox(
 			if status == job.StatusCancelRequested {
 				log.Info("cancel requested, killing sandbox", "container", shortID, "job_id", jobID)
 				_ = cli.ContainerKill(ctx, containerID, "KILL")
-				_ = repo.MarkCancelled(ctx, jobID)
+				// 親 ctx がこの直後にキャンセルされても MarkCancelled を確実に
+				// DB に反映できるよう、cleanup 用に親キャンセルを切り離す。
+				cleanupCtx, cleanupCancel := context.WithTimeout(
+					context.WithoutCancel(ctx), 10*time.Second,
+				)
+				_ = repo.MarkCancelled(cleanupCtx, jobID)
+				cleanupCancel()
 				return &SandboxResult{
 					ExitCode: -2,
 					Stderr:   "Cancelled by user",

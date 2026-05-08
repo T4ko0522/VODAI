@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
   catch (error) {
     const response = AppResponse(
       ...ErrResp.parse({ code: 401, message: "Unauthorized" }),
-      error,
+      { error },
     );
     clearAllAuthCookies(response);
     return response;

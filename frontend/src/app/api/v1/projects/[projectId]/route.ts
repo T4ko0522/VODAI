@@ -91,7 +91,7 @@ export async function GET(
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }
@@ -230,7 +230,7 @@ export async function PATCH(
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }
@@ -291,7 +291,7 @@ export async function DELETE(
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }

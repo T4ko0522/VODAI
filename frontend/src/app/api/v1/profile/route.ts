@@ -89,6 +89,6 @@ export async function PATCH(request: NextRequest) {
     return AppResponse({ profile });
   }
   catch (error) {
-    return AppResponse(...ErrResp.parse({ code: 500, message: "Internal Server Error" }), error);
+    return AppResponse(...ErrResp.parse({ code: 500, message: "Internal Server Error" }), { error });
   }
 }

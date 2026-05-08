@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }

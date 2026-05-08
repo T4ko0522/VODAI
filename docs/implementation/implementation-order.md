@@ -32,6 +32,14 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
 - [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
 - [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
+- [ ] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3)
+  - 現状: 約 1200 行に `dispatchJobs` (l.327) / `consumeResult` (l.387) / `executeCodegenJob` (l.511) / `executeChatUnderstandingJob` (l.628) / `reapExpiredChats` (l.882) などビジネスロジックが集中している
+  - `backend.md` 「main は組み立てのみ」原則に違反
+  - 移行先: `internal/usecase/dispatch/`、`internal/usecase/codegen/`（既存）、`internal/usecase/chat/`（既存）等。`cmd/worker/main.go` は wiring + signal handling + goroutine 起動のみに縮退させる
+- [ ] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4)
+  - 現状: `cmd/worker/main.go` に `staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"` / `chatErrInputCode = "ERR_CHAT_INPUT"` / `chatErrLLMCode` / `chatErrPersistCode` / `chatErrDBCode` / `codegenErrorCode` などが散在 (l.29, l.89-97)
+  - `internal/renderworker/errors.go` の `ErrPermanentManifest` / `ErrTransientNetwork` 等とも体系がバラバラ
+  - ジョブドメインのコントラクトを組み立て層に閉じ込めない構造へ統合する
 
 ---
 

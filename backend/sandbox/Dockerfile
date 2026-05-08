@@ -25,7 +25,9 @@ ENV CHROMIUM_PATH=/usr/bin/chromium
 WORKDIR /app
 
 # 依存インストール (lockfile 固定)
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# pnpm のバージョンは mise.toml の指定 (10系) と整合させる。
+# pnpm@latest は日付依存でビルド再現性が崩れるため具体バージョンに固定する。
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 

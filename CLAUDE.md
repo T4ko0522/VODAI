@@ -27,6 +27,7 @@ Development tasks are consolidated in [`just`](https://github.com/casey/just) (*
 ### Initial setup
 
 ```bash
+mise install         # Install pinned toolchain (Node / Go / Python / pnpm / uv / just / golangci-lint) per mise.toml
 just setup           # Install dependencies for frontend / backend / worker
 # Individually: just setup-frontend / setup-backend / setup-worker
 ```

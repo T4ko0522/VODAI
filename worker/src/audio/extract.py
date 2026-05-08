@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from src.errors import PermanentError
 from src.utils.command import run_command
 
 if TYPE_CHECKING:
@@ -64,6 +65,10 @@ def extract_audio(config: RunnerConfig, logs_dir: Path) -> dict[str, str]:
     )
 
     if proc.returncode != 0:
-        raise RuntimeError("ffmpeg failed to extract audio. see logs/ffmpeg_extract_audio.log")
+        # 入力ファイルの破損 / コーデック不一致が主因のため permanent 扱い。
+        raise PermanentError(
+            "ffmpeg failed to extract audio. see logs/ffmpeg_extract_audio.log",
+            step="extract_audio",
+        )
 
     return {"audio": str(out_audio), "phase1_log": str(ffmpeg_log)}

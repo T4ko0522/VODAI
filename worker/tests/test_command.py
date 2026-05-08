@@ -8,6 +8,7 @@ from unittest import mock
 
 import pytest
 
+from src.errors import PermanentError, TransientError
 from src.utils.command import run_command
 
 
@@ -50,7 +51,7 @@ class TestRunCommand:
         assert log_path.parent.is_dir()
         assert log_path.exists()
 
-    def test_file_not_found_raises_runtime_error_and_logs(
+    def test_file_not_found_raises_permanent_error_and_logs(
         self, tmp_path: Path
     ) -> None:
         log_path = tmp_path / "run.log"
@@ -58,7 +59,7 @@ class TestRunCommand:
             "subprocess.run",
             side_effect=FileNotFoundError("no such file"),
         ):
-            with pytest.raises(RuntimeError, match="command not found: missing-bin"):
+            with pytest.raises(PermanentError, match="command not found: missing-bin"):
                 run_command(
                     args=["missing-bin", "--flag"],
                     log_path=log_path,
@@ -67,6 +68,24 @@ class TestRunCommand:
         text = log_path.read_text(encoding="utf-8")
         assert "command=missing-bin --flag" in text
         assert "error=" in text
+
+    def test_timeout_raises_transient_error_and_logs(
+        self, tmp_path: Path
+    ) -> None:
+        log_path = tmp_path / "run.log"
+        with mock.patch(
+            "subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd=["sleep"], timeout=1),
+        ):
+            with pytest.raises(TransientError, match="command timed out after 1s"):
+                run_command(
+                    args=["sleep", "10"],
+                    log_path=log_path,
+                    timeout_sec=1,
+                )
+        text = log_path.read_text(encoding="utf-8")
+        assert "command=sleep 10" in text
+        assert "TimeoutExpired" in text
 
     def test_quoting_handles_args_with_spaces(self, tmp_path: Path) -> None:
         log_path = tmp_path / "run.log"

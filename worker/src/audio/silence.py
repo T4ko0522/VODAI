@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from src.errors import PermanentError
 from src.utils.command import run_command
 from src.utils.io import write_json
 
@@ -70,7 +71,10 @@ def detect_silence(config: RunnerConfig, logs_dir: Path) -> dict[str, str]:
     )
 
     if proc.returncode != 0:
-        raise RuntimeError("ffmpeg silencedetect failed. see logs/ffmpeg_silencedetect.log")
+        raise PermanentError(
+            "ffmpeg silencedetect failed. see logs/ffmpeg_silencedetect.log",
+            step="detect_silence",
+        )
 
     silences = parse_silence(
         stderr_text=proc.stderr,

@@ -158,7 +158,12 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cancelled, err := s.jobs.CancelJob(r.Context(), jobID, jobOwnerFilter(r))
+	ownerID, ok := jobOwnerFilter(r)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
+		return
+	}
+	cancelled, err := s.jobs.CancelJob(r.Context(), jobID, ownerID)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
@@ -191,13 +196,18 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		req.ErrorMessage = &trimmed
 	}
 
+	ownerID, ok := jobOwnerFilter(r)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
+		return
+	}
 	retried, err := s.jobs.RetryJob(
 		r.Context(),
 		jobID,
 		time.Now().UTC(),
 		req.ErrorCode,
 		req.ErrorMessage,
-		jobOwnerFilter(r),
+		ownerID,
 	)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
@@ -217,14 +227,20 @@ func canAccessJob(r *http.Request, ownerID string) bool {
 	return !ok || ownerID == userID
 }
 
-// jobOwnerFilter returns nil for trusted service-token traffic so the
-// repository skips the owner constraint.
-func jobOwnerFilter(r *http.Request) *string {
+// jobOwnerFilter returns the user_id to fold into the cancel/retry UPDATE
+// WHERE clause. Mutating endpoints must reject service-token-only traffic
+// (no X-Vodai-User-Id proxy header) — callers MUST treat ok=false as 404.
+//
+// The trusted Next.js proxy populates the user context via X-Vodai-User-Id
+// in WithAuth, so legitimate end-user mutations always have ok=true. The
+// repository keeps the *string=nil branch for non-HTTP callers (e.g. worker
+// reconciliation) but no HTTP handler should reach the repo with nil owner.
+func jobOwnerFilter(r *http.Request) (*string, bool) {
 	userID, ok := auth.UserIDFromContext(r.Context())
 	if !ok {
-		return nil
+		return nil, false
 	}
-	return &userID
+	return &userID, true
 }
 
 // WithAuth wraps a handler with two-stage authentication:

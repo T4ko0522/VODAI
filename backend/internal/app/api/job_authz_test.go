@@ -201,7 +201,7 @@ func TestCancelJob_AllowsOwnerRequest(t *testing.T) {
 	}
 }
 
-func TestCancelJob_PassesNilOwnerForServiceToken(t *testing.T) {
+func TestCancelJob_RejectsServiceTokenWithoutUserContext(t *testing.T) {
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
 			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusQueued},
@@ -214,11 +214,11 @@ func TestCancelJob_PassesNilOwnerForServiceToken(t *testing.T) {
 
 	server.handleCancelJob(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.cancelOwnerID != nil {
-		t.Fatalf("expected nil owner filter for service-token traffic, got %q", *store.cancelOwnerID)
+	if store.cancelCalls != 0 {
+		t.Fatalf("expected CancelJob not to be called without user context, got %d calls", store.cancelCalls)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestRetryJob_AllowsOwnerRequest(t *testing.T) {
 	}
 }
 
-func TestRetryJob_PassesNilOwnerForServiceToken(t *testing.T) {
+func TestRetryJob_RejectsServiceTokenWithoutUserContext(t *testing.T) {
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
 			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusFailed},
@@ -280,11 +280,11 @@ func TestRetryJob_PassesNilOwnerForServiceToken(t *testing.T) {
 
 	server.handleRetryJob(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	if store.retryOwnerID != nil {
-		t.Fatalf("expected nil owner filter for service-token traffic, got %q", *store.retryOwnerID)
+	if store.retryCalls != 0 {
+		t.Fatalf("expected RetryJob not to be called without user context, got %d calls", store.retryCalls)
 	}
 }
 

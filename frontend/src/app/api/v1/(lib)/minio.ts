@@ -77,11 +77,17 @@ export function buildMinioObjectUrl(objectKey: string | null): string | null {
 /**
  * MinIO にオブジェクトをアップロードする。
  * 未設定時や送信失敗時は throw する（呼び出し元で catch して 500 等を返す想定）。
+ *
+ * `ifMatch` / `ifNoneMatch` を指定すると Conditional Put として動作し、
+ * 既存オブジェクトの ETag を使った楽観的並行制御に利用できる。
+ * S3/MinIO はプリコンディション違反時に 412 を返す。
  */
 export async function uploadToMinio(params: {
   objectKey: string
   body: Uint8Array
   contentType: string
+  ifMatch?: string
+  ifNoneMatch?: string
 }): Promise<void> {
   if (!MINIO_BUCKET) {
     throw new Error("MinIO: MINIO_BUCKET is not set");
@@ -99,9 +105,25 @@ export async function uploadToMinio(params: {
     Key: params.objectKey,
     Body: params.body,
     ContentType: params.contentType,
+    IfMatch: params.ifMatch,
+    IfNoneMatch: params.ifNoneMatch,
   });
 
   await client.send(command);
+}
+
+/**
+ * Conditional Put のプリコンディション違反を表すエラー判定。
+ * S3/MinIO は 412 PreconditionFailed を返し、SDK は名前で判別できる。
+ */
+export function isPreconditionFailed(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const name = error.name;
+  // metadata 経由で HTTP ステータスを参照できる場合もある
+  const meta = (error as { $metadata?: { httpStatusCode?: number } }).$metadata;
+  return name === "PreconditionFailed" || meta?.httpStatusCode === 412;
 }
 
 /**
@@ -129,6 +151,46 @@ export async function readTextFromMinio(objectKey: string): Promise<string | nul
       return null;
     }
     return await response.Body.transformToString("utf-8");
+  }
+  catch (error) {
+    if (
+      error instanceof Error
+      && (error.name === "NoSuchKey" || error.name === "NotFound")
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * MinIO からオブジェクトをテキストとして読み込み、ETag も返す。
+ * Conditional Put のための If-Match / If-None-Match 値として使う。
+ * オブジェクトが存在しない場合は null を返す。
+ */
+export async function readTextFromMinioWithEtag(
+  objectKey: string,
+): Promise<{ text: string, etag: string | null } | null> {
+  if (!MINIO_BUCKET) {
+    return null;
+  }
+
+  const client = createMinioClient();
+  if (!client) {
+    return null;
+  }
+
+  try {
+    const command = new GetObjectCommand({
+      Bucket: MINIO_BUCKET,
+      Key: objectKey,
+    });
+    const response = await client.send(command);
+    if (!response.Body) {
+      return null;
+    }
+    const text = await response.Body.transformToString("utf-8");
+    return { text, etag: response.ETag ?? null };
   }
   catch (error) {
     if (

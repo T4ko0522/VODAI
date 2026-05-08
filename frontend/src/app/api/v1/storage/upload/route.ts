@@ -2,7 +2,11 @@ import type { WorkspaceManifest, WorkspaceManifestEntry } from "@v1/projects/[pr
 import type { NextRequest } from "next/server";
 import { TextEncoder } from "node:util";
 import { apiLogger } from "@v1/(lib)/apiLogger";
-import { readTextFromMinio, uploadToMinio } from "@v1/(lib)/minio";
+import {
+  isPreconditionFailed,
+  readTextFromMinioWithEtag,
+  uploadToMinio,
+} from "@v1/(lib)/minio";
 import { authenticateRequest, getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import {
@@ -36,20 +40,31 @@ function buildManifestEntry(params: {
   };
 }
 
-async function loadOrInitManifest(artifact: { id: string, object_key_manifest: string }): Promise<WorkspaceManifest> {
-  const manifestText = await readTextFromMinio(artifact.object_key_manifest);
-  if (!manifestText) {
+type ManifestSnapshot = {
+  manifest: WorkspaceManifest
+  /** 既存マニフェストの ETag。新規なら null（If-None-Match: * で書き込む）。 */
+  etag: string | null
+};
+
+async function loadOrInitManifest(
+  artifact: { id: string, object_key_manifest: string },
+): Promise<ManifestSnapshot> {
+  const loaded = await readTextFromMinioWithEtag(artifact.object_key_manifest);
+  if (!loaded) {
     return {
-      version: 1,
-      artifact_id: artifact.id,
-      saved_at: new Date().toISOString(),
-      files: [],
+      manifest: {
+        version: 1,
+        artifact_id: artifact.id,
+        saved_at: new Date().toISOString(),
+        files: [],
+      },
+      etag: null,
     };
   }
 
   let rawManifest: unknown;
   try {
-    rawManifest = JSON.parse(manifestText);
+    rawManifest = JSON.parse(loaded.text);
   }
   catch {
     throw new Error("Workspace manifest が不正です");
@@ -60,14 +75,20 @@ async function loadOrInitManifest(artifact: { id: string, object_key_manifest: s
     throw new Error("Workspace manifest スキーマが不正です");
   }
 
-  return parsed.data;
+  return { manifest: parsed.data, etag: loaded.etag };
 }
 
-async function saveManifest(artifact: { object_key_manifest: string }, manifest: WorkspaceManifest): Promise<void> {
+async function saveManifest(
+  artifact: { object_key_manifest: string },
+  manifest: WorkspaceManifest,
+  options: { ifMatch?: string, ifNoneMatch?: string },
+): Promise<void> {
   await uploadToMinio({
     objectKey: artifact.object_key_manifest,
     body: encoder.encode(JSON.stringify(manifest, null, 2)),
     contentType: "application/json; charset=utf-8",
+    ifMatch: options.ifMatch,
+    ifNoneMatch: options.ifNoneMatch,
   });
 }
 
@@ -149,21 +170,52 @@ export async function POST(request: NextRequest) {
     const relativePath = `public/${sub_dir}/${uniqueId}-${safeName}`;
     const objectKey = `${artifact.object_key_prefix}${relativePath}`;
 
-    const manifest = await loadOrInitManifest(artifact);
     const nextEntry = buildManifestEntry({
       path: relativePath,
       objectKey,
       contentType: content_type,
     });
-    const filteredFiles = manifest.files.filter(file => file.path !== relativePath);
-    const savedAt = new Date().toISOString();
 
-    await saveManifest(artifact, {
-      ...manifest,
-      artifact_id: artifact.id,
-      saved_at: savedAt,
-      files: [...filteredFiles, nextEntry].sort((a, b) => a.path.localeCompare(b.path)),
-    });
+    // Conditional Put + リトライで manifest の RMW を直列化する
+    // (S3/MinIO の If-Match/If-None-Match による楽観的並行制御)
+    const MAX_RETRIES = 5;
+    let lastError: unknown = null;
+    let committed = false;
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      const snapshot = await loadOrInitManifest(artifact);
+      const filteredFiles = snapshot.manifest.files.filter(
+        file => file.path !== relativePath,
+      );
+      const savedAt = new Date().toISOString();
+      const nextManifest: WorkspaceManifest = {
+        ...snapshot.manifest,
+        artifact_id: artifact.id,
+        saved_at: savedAt,
+        files: [...filteredFiles, nextEntry].sort((a, b) =>
+          a.path.localeCompare(b.path),
+        ),
+      };
+
+      try {
+        await saveManifest(artifact, nextManifest, {
+          ifMatch: snapshot.etag ?? undefined,
+          ifNoneMatch: snapshot.etag === null ? "*" : undefined,
+        });
+        committed = true;
+        break;
+      }
+      catch (error) {
+        if (isPreconditionFailed(error)) {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (!committed) {
+      throw lastError ?? new Error("Failed to commit manifest after retries");
+    }
 
     return AppResponse(
       {

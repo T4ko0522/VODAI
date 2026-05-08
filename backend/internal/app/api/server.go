@@ -204,10 +204,19 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		if isRetryRequestError(err) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		s.log.Error("retry job failed", "error", err, "job_id", jobID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to retry job"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
+}
+
+func isRetryRequestError(err error) bool {
+	return errors.Is(err, postgres.ErrJobNotRetryable) || errors.Is(err, postgres.ErrRetryLimitExceeded)
 }
 
 // canAccessJob is for read paths where a single SELECT already returned

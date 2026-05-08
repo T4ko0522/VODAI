@@ -26,7 +26,12 @@ vi.mock("@v1/(lib)/apiLogger", () => ({
 }));
 
 vi.mock("@v1/(lib)/authCookie", () => ({
+  AUTH_REFRESH_TOKEN_COOKIE: "vodai_rt",
   clearAllAuthCookies: mocks.clearAllAuthCookies,
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  supabaseServer: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------

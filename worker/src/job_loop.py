@@ -106,6 +106,10 @@ def _build_result_prefix(user_id: str, project_id: str, job_id: str) -> str:
 def _process_job(job: JobMessage, settings: WorkerSettings) -> ResultMessage:
     """Download, run pipeline, upload results, return result message."""
     job_input = _validate_input(job.input)
+    # tempfile.TemporaryDirectory の context manager に置き換える案もあるが、
+    # 関数本体が複数箇所から ResultMessage を return する構造のため、
+    # mkdtemp + try/finally のほうがインデントが浅く保てる。
+    # cleanup は finally + shutil.rmtree(ignore_errors=True) が担保する。
     work_dir = Path(tempfile.mkdtemp(prefix=f"vodai-{job.job_id}-"))
 
     try:

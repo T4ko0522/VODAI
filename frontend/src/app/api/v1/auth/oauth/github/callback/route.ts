@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { generateAvatarPng } from "@/lib/avatar";
 import { getBaseUrl, getCallbackUrl, oauthConfig } from "@/lib/oauth/config";
 import { verifyState } from "@/lib/oauth/pkce";
+import { findUserByEmail } from "@/lib/supabase/find-user";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 import "server-only";
@@ -128,9 +129,8 @@ export async function GET(request: NextRequest) {
     const userName = buildUserName(githubUser.login || email.split("@")[0], githubUser.id.toString());
     const displayName = userName;
 
-    // 4. Supabase Authでユーザーを検索
-    const { data: existingUsers } = await supabase.auth.admin.listUsers();
-    const existingUser = existingUsers.users.find(u => u.email === email);
+    // 4. Supabase Authでユーザーを検索（email で絞り込み）
+    const existingUser = await findUserByEmail(email);
 
     let userId: string;
 

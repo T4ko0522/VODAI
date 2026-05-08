@@ -10,11 +10,18 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 )
+
+// fetchContentConcurrency は handleListMessages から起動される MinIO
+// fetch の並列上限。ネットワーク/オブジェクトが小さく、CPU 律速ではない
+// ため数十程度までは増やせるが、Storage 側の負荷を抑えるため 8 に固定する。
+const fetchContentConcurrency = 8
 
 const (
 	maxConversationTitleLen = 200
@@ -227,25 +234,44 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 		return
 	}
 
-	out := make([]messageResponse, 0, len(rows))
-	for _, m := range rows {
-		resp := messageResponse{
+	out := make([]messageResponse, len(rows))
+	for i, m := range rows {
+		out[i] = messageResponse{
 			ID:        m.ID,
 			Role:      m.Role,
 			Status:    m.Status,
 			Metadata:  m.Metadata,
 			CreatedAt: m.CreatedAt,
 		}
-		if m.Status == chat.StatusCompleted {
-			if m.ContentStorageKey != nil {
-				resp.Content = h.fetchContent(r.Context(), m.ID, *m.ContentStorageKey)
-			}
-			if resp.Content == "" && m.LegacyContent != nil {
-				resp.Content = *m.LegacyContent
-			}
-		}
-		out = append(out, resp)
 	}
+
+	// completed メッセージの content は MinIO から並列に fetch する。
+	// 1 メッセージあたり ~50ms × N の直列だと N=30 でレスポンスに 1.5s
+	// 程度かかっていたのを、errgroup + SetLimit で並列化する。
+	g, gctx := errgroup.WithContext(r.Context())
+	g.SetLimit(fetchContentConcurrency)
+	for i, m := range rows {
+		if m.Status != chat.StatusCompleted {
+			continue
+		}
+		if m.ContentStorageKey == nil && m.LegacyContent == nil {
+			continue
+		}
+		g.Go(func() error {
+			var content string
+			if m.ContentStorageKey != nil {
+				content = h.fetchContent(gctx, m.ID, *m.ContentStorageKey)
+			}
+			if content == "" && m.LegacyContent != nil {
+				content = *m.LegacyContent
+			}
+			out[i].Content = content
+			return nil
+		})
+	}
+	// fetchContent はエラーをログに出して "" を返す設計のため g.Wait は err なし
+	_ = g.Wait()
+
 	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
 }
 
@@ -255,9 +281,7 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 // is still rendered. This matches the design's "TTL or transient miss
 // degrades gracefully" stance.
 //
-// TODO: parallelise with a small worker pool when conversations grow.
-// Serial fetch is ~50ms per object on local MinIO, acceptable up to ~30
-// messages.
+// 呼び出し側 (handleListMessages) は errgroup + SetLimit で並列実行する。
 func (h *ConversationHandler) fetchContent(ctx context.Context, messageID, key string) string {
 	payload, err := h.storage.Get(ctx, key)
 	if err != nil {

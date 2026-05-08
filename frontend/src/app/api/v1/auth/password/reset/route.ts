@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
 import { setAuthTokens } from "@v1/(lib)/authCookie";
+import { checkAuthRateLimit } from "@v1/(lib)/rate-limit";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -11,6 +12,12 @@ import "server-only";
 
 export async function POST(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
+
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rl = checkAuthRateLimit(ip);
+  if (!rl.success) {
+    return AppResponse(...ErrResp.parse({ code: 429, message: "Too many requests" }));
+  }
 
   try {
     const body = await request.json();

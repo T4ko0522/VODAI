@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
 
 import { apiLogger } from "@v1/(lib)/apiLogger";
+import { checkAuthRateLimit } from "@v1/(lib)/rate-limit";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import { isOTPExpired } from "@/lib/otp";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -19,6 +20,13 @@ function generateCompletionToken(): string {
 
 export async function POST(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
+
+  // 6 桁 OTP の総当たり攻撃を抑止する rate-limit
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const rl = checkAuthRateLimit(ip);
+  if (!rl.success) {
+    return AppResponse(...ErrResp.parse({ code: 429, message: "Too many requests" }));
+  }
 
   try {
     const body = await request.json();

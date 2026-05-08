@@ -214,12 +214,12 @@ function MediaFilterBar({
 
 function PanelMediaHeader({
   onImportClick,
-  fileInputProps,
+  hiddenFileInputAttrs,
   activeFilter,
   onFilterChange,
 }: {
   onImportClick: () => void
-  fileInputProps: { ref: React.RefObject<HTMLInputElement | null>, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }
+  hiddenFileInputAttrs: { ref: React.RefObject<HTMLInputElement | null>, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }
   activeFilter: MediaFilterType
   onFilterChange: (filter: MediaFilterType) => void
 }) {
@@ -228,9 +228,9 @@ function PanelMediaHeader({
       <div className="flex items-center justify-center p-3">
         <input
           type="file"
-          ref={fileInputProps.ref}
+          ref={hiddenFileInputAttrs.ref}
           accept="video/*,audio/*,image/*"
-          onChange={fileInputProps.onChange}
+          onChange={hiddenFileInputAttrs.onChange}
           hidden
           aria-hidden
         />
@@ -301,7 +301,7 @@ export const PanelMedia = memo(({
     >
       <PanelMediaHeader
         onImportClick={trigger}
-        fileInputProps={{ ref: inputRef, onChange: handleChange }}
+        hiddenFileInputAttrs={{ ref: inputRef, onChange: handleChange }}
         activeFilter={activeFilter}
         onFilterChange={setActiveFilter}
       />

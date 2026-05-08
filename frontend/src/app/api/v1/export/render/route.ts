@@ -89,10 +89,9 @@ export async function POST(request: NextRequest) {
     }
 
     // --- 5. Go backend にジョブ作成を依頼 ---
+    // jobId / output_key の生成はジョブ制御の一部のため Go 側に委譲する
+    // (nextjs_backend.md: Next.js は CRUD のみ。状態遷移系は Go の責務)。
     const { width, height } = RESOLUTION_MAP[resolution];
-    const jobId = crypto.randomUUID();
-    const outputKey = `renders/${userId}/${projectId}/${jobId}/output.mp4`;
-
     const goResponse = await goFetch("/jobs/render", {
       method: "POST",
       body: {
@@ -106,7 +105,6 @@ export async function POST(request: NextRequest) {
           width,
           height,
           codec,
-          output_key: outputKey,
         },
       },
     });
@@ -124,7 +122,14 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await goResponse.json() as { job?: { id?: string } };
-    const createdJobId = result.job?.id ?? jobId;
+    const createdJobId = result.job?.id;
+    if (!createdJobId) {
+      logger.error("[export] Go backend response missing job id", { requestId, userId });
+      return AppResponse(
+        ...ErrResp.parse({ code: 502, message: "エクスポートジョブの作成に失敗しました" }),
+        { requestId, userId },
+      );
+    }
 
     // --- 6. レスポンス ---
     return AppResponse(

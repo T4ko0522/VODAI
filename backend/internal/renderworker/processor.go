@@ -48,6 +48,8 @@ func Process(
 		jobLog.Error("invalid job input", "error", err)
 		return true, nil
 	}
+	// jobId 採番が Go 側責務になったため、output_key も Go で合成する。
+	outputKey := input.ResolveOutputKey(job.UserID, job.ProjectID, job.ID)
 
 	tmpBase := filepath.Join(os.TempDir(), "renderworker", fmt.Sprintf("%s-%s", job.ID, uuid.New().String()[:8]))
 	inputDir := filepath.Join(tmpBase, "input")
@@ -165,7 +167,7 @@ func Process(
 	}
 	defer file.Close()
 
-	_, err = mc.PutObject(ctx, cfg.MinIOBucket, input.OutputKey, file, inspection.Bytes, minio.PutObjectOptions{
+	_, err = mc.PutObject(ctx, cfg.MinIOBucket, outputKey, file, inspection.Bytes, minio.PutObjectOptions{
 		ContentType: "video/mp4",
 	})
 	if err != nil {
@@ -177,7 +179,7 @@ func Process(
 
 	// 8. Insert render_outputs
 	outputID := uuid.New().String()
-	if err := repo.InsertRenderOutput(ctx, outputID, job.UserID, job.ProjectID, job.ID, "mp4", input.OutputKey, inspection.Bytes, nil); err != nil {
+	if err := repo.InsertRenderOutput(ctx, outputID, job.UserID, job.ProjectID, job.ID, "mp4", outputKey, inspection.Bytes, nil); err != nil {
 		return true, fmt.Errorf("insert render output: %w", err)
 	}
 

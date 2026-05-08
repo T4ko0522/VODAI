@@ -3,10 +3,11 @@
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
 import { AlertCircle, Film, Frown, Image, ImagePlus, Loader2, Music, Star } from "lucide-react";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { MediaThumbnail } from "../../../shared/components/media-thumbnail";
+import { useDragDrop, useFileInput } from "../hooks/use-file-import";
 import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelMediaProps = {
@@ -173,53 +174,6 @@ const LibraryItem = memo(({
   );
 });
 LibraryItem.displayName = "LibraryItem";
-
-function useDragDrop(onImport: (file: File) => void) {
-  const [isDragOver, setIsDragOver] = useState(false);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragOver(false);
-      const file = e.dataTransfer.files[0];
-      if (file) {
-        onImport(file);
-      }
-    },
-    [onImport],
-  );
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(true);
-  }, []);
-
-  const handleDragLeave = useCallback(() => {
-    setIsDragOver(false);
-  }, []);
-
-  return { isDragOver, handleDrop, handleDragOver, handleDragLeave };
-}
-
-function useFileInput(onImport: (file: File) => void) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        onImport(file);
-      }
-    },
-    [onImport],
-  );
-
-  const trigger = useCallback(() => {
-    inputRef.current?.click();
-  }, []);
-
-  return { inputRef, handleChange, trigger };
-}
 
 type MediaFilterType = "all" | "video" | "image" | "audio";
 

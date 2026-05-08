@@ -3,9 +3,10 @@
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
 import { AlertCircle, Frown, Loader2, Music, Volume2 } from "lucide-react";
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
+import { useDragDrop, useFileInput } from "../hooks/use-file-import";
 import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelAudioProps = {
@@ -117,53 +118,6 @@ const AudioItem = memo(({
 });
 AudioItem.displayName = "AudioItem";
 
-function useDragDrop(onImport: (file: File) => void) {
-  const [isDragOver, setIsDragOver] = useState(false);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragOver(false);
-      const file = e.dataTransfer.files[0];
-      if (file && file.type.startsWith("audio/")) {
-        onImport(file);
-      }
-    },
-    [onImport],
-  );
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(true);
-  }, []);
-
-  const handleDragLeave = useCallback(() => {
-    setIsDragOver(false);
-  }, []);
-
-  return { isDragOver, handleDrop, handleDragOver, handleDragLeave };
-}
-
-function useFileInput(onImport: (file: File) => void) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        onImport(file);
-      }
-    },
-    [onImport],
-  );
-
-  const trigger = useCallback(() => {
-    inputRef.current?.click();
-  }, []);
-
-  return { inputRef, handleChange, trigger };
-}
-
 export const PanelAudio = memo(({
   media,
   onSelect,
@@ -174,7 +128,8 @@ export const PanelAudio = memo(({
 }: PanelAudioProps) => {
   const audioItems = media.filter(m => m.type === "audio");
   const syncedImport = useMediaWorkspaceSync(onImport);
-  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
+  const { isDragOver, handleDrop, handleDragOver, handleDragLeave }
+    = useDragDrop(syncedImport, { acceptType: "audio/" });
   const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
 
   return (

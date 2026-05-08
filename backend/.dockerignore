@@ -1,0 +1,34 @@
+# Build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Local env / secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# CI / docs
+README.md
+
+# Test data and coverage
+*.out
+coverage/
+**/testdata/
+
+# Sandbox node_modules（sandbox イメージは別ビルドコンテキストで作る）
+sandbox/node_modules/

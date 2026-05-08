@@ -3,7 +3,7 @@
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
 import { AlertCircle, Frown, Loader2, Music, Volume2 } from "lucide-react";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { useDragDrop, useFileInput } from "../hooks/use-file-import";
@@ -126,7 +126,7 @@ export const PanelAudio = memo(({
   onImport,
   onRemove,
 }: PanelAudioProps) => {
-  const audioItems = media.filter(m => m.type === "audio");
+  const audioItems = useMemo(() => media.filter(m => m.type === "audio"), [media]);
   const syncedImport = useMediaWorkspaceSync(onImport);
   const { isDragOver, handleDrop, handleDragOver, handleDragLeave }
     = useDragDrop(syncedImport, { acceptType: "audio/" });

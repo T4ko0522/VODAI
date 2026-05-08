@@ -641,15 +641,22 @@ func executeChatUnderstandingJob(
 		return
 	}
 
-	// pending → streaming. If this fails, the row is in an unknown state;
-	// only the final attempt is surfaced as terminal failed so automatic
-	// retries do not show a false failure to the user.
-	if _, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID); err != nil {
+	// pending → streaming. The streamingMsg.Attempt value is the
+	// authoritative retry generation for everything that follows: storage key,
+	// MarkCompleted, and any MarkFailed for this attempt's failures. A
+	// MarkStreaming error means the row was not advanced, so any failure path
+	// here scopes to attempt=0 (the freshly-inserted pending state). If a
+	// concurrent retry has already moved the row past attempt=0, MarkFailed
+	// returns ErrNotFound and we drop the failure to avoid clobbering the
+	// newer generation.
+	streamingMsg, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
+	if err != nil {
 		log.Error("mark streaming failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, 0, chatErrDBCode, err.Error(), log)
 		return
 	}
+	messageAttempt := streamingMsg.Attempt
 
 	var workspace llm.WorkspaceContext
 	if len(input.Workspace) > 0 {
@@ -668,11 +675,11 @@ func executeChatUnderstandingJob(
 	if err != nil {
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, chatErrLLMCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, chatErrLLMCode, err.Error(), log)
 		return
 	}
 
-	key := miniostore.ChatMessageKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID)
+	key := miniostore.ChatMessageAttemptKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID, messageAttempt)
 	payload := miniostore.ChatPayload{
 		Content:      result.Chat.Content,
 		ResponseType: string(result.Chat.ResponseType),
@@ -690,7 +697,7 @@ func executeChatUnderstandingJob(
 	if err := storage.Save(ctx, key, payload); err != nil {
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, chatErrPersistCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, chatErrPersistCode, err.Error(), log)
 		return
 	}
 
@@ -751,11 +758,29 @@ func executeChatUnderstandingJob(
 	}
 
 	metaJSON, _ := json.Marshal(completedMeta)
-	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, key, metaJSON); err != nil {
+	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			// Stale: a newer attempt has already advanced or completed the
+			// row, so this attempt's body must not become visible. Remove
+			// the orphan Storage object and exit quietly — do not publish
+			// a failure (it would override the newer generation's result)
+			// and do not mark failed (same reason). Still push a failed
+			// result so this job row transitions out of running.
+			if delErr := storage.Delete(ctx, key); delErr != nil {
+				log.Warn("delete stale chat attempt body failed",
+					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
+			}
+			log.Warn("mark completed discarded for stale chat attempt",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
+			pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+			return
+		}
 		// Storage is the source of truth; the row will be eventually
 		// consistent on retry. Do not mark failed — that would erase the
 		// completed body. Push a failed result anyway so the job row
-		// transitions out of running and the user is not stuck.
+		// transitions out of running and the user is not stuck. Only
+		// publish a terminal failed event on the final job attempt so
+		// in-progress retries don't surface a false failure.
 		log.Error("mark completed failed; falling back to failed result",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
 		if msg.Attempt >= resolveChatMaxAttempts(ctx, jobRepo, msg, log) {
@@ -910,9 +935,10 @@ func reapExpiredChats(
 
 // chatMessageFailer captures the single ChatMessageRepository method we need
 // to record a terminal failure. Defining it locally keeps handleChatAttemptFailure
-// unit-testable without standing up Postgres.
+// unit-testable without standing up Postgres. expectedAttempt scopes the
+// transition to the failing retry generation.
 type chatMessageFailer interface {
-	MarkFailed(ctx context.Context, id string, metadata json.RawMessage) (chat.Message, error)
+	MarkFailed(ctx context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error)
 }
 
 // chatEventPublisher is the Pub/Sub seam used to surface terminal failures
@@ -953,7 +979,9 @@ func handleChatAttemptFailure(
 	jobRepo *postgres.JobRepository,
 	pubsub chatEventPublisher,
 	msg *infraredis.JobMessage,
-	messageID, errCode, errMsg string,
+	messageID string,
+	expectedAttempt int,
+	errCode, errMsg string,
 	log interface {
 		Error(string, ...any)
 		Warn(string, ...any)
@@ -961,8 +989,13 @@ func handleChatAttemptFailure(
 ) {
 	maxAttempts := resolveChatMaxAttempts(ctx, jobRepo, msg, log)
 	if msg.Attempt >= maxAttempts {
-		failChatMessage(ctx, msgRepo, messageID, errCode, errMsg, log)
-		publishChatFailed(ctx, pubsub, messageID, errCode, errMsg, log)
+		// Only publish to SSE subscribers when MarkFailed actually
+		// transitioned the row. A stale-attempt drop must not surface a
+		// failed event, otherwise the active subscriber for the newer
+		// retry generation sees a false terminal state.
+		if failChatMessage(ctx, msgRepo, messageID, expectedAttempt, errCode, errMsg, log) {
+			publishChatFailed(ctx, pubsub, messageID, errCode, errMsg, log)
+		}
 	} else {
 		log.Warn("chat attempt failed; retry pending",
 			"job_id", msg.JobID,
@@ -1008,22 +1041,38 @@ func resolveChatMaxAttempts(
 	return found.MaxAttempts
 }
 
+// failChatMessage records a terminal failure on chat_messages. Returns
+// true when the row was transitioned, false when the update was discarded
+// because the attempt is stale (a newer retry generation has overtaken it)
+// or another error occurred. Callers use the boolean to decide whether to
+// publish a terminal SSE event — a stale drop must not be surfaced to
+// subscribers of the newer attempt.
 func failChatMessage(
 	ctx context.Context,
 	msgRepo chatMessageFailer,
-	messageID, errCode, errMsg string,
+	messageID string,
+	expectedAttempt int,
+	errCode, errMsg string,
 	log interface {
 		Error(string, ...any)
+		Warn(string, ...any)
 	},
-) {
+) bool {
 	meta, _ := json.Marshal(map[string]any{
 		"error_code": errCode,
 		"error":      errMsg,
 	})
-	if _, err := msgRepo.MarkFailed(ctx, messageID, meta); err != nil {
+	if _, err := msgRepo.MarkFailed(ctx, messageID, expectedAttempt, meta); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			log.Warn("mark chat message failed discarded for stale attempt",
+				"message_id", messageID, "attempt", expectedAttempt)
+			return false
+		}
 		log.Error("mark chat message failed failed",
 			"message_id", messageID, "error", err)
+		return false
 	}
+	return true
 }
 
 func pushChatFailure(

@@ -202,7 +202,10 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		// Mark the assistant message failed so the frontend's polling/SSE
 		// surfaces the failure instead of waiting indefinitely.
 		failMeta, _ := json.Marshal(map[string]any{"error_code": "ERR_ENQUEUE_CHAT", "error": err.Error()})
-		if _, markErr := h.messages.MarkFailed(r.Context(), assistantMessageID, failMeta); markErr != nil {
+		// The assistant row was just inserted with attempt=0 and status=pending;
+		// scope the failure to that exact generation so a parallel retry that
+		// somehow advances the row is not overwritten.
+		if _, markErr := h.messages.MarkFailed(r.Context(), assistantMessageID, 0, failMeta); markErr != nil {
 			h.log.Error("mark assistant failed after enqueue error failed", "error", markErr, "assistant_message_id", assistantMessageID)
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})

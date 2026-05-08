@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
@@ -16,15 +17,21 @@ func newDiscardLogger() *slog.Logger {
 }
 
 type recordingChatMessageFailer struct {
-	calls    int
-	lastID   string
-	lastMeta json.RawMessage
+	calls       int
+	lastID      string
+	lastAttempt int
+	lastMeta    json.RawMessage
+	err         error
 }
 
-func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, metadata json.RawMessage) (chat.Message, error) {
+func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error) {
 	f.calls++
 	f.lastID = id
+	f.lastAttempt = expectedAttempt
 	f.lastMeta = metadata
+	if f.err != nil {
+		return chat.Message{}, f.err
+	}
 	return chat.Message{}, nil
 }
 
@@ -86,6 +93,7 @@ func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 		pubsub,
 		msg,
 		"asst-1",
+		7,
 		"ERR_CHAT_LLM",
 		"boom",
 		newDiscardLogger(),
@@ -93,6 +101,9 @@ func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 
 	if msgRepo.calls != 1 {
 		t.Errorf("MarkFailed calls: got %d, want 1", msgRepo.calls)
+	}
+	if msgRepo.lastAttempt != 7 {
+		t.Errorf("MarkFailed expectedAttempt: got %d, want 7", msgRepo.lastAttempt)
 	}
 	if pubsub.calls != 1 {
 		t.Errorf("Publish calls: got %d, want 1", pubsub.calls)
@@ -123,6 +134,7 @@ func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *test
 		pubsub,
 		msg,
 		"asst-1",
+		1,
 		"ERR_CHAT_LLM",
 		"transient",
 		newDiscardLogger(),
@@ -136,5 +148,43 @@ func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *test
 	}
 	if queue.calls != 1 {
 		t.Errorf("PushResult must be called once to drive consumer requeue; got %d", queue.calls)
+	}
+}
+
+// A delayed final-attempt failure that finds the row already advanced (e.g. a
+// newer retry generation has taken over) must NOT publish a terminal failed
+// event — that would clobber the active subscriber for the newer attempt.
+// MarkFailed is still attempted with the old expectedAttempt and returns
+// ErrNotFound, after which we silently push a failed result so this stale
+// job row exits running.
+func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testing.T) {
+	t.Parallel()
+	msgRepo := &recordingChatMessageFailer{err: postgres.ErrNotFound}
+	pubsub := &recordingChatEventPublisher{}
+	queue := &recordingChatResultPusher{}
+	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
+
+	handleChatAttemptFailure(
+		context.Background(),
+		queue,
+		msgRepo,
+		nil,
+		pubsub,
+		msg,
+		"asst-1",
+		1,
+		"ERR_CHAT_LLM",
+		"stale",
+		newDiscardLogger(),
+	)
+
+	if msgRepo.calls != 1 {
+		t.Errorf("MarkFailed must be attempted once; got %d", msgRepo.calls)
+	}
+	if pubsub.calls != 0 {
+		t.Errorf("Publish must NOT be called when MarkFailed found a stale attempt; got %d", pubsub.calls)
+	}
+	if queue.calls != 1 {
+		t.Errorf("PushResult must still drive the job out of running; got %d", queue.calls)
 	}
 }

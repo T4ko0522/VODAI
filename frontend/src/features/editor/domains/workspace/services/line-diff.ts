@@ -97,12 +97,14 @@ function computeLcsFlags(
   }
 
   for (let i = 1; i <= n; i++) {
+    const row = dp[i]!;
+    const prevRow = dp[i - 1]!;
     for (let j = 1; j <= m; j++) {
       if (oldLines[i - 1] === newLines[j - 1]) {
-        dp[i][j] = dp[i - 1][j - 1] + 1;
+        row[j] = prevRow[j - 1]! + 1;
       }
       else {
-        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        row[j] = Math.max(prevRow[j]!, row[j - 1]!);
       }
     }
   }
@@ -119,7 +121,7 @@ function computeLcsFlags(
       i--;
       j--;
     }
-    else if (dp[i - 1][j] >= dp[i][j - 1]) {
+    else if (dp[i - 1]![j]! >= dp[i]![j - 1]!) {
       i--;
     }
     else {

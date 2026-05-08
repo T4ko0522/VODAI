@@ -264,9 +264,9 @@ export function useTimelineState({
   // 連打時に古いクロージャから history/future を読まないよう、updater 経由で取り出す
   const undo = useCallback(() => {
     setHistory((prevHistory) => {
-      if (prevHistory.length === 0)
-        return prevHistory;
       const diff = prevHistory[prevHistory.length - 1];
+      if (!diff)
+        return prevHistory;
       setTimelineClips(prev => applyUndoTimelineClipsDiff(prev, diff));
       setFuture(prevFuture => [diff, ...prevFuture]);
       return prevHistory.slice(0, -1);
@@ -275,9 +275,9 @@ export function useTimelineState({
 
   const redo = useCallback(() => {
     setFuture((prevFuture) => {
-      if (prevFuture.length === 0)
-        return prevFuture;
       const diff = prevFuture[0];
+      if (!diff)
+        return prevFuture;
       setTimelineClips(prev => applyRedoTimelineClipsDiff(prev, diff));
       setHistory(prevHistory => [...prevHistory, diff]);
       return prevFuture.slice(1);

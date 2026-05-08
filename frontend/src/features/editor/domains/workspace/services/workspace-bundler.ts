@@ -379,7 +379,8 @@ function getTailwindMajorVersion(files: Map<string, WorkspaceFile>): number | nu
       return null;
 
     const match = version.match(/(\d+)/);
-    return match ? Number.parseInt(match[1], 10) : null;
+    const major = match?.[1];
+    return major ? Number.parseInt(major, 10) : null;
   }
   catch {
     return null;
@@ -435,7 +436,8 @@ export function stripTailwindDirectives(css: string): string {
   }
 
   for (let i = ranges.length - 1; i >= 0; i--) {
-    result = `${result.slice(0, ranges[i].start)}:root {${ranges[i].innerContent}}${result.slice(ranges[i].end)}`;
+    const range = ranges[i]!;
+    result = `${result.slice(0, range.start)}:root {${range.innerContent}}${result.slice(range.end)}`;
   }
 
   // Remove @import "tailwindcss" lines

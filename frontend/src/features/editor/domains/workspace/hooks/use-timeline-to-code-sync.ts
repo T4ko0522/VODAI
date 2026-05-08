@@ -73,9 +73,12 @@ export function syncTimelineToCode({
 
   const activeClipPaths = new Set<string>();
   for (let i = 0; i < clips.length; i++) {
-    const path = clipFilePath(clips[i].id);
-    activeClipPaths.add(path);
+    const clip = clips[i];
     const content = newClipContents[i];
+    if (!clip || content === undefined)
+      continue;
+    const path = clipFilePath(clip.id);
+    activeClipPaths.add(path);
     const existing = store.files.get(path);
     if (!existing) {
       // 新規クリップ: テンプレートまるごと作成

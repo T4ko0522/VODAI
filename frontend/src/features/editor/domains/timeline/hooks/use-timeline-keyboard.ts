@@ -56,7 +56,7 @@ export function useTimelineKeyboard({
         // No selection - select first clip by start time
         if (allClips.length > 0) {
           const sorted = [...allClips].sort((a, b) => a.start - b.start);
-          return sorted[0].id;
+          return sorted[0]?.id ?? null;
         }
         return null;
       }
@@ -75,7 +75,7 @@ export function useTimelineKeyboard({
         const nextIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
 
         if (nextIndex >= 0 && nextIndex < trackClips.length) {
-          return trackClips[nextIndex].id;
+          return trackClips[nextIndex]?.id ?? null;
         }
       }
       else {
@@ -84,6 +84,8 @@ export function useTimelineKeyboard({
 
         if (nextTrackIndex >= 0 && nextTrackIndex < tracks.length) {
           const nextTrack = tracks[nextTrackIndex];
+          if (!nextTrack)
+            return null;
           const trackClips = allClips.filter(c => c.trackId === nextTrack.id);
 
           // Find clip that overlaps with current clip's position

@@ -2,6 +2,18 @@ import { createClient } from "@supabase/supabase-js";
 
 import "server-only";
 
+/**
+ * Server Component / Route Handler 向けの Supabase クライアント。
+ *
+ * 本プロジェクトでは Cookie への session 反映を {@link setAuthTokens}
+ * で手動管理しており、`@supabase/ssr` の `createServerClient` に伴う
+ * 自動 Cookie 連動を意図的に使っていない。`getUser(token)` のように
+ * トークンを引数で渡す検証ユースケースが大半のため、依存を増やさず
+ * `@supabase/supabase-js` の `createClient` を直接使用する。
+ *
+ * 将来 Supabase の自動 session ストレージ機能 (例: PKCE flow を SDK に
+ * 委譲) に移行する場合は `@supabase/ssr` への置き換えが必要になる。
+ */
 export function supabaseServer() {
   const url
     = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from src.utils.io import write_json
 
 if TYPE_CHECKING:
     from src.pipeline.types import RunnerConfig
+
+logger = logging.getLogger(__name__)
 
 
 def detect_shots(config: RunnerConfig, input_duration_ms: int | None) -> dict[str, str]:
@@ -16,7 +19,13 @@ def detect_shots(config: RunnerConfig, input_duration_ms: int | None) -> dict[st
         from scenedetect import SceneManager, open_video
         from scenedetect.detectors import ContentDetector
     except ImportError as exc:
-        # Fallback: if scene detection dependencies are missing, emit one full-length shot.
+        # Fallback: scenedetect 依存が無い環境でも 1 ショットだけ出力して
+        # 後段が止まらないようにする。ただし運用者が気付けるよう
+        # Warning でログを残し、shots_warning フィールドにも残す。
+        logger.warning(
+            "scenedetect import failed; falling back to single-shot output: %s",
+            exc,
+        )
         end_ms = input_duration_ms if input_duration_ms and input_duration_ms > 0 else 0
         payload = {
             "detector": "fallback_single_shot",

@@ -1,42 +1,140 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
 	"testing"
 
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
-func TestIsFinalChatAttempt(t *testing.T) {
+func newDiscardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+type recordingChatMessageFailer struct {
+	calls    int
+	lastID   string
+	lastMeta json.RawMessage
+}
+
+func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, metadata json.RawMessage) (chat.Message, error) {
+	f.calls++
+	f.lastID = id
+	f.lastMeta = metadata
+	return chat.Message{}, nil
+}
+
+type recordingChatEventPublisher struct {
+	calls  int
+	events []infraredis.ChatEvent
+}
+
+func (f *recordingChatEventPublisher) Publish(_ context.Context, _ string, event infraredis.ChatEvent) error {
+	f.calls++
+	f.events = append(f.events, event)
+	return nil
+}
+
+type recordingChatResultPusher struct {
+	calls int
+	msgs  []infraredis.ResultMessage
+}
+
+func (f *recordingChatResultPusher) PushResult(_ context.Context, _ string, msg infraredis.ResultMessage) error {
+	f.calls++
+	f.msgs = append(f.msgs, msg)
+	return nil
+}
+
+func TestResolveChatMaxAttempts(t *testing.T) {
 	t.Parallel()
+	log := newDiscardLogger()
 
-	tests := []struct {
-		name string
-		msg  infraredis.JobMessage
-		want bool
-	}{
-		{
-			name: "intermediate attempt",
-			msg:  infraredis.JobMessage{Attempt: 1, MaxAttempts: 3},
-			want: false,
-		},
-		{
-			name: "final attempt",
-			msg:  infraredis.JobMessage{Attempt: 3, MaxAttempts: 3},
-			want: true,
-		},
-		{
-			name: "legacy message falls back to default",
-			msg:  infraredis.JobMessage{Attempt: 3},
-			want: true,
-		},
+	t.Run("uses MaxAttempts from message when positive", func(t *testing.T) {
+		t.Parallel()
+		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
+		if got := resolveChatMaxAttempts(context.Background(), nil, msg, log); got != 5 {
+			t.Fatalf("got %d, want 5", got)
+		}
+	})
+
+	t.Run("falls back to constant when MaxAttempts is zero and jobRepo is nil", func(t *testing.T) {
+		t.Parallel()
+		msg := &infraredis.JobMessage{JobID: "job-1"}
+		if got := resolveChatMaxAttempts(context.Background(), nil, msg, log); got != chatJobMaxAttemptsFallback {
+			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		}
+	})
+}
+
+func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
+	t.Parallel()
+	msgRepo := &recordingChatMessageFailer{}
+	pubsub := &recordingChatEventPublisher{}
+	queue := &recordingChatResultPusher{}
+	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
+
+	handleChatAttemptFailure(
+		context.Background(),
+		queue,
+		msgRepo,
+		nil,
+		pubsub,
+		msg,
+		"asst-1",
+		"ERR_CHAT_LLM",
+		"boom",
+		newDiscardLogger(),
+	)
+
+	if msgRepo.calls != 1 {
+		t.Errorf("MarkFailed calls: got %d, want 1", msgRepo.calls)
 	}
+	if pubsub.calls != 1 {
+		t.Errorf("Publish calls: got %d, want 1", pubsub.calls)
+	}
+	if queue.calls != 1 {
+		t.Errorf("PushResult calls: got %d, want 1", queue.calls)
+	}
+	if len(pubsub.events) == 1 && pubsub.events[0].Type != infraredis.ChatEventFailed {
+		t.Errorf("event type: got %s, want %s", pubsub.events[0].Type, infraredis.ChatEventFailed)
+	}
+	if len(queue.msgs) == 1 && queue.msgs[0].Status != "failed" {
+		t.Errorf("result status: got %s, want failed", queue.msgs[0].Status)
+	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := isFinalChatAttempt(&tt.msg); got != tt.want {
-				t.Fatalf("isFinalChatAttempt() = %v, want %v", got, tt.want)
-			}
-		})
+func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *testing.T) {
+	t.Parallel()
+	msgRepo := &recordingChatMessageFailer{}
+	pubsub := &recordingChatEventPublisher{}
+	queue := &recordingChatResultPusher{}
+	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 1, MaxAttempts: 3}
+
+	handleChatAttemptFailure(
+		context.Background(),
+		queue,
+		msgRepo,
+		nil,
+		pubsub,
+		msg,
+		"asst-1",
+		"ERR_CHAT_LLM",
+		"transient",
+		newDiscardLogger(),
+	)
+
+	if msgRepo.calls != 0 {
+		t.Errorf("MarkFailed must NOT be called on intermediate attempt; got %d", msgRepo.calls)
+	}
+	if pubsub.calls != 0 {
+		t.Errorf("Publish must NOT be called on intermediate attempt; got %d", pubsub.calls)
+	}
+	if queue.calls != 1 {
+		t.Errorf("PushResult must be called once to drive consumer requeue; got %d", queue.calls)
 	}
 }

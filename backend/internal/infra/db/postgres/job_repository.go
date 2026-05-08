@@ -150,7 +150,7 @@ UPDATE render_jobs
 SET status = $2, attempt = $3, next_run_at = $4, error_code = $5, error = $6, updated_at = now()
 WHERE id = $1
   AND status = $7
-  AND ($8::text IS NULL OR user_id = $8)
+  AND ($8::uuid IS NULL OR user_id = $8::uuid)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,
@@ -242,7 +242,7 @@ UPDATE render_jobs
 SET status = $2, updated_at = now()
 WHERE id = $1
   AND status IN ('queued', 'running')
-  AND ($3::text IS NULL OR user_id = $3)
+  AND ($3::uuid IS NULL OR user_id = $3::uuid)
 RETURNING
   id, user_id, project_id, type, status, priority, attempt, max_attempts, input,
   locked_by, locked_at, started_at, finished_at, error, error_code, next_run_at,

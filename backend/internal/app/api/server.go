@@ -173,7 +173,7 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 			// row missing, owner mismatch, or status not in queued|running.
 			// Logged at Warn for audit; the response stays 404 so the
 			// caller cannot distinguish which case applied.
-			s.log.Warn("cancel target not found or not cancellable", "job_id", jobID)
+			s.log.Warn("cancel target not found or not cancellable", "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 			return
 		}
@@ -225,7 +225,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 			// Three cases collapse here: row missing, owner mismatch, or
 			// the row was concurrently updated. Logged for audit; status
 			// stays 404 so the caller cannot distinguish which case applied.
-			s.log.Warn("retry target not found", "job_id", jobID)
+			s.log.Warn("retry target not found", "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 			return
 		}
@@ -233,7 +233,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		// internal status/attempt detail wrapped via fmt.Errorf is logged
 		// only — never leaked to the HTTP response.
 		if errors.Is(err, postgres.ErrJobNotRetryable) {
-			s.log.Warn("retry not allowed in current status", "error", err, "job_id", jobID)
+			s.log.Warn("retry not allowed in current status", "error", err, "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error":      "retry not allowed in current status",
 				"error_code": "ERR_JOB_RETRY_NOT_ALLOWED",
@@ -241,7 +241,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, postgres.ErrRetryLimitExceeded) {
-			s.log.Warn("retry limit exceeded", "error", err, "job_id", jobID)
+			s.log.Warn("retry limit exceeded", "error", err, "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error":      "retry limit exceeded",
 				"error_code": "ERR_JOB_RETRY_LIMIT_EXCEEDED",

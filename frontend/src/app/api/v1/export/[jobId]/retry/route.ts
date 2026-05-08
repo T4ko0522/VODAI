@@ -56,6 +56,23 @@ export async function POST(
     });
 
     if (!goResponse.ok) {
+      // Go backend returns business errors (retry-not-allowed /
+      // retry-limit-exceeded) as 400 with a fixed `error_code`. Pass it
+      // through so the UI can branch on it instead of collapsing into 502.
+      if (goResponse.status === 400) {
+        const goBody = await goResponse.json().catch(() => null) as
+          | { error?: string, error_code?: string }
+          | null;
+        const [errBody, errInit] = ErrResp.parse({
+          code: 400,
+          message: goBody?.error ?? "リトライできません",
+        });
+        return AppResponse(
+          { ...errBody, error_code: goBody?.error_code },
+          errInit,
+          { requestId, userId },
+        );
+      }
       const status = goResponse.status === 404 ? 404 : 502;
       const message = status === 404 ? "Job not found" : "リトライに失敗しました";
       return AppResponse(

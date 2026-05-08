@@ -58,6 +58,22 @@ describe("POST /export/[jobId]/retry", () => {
       expect(res.status).toBe(502);
     });
 
+    it("業務エラー (400) → error_code を素通しして 400", async () => {
+      mocks.goFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: () => Promise.resolve({
+          error: "retry limit exceeded",
+          error_code: "ERR_JOB_RETRY_LIMIT_EXCEEDED",
+        }),
+      });
+      const res = await POST(makeReq(), makeParams("jobId", JOB_ID));
+      expect(res.status).toBe(400);
+      const body = await res.json() as { code: number, message: string, error_code?: string };
+      expect(body.error_code).toBe("ERR_JOB_RETRY_LIMIT_EXCEEDED");
+      expect(body.message).toBe("retry limit exceeded");
+    });
+
     it("リトライ成功 → 200 + status=queued", async () => {
       mocks.goFetch.mockResolvedValueOnce({
         ok: true,

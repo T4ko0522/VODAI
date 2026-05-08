@@ -12,6 +12,7 @@ import {
 import {
   WorkspaceManifestSchema,
 } from "@v1/projects/[projectId]/workspace/schema";
+import { getProjectById } from "@v1/projects/data/projectsRepo";
 import { UploadInitRequestSchema } from "@v1/storage/schema";
 
 import "server-only";
@@ -118,6 +119,15 @@ export async function POST(request: NextRequest) {
     }
 
     const { project_id, sub_dir, file_name, content_type } = parsed.data;
+
+    // プロジェクト所有確認: 他ユーザーの project_id に紐付いた artifact を作らせない
+    const project = await getProjectById(userId, project_id);
+    if (!project) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 404, message: "Project not found" }),
+        { requestId, userId },
+      );
+    }
 
     let artifact = await getWorkspaceArtifact(userId, project_id);
     if (!artifact) {

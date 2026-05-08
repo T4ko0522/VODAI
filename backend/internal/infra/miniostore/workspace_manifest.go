@@ -57,7 +57,7 @@ func (s *WorkspaceManifestStorage) UpsertEntry(
 	artifactID string,
 	entry WorkspaceManifestEntry,
 ) error {
-	for attempt := 0; attempt < manifestUpsertMaxRetries; attempt++ {
+	for range manifestUpsertMaxRetries {
 		manifest, etag, err := s.load(ctx, manifestKey, artifactID)
 		if err != nil {
 			return err

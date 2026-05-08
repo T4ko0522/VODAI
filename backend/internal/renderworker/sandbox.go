@@ -1,6 +1,7 @@
 package renderworker
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -12,15 +13,21 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 )
 
 // SandboxPolicy defines security constraints for build sandbox containers.
 type SandboxPolicy struct {
-	Image       string
-	TimeoutMs   int
+	Image string
+	// TimeoutMs はサンドボックス全体の打ち切り時間。単位はミリ秒。
+	// `time.Duration(TimeoutMs) * time.Millisecond` で time.Duration に変換する。
+	TimeoutMs int
+	// MemoryBytes は cgroup memory.max の値。単位はバイト。
 	MemoryBytes int64
-	NanoCPUs    int64
-	PidsLimit   int64
+	// NanoCPUs は CPU 時間の制限。単位はナノコア (1 CPU = 1_000_000_000)。
+	NanoCPUs int64
+	// PidsLimit は pids.max の値。単位はプロセス数。
+	PidsLimit int64
 	// NetworkName is the Docker network to attach the sandbox to.
 	// This should be a dedicated network that only reaches MinIO.
 	// If empty, defaults to "none" (no network).
@@ -198,32 +205,29 @@ func shortContainerID(id string) string {
 	return id[:12]
 }
 
+// collectLogs はコンテナの stdout / stderr を 1 回の ContainerLogs 呼び出しで
+// 取得し、stdcopy で多重化を解いて分離する。
+//
+// Docker の non-TTY コンテナログは 8 バイトのフレームヘッダ
+// (stream type 1byte / padding 3byte / size 4byte BE) で多重化されており、
+// 単純なバイトフィルタでは size 4byte が任意値を取るため正しく剥がせない
+// （pre-existing の `stripDockerHeaders` は size = 0x09 以上で非 ASCII として
+// 落ちる場合があった）。stdcopy.StdCopy を使えばフレーム単位で正しく
+// 復号できる。
 func collectLogs(ctx context.Context, cli *client.Client, containerID string) (string, string) {
-	stdout := readContainerLog(ctx, cli, containerID, true, false)
-	stderr := readContainerLog(ctx, cli, containerID, false, true)
-	return stdout, stderr
-}
-
-func readContainerLog(ctx context.Context, cli *client.Client, containerID string, showStdout, showStderr bool) string {
 	reader, err := cli.ContainerLogs(ctx, containerID, container.LogsOptions{
-		ShowStdout: showStdout,
-		ShowStderr: showStderr,
+		ShowStdout: true,
+		ShowStderr: true,
 	})
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer reader.Close()
-	data, _ := io.ReadAll(reader)
-	// Strip Docker stream headers (8 bytes per frame)
-	return stripDockerHeaders(string(data))
-}
 
-func stripDockerHeaders(raw string) string {
-	var b strings.Builder
-	for _, r := range raw {
-		if r >= 0x09 { // keep tab and above
-			b.WriteRune(r)
-		}
+	var stdout, stderr bytes.Buffer
+	if _, err := stdcopy.StdCopy(&stdout, &stderr, reader); err != nil && err != io.EOF {
+		// 部分的に取得できた分は活かす（エラー時の診断は呼び出し側のログ）。
+		_ = err
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String())
 }

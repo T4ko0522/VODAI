@@ -163,13 +163,24 @@ WHERE id = $1 AND status = 'cancel_requested'
 }
 
 // RefreshLock は locked_at を更新する（stale lock 防止用 heartbeat）。
+//
+// 0 行更新は「ロックを別 worker に奪われた」「ジョブが既に完了 / DLQ で
+// 行が無くなった」といった状態の遷移を意味する。呼び出し側がこれを検知して
+// heartbeat ループを停止できるよう、エラーで明示する（Mark系と同じ規約）。
 func (r *JobRepository) RefreshLock(ctx context.Context, id, workerID string) error {
 	const q = `
 UPDATE render_jobs SET locked_at = now(), updated_at = now()
 WHERE id = $1 AND locked_by = $2
 `
-	_, err := r.db.ExecContext(ctx, q, id, workerID)
-	return err
+	res, err := r.db.ExecContext(ctx, q, id, workerID)
+	if err != nil {
+		return fmt.Errorf("refresh lock: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("refresh lock: job %s not held by worker %s", id, workerID)
+	}
+	return nil
 }
 
 // GetJobStatus は指定ジョブの現在のステータスを返す。

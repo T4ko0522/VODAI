@@ -122,17 +122,40 @@ func (s *ChatStorage) Get(ctx context.Context, key string) (ChatPayload, error) 
 	return DecodeChatPayload(data)
 }
 
-// Delete removes the object at the given key. A missing object — whether
-// the object key, the bucket, or any 404 variant — is treated as success
-// so a partially-completed handler purge cannot leave the reaper looping
-// forever on already-deleted keys (and so the reaper itself is idempotent
-// on retry across multiple ticks).
+// Delete removes the object at the given key. A missing object is
+// treated as success so a partially-completed handler purge cannot leave
+// the reaper looping forever on already-deleted keys (and so the reaper
+// itself is idempotent on retry across multiple ticks). A missing bucket
+// is NOT treated as success — see isObjectMissing.
 func (s *ChatStorage) Delete(ctx context.Context, key string) error {
 	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
-	if err != nil && !isStorageNotFound(err) {
+	if err != nil && !isObjectMissing(err) {
 		return fmt.Errorf("remove %s/%s: %w", s.bucket, key, err)
 	}
 	return nil
+}
+
+// isObjectMissing classifies RemoveObject errors that mean "this key is
+// already gone": canonical NoSuchKey, plus a defensive 404 catch-all for
+// variants where the XML body is empty/unparseable.
+//
+// NoSuchBucket is deliberately excluded: a missing bucket signals
+// infrastructure misconfiguration (e.g. a typo'd bucket env), not
+// idempotent purge progress. Folding it into success would let the
+// reaper hard-delete the DB row while the would-be storage object lives
+// on (or never existed) — silent data loss. Surfacing it as an error
+// keeps purge progress halted until the operator notices.
+func isObjectMissing(err error) bool {
+	var resp minio.ErrorResponse
+	if errors.As(err, &resp) {
+		if resp.Code == "NoSuchKey" {
+			return true
+		}
+		if resp.StatusCode == 404 && resp.Code != "NoSuchBucket" {
+			return true
+		}
+	}
+	return false
 }
 
 // isStorageNotFound classifies MinIO/S3 errors that should be treated as

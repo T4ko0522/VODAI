@@ -38,7 +38,7 @@ SELECT $1, $2, $3, 'user', 'completed', $4, '{}'::jsonb
 FROM conversations
 WHERE id = $3 AND user_id = $2 AND deleted_at IS NULL
 FOR SHARE
-RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 `
 	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID, contentStorageKey))
 	if err != nil {
@@ -63,7 +63,7 @@ SELECT $1, $2, $3, 'assistant', 'pending', '{}'::jsonb
 FROM conversations
 WHERE id = $3 AND user_id = $2 AND deleted_at IS NULL
 FOR SHARE
-RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 `
 	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, conversationID))
 	if err != nil {
@@ -84,7 +84,7 @@ UPDATE chat_messages
    SET status = 'streaming',
        attempt = attempt + 1
  WHERE id = $1 AND status IN ('pending', 'streaming', 'failed')
-RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 `
 	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id))
 	if err != nil {
@@ -98,10 +98,16 @@ RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_k
 
 // MarkCompleted finalises the assistant message after the worker has
 // written the body to Storage. metadata may carry response_type, tokens,
-// model, etc.
+// model, etc. expectedAttempt scopes the update to the specific retry
+// generation that produced the body, so a delayed result from an older
+// attempt cannot overwrite the current state. The status guard further
+// limits the update to in-flight rows and returns ErrNotFound for any
+// stale or already-terminal state.
 func (r *ChatMessageRepository) MarkCompleted(
 	ctx context.Context,
-	id, contentStorageKey string,
+	id string,
+	expectedAttempt int,
+	contentStorageKey string,
 	metadata json.RawMessage,
 ) (chat.Message, error) {
 	if len(metadata) == 0 {
@@ -112,10 +118,10 @@ UPDATE chat_messages
    SET status = 'completed',
        content_storage_key = $2,
        metadata = $3
- WHERE id = $1
-RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+ WHERE id = $1 AND attempt = $4 AND status = 'streaming'
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 `
-	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, contentStorageKey, metadata))
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, contentStorageKey, metadata, expectedAttempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return chat.Message{}, ErrNotFound
@@ -127,7 +133,16 @@ RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_k
 
 // MarkFailed records the terminal failure for a message. metadata should
 // include `error` and `error_code` so the frontend can surface the cause.
-func (r *ChatMessageRepository) MarkFailed(ctx context.Context, id string, metadata json.RawMessage) (chat.Message, error) {
+// expectedAttempt scopes the update to the failing retry generation, so a
+// delayed failure cannot overwrite a newer attempt that is already running
+// or has succeeded. The status guard limits the transition to in-flight
+// rows; stale or already-terminal states return ErrNotFound.
+func (r *ChatMessageRepository) MarkFailed(
+	ctx context.Context,
+	id string,
+	expectedAttempt int,
+	metadata json.RawMessage,
+) (chat.Message, error) {
 	if len(metadata) == 0 {
 		metadata = json.RawMessage(`{}`)
 	}
@@ -135,10 +150,10 @@ func (r *ChatMessageRepository) MarkFailed(ctx context.Context, id string, metad
 UPDATE chat_messages
    SET status = 'failed',
        metadata = $2
- WHERE id = $1
-RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+ WHERE id = $1 AND attempt = $3 AND status IN ('pending', 'streaming')
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 `
-	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, metadata))
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, metadata, expectedAttempt))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return chat.Message{}, ErrNotFound
@@ -151,7 +166,7 @@ RETURNING id, user_id, conversation_id, role, status, attempt, content_storage_k
 // GetByID fetches a message scoped to userID for ownership.
 func (r *ChatMessageRepository) GetByID(ctx context.Context, id, userID string) (chat.Message, error) {
 	const q = `
-SELECT id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 FROM chat_messages
 WHERE id = $1 AND user_id = $2
 `
@@ -167,10 +182,12 @@ WHERE id = $1 AND user_id = $2
 
 // ListByConversation returns messages in chronological order. The caller
 // is responsible for fetching message bodies from Storage using
-// `content_storage_key`.
+// `content_storage_key`. `LegacyContent` is populated only to serve
+// pre-00023 rows whose body still lives in the DB column; new writes
+// always go through Storage.
 func (r *ChatMessageRepository) ListByConversation(ctx context.Context, conversationID, userID string) ([]chat.Message, error) {
 	const q = `
-SELECT id, user_id, conversation_id, role, status, attempt, content_storage_key, metadata, created_at, updated_at
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
 FROM chat_messages
 WHERE conversation_id = $1 AND user_id = $2
 ORDER BY created_at ASC
@@ -227,6 +244,7 @@ WHERE conversation_id = $1 AND content_storage_key IS NOT NULL
 func scanChatMessage(r rowScanner) (chat.Message, error) {
 	var (
 		m       chat.Message
+		content sql.NullString
 		key     sql.NullString
 		metaRaw []byte
 	)
@@ -237,12 +255,17 @@ func scanChatMessage(r rowScanner) (chat.Message, error) {
 		&m.Role,
 		&m.Status,
 		&m.Attempt,
+		&content,
 		&key,
 		&metaRaw,
 		&m.CreatedAt,
 		&m.UpdatedAt,
 	); err != nil {
 		return chat.Message{}, err
+	}
+	if content.Valid {
+		s := content.String
+		m.LegacyContent = &s
 	}
 	if key.Valid {
 		s := key.String

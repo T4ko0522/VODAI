@@ -11,6 +11,7 @@ import {
   generateClipFile,
   generateCompositionFile,
   generateTimelineDataFile,
+  patchClipPropsBlock,
 } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
 
@@ -77,10 +78,20 @@ export function syncTimelineToCode({
     const content = newClipContents[i];
     const existing = store.files.get(path);
     if (!existing) {
+      // 新規クリップ: テンプレートまるごと作成
       store.createFile(path, content);
+      continue;
     }
-    else if (existing.content !== content) {
-      store.updateFile(path, content);
+    if (existing.content === content) {
+      continue;
+    }
+    // 既存ファイルはレンダラ本体 (LLM やコードエディタが入れたカスタム部分) を
+    // 保持し、CLIP_PROPS ブロックだけテンプレート最新値に差し替える。
+    // マーカが片側でも欠けている場合は patch 不能 → 既存内容をそのまま残す
+    // (フルカスタムファイルとみなして上書きしない)。
+    const patched = patchClipPropsBlock(existing.content, content);
+    if (patched !== null && patched !== existing.content) {
+      store.updateFile(path, patched);
     }
   }
 

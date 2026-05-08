@@ -274,6 +274,36 @@ describe("autosave-scheduler", () => {
     expect(saveWorkspaceToApiMock).not.toHaveBeenCalled();
   });
 
+  it("error 状態でユーザー編集すると retry timer/count が破棄され通常 debounce で保存される", async () => {
+    // 1 回目だけ失敗、以降は成功
+    saveWorkspaceToApiMock.mockRejectedValueOnce(new Error("transient"));
+    saveWorkspaceToApiMock.mockResolvedValue({ savedAt: "2026-05-08T10:00:00.000Z" });
+
+    startAutosave();
+
+    // 1.5s で 1 回目の保存 → 失敗 → retry timer (1s) がスケジュールされる
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit1");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("error");
+    expect(useWorkspaceStore.getState().nextRetryAt).not.toBeNull();
+
+    // ユーザー編集 → retry チェーンを破棄して 1.5s debounce に切り替わる
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit2");
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("dirty");
+    expect(useWorkspaceStore.getState().nextRetryAt).toBeNull();
+    expect(useWorkspaceStore.getState().retryCount).toBe(0);
+
+    // backoff 1s 経過しても retry は走らない (timer がクリアされたため)
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+
+    // debounce 1.5s 経過で 2 回目の保存が走る
+    await vi.advanceTimersByTimeAsync(500);
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(2);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("success");
+  });
+
   it("Undo 等で files が clean snapshot と一致した場合は debounce を取り消す", async () => {
     startAutosave();
 

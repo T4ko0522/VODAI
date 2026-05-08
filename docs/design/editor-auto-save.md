@@ -168,12 +168,16 @@ type WorkspaceState = {
 
 ### 7.4 「ドラッグ中は files が変わらない」設計に依存する
 
-タイムラインのドラッグ/リサイズ中は `useTimelineState` のローカル状態だけが動き、`syncTimelineToCode` は **コードエディタ表示中に限り** 反映される（既存仕様）。プレビュータブ編集時は現状ヘッダー保存ボタン押下のタイミングで `syncTimelineToCode` が呼ばれているが、保存ボタン廃止に伴いこの経路は使えなくなる。
+タイムラインのドラッグ/リサイズ中は `useTimelineState` のローカル状態だけが動き、`syncTimelineToCode` で `src/clips/*.tsx` / `src/timeline-data.ts` に焼き込まれて初めて files に反映される。コードエディタはデバッグ用で、ユーザーの実体験はチャット経由の LLM コード生成と timeline 操作なので、`useTimelineToCodeSync` を **コードタブ表示中のみ** に絞ると典型ケースで autosave が起動しない。
 
-自動保存導入後も「dirty 化のトリガーは files の変更」に揃えるため、以下のいずれかで整合させる。
+そこで `syncTimelineToCode` を **既存クリップファイルでは `CLIP_PROPS_BEGIN` / `CLIP_PROPS_END` で囲まれた `clipProps` ブロックのみを差し替え、レンダラ本体は保持する** 形に変更する（`timeline-data-codegen.ts` の `patchClipPropsBlock`）。timeline 所有のメタデータ（速度・スケール・フリーズ位置・テキストスタイルなど clipProps に格納される値）は更新されつつ、LLM やコードエディタが書いたカスタムレンダラ本体は破壊されない。
 
-* **採用**: timeline 操作のコミット時点（`useTimelineState` の commit 系ハンドラ）で `syncTimelineToCode` を呼んで files に焼き込み、それを契機に dirty → debounce → 自動保存に乗せる。`editor.tsx` 側では scheduler の保存リクエスト直前フック（`beforeFlush`）にも `syncTimelineToCode` を組み込み、プレビュータブ編集中でも保存直前に確実に同期されることを担保する（保存ボタン経由の同期が無くなる代替）。
-* 別案（採らない）: `useTimelineState` 全変更を debounce 内で files に焼き込む — 過度な再ビルドを誘発するため不採用。
+* **採用**: `useTimelineToCodeSync` を **常時有効化**（`enabled: true`）し、timeline 編集が即座に files に反映されるようにする。LLM カスタムは patch 化で保護される。
+* **採用**: `beforeFlush` の `syncTimelineToCode` も保持。エクスポート前 (`flushNow({ trigger: "export-prep" })`) で確実に最新 timeline を焼き込む。
+* **保護条件**: 既存ファイルが `CLIP_PROPS_BEGIN` / `CLIP_PROPS_END` マーカを持つこと。マーカ無しのフルカスタムファイルは `patchClipPropsBlock` が `null` を返し、ファイルはそのまま保持される（timeline 由来のメタデータが反映されない代わりにユーザー/LLM の編集が破壊されない）。
+* **クリップ追加/削除**: 新規追加はテンプレートまるごと `createFile`、削除は `deleteFile`（既存仕様維持）。
+* 別案（採らない）: `enabled: isCodeEditorVisible` のゲート（旧仕様）— コードエディタはデバッグ用で常用されないため autosave が機能しなくなる。
+* 別案（採らない）: clip ファイル全体を常に上書きする — LLM/カスタムレンダラが破壊される。
 
 ## 8. 保存方式
 
@@ -489,3 +493,9 @@ type SavePayload = {
 | 画像は assetId 参照 | 既存の `storageObjectKey` 参照方式が等価。再アップロードは行わない |
 | Undo/Redo は別管理 | `timeline-history.ts` を維持 |
 | WebSocket 共同編集 | 非対象 |
+
+## 22. Phase 1 の既知の制約
+
+* `flushNow({ trigger: "export-prep" })` が `false` を返すとエクスポートを中断してトーストを出す。アップロード中・保存失敗中など正当な理由で保存できないケースをカバーするが、リトライ上限到達後は手動でトーストの「再試行」を押す必要がある。
+* `baseRevision` (楽観ロック) が未実装のため、別タブ・別端末での同時編集は後勝ちで上書きされる。Phase 2 で 409 ハンドリングと合わせて導入する。
+* クリップファイルが `CLIP_PROPS_BEGIN` / `CLIP_PROPS_END` マーカを持たない場合、`syncTimelineToCode` は patch を諦めてファイルをそのまま残す。timeline 由来の `clipProps` 更新は反映されず、レンダラはマーカ追加までクリップ更新を受け取れない。LLM 生成テンプレートがマーカを保持し続けることが前提。

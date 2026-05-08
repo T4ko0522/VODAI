@@ -225,19 +225,20 @@ function onStoreChange(state: ReturnType<typeof useWorkspaceStore.getState>, pre
 
   if (dirty) {
     if (canAutoSaveNow(state)) {
-      // 失敗状態を引きずらず再試行に向けて準備
-      if (state.remoteSaveState === "error") {
-        useWorkspaceStore.setState({
-          remoteSaveState: "dirty",
-          remoteSaveError: null,
-          retryCount: 0,
-          nextRetryAt: null,
-        });
-        internal.retryCount = 0;
+      // ユーザー編集が入った時点で進行中の retry チェーンは確実にリセットする。
+      // (buildRemoteDirtyPatch が先に state を "dirty" に書き換えるため、ここで
+      //  state.remoteSaveState を見ても "error" には戻れない。前状態に依存させず、
+      //  scheduler 側のタイマーとカウンタを常に掃除する)
+      if (internal.retryTimer !== null || internal.retryCount > 0) {
         clearRetryTimer();
+        internal.retryCount = 0;
       }
-      else if (state.remoteSaveState !== "dirty" && state.remoteSaveState !== "saving") {
-        useWorkspaceStore.setState({ remoteSaveState: "dirty" });
+      // 直前が "error" だった編集は buildRemoteDirtyPatch が
+      // remoteSaveError / retryCount / nextRetryAt をクリアしているが、
+      // workspace-store 経由の更新が部分的だった場合に備えて scheduler 側でも
+      // remoteSaveState のみ補正する。
+      if (state.remoteSaveState !== "dirty" && state.remoteSaveState !== "saving") {
+        useWorkspaceStore.setState({ remoteSaveState: "dirty", remoteSaveError: null });
       }
       scheduleDebouncedSave();
     }

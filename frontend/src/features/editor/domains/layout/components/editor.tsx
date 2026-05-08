@@ -289,9 +289,10 @@ export const Editor: React.FC = () => {
     lastAppliedSignatureRef,
   });
 
-  // 自動保存のため、コードタブ表示中以外でも timeline 変更を files へ常時同期する。
-  // 旧仕様 (isCodeEditorVisible のみ) ではプレビュータブ編集中の変更が files に乗らず、
-  // 自動保存スケジューラが dirty を検知できなかった。
+  // 自動保存のため、コードタブ表示の有無に関わらず timeline 変更を files へ常時同期する。
+  // syncTimelineToCode は既存クリップファイルでは CLIP_PROPS ブロックのみ差し替え、
+  // レンダラ本体 (LLM やコードエディタによるカスタム) は保持するため、常時同期しても
+  // ユーザー/LLM の編集は失われない (timeline-data-codegen.ts の patchClipPropsBlock 参照)。
   useTimelineToCodeSync({
     clips: timelineClips,
     tracks,
@@ -832,7 +833,15 @@ export const Editor: React.FC = () => {
             // 自動保存スケジューラ経由で確実に最新状態を保存してからエクスポート開始。
             // beforeFlush 内で syncTimelineToCode が走るため、プレビュータブでの
             // 編集も保存対象に含まれる。
-            await flushAutosave({ trigger: "export-prep" });
+            // 保存に失敗した状態で export を投入すると古い artifact から
+            // レンダされるため、必ず ok を確認して失敗時は中断する。
+            const saved = await flushAutosave({ trigger: "export-prep" });
+            if (!saved) {
+              toast.error("自動保存に失敗したためエクスポートを開始できません", {
+                description: "保存状態を確認してから再度お試しください",
+              });
+              return;
+            }
             await exportActions.startExport();
           }}
           onCancel={exportActions.cancelExport}

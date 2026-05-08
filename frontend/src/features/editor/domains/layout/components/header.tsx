@@ -90,13 +90,9 @@ export const EditorHeader = memo(({
       inputRef.current?.focus();
   }, [isEditing]);
 
-  // 編集中でないときは projectTitle の外部更新を draftTitle に追従させる
-  useEffect(() => {
-    if (!isEditing) {
-      // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- 外部更新の追従 (#26)
-      setDraftTitle(projectTitle);
-    }
-  }, [projectTitle, isEditing]);
+  // 非編集中は `projectTitle` を直接描画している（draftTitle は描画していない）
+  // ため、外部更新を draftTitle に同期する必要はない。startEditing が
+  // edit 入りの瞬間に最新値で初期化する。
 
   const startEditing = useCallback(() => {
     setDraftTitle(projectTitle);

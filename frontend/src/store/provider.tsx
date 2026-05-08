@@ -9,11 +9,34 @@ import { z } from "zod";
 import { clearAuth, hydrateAuth } from "@/features/auth/authSlice";
 import { makeStore } from "@/store";
 
-/** /api/v1/auth/session のクライアント側で参照するフィールドを zod で型安全に解釈する */
+/**
+ * /api/v1/auth/session のクライアント側で参照するフィールドを zod で型安全に解釈する。
+ * Auth レスポンスは AuthLoginResponseSchema (server-only) と整合する shape を持つ
+ * が、ここでは store provider が必要とする最低限のフィールドだけを宣言する。
+ */
+const SessionUserSchema = z
+  .object({
+    id: z.string(),
+    email: z.string().nullable(),
+    email_confirmed_at: z.string().nullable().optional(),
+    user_metadata: z.record(z.string(), z.any()).optional(),
+  })
+  .passthrough();
+
+const SessionProfileSchema = z
+  .object({
+    user_name: z.string().nullable(),
+    display_name: z.string().nullable(),
+    avatar_url: z.string().nullable(),
+    plan: z.enum(["Free", "Pro", "Enterprise"]).nullable().optional(),
+    updated_at: z.string().nullable().optional(),
+  })
+  .passthrough();
+
 const SessionBodySchema = z.object({
   token: z.string(),
-  user: z.record(z.string(), z.unknown()),
-  profile: z.record(z.string(), z.unknown()).nullable().optional(),
+  user: SessionUserSchema,
+  profile: SessionProfileSchema.nullable().optional(),
   refreshed: z.boolean().optional(),
 });
 

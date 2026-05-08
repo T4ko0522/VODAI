@@ -89,10 +89,25 @@ const LibraryItem = memo(({
   const isUploading = item.status === "uploading" || item.status === "generating";
   const isError = item.status === "error";
 
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleSelect();
+      }
+    },
+    [handleSelect],
+  );
+
   return (
     <div
-      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none ${cardClass} ${isUploading ? "opacity-70" : ""}`}
+      role="button"
+      tabIndex={isUploading ? -1 : 0}
+      aria-pressed={isSelected}
+      aria-disabled={isUploading || undefined}
+      className={`group relative flex cursor-pointer gap-3 rounded-lg border p-2 transition-all select-none focus-visible:ring-2 focus-visible:ring-(--accent-primary) focus-visible:outline-none ${cardClass} ${isUploading ? "opacity-70" : ""}`}
       onClick={handleSelect}
+      onKeyDown={handleKeyDown}
       draggable={!isUploading}
       onDragStart={handleDragStart}
     >

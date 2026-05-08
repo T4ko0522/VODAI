@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
-	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/client"
@@ -48,7 +47,7 @@ func RunSandbox(
 	log *slog.Logger,
 	policy SandboxPolicy,
 	inputDir, outputDir string,
-	repo *postgres.JobRepository,
+	repo JobRepository,
 	jobID string,
 ) (*SandboxResult, error) {
 	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())

@@ -66,7 +66,7 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): Ra
   entry.timestamps = entry.timestamps.filter(t => t > cutoff);
 
   if (entry.timestamps.length >= limit) {
-    const oldest = entry.timestamps[0];
+    const oldest = entry.timestamps[0] ?? now;
     return {
       success: false,
       remaining: 0,

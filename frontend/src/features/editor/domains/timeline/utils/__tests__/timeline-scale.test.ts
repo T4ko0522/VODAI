@@ -65,7 +65,7 @@ describe("getPrevZoom", () => {
 describe("ZOOM_CONFIGS", () => {
   it("pixelsPerSecond が昇順に並んでいる", () => {
     for (let i = 1; i < ZOOM_CONFIGS.length; i++) {
-      expect(ZOOM_CONFIGS[i].pixelsPerSecond).toBeGreaterThan(ZOOM_CONFIGS[i - 1].pixelsPerSecond);
+      expect(ZOOM_CONFIGS[i]!.pixelsPerSecond).toBeGreaterThan(ZOOM_CONFIGS[i - 1]!.pixelsPerSecond);
     }
   });
 });

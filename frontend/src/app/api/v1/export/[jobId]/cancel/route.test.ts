@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@v1/(lib)/apiLogger", () => ({
   apiLogger: () => ({ AppResponse: mocks.appResponse }),
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 vi.mock("@v1/(lib)/authCookie", () => ({ AUTH_ACCESS_TOKEN_COOKIE: "vodai_at" }));
 vi.mock("@v1/(lib)/auth", () => ({ verifyBearer: mocks.verifyBearer }));
@@ -29,7 +30,7 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
 vi.mock("@v1/(lib)/go-bridge", () => ({ goFetch: mocks.goFetch }));
 
 const USER_ID = "user-aaa";
-const JOB_ID = "job-123";
+const JOB_ID = "550e8400-e29b-41d4-a716-446655440000";
 
 afterEach(() => {
   vi.clearAllMocks();

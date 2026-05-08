@@ -102,7 +102,7 @@ export function useTimelineDrag({
     const trackIndex = Math.floor(y / TRACK_HEIGHT);
     if (trackIndex < 0 || trackIndex >= currentTracks.length)
       return null;
-    return currentTracks[trackIndex].id;
+    return currentTracks[trackIndex]?.id ?? null;
   }, []);
 
   const handleMouseDownClip = useCallback(
@@ -224,7 +224,11 @@ export function useTimelineDrag({
       proposedDelta = Math.max(ds.minStartDelta, proposedDelta);
 
       const leadClipId = ds.clipIds[0];
+      if (!leadClipId)
+        return;
       const leadState = ds.initialStates[leadClipId];
+      if (!leadState)
+        return;
       const leadNewStart = leadState.start + proposedDelta;
 
       if (snapEnabledRef.current && !ds.snapLocked) {
@@ -277,6 +281,8 @@ export function useTimelineDrag({
 
       ds.clipIds.forEach((id) => {
         const state = ds.initialStates[id];
+        if (!state)
+          return;
         const changes: Partial<TimelineClip> = {
           start: Math.max(0, state.start + proposedDelta),
         };
@@ -294,7 +300,11 @@ export function useTimelineDrag({
     }
     else if (ds.mode === "trim-start") {
       const id = ds.clipIds[0];
+      if (!id)
+        return;
       const state = ds.initialStates[id];
+      if (!state)
+        return;
 
       const maxDelta = state.duration - 0.5;
       let validDelta = Math.min(deltaSeconds, maxDelta);
@@ -324,7 +334,11 @@ export function useTimelineDrag({
     }
     else if (ds.mode === "trim-end") {
       const id = ds.clipIds[0];
+      if (!id)
+        return;
       const state = ds.initialStates[id];
+      if (!state)
+        return;
       let newDuration = state.duration + deltaSeconds;
       const maxAllowedDuration = state.duration + ds.maxStartDelta;
 

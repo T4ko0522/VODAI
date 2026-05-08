@@ -111,7 +111,7 @@ export async function GET(request: NextRequest) {
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }
@@ -178,7 +178,7 @@ export async function POST(request: NextRequest) {
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }

@@ -11,9 +11,11 @@ export const logger = new Logger({
 
 /**
  * route ハンドラから渡すログコンテキスト。
- * `{ requestId, userId, ... }` のような相関 ID を一つのオブジェクトに集約する。
+ * `{ requestId, userId, ... }` のような相関 ID オブジェクトに加え、
+ * Error 系（AuthError / PostgrestError / StorageError 等）や null も
+ * そのまま受け取れるようにしている。
  */
-export type LogContext = Record<string, unknown>;
+export type LogContext = Record<string, unknown> | object | null;
 
 function emit<JsonBody>(
   level: "info" | "warn" | "error",

@@ -35,6 +35,7 @@ vi.mock("@v1/projects/data/projectsRepo", () => ({
   createProject: mocks.createProject,
   DEFAULT_PROJECT_ORDER: "updated_at:desc",
   resolveProjectOrder: mocks.resolveProjectOrder,
+  mapProject: vi.fn(async (row: Record<string, unknown>) => ({ ...row, thumbnail_url: null })),
 }));
 
 const USER_ID = "user-aaa";

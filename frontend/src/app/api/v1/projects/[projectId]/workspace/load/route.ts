@@ -184,7 +184,7 @@ export async function GET(
   catch (error) {
     return AppResponse(
       ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      error,
+      { error },
     );
   }
 }

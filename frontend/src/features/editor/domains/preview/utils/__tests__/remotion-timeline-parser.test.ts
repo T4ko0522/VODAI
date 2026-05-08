@@ -19,11 +19,11 @@ describe("parseRemotionCodeToTimeline", () => {
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
     expect(result!.clips).toHaveLength(1);
-    expect(result!.clips[0].start).toBe(0);
-    expect(result!.clips[0].duration).toBe(3); // 90/30
-    expect(result!.clips[0].trackId).toBe("v1");
+    expect(result!.clips[0]!.start).toBe(0);
+    expect(result!.clips[0]!.duration).toBe(3); // 90/30
+    expect(result!.clips[0]!.trackId).toBe("v1");
     expect(result!.media).toHaveLength(1);
-    expect(result!.media[0].type).toBe("video");
+    expect(result!.media[0]!.type).toBe("video");
   });
 
   it("音声クリップをパースする", () => {
@@ -34,8 +34,8 @@ describe("parseRemotionCodeToTimeline", () => {
     `;
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
-    expect(result!.clips[0].trackId).toBe("a1");
-    expect(result!.media[0].type).toBe("audio");
+    expect(result!.clips[0]!.trackId).toBe("a1");
+    expect(result!.media[0]!.type).toBe("audio");
   });
 
   it("画像クリップをパースする", () => {
@@ -46,9 +46,9 @@ describe("parseRemotionCodeToTimeline", () => {
     `;
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
-    expect(result!.clips[0].start).toBe(1); // 30/30
-    expect(result!.clips[0].duration).toBe(2); // 60/30
-    expect(result!.media[0].type).toBe("image");
+    expect(result!.clips[0]!.start).toBe(1); // 30/30
+    expect(result!.clips[0]!.duration).toBe(2); // 60/30
+    expect(result!.media[0]!.type).toBe("image");
   });
 
   it("テキスト要素をパースする", () => {
@@ -60,10 +60,10 @@ describe("parseRemotionCodeToTimeline", () => {
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
     expect(result!.clips).toHaveLength(1);
-    expect(result!.clips[0].textOverlay).toBeDefined();
-    expect(result!.clips[0].textOverlay!.text).toBe("タイトル");
-    expect(result!.clips[0].textOverlay!.fontSize).toBe(72); // h1
-    expect(result!.clips[0].trackId).toBe("t1");
+    expect(result!.clips[0]!.textOverlay).toBeDefined();
+    expect(result!.clips[0]!.textOverlay!.text).toBe("タイトル");
+    expect(result!.clips[0]!.textOverlay!.fontSize).toBe(72); // h1
+    expect(result!.clips[0]!.trackId).toBe("t1");
     expect(result!.tracks).toHaveLength(3); // v1, a1, t1
   });
 
@@ -79,8 +79,8 @@ describe("parseRemotionCodeToTimeline", () => {
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
     expect(result!.clips).toHaveLength(2);
-    expect(result!.clips[0].start).toBe(0);
-    expect(result!.clips[1].start).toBe(3); // 90/30
+    expect(result!.clips[0]!.start).toBe(0);
+    expect(result!.clips[1]!.start).toBe(3); // 90/30
   });
 
   it("startFrom を offset に変換する", () => {
@@ -90,7 +90,7 @@ describe("parseRemotionCodeToTimeline", () => {
       </Sequence>
     `;
     const result = parseRemotionCodeToTimeline(code, 30);
-    expect(result!.clips[0].offset).toBe(0.5); // 15/30
+    expect(result!.clips[0]!.offset).toBe(0.5); // 15/30
   });
 
   it("src のない要素はスキップする", () => {
@@ -114,7 +114,7 @@ describe("parseRemotionCodeToTimeline", () => {
         </Sequence>
       `;
       const result = parseRemotionCodeToTimeline(code, 30);
-      expect(result!.clips[0].textOverlay!.fontSize).toBe(expectedSizes[i]);
+      expect(result!.clips[0]!.textOverlay!.fontSize).toBe(expectedSizes[i]);
     }
   });
 
@@ -125,7 +125,7 @@ describe("parseRemotionCodeToTimeline", () => {
       </Sequence>
     `;
     const result = parseRemotionCodeToTimeline(code, 30);
-    expect(result!.clips[0].textOverlay!.fontWeight).toBe("normal");
+    expect(result!.clips[0]!.textOverlay!.fontWeight).toBe("normal");
   });
 
   it("同じ URL のメディアを重複させない", () => {
@@ -150,7 +150,7 @@ describe("parseRemotionCodeToTimeline", () => {
     `;
     const result = parseRemotionCodeToTimeline(code, 30);
     expect(result).not.toBeNull();
-    expect(result!.media[0].url).toBe("https://example.com/video.mp4");
+    expect(result!.media[0]!.url).toBe("https://example.com/video.mp4");
   });
 });
 

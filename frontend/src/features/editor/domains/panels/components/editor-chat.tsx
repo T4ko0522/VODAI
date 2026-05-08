@@ -41,6 +41,7 @@ export const EditorChat = memo(({
   useEffect(() => {
     if (typeof window === "undefined")
       return;
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect -- SSR-safe な one-shot read のための意図的な setState
     setSkipConfirm(localStorage.getItem(SKIP_REVERT_CONFIRM_KEY) === "true");
   }, []);
   const listRef = useRef<HTMLDivElement>(null);

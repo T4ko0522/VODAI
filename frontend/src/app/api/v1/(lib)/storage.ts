@@ -30,10 +30,10 @@ export function isAllowedObjectKey(objectKey: string, userId: string): boolean {
     return false;
   }
   const segments = objectKey.split("/").filter(Boolean);
-  if (segments.length < 2) {
+  const [prefix, ownerId] = segments;
+  if (!prefix || !ownerId) {
     return false;
   }
-  const [prefix, ownerId] = segments;
   if (!ALLOWED_PREFIXES.has(prefix)) {
     return false;
   }

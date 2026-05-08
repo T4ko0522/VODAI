@@ -45,6 +45,7 @@ vi.mock("@v1/projects/data/projectsRepo", () => ({
   getProjectById: mocks.getProjectById,
   updateProject: mocks.updateProject,
   deleteProject: mocks.deleteProject,
+  mapProject: vi.fn(async (row: Record<string, unknown>) => ({ ...row, thumbnail_url: null })),
 }));
 
 vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({

@@ -249,9 +249,9 @@ describe("GET /workspace/load", () => {
       expect(body.artifact_id).toBe(ARTIFACT_ID);
       expect(body.saved_at).toBe(VALID_MANIFEST.saved_at);
       expect(body.files).toHaveLength(1);
-      expect(body.files[0].path).toBe("src/Composition.tsx");
-      expect(body.files[0].content).toBe(FILE_CONTENT);
-      expect(body.files[0].language).toBe("typescript");
+      expect(body.files[0]!.path).toBe("src/Composition.tsx");
+      expect(body.files[0]!.content).toBe(FILE_CONTENT);
+      expect(body.files[0]!.language).toBe("typescript");
     });
 
     it("生バイナリは署名付き URL と objectKey を返す", async () => {

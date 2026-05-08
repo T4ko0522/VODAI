@@ -36,7 +36,7 @@ describe("useVirtualizedClips", () => {
       useVirtualizedClips({ clips, zoomLevel: 40, scrollLeft: 1800, viewportWidth: 800 }),
     );
     expect(result.current.visibleClips).toHaveLength(1);
-    expect(result.current.visibleClips[0].id).toBe("c2");
+    expect(result.current.visibleClips[0]!.id).toBe("c2");
   });
 
   it("totalWidth はクリップ範囲に基づいて計算される", () => {

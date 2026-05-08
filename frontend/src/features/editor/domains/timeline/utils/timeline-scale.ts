@@ -23,7 +23,7 @@ export function getZoomConfig(zoom: number): ZoomConfig {
 }
 
 export function getNextZoom(currentZoom: number): number {
-  let closestIdx = -1;
+  let closestIdx = 0;
   let minDiff = Infinity;
 
   ZOOM_CONFIGS.forEach((cfg, idx) => {
@@ -34,16 +34,18 @@ export function getNextZoom(currentZoom: number): number {
     }
   });
 
-  const targetIdx = Math.min(ZOOM_CONFIGS.length - 1, closestIdx + 1);
-  if (ZOOM_CONFIGS[closestIdx].pixelsPerSecond < currentZoom && closestIdx < ZOOM_CONFIGS.length - 1) {
-    return ZOOM_CONFIGS[closestIdx + 1].pixelsPerSecond;
+  const closest = ZOOM_CONFIGS[closestIdx]!;
+  const lastIdx = ZOOM_CONFIGS.length - 1;
+  if (closest.pixelsPerSecond < currentZoom && closestIdx < lastIdx) {
+    return ZOOM_CONFIGS[closestIdx + 1]!.pixelsPerSecond;
   }
 
-  return ZOOM_CONFIGS[targetIdx].pixelsPerSecond;
+  const targetIdx = Math.min(lastIdx, closestIdx + 1);
+  return ZOOM_CONFIGS[targetIdx]!.pixelsPerSecond;
 }
 
 export function getPrevZoom(currentZoom: number): number {
-  let closestIdx = -1;
+  let closestIdx = 0;
   let minDiff = Infinity;
 
   ZOOM_CONFIGS.forEach((cfg, idx) => {
@@ -54,10 +56,11 @@ export function getPrevZoom(currentZoom: number): number {
     }
   });
 
-  if (ZOOM_CONFIGS[closestIdx].pixelsPerSecond < currentZoom) {
-    return ZOOM_CONFIGS[closestIdx].pixelsPerSecond;
+  const closest = ZOOM_CONFIGS[closestIdx]!;
+  if (closest.pixelsPerSecond < currentZoom) {
+    return closest.pixelsPerSecond;
   }
 
   const targetIdx = Math.max(0, closestIdx - 1);
-  return ZOOM_CONFIGS[targetIdx].pixelsPerSecond;
+  return ZOOM_CONFIGS[targetIdx]!.pixelsPerSecond;
 }

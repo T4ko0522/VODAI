@@ -96,7 +96,7 @@ describe("resolveMediaItemUrls", () => {
       media({ id: "m2", url: "https://example.com/c.mp3", type: "audio" }),
     ];
     const resolved = await resolveMediaItemUrls(list);
-    expect(resolved[0].url).toBe("https://minio.example.com/signed-a");
-    expect(resolved[1].url).toBe("https://example.com/c.mp3");
+    expect(resolved[0]!.url).toBe("https://minio.example.com/signed-a");
+    expect(resolved[1]!.url).toBe("https://example.com/c.mp3");
   });
 });

@@ -25,8 +25,8 @@ describe("useTimelineState", () => {
       expect(result.current.timelineClips).toEqual([]);
       expect(result.current.media).toEqual([]);
       expect(result.current.tracks).toHaveLength(50);
-      expect(result.current.tracks[0].id).toBe("v1");
-      expect(result.current.tracks[49].id).toBe("v50");
+      expect(result.current.tracks[0]!.id).toBe("v1");
+      expect(result.current.tracks[49]!.id).toBe("v50");
       expect(result.current.zoomLevel).toBe(40);
       expect(result.current.selectedClipIds).toEqual([]);
       expect(result.current.tool).toBe("select");
@@ -54,7 +54,7 @@ describe("useTimelineState", () => {
       });
 
       expect(result.current.timelineClips).toHaveLength(1);
-      const clip = result.current.timelineClips[0];
+      const clip = result.current.timelineClips[0]!;
       expect(clip.mediaId).toBe("m1");
       expect(clip.trackId).toBe("v1");
       expect(clip.start).toBe(0);
@@ -139,7 +139,7 @@ describe("useTimelineState", () => {
       });
 
       expect(result.current.timelineClips).toHaveLength(1);
-      expect(result.current.timelineClips[0].id).toBe("c2");
+      expect(result.current.timelineClips[0]!.id).toBe("c2");
       expect(result.current.selectedClipIds).toEqual([]);
     });
   });
@@ -241,7 +241,7 @@ describe("useTimelineState", () => {
         result.current.redo();
       });
       expect(result.current.timelineClips).toHaveLength(1);
-      expect(result.current.timelineClips[0].id).toBe("c1");
+      expect(result.current.timelineClips[0]!.id).toBe("c1");
       expect(result.current.history).toHaveLength(1);
       expect(result.current.future).toHaveLength(0);
     });
@@ -277,7 +277,7 @@ describe("useTimelineState", () => {
       });
 
       expect(result.current.timelineClips).toHaveLength(1);
-      const clip = result.current.timelineClips[0];
+      const clip = result.current.timelineClips[0]!;
       expect(clip.trackId).toBe("v1");
       expect(clip.start).toBe(2);
       expect(clip.duration).toBe(3); // default 3s
@@ -346,9 +346,9 @@ describe("useTimelineState", () => {
       });
 
       expect(result.current.media).toHaveLength(1);
-      expect(result.current.media[0].id).toBe("m2");
+      expect(result.current.media[0]!.id).toBe("m2");
       expect(result.current.timelineClips).toHaveLength(1);
-      expect(result.current.timelineClips[0].id).toBe("c2");
+      expect(result.current.timelineClips[0]!.id).toBe("c2");
     });
   });
 

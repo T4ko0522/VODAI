@@ -76,7 +76,10 @@ describe("POST /export/[jobId]/cancel", () => {
         json: () => Promise.resolve({ job: { id: JOB_ID } }),
       });
       await POST(makeReq(), makeParams("jobId", JOB_ID));
-      expect(mocks.goFetch).toHaveBeenCalledWith(`/jobs/${JOB_ID}/cancel`, { method: "POST" });
+      expect(mocks.goFetch).toHaveBeenCalledWith(
+        `/jobs/${JOB_ID}/cancel`,
+        { method: "POST", userId: USER_ID },
+      );
     });
   });
 });

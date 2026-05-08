@@ -75,6 +75,8 @@ type retryJobRequest struct {
 	ErrorMessage *string `json:"error"`
 }
 
+const proxiedUserIDHeader = "X-Vodai-User-Id"
+
 func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req createJobRequest
@@ -159,7 +161,7 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to cancel job"})
 		return
 	}
-	if !canAccessJob(r, found.UserID) {
+	if !canMutateJob(r, found.UserID) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 		return
 	}
@@ -207,7 +209,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to retry job"})
 		return
 	}
-	if !canAccessJob(r, found.UserID) {
+	if !canMutateJob(r, found.UserID) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 		return
 	}
@@ -229,10 +231,15 @@ func canAccessJob(r *http.Request, ownerID string) bool {
 	return !ok || ownerID == userID
 }
 
+func canMutateJob(r *http.Request, ownerID string) bool {
+	userID, ok := auth.UserIDFromContext(r.Context())
+	return ok && ownerID == userID
+}
+
 // WithAuth wraps a handler with two-stage authentication:
 //
 //  1. Bearer matches an allowed service token → request proceeds with no
-//     user_id attached (server-to-server traffic from Next.js).
+//     user_id attached unless the trusted Next.js proxy sends X-Vodai-User-Id.
 //  2. Otherwise, if a Supabase JWT verifier is configured, the bearer is
 //     parsed as a Supabase end-user JWT (HS256, aud=authenticated). On
 //     success, the user_id (sub claim) is stored on the request context
@@ -248,6 +255,9 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if _, ok := s.allowedTokens[token]; ok {
+			if userID := strings.TrimSpace(r.Header.Get(proxiedUserIDHeader)); userID != "" {
+				r = r.WithContext(auth.WithUserID(r.Context(), userID))
+			}
 			next(w, r)
 			return
 		}

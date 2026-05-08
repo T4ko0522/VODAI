@@ -164,6 +164,27 @@ func TestCancelJob_DoesNotUpdateOtherUsersJobForAuthenticatedUser(t *testing.T) 
 	}
 }
 
+func TestCancelJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
+	store := &fakeJobStore{
+		jobs: map[string]job.Job{
+			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusQueued},
+		},
+	}
+	server := newJobAuthzTestServer(store)
+	req := httptest.NewRequest(http.MethodPost, "/jobs/job-1/cancel", nil)
+	req.SetPathValue("jobId", "job-1")
+	rec := httptest.NewRecorder()
+
+	server.handleCancelJob(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if store.cancelCalled {
+		t.Fatal("CancelJob should not be called without user context")
+	}
+}
+
 func TestRetryJob_DoesNotUpdateOtherUsersJobForAuthenticatedUser(t *testing.T) {
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
@@ -182,6 +203,27 @@ func TestRetryJob_DoesNotUpdateOtherUsersJobForAuthenticatedUser(t *testing.T) {
 	}
 	if store.retryCalled {
 		t.Fatal("RetryJob should not be called for a non-owner")
+	}
+}
+
+func TestRetryJob_DoesNotUpdateWithoutUserContext(t *testing.T) {
+	store := &fakeJobStore{
+		jobs: map[string]job.Job{
+			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusFailed},
+		},
+	}
+	server := newJobAuthzTestServer(store)
+	req := httptest.NewRequest(http.MethodPost, "/jobs/job-1/retry", nil)
+	req.SetPathValue("jobId", "job-1")
+	rec := httptest.NewRecorder()
+
+	server.handleRetryJob(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if store.retryCalled {
+		t.Fatal("RetryJob should not be called without user context")
 	}
 }
 

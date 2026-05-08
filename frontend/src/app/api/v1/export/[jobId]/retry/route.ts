@@ -50,7 +50,10 @@ export async function POST(
       );
     }
 
-    const goResponse = await goFetch(`/jobs/${jobId}/retry`, { method: "POST" });
+    const goResponse = await goFetch(`/jobs/${jobId}/retry`, {
+      method: "POST",
+      userId,
+    });
 
     if (!goResponse.ok) {
       const status = goResponse.status === 404 ? 404 : 502;

@@ -53,6 +53,21 @@ func TestWithAuth_AcceptsServiceToken(t *testing.T) {
 	}
 }
 
+func TestWithAuth_ServiceTokenPropagatesTrustedUserHeader(t *testing.T) {
+	server := newTestServer(t, nil)
+	req := httptest.NewRequest(http.MethodGet, "/jobs/x", nil)
+	req.Header.Set("Authorization", "Bearer "+testServiceToken)
+	req.Header.Set("X-Vodai-User-Id", "user-from-next")
+
+	rec, capturedUser := runWithAuth(t, server, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d", rec.Code)
+	}
+	if capturedUser != "user-from-next" {
+		t.Errorf("expected trusted proxied user_id, got %q", capturedUser)
+	}
+}
+
 func TestWithAuth_RejectsMissingToken(t *testing.T) {
 	server := newTestServer(t, nil)
 	req := httptest.NewRequest(http.MethodGet, "/jobs/x", nil)

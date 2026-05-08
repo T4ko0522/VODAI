@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
@@ -215,6 +216,11 @@ func (r *JobRepository) transitionStatus(ctx context.Context, id string, from, t
 	return nil
 }
 
+// staleLockHeartbeatMaxConsecutiveFailures は連続失敗で警告を昇格させる閾値。
+// 単発の transient な失敗はネットワーク瞬断などで起こりうるためログ抑制し、
+// 一定回数を超えたら ERROR で出して運用者の注意を引く。
+const staleLockHeartbeatMaxConsecutiveFailures = 3
+
 // StaleLockHeartbeat は長時間処理中にロックを更新するタイマーを起動する。
 // 返された cancel を呼ぶとタイマーが停止する。
 func (r *JobRepository) StaleLockHeartbeat(
@@ -226,12 +232,22 @@ func (r *JobRepository) StaleLockHeartbeat(
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
+		consecutiveFailures := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				_ = r.RefreshLock(ctx, id, workerID)
+				if err := r.RefreshLock(ctx, id, workerID); err != nil {
+					consecutiveFailures++
+					if consecutiveFailures >= staleLockHeartbeatMaxConsecutiveFailures {
+						slog.Default().Error("stale lock heartbeat persistently failing",
+							"job_id", id, "worker_id", workerID,
+							"consecutive_failures", consecutiveFailures, "error", err)
+					}
+				} else {
+					consecutiveFailures = 0
+				}
 			}
 		}
 	}()

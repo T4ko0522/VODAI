@@ -30,13 +30,19 @@ type JobMessage struct {
 // ResultMessage is the payload pushed by the worker to the result queue.
 // Attempt is required so that delayed results from a previous attempt
 // cannot complete or fail a job that has since been retried.
+//
+// PersistAttempts is a worker-internal counter used to bound how many
+// times handleResultPersistFailure may re-enqueue this result on a
+// transient DB failure. It is not part of the queue protocol and
+// producers should leave it unset.
 type ResultMessage struct {
-	JobID      string `json:"job_id"`
-	Attempt    int    `json:"attempt"`
-	Status     string `json:"status"` // "done" or "failed"
-	Error      string `json:"error,omitempty"`
-	ErrorCode  string `json:"error_code,omitempty"`
-	ResultPath string `json:"result_path,omitempty"` // MinIO path
+	JobID           string `json:"job_id"`
+	Attempt         int    `json:"attempt"`
+	Status          string `json:"status"` // "done" or "failed"
+	Error           string `json:"error,omitempty"`
+	ErrorCode       string `json:"error_code,omitempty"`
+	ResultPath      string `json:"result_path,omitempty"`      // MinIO path
+	PersistAttempts int    `json:"persist_attempts,omitempty"` // worker-internal requeue counter
 }
 
 // Queue wraps Redis client for job queue operations.

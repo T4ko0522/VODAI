@@ -64,7 +64,10 @@ export function BaseSidebarContent({ groups }: BaseSidebarContentProps) {
   return (
     <SidebarContent className="overflow-x-hidden">
       {groups.map((items, groupIndex) => (
-        <React.Fragment key={items[0]?.href ?? `group-${groupIndex}`}>
+        // groups は consumer 側に静的定義された ReadonlyArray のため
+        // 並び替えは発生しない。groupIndex を key にしても安定する。
+        // eslint-disable-next-line react/no-array-index-key
+        <React.Fragment key={groupIndex}>
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">

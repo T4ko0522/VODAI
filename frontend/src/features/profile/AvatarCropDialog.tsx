@@ -91,8 +91,10 @@ export function AvatarCropDialog({
       onCropComplete(blob);
       handleClose();
     }
-    catch (err) {
-      console.error("Crop failed:", err);
+    catch {
+      // Crop 失敗時は dialog を開いたまま残し、UI 側で再操作させる。
+      // 出力先がない console.error を残しても本番ビルドではノイズになるだけ
+      // なので捨てる（必要なら error toast を呼ぶ層に置き換える）。
     }
   }, [crop, file, onCropComplete, handleClose]);
 

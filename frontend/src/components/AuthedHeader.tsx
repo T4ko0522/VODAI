@@ -4,7 +4,6 @@ import { BookOpen, ChevronDown, CreditCard, LogOut, MessageCircle, Palette, Sett
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useSyncExternalStore } from "react";
 import { HeaderBase } from "@/components/HeaderBase";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { clearAuth } from "@/features/auth/authSlice";
+import { useMounted } from "@/hooks/useMounted";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
 /** パスを表示用ラベルに変換 */
@@ -35,10 +35,6 @@ function getPathLabel(pathname: string | null): string {
     "/contact": "問い合わせ",
   };
   return labels[pathname] ?? pathname;
-}
-
-function useMounted(): boolean {
-  return useSyncExternalStore(() => () => {}, () => true, () => false);
 }
 
 function withCacheBuster(url: string | null, updatedAt: string | null): string | null {

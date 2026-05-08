@@ -527,13 +527,16 @@ function PositionSection({ clip, onUpdateClip }: PositionSectionProps) {
     return Math.round(pct * 10) / 10;
   }, [unit]);
 
-  const getAxisRangeAttrs = useCallback((axis: "x" | "y") => {
-    if (unit === "px") {
-      const max = axis === "x" ? CANVAS_W : CANVAS_H;
-      return { min: 0, max, step: 1 };
-    }
-    return { min: 0, max: 100, step: 0.1 };
-  }, [unit]);
+  const getAxisRangeAttrs = useCallback(
+    (axis: "x" | "y"): { min: number, max: number, step: number } => {
+      if (unit === "px") {
+        const max = axis === "x" ? CANVAS_W : CANVAS_H;
+        return { min: 0, max, step: 1 };
+      }
+      return { min: 0, max: 100, step: 0.1 };
+    },
+    [unit],
+  );
 
   const xInputId = useId();
   const yInputId = useId();

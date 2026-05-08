@@ -236,7 +236,7 @@ export const TimelineToolbar = memo(({
                                 : <polygon points="5 3 19 12 5 21 5 3" />}
                           </svg>
                           <span className="text-[10px] font-bold tracking-wider uppercase">
-                            {renderedPreviewUrl && !isPreviewStale ? "Rendered" : isPreviewStale ? "Re-render" : "Render"}
+                            {renderedPreviewUrl && !isPreviewStale ? "レンダ済み" : isPreviewStale ? "再レンダ" : "レンダ"}
                           </span>
                         </button>
 
@@ -251,7 +251,7 @@ export const TimelineToolbar = memo(({
                           >
                             <EyeIcon className="size-3.5" />
                             <span className="text-[10px] font-bold tracking-wider uppercase">
-                              {isPreviewPlayback ? "Exit Preview" : "Play Preview"}
+                              {isPreviewPlayback ? "プレビュー終了" : "プレビュー再生"}
                             </span>
                           </button>
                         )}

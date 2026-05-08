@@ -338,14 +338,14 @@ func (r *JobRepository) ResolveStaleJob(
 		return job.Job{}, fmt.Errorf("stale recovery requires running status, got=%s", current.Status)
 	}
 
-	// DLQ trigger uses '>' to stay symmetric with RetryJob's attempt-budget
-	// check: a manual retry at attempt = MaxAttempts is allowed, so a
-	// stale-recovery at the same attempt must also keep the row in failed
-	// (so the user retains the option to retry). DLQ is reserved for the
-	// case where the next attempt would exceed MaxAttempts.
+	// Stale recovery writes back attempt = newAttempt, so a follow-up manual
+	// RetryJob would see current.Attempt == newAttempt and reject as
+	// (newAttempt+1) > MaxAttempts. Sending the row to DLQ at newAttempt ==
+	// MaxAttempts therefore prevents a non-recoverable failed state from
+	// remaining in the queue.
 	newAttempt := current.Attempt + 1
 	nextStatus := job.StatusFailed
-	if newAttempt > current.MaxAttempts {
+	if newAttempt >= current.MaxAttempts {
 		nextStatus = job.StatusDLQ
 	}
 

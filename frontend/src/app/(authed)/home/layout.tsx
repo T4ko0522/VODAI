@@ -1,4 +1,9 @@
+import type { Metadata } from "next";
 import { AppSidebarLayout } from "@/components/AppSidebarLayout";
+
+export const metadata: Metadata = {
+  title: "ホーム — VODAI",
+};
 
 export default function HomeLayout({
   children,

@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
+
 export const revalidate = 3600;
+
+export const metadata: Metadata = {
+  title: "VODAI — Remotion × LLM 動画制作ワークスペース",
+  description:
+    "プロンプトから Remotion ベースの動画テンプレートを生成し、タイムライン編集と LLM 提案で制作を高速化するワークスペース。",
+};
 
 export default function LandingPage() {
   return (

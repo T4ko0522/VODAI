@@ -39,6 +39,7 @@ var lineCommentPattern = regexp.MustCompile(`//[^\n]*`)
 // 文字列リテラル内の / も削除されうるが、
 //   - 文字列内に "eval(" 等が裸で書かれることは禁止 API の意図上問題ない
 //   - 静的検出の目的では多少の偽陽性より偽陰性のほうが危険
+//
 // であるため、シンプルな実装で許容する。
 func stripComments(s string) string {
 	s = blockCommentPattern.ReplaceAllString(s, "")

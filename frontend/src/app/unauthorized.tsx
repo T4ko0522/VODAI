@@ -12,24 +12,21 @@ export default function Unauthorized() {
   const router = useRouter();
   const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS);
 
+  // カウントダウンとリダイレクトを 1 つの effect に統合する。
+  // 別 effect に分けるとレンダーをまたいで状態と効果が競合する。
   useEffect(() => {
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
+          router.replace("/signin");
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (secondsLeft === 0) {
-      router.replace("/signin");
-    }
-  }, [secondsLeft, router]);
+  }, [router]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">

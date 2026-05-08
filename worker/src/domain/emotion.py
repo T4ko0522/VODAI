@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 
-@dataclass
+@dataclass(frozen=True)
 class EmotionValue:
     """Dimensional emotion value (AVD model)."""
 
@@ -15,7 +15,7 @@ class EmotionValue:
     valence: float
 
 
-@dataclass
+@dataclass(frozen=True)
 class EmotionSegment:
     """Emotion detection result for a single audio segment.
 
@@ -30,7 +30,7 @@ class EmotionSegment:
     speaker_id: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class EmotionResult:
     """Complete emotion detection output."""
 

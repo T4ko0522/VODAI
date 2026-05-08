@@ -24,26 +24,33 @@ function useRedirectTo(): string {
   return r;
 }
 
+type SignupStep = "form" | "verify" | "password";
+type SubmitPhase = "idle" | "exiting" | "loading";
+
 function SignupPageContent() {
   const router = useRouter();
   const redirectTo = useRedirectTo();
   const dispatch = useAppDispatch();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [showRequiredErrors, setShowRequiredErrors] = useState(false);
   const [signupError, setSignupError] = useState("");
-  /** 送信ボタンアニメーション: idle → 右へ抜ける(exiting) → 左から入る(loading) */
-  const [submitPhase, setSubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
-  /** 登録フロー: form=入力画面, verify=メール確認コード入力画面 */
-  const [signupStep, setSignupStep] = useState<"form" | "verify">("form");
+  /** form ステップの送信ボタンアニメーション */
+  const [submitPhase, setSubmitPhase] = useState<SubmitPhase>("idle");
+  /** 登録フロー: form=入力, verify=OTP, password=パスワード設定 */
+  const [signupStep, setSignupStep] = useState<SignupStep>("form");
   /** メール送信済みの確認コード入力（6桁・1文字ずつ） */
   const [verifyCodeDigits, setVerifyCodeDigits] = useState<[string, string, string, string, string, string]>(["", "", "", "", "", ""]);
   const [verifyCodeError, setVerifyCodeError] = useState("");
   const [resendMessage, setResendMessage] = useState("");
-  /** 認証するボタン: idle → 右へ抜ける(exiting) → 左から入る(loading) */
-  const [verifySubmitPhase, setVerifySubmitPhase] = useState<"idle" | "exiting" | "loading">("idle");
+  const [verifySubmitPhase, setVerifySubmitPhase] = useState<SubmitPhase>("idle");
+  /** verify 後に発行される completion_token。password ステップで /signup/complete に渡す */
+  const [completionToken, setCompletionToken] = useState("");
+  /** password ステップ */
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSubmitPhase, setPasswordSubmitPhase] = useState<SubmitPhase>("idle");
 
   /** メールアドレス形式の検証（ローカル@ドメイン.トップレベル） */
   const isValidEmail = (value: string) => {
@@ -62,7 +69,7 @@ function SignupPageContent() {
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const hasEmpty = !email.trim() || !password.trim() || !username.trim();
+    const hasEmpty = !email.trim() || !username.trim();
     const emailTrimmed = email.trim();
     const emailInvalid = emailTrimmed.length > 0 && !isValidEmail(emailTrimmed);
     const usernameTrimmed = username.trim();
@@ -90,7 +97,6 @@ function SignupPageContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: email.trim(),
-          password,
           username: username.trim(),
         }),
       });
@@ -154,17 +160,12 @@ function SignupPageContent() {
         throw new Error(message);
       }
 
-      if (body.session?.access_token && body.user) {
-        dispatch(setAuth({
-          token: body.session.access_token,
-          user: body.user,
-          profile: body.profile ?? null,
-        }));
-        router.replace(redirectTo);
+      const token: unknown = body?.completion_token;
+      if (typeof token !== "string" || token.length === 0) {
+        throw new Error("認証応答が不正です");
       }
-      else {
-        setResendMessage("認証が完了しました。サインインしてください。");
-      }
+      setCompletionToken(token);
+      setSignupStep("password");
     }
     catch (error) {
       const message = error instanceof Error ? error.message : "認証に失敗しました";
@@ -172,6 +173,63 @@ function SignupPageContent() {
     }
     finally {
       setVerifySubmitPhase("idle");
+    }
+  }
+
+  /** 要件: 15文字以上 または 8文字以上かつ数字・小文字を含む */
+  const meetsPasswordRequirement = (p: string) =>
+    p.length >= 15 || (p.length >= 8 && /\d/.test(p) && /[a-z]/.test(p));
+
+  function handlePasswordSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!password.trim()) {
+      setPasswordError("パスワードを入力してください");
+      return;
+    }
+    if (!meetsPasswordRequirement(password)) {
+      setPasswordError("パスワードの強度が要件を満たしていません");
+      return;
+    }
+    setPasswordError("");
+    setPasswordSubmitPhase("exiting");
+  }
+
+  async function handlePasswordExitingAnimationEnd() {
+    if (passwordSubmitPhase !== "exiting") {
+      return;
+    }
+    setPasswordSubmitPhase("loading");
+    try {
+      const response = await fetch("/api/v1/auth/signup/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          completion_token: completionToken,
+          password,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = typeof body?.message === "string"
+          ? body.message
+          : "アカウント作成に失敗しました";
+        throw new Error(message);
+      }
+
+      if (body?.session?.access_token && body?.user) {
+        dispatch(setAuth({
+          token: body.session.access_token,
+          user: body.user,
+          profile: body.profile ?? null,
+        }));
+      }
+      router.replace(redirectTo);
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "アカウント作成に失敗しました";
+      setPasswordError(message);
+      setPasswordSubmitPhase("idle");
     }
   }
 
@@ -199,10 +257,6 @@ function SignupPageContent() {
     showRequiredErrors && !value.trim()
       ? "text-input-error"
       : "text-foreground";
-
-  /** 要件: 15文字以上 または 8文字以上かつ数字・小文字を含む */
-  const meetsPasswordRequirement = (p: string) =>
-    p.length >= 15 || (p.length >= 8 && /\d/.test(p) && /[a-z]/.test(p));
 
   /** パスワード強度: 0=未入力, 1=弱い, 2=やや弱い, 3=普通, 4=強い */
   function getPasswordStrength(p: string): { level: 0 | 1 | 2 | 3 | 4, label: string } {
@@ -253,7 +307,7 @@ function SignupPageContent() {
       >
         {signupStep === "verify"
           ? (
-              /* メール確認コード入力画面（ロード完了後に表示） */
+              /* メール確認コード入力画面 */
               <>
                 <div className="mb-10 flex flex-col items-center">
                   <h2 className="mt-6 text-center text-3xl font-light tracking-wide">
@@ -405,68 +459,37 @@ function SignupPageContent() {
                 </p>
               </>
             )
-          : (
-              <>
-                {/* サインアップフォーム */}
-                <div className="mb-8 flex flex-col items-center">
-                  <h2 className="mt-4 text-center text-2xl font-light tracking-wide">
-                    VODAIにサインアップ
-                  </h2>
-                </div>
-
-                {/* 通常のサインアップフォーム（上部に配置） */}
-                <form onSubmit={handleSubmit} noValidate className="mb-6 space-y-6">
-                  {signupError && (
-                    <p className="rounded-md border border-input-error/30 bg-input-error/10 px-3 py-2 text-sm text-input-error" role="alert">
-                      {signupError}
-                    </p>
-                  )}
-                  <div>
-                    <Label
-                      htmlFor="email"
-                      className="mb-2 block text-sm font-light tracking-wide text-foreground"
-                    >
-                      メールアドレス
-                      <span className={asteriskClass(email)}>*</span>
-                    </Label>
-                    <div className="flex">
-                      <div className="mr-2">
-                      </div>
-                      <Input
-                        id="email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        placeholder="Email"
-                        value={email}
-                        onChange={e => setEmail(e.target.value)}
-                      />
-                    </div>
-                    {showRequiredErrors && !email.trim() && (
-                      <p className="mt-1 text-xs text-input-error">
-                        このフィールドを入力してください
-                      </p>
-                    )}
-                    {email.trim().length > 0 && !isValidEmail(email) && (
-                      <p className="mt-1 text-xs text-input-error">
-                        有効なメールアドレスを入力してください
-                      </p>
-                    )}
+          : signupStep === "password"
+            ? (
+                /* パスワード設定画面（OTP 認証完了後） */
+                <>
+                  <div className="mb-8 flex flex-col items-center">
+                    <h2 className="mt-4 text-center text-2xl font-light tracking-wide">
+                      パスワードを設定
+                    </h2>
                   </div>
-
-                  <div>
-                    <Label
-                      htmlFor="password"
-                      className="mb-2 block text-sm font-light tracking-wide text-foreground"
-                    >
-                      パスワード
-                      <span className={asteriskClass(password)}>*</span>
-                    </Label>
-                    <div className="flex">
-                      <div className="mr-2">
-                      </div>
-                      <div className="relative flex-1">
+                  <p className="mb-6 text-center text-sm font-light text-foreground">
+                    アカウント
+                    {" "}
+                    <span className="break-all">{email}</span>
+                    {" "}
+                    のパスワードを設定してください。
+                  </p>
+                  <form onSubmit={handlePasswordSubmit} noValidate className="space-y-6">
+                    {passwordError && (
+                      <p className="rounded-md border border-input-error/30 bg-input-error/10 px-3 py-2 text-sm text-input-error" role="alert">
+                        {passwordError}
+                      </p>
+                    )}
+                    <div>
+                      <Label
+                        htmlFor="password"
+                        className="mb-2 block text-sm font-light tracking-wide text-foreground"
+                      >
+                        パスワード
+                        <span className="text-foreground">*</span>
+                      </Label>
+                      <div className="relative">
                         <Input
                           id="password"
                           name="password"
@@ -481,149 +504,229 @@ function SignupPageContent() {
                           type="button"
                           className="absolute top-1/2 right-3 -translate-y-1/2 text-foreground hover:opacity-80"
                           onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? "パスワードを非表示" : "パスワードを表示"}
                         >
                           {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                         </button>
                       </div>
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
-                        {[
-                          "var(--input-error)",
-                          "oklch(0.72 0.16 55)",
-                          "var(--link)",
-                          "oklch(0.55 0.18 145)",
-                        ].map((segmentColor, i) => (
-                          <div
-                            key={segmentColor}
-                            className="h-full flex-1 transition-colors"
-                            style={{
-                              backgroundColor:
-                                i + 1 <= passwordStrength.level
-                                  ? segmentColor
-                                  : "transparent",
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        パスワードの強度:
-                        {" "}
-                        {passwordStrength.label}
-                      </p>
-                    </div>
-                    {showRequiredErrors && !password.trim() && (
-                      <p className="mt-1 text-xs text-input-error">
-                        このフィールドを入力してください
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs font-light text-foreground">
-                      パスワードの強度は少なくとも 15 文字、または数字と小文字を含む少なくとも 8 文字である必要があります。
-                    </p>
-                  </div>
-
-                  <div>
-                    <Label
-                      htmlFor="username"
-                      className="mb-2 block text-sm font-light tracking-wide text-foreground"
-                    >
-                      ユーザーネーム
-                      <span className={asteriskClass(username)}>*</span>
-                    </Label>
-                    <div className="flex">
-                      <div className="mr-2">
-                      </div>
-                      <Input
-                        id="username"
-                        name="username"
-                        type="text"
-                        autoComplete="username"
-                        required
-                        placeholder="username"
-                        value={username}
-                        onChange={e => setUsername(e.target.value)}
-                      />
-                    </div>
-                    {showRequiredErrors && !username.trim() && (
-                      <p className="mt-1 text-xs text-input-error">
-                        このフィールドを入力してください
-                      </p>
-                    )}
-                    {username.trim().length > 0 && username.trim().length < 3 && (
-                      <p className="mt-1 text-xs text-input-error">
-                        ユーザー名は3文字以上で入力してください
-                      </p>
-                    )}
-                    {username.length > 20 && (
-                      <p className="mt-1 text-xs text-input-error">
-                        ユーザー名は20文字以内で入力してください
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs font-light text-foreground">
-                      ユーザー名には英数字とハイフンが使用できます。3文字以上20文字以内です。
-                    </p>
-                  </div>
-
-                  <Ripple className="w-full">
-                    <Button
-                      type="submit"
-                      variant="primaryAction"
-                      disabled={submitPhase !== "idle"}
-                      className="relative w-full overflow-hidden"
-                    >
-                      <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
-                        {/* レイヤ1: アカウントを作成 → クリックで右へ抜ける (easeOutCubic)。loading 中は右に隠したまま */}
-                        <span
-                          className={
-                            submitPhase === "exiting"
-                              ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
-                              : submitPhase === "loading"
-                                ? "block w-full translate-x-full"
-                                : "block w-full"
-                          }
-                          onAnimationEnd={handleExitingAnimationEnd}
-                        >
-                          アカウントを作成
+                      <div className="mt-2 space-y-1">
+                        <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+                          {[
+                            "var(--input-error)",
+                            "oklch(0.72 0.16 55)",
+                            "var(--link)",
+                            "oklch(0.55 0.18 145)",
+                          ].map((segmentColor, i) => (
+                            <div
+                              key={segmentColor}
+                              className="h-full flex-1 transition-colors"
+                              style={{
+                                backgroundColor:
+                                  i + 1 <= passwordStrength.level
+                                    ? segmentColor
+                                    : "transparent",
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          パスワードの強度:
                           {" "}
-                          <ArrowRight size={16} className="inline-block align-middle" />
-                        </span>
-                        {/* レイヤ2: 左から入る 処理中... (easeOutCubic) */}
-                        <span
-                          className={
-                            submitPhase === "loading"
-                              ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
-                              : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
-                          }
-                        >
-                          <span className="mr-2 animate-spin">⟳</span>
-                          処理中...
-                        </span>
-                      </span>
-                    </Button>
-                  </Ripple>
+                          {passwordStrength.label}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-xs font-light text-foreground">
+                        パスワードの強度は少なくとも 15 文字、または数字と小文字を含む少なくとも 8 文字である必要があります。
+                      </p>
+                    </div>
 
-                  <OAuthButtons action="signup" redirectParam={redirectTo} />
-                </form>
+                    <Ripple className="w-full">
+                      <Button
+                        type="submit"
+                        variant="primaryAction"
+                        disabled={passwordSubmitPhase !== "idle"}
+                        className="relative w-full overflow-hidden"
+                      >
+                        <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
+                          <span
+                            className={
+                              passwordSubmitPhase === "exiting"
+                                ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
+                                : passwordSubmitPhase === "loading"
+                                  ? "block w-full translate-x-full"
+                                  : "block w-full"
+                            }
+                            onAnimationEnd={handlePasswordExitingAnimationEnd}
+                          >
+                            アカウントを作成
+                            {" "}
+                            <ArrowRight size={16} className="inline-block align-middle" />
+                          </span>
+                          <span
+                            className={
+                              passwordSubmitPhase === "loading"
+                                ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
+                                : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
+                            }
+                          >
+                            <span className="mr-2 animate-spin">⟳</span>
+                            処理中...
+                          </span>
+                        </span>
+                      </Button>
+                    </Ripple>
+                  </form>
+                </>
+              )
+            : (
+                <>
+                  {/* サインアップフォーム */}
+                  <div className="mb-8 flex flex-col items-center">
+                    <h2 className="mt-4 text-center text-2xl font-light tracking-wide">
+                      VODAIにサインアップ
+                    </h2>
+                  </div>
 
-                <p className="text-center text-xs font-light text-foreground">
-                  アカウントを作成することで、
-                  <Link
-                    href="/terms"
-                    className="text-link hover:opacity-80"
-                  >
-                    利用規約
-                  </Link>
-                  に同意したことになります。プライバシーについての詳細は
-                  <Link
-                    href="/privacy"
-                    className="text-link hover:opacity-80"
-                  >
-                    プライバシーポリシー
-                  </Link>
-                  をご覧ください。
-                </p>
-              </>
-            )}
+                  <form onSubmit={handleSubmit} noValidate className="mb-6 space-y-6">
+                    {signupError && (
+                      <p className="rounded-md border border-input-error/30 bg-input-error/10 px-3 py-2 text-sm text-input-error" role="alert">
+                        {signupError}
+                      </p>
+                    )}
+                    <div>
+                      <Label
+                        htmlFor="email"
+                        className="mb-2 block text-sm font-light tracking-wide text-foreground"
+                      >
+                        メールアドレス
+                        <span className={asteriskClass(email)}>*</span>
+                      </Label>
+                      <div className="flex">
+                        <div className="mr-2">
+                        </div>
+                        <Input
+                          id="email"
+                          name="email"
+                          type="email"
+                          autoComplete="email"
+                          required
+                          placeholder="Email"
+                          value={email}
+                          onChange={e => setEmail(e.target.value)}
+                        />
+                      </div>
+                      {showRequiredErrors && !email.trim() && (
+                        <p className="mt-1 text-xs text-input-error">
+                          このフィールドを入力してください
+                        </p>
+                      )}
+                      {email.trim().length > 0 && !isValidEmail(email) && (
+                        <p className="mt-1 text-xs text-input-error">
+                          有効なメールアドレスを入力してください
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <Label
+                        htmlFor="username"
+                        className="mb-2 block text-sm font-light tracking-wide text-foreground"
+                      >
+                        ユーザーネーム
+                        <span className={asteriskClass(username)}>*</span>
+                      </Label>
+                      <div className="flex">
+                        <div className="mr-2">
+                        </div>
+                        <Input
+                          id="username"
+                          name="username"
+                          type="text"
+                          autoComplete="username"
+                          required
+                          placeholder="username"
+                          value={username}
+                          onChange={e => setUsername(e.target.value)}
+                        />
+                      </div>
+                      {showRequiredErrors && !username.trim() && (
+                        <p className="mt-1 text-xs text-input-error">
+                          このフィールドを入力してください
+                        </p>
+                      )}
+                      {username.trim().length > 0 && username.trim().length < 3 && (
+                        <p className="mt-1 text-xs text-input-error">
+                          ユーザー名は3文字以上で入力してください
+                        </p>
+                      )}
+                      {username.length > 20 && (
+                        <p className="mt-1 text-xs text-input-error">
+                          ユーザー名は20文字以内で入力してください
+                        </p>
+                      )}
+                      <p className="mt-1 text-xs font-light text-foreground">
+                        ユーザー名には英数字とハイフンが使用できます。3文字以上20文字以内です。
+                      </p>
+                    </div>
+
+                    <Ripple className="w-full">
+                      <Button
+                        type="submit"
+                        variant="primaryAction"
+                        disabled={submitPhase !== "idle"}
+                        className="relative w-full overflow-hidden"
+                      >
+                        <span className="inline-flex min-h-5 min-w-0 flex-1 items-center justify-center">
+                          <span
+                            className={
+                              submitPhase === "exiting"
+                                ? "block w-full animate-[slide-out-right_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards]"
+                                : submitPhase === "loading"
+                                  ? "block w-full translate-x-full"
+                                  : "block w-full"
+                            }
+                            onAnimationEnd={handleExitingAnimationEnd}
+                          >
+                            確認コードを送信
+                            {" "}
+                            <ArrowRight size={16} className="inline-block align-middle" />
+                          </span>
+                          <span
+                            className={
+                              submitPhase === "loading"
+                                ? "absolute inset-0 flex w-full animate-[slide-in-from-left_0.4s_cubic-bezier(0.33,1,0.68,1)_forwards] items-center justify-center"
+                                : "absolute inset-0 flex w-full -translate-x-full items-center justify-center"
+                            }
+                          >
+                            <span className="mr-2 animate-spin">⟳</span>
+                            処理中...
+                          </span>
+                        </span>
+                      </Button>
+                    </Ripple>
+
+                    <OAuthButtons action="signup" redirectParam={redirectTo} />
+                  </form>
+
+                  <p className="text-center text-xs font-light text-foreground">
+                    アカウントを作成することで、
+                    <Link
+                      href="/terms"
+                      className="text-link hover:opacity-80"
+                    >
+                      利用規約
+                    </Link>
+                    に同意したことになります。プライバシーについての詳細は
+                    <Link
+                      href="/privacy"
+                      className="text-link hover:opacity-80"
+                    >
+                      プライバシーポリシー
+                    </Link>
+                    をご覧ください。
+                  </p>
+                </>
+              )}
       </div>
     </div>
   );

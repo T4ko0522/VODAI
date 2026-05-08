@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       return AppResponse(...ErrResp.parse(400), parsed.error.flatten());
     }
 
-    const { email, password, username } = parsed.data;
+    const { email, username } = parsed.data;
     const supabase = supabaseAdmin();
 
     // 既存の未検証OTPを削除
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       .delete()
       .eq("email", email);
 
-    // OTP生成・保存
+    // OTP生成・保存（パスワードは保存しない: verify 後に別 API で設定）
     const token = generateOTP();
     const expiresAt = getOTPExpiration(10);
 
@@ -46,7 +46,6 @@ export async function POST(request: NextRequest) {
       .insert({
         email,
         token,
-        password,
         username,
         expires_at: expiresAt.toISOString(),
       });

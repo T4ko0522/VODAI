@@ -8,9 +8,9 @@ export const VerifyRequestSchema = z.object({
 export type PostRequest = z.infer<typeof VerifyRequestSchema>;
 
 export const VerifyResponseSchema = z.object({
-  user: z.record(z.string(), z.unknown()),
-  session: z.record(z.string(), z.unknown()).nullable(),
-  message: z.string().optional(),
+  email: z.string().email(),
+  completion_token: z.string(),
+  expires_at: z.string(),
 });
 
 export type PostResponse = z.infer<typeof VerifyResponseSchema>;

@@ -774,7 +774,15 @@ func executeChatUnderstandingJob(
 		}
 	}
 
-	metaJSON, _ := json.Marshal(completedMeta)
+	metaJSON, marshalErr := json.Marshal(completedMeta)
+	if marshalErr != nil {
+		// completedMeta は string キーの map なので通常 Marshal は失敗しないが、
+		// 失敗時に nil を NOT NULL 制約に流すと DB エラーが silent になる。
+		log.Error("marshal completed metadata failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
+		pushChatFailure(ctx, queue, msg, chatErrDBCode, marshalErr.Error(), log)
+		return
+	}
 	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
 			// Stale: a newer attempt has already advanced or completed the

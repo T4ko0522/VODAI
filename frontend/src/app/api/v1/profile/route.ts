@@ -22,7 +22,13 @@ export async function PATCH(request: NextRequest) {
       return AppResponse(...ErrResp.parse({ code: 401, message: "Unauthorized" }));
     }
 
-    const { user } = await verifyBearer(token);
+    let user: Awaited<ReturnType<typeof verifyBearer>>["user"];
+    try {
+      ({ user } = await verifyBearer(token));
+    }
+    catch {
+      return AppResponse(...ErrResp.parse({ code: 401, message: "Unauthorized" }));
+    }
     const body = await request.json();
     const parseResult = PatchProfileRequestSchema.safeParse(body);
 

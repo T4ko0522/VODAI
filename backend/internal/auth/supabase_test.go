@@ -33,6 +33,7 @@ func baseClaims(now time.Time) jwt.MapClaims {
 }
 
 func TestSupabaseVerifier_Verify_ValidToken(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	tokenString := makeToken(t, testSecret, baseClaims(now))
@@ -47,6 +48,7 @@ func TestSupabaseVerifier_Verify_ValidToken(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_EmptyToken(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	_, err := v.Verify(context.Background(), "")
 	if !errors.Is(err, auth.ErrInvalidToken) {
@@ -55,6 +57,7 @@ func TestSupabaseVerifier_Verify_EmptyToken(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_ExpiredToken(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	claims := baseClaims(now)
@@ -69,6 +72,7 @@ func TestSupabaseVerifier_Verify_ExpiredToken(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_WrongSignature(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	tokenString := makeToken(t, "different-secret", baseClaims(now))
@@ -80,6 +84,7 @@ func TestSupabaseVerifier_Verify_WrongSignature(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_WrongAudience(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	claims := baseClaims(now)
@@ -93,6 +98,7 @@ func TestSupabaseVerifier_Verify_WrongAudience(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_MissingSubject(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	claims := baseClaims(now)
@@ -106,6 +112,7 @@ func TestSupabaseVerifier_Verify_MissingSubject(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_DisallowsHS512Algorithm(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS512, baseClaims(now))
@@ -121,6 +128,7 @@ func TestSupabaseVerifier_Verify_DisallowsHS512Algorithm(t *testing.T) {
 }
 
 func TestSupabaseVerifier_Verify_RejectsAlgNone(t *testing.T) {
+	t.Parallel()
 	v := auth.NewSupabaseVerifier([]byte(testSecret))
 	now := time.Now()
 	tok := jwt.NewWithClaims(jwt.SigningMethodNone, baseClaims(now))

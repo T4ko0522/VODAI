@@ -188,18 +188,11 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     const files = useWorkspaceStore.getState().files;
     sendChatMessage(projectId, content, files)
       .then(async (response) => {
-        // アシスタント応答を追加
-        setChatMessages(prev => [
-          ...prev,
-          { id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "assistant", content: response.content },
-        ]);
-
-        // code_request の場合、コード生成は非同期ジョブとして実行されているので
-        // 完了をポーリングして待ち、結果を workspace に適用する。
-        if (!response.codegen_job_id)
-          return;
-
-        const jobId = response.codegen_job_id;
+        // 非同期スキーマ移行後、アシスタント本文は assistant_message_id への
+        // SSE ストリーミングで配信される (issue #18 で実装予定)。それまでは
+        // ここでは即時テキスト付与を行わず、コード生成完了時のシステム
+        // メッセージのみで進捗を伝える。
+        const jobId = response.job_id;
         const controller = new AbortController();
         inFlightCodegenControllersRef.current.set(jobId, controller);
 

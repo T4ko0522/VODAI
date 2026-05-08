@@ -40,9 +40,9 @@ export function collectWorkspaceFiles(files: Map<string, WorkspaceFile>): ChatAp
 /**
  * Send a chat message with workspace context to the Go backend (via Next.js API proxy).
  *
- * 戻り値の `codegen_job_id` が含まれる場合、コード生成は非同期ジョブとして
- * バックエンドの Redis キューに積まれている。`waitForCodegenResult` を使って
- * ポーリングし、done になった時点で結果を取得する。
+ * 戻り値の `job_id` はチャット理解 / コード生成ジョブとして Redis キューに積まれており、
+ * `waitForCodegenResult` でポーリングし、done になった時点で結果を取得する。
+ * SSE による assistant_message_id ストリーミングは issue #18 で実装予定。
  */
 export async function sendChatMessage(
   projectId: string,
@@ -88,8 +88,9 @@ export async function sendChatMessage(
 
   logEditorEvent("info", "editor.chat.send", {
     projectId,
-    responseType: data.response_type,
-    codegenJobId: data.codegen_job_id ?? null,
+    conversationId: data.conversation_id,
+    assistantMessageId: data.assistant_message_id,
+    jobId: data.job_id,
     duration: Date.now() - startedAt,
     error: null,
   });

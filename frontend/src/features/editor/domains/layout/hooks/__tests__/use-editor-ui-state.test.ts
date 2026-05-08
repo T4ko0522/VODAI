@@ -207,9 +207,10 @@ describe("useEditorUiState", () => {
   describe("codegen ポーリングの projectId 隔離", () => {
     it("ポーリング中にプロジェクトが切り替わったら applyChatCodeChanges を呼ばない", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
-        response_type: "code_request",
-        content: "ok",
-        codegen_job_id: "job-1",
+        conversation_id: "conv-1",
+        user_message_id: "user-1",
+        assistant_message_id: "asst-1",
+        job_id: "job-1",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
       let resolveWait: (value: Awaited<ReturnType<typeof waitForCodegenResult>>) => void = () => {};
@@ -241,9 +242,10 @@ describe("useEditorUiState", () => {
 
     it("storageKey 変更で in-flight ポーリングが abort される", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
-        response_type: "code_request",
-        content: "ok",
-        codegen_job_id: "job-2",
+        conversation_id: "conv-2",
+        user_message_id: "user-2",
+        assistant_message_id: "asst-2",
+        job_id: "job-2",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
       let capturedSignal: AbortSignal | undefined;
@@ -272,9 +274,10 @@ describe("useEditorUiState", () => {
 
     it("同じ storageKey での再 render では in-flight が abort されない (Strict Mode 互換)", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
-        response_type: "code_request",
-        content: "ok",
-        codegen_job_id: "job-strict",
+        conversation_id: "conv-strict",
+        user_message_id: "user-strict",
+        assistant_message_id: "asst-strict",
+        job_id: "job-strict",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
       let capturedSignal: AbortSignal | undefined;
@@ -305,9 +308,10 @@ describe("useEditorUiState", () => {
 
     it("unmount で in-flight ポーリングが abort される", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
-        response_type: "code_request",
-        content: "ok",
-        codegen_job_id: "job-3",
+        conversation_id: "conv-3",
+        user_message_id: "user-3",
+        assistant_message_id: "asst-3",
+        job_id: "job-3",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
       let capturedSignal: AbortSignal | undefined;

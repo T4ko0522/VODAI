@@ -58,7 +58,7 @@ export class PanelErrorBoundary extends Component<Props, State> {
           <p className="mb-4 max-w-[200px] text-xs text-(--text-muted)">
             {this.state.error?.message || "An unexpected error occurred in this panel."}
           </p>
-          <Button variant="outline" size="sm" onClick={this.handleReset} className="gap-2 bg-transparent">
+          <Button type="button" variant="outline" size="sm" onClick={this.handleReset} className="gap-2 bg-transparent">
             <RefreshCw className="size-3" />
             Try Again
           </Button>

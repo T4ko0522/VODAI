@@ -1274,10 +1274,10 @@ function PanelFilesInner({
             />
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={closeInputDialog}>
+            <Button type="button" variant="ghost" onClick={closeInputDialog}>
               キャンセル
             </Button>
-            <Button onClick={submitInputDialog}>
+            <Button type="button" onClick={submitInputDialog}>
               実行
             </Button>
           </DialogFooter>
@@ -1293,10 +1293,10 @@ function PanelFilesInner({
             {deleteTarget ? `削除しますか: ${deleteTarget.path}` : ""}
           </p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+            <Button type="button" variant="ghost" onClick={() => setDeleteTarget(null)}>
               キャンセル
             </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
+            <Button type="button" variant="destructive" onClick={confirmDelete}>
               削除
             </Button>
           </DialogFooter>

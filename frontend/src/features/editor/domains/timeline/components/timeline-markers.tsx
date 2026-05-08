@@ -70,6 +70,7 @@ export const TimelineMarkers = memo(({
           <div key={marker.id} className="group pointer-events-auto absolute top-0" style={{ left: `${x}px` }}>
             {/* Marker flag */}
             <button
+              type="button"
               onClick={() => onMarkerClick(marker)}
               onDoubleClick={() => handleDoubleClick(marker)}
               onContextMenu={(e) => {

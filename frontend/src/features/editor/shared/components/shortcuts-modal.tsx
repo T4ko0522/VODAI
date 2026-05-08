@@ -242,6 +242,7 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
         {/* Category tabs */}
         <div className="flex items-center gap-1 overflow-x-auto border-b border-(--border-subtle) px-4 py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
+            type="button"
             onClick={() => setActiveCategory(null)}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
               activeCategory === null
@@ -254,6 +255,7 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
           {categories.map(cat => (
             <button
               key={cat.name}
+              type="button"
               onClick={() => setActiveCategory(cat.name)}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 activeCategory === cat.name
@@ -324,6 +326,7 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
             anytime to show shortcuts
           </p>
           <button
+            type="button"
             onClick={onClose}
             className="rounded-lg bg-(--surface-3) px-4 py-2 text-xs font-medium text-(--text-secondary) transition-colors hover:bg-(--surface-4)"
           >

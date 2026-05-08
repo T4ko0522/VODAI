@@ -130,6 +130,7 @@ export const EditorHeader = memo(({
           <TooltipPrimitive.Root>
             <TooltipTrigger asChild>
               <Button
+                type="button"
                 onClick={onTogglePanel}
                 className="inline-flex aspect-square cursor-pointer items-center justify-center rounded-md bg-transparent p-2 text-(--text-tertiary) transition-colors hover:bg-(--hover-overlay) hover:text-white disabled:opacity-50"
               >

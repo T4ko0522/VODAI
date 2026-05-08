@@ -16,6 +16,7 @@ export const ThemeToggle = () => {
 
   return (
     <button
+      type="button"
       aria-label="Toggle theme"
       className="rounded-md bg-muted p-2 text-foreground transition hover:bg-muted/80"
       onClick={() => setTheme(isDark ? "light" : "dark")}

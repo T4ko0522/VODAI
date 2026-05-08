@@ -74,6 +74,7 @@ export const TimelineContextMenu = memo(({
       </div>
 
       <button
+        type="button"
         onClick={() => {
           onSplitClip(clipId, currentTime);
           onClose();
@@ -86,6 +87,7 @@ export const TimelineContextMenu = memo(({
       </button>
 
       <button
+        type="button"
         onClick={() => {
           onDuplicateClip([clipId]);
           onClose();
@@ -99,6 +101,7 @@ export const TimelineContextMenu = memo(({
 
       {canDetachAudio && (
         <button
+          type="button"
           onClick={() => {
             onDetachAudio(clipId);
             onClose();
@@ -113,6 +116,7 @@ export const TimelineContextMenu = memo(({
 
       {audioClipsToExport.length > 0 && onExportAudio && (
         <button
+          type="button"
           onClick={() => {
             onExportAudio(audioClipsToExport);
             onClose();
@@ -127,6 +131,7 @@ export const TimelineContextMenu = memo(({
       <div className="my-1 h-px bg-neutral-700/60" />
 
       <button
+        type="button"
         onClick={() => {
           onRippleDeleteClip([clipId]);
           onClose();
@@ -139,6 +144,7 @@ export const TimelineContextMenu = memo(({
       </button>
 
       <button
+        type="button"
         onClick={() => {
           onDeleteClip([clipId]);
           onClose();

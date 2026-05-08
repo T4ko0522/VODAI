@@ -226,9 +226,10 @@ export const EditorChat = memo(({
           </label>
           <DialogFooter className="gap-2">
             <DialogClose asChild>
-              <Button variant="outline" size="sm">キャンセル</Button>
+              <Button type="button" variant="outline" size="sm">キャンセル</Button>
             </DialogClose>
             <Button
+              type="button"
               size="sm"
               onClick={() => {
                 if (revertTarget) {

@@ -866,10 +866,10 @@ export const Editor: React.FC = () => {
               このメディアはタイムラインで使用されています。削除すると関連するクリップも削除されます。続行しますか？
             </p>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setRemoveMediaTarget(null)}>
+              <Button type="button" variant="ghost" onClick={() => setRemoveMediaTarget(null)}>
                 キャンセル
               </Button>
-              <Button variant="destructive" onClick={confirmRemoveMedia}>
+              <Button type="button" variant="destructive" onClick={confirmRemoveMedia}>
                 削除
               </Button>
             </DialogFooter>

@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-**最終同期**: 2026-04-20
+**最終同期**: 2026-05-08
 
 ---
 
@@ -13,6 +13,7 @@
 | **3. CRUD** | API Route 基盤、プロジェクト CRUD、MinIO 署名URL、アセット管理、Settings ページ、OpenAPI 仕様書生成 | 2026-02 |
 | **4. エディタ + Remotion** | Remotion Player 統合、インブラウザバンドル（Sucrase + CDN）、タイムライン状態管理（Undo/Redo）、Monaco Editor（デバッグ用）、Workspace 保存/ロード（IndexedDB + MinIO + code_artifacts）、マルチタブ競合制御、Timeline ↔ Remotion コード双方向同期、メディア MinIO 自動アップロード、テキストプリセット定義、テキストアニメーション（enter/exit 分離）、TextOverlay Zod スキーマ + Codec 導入、ドロップシャドウ/ストロークの型安全化 | 2026-02〜04 |
 | **5. Go Backend 骨格** | プロジェクト骨格（cmd/api, cmd/worker）、Job ドメイン（状態遷移表、エラー分類、バックオフ）、Job Repository（CRUD + Reconciler クエリ）、API エンドポイント（render/plan/codegen/cancel/retry）、SERVICE_TOKEN 認証、Next.js ↔ Go ブリッジ、Reconciler ループ、Graceful Shutdown、LLM チャット API（Gemini）、CORS ミドルウェア | 2026-03〜04 |
+| **6. エクスポート機能** | Render Worker（Go + Remotion SSR、Docker sandbox）、MinIO 出力アップロード + render_outputs INSERT、Heartbeat 30秒 + stale lock reconciler、指数バックオフ + DLQ、UI エクスポート → 状態表示 → ダウンロード | 2026-05 |
 
 ---
 
@@ -22,23 +23,15 @@
 
 Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md` を参照。
 
-- [ ] type ごとの `input` スキーマ検証
-- [ ] 依存ID存在チェック（project_id 等）
+- [ ] type ごとの `input` スキーマ検証（フロント側 Zod のみ実装、Go 側は型デコードのみ・詳細スキーマ未検証）
+- [x] 依存ID存在チェック（project_id 等） — `backend/internal/app/api/server.go:101`、FK 制約も `00003_projects.sql`
 - [x] CORS ミドルウェア（CORS_ALLOWED_ORIGINS 環境変数で制御）
-- [ ] 認証失敗を WARN ログ + メトリクス反映
-- [ ] Prometheus exporter
-- [ ] JSON 構造化ログ（service, request_id, job_id, duration_ms）
-- [ ] DLQ 監視ログ
-- [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移）
-- [ ] API テスト（認証、入力検証、正常系）
-
-### Phase 6: エクスポート機能
-
-- [ ] Render Worker 実装（Node.js/TypeScript、DB polling、Remotion SSR）
-- [ ] MinIO への出力アップロード + render_outputs INSERT
-- [ ] Heartbeat（30秒） + stale lock 回復との連携
-- [ ] 指数バックオフ + DLQ 運用
-- [ ] UI からのエクスポート → 状態表示 → ダウンロード
+- [ ] 認証失敗を WARN ログ + メトリクス反映（WARN ログは `server.go:313,315` で実装済、メトリクスは未実装）
+- [ ] Prometheus exporter（`internal/observability/metrics/` は `.gitkeep` のみ）
+- [ ] JSON 構造化ログ（`logger.go:26` で `service` フィールドのみ付与、request_id / job_id / duration_ms は未統一）
+- [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
+- [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
+- [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
 
 ---
 
@@ -73,17 +66,23 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 - [x] Go: 同期版コード生成 LLM（Remotion React コード生成 + スキーマ検証 + 静的検査）
 
 #### A+B（リロード耐性 + SSE）実装順
-1. [ ] DB: マイグレーション 00023（`conversations.last_message_at`、`chat_messages.content_storage_key` / `attempt`、メッセージ→会話の同期トリガー、`render_jobs.type` ENUM に `chat_understanding` 追加）
-2. [ ] Go: MinIO クライアント追加（`internal/infra/minio/client.go`）と chat 本文の `Save/Get/Delete` helper
-3. [ ] Go: `conversations` / `chat_messages` の repository 層（`internal/infra/db/postgres/`）と RLS 経由のクエリ
-4. [ ] Go: 会話 CRUD API（`POST/GET/DELETE /conversations`、`GET /conversations/{id}/messages` で content を Storage プロキシ）
-5. [ ] Go: `POST /chat/messages` を非同期化 — user message を保存、assistant message を pending で先行 INSERT、`chat_understanding` ジョブを enqueue
-6. [ ] Go: Worker に `chat_understanding` executor を追加（既存 `runCodegenExecutor` と同パターン、LLM ストリームを Pub/Sub に publish）
-7. [ ] Go: Redis Pub/Sub クライアント（`internal/infra/redis/chat_pubsub.go`）と SSE エンドポイント `GET /chat/messages/{messageId}/stream`
-8. [ ] Go: `code_request` 時に既存 codegen ジョブ enqueue を chat_understanding executor から呼ぶ統合
-9. [ ] Go: 7 日 TTL hard delete reaper goroutine（worker、1h 間隔、Storage → DB 順）
-10. [ ] Next.js: 各 Go API に対応するプロキシ（`/api/v1/conversations`, `/api/v1/chat/messages`, SSE プロキシ）。Supabase JWT 検証 + 所有権チェック
+1. [x] DB: マイグレーション 00023（`conversations.last_message_at`、`chat_messages.content_storage_key` / `attempt`、メッセージ→会話の同期トリガー、`render_jobs.type` ENUM に `chat_understanding` 追加）
+2. [x] Go: MinIO クライアント追加（`internal/infra/minio/client.go`）と chat 本文の `Save/Get/Delete` helper
+3. [x] Go: `conversations` / `chat_messages` の repository 層（`internal/infra/db/postgres/`）と RLS 経由のクエリ
+4. [x] Go: 会話 CRUD API（`POST/GET/DELETE /conversations`、`GET /conversations/{id}/messages` で content を Storage プロキシ）
+5. [x] Go: `POST /chat/messages` を非同期化 — user message を保存、assistant message を pending で先行 INSERT、`chat_understanding` ジョブを enqueue
+6. [x] Go: Worker に `chat_understanding` executor を追加（`backend/cmd/worker/main.go:594-848`、LLM 実行 → MinIO 保存 → DB 更新 → 結果 publish）
+7. [x] Go: Redis Pub/Sub クライアント（`internal/infra/redis/chat_pubsub.go`）と SSE エンドポイント `GET /chat/messages/{messageId}/stream`（`chat_stream_handler.go:30-145`）
+8. [x] Go: `code_request` 時に既存 codegen ジョブ enqueue を chat_understanding executor から呼ぶ統合（`main.go:732-776`、codegen_job_id を assistant message metadata に付与）
+9. [x] Go: 7 日 TTL hard delete reaper goroutine（`runChatExpiryReaper`、Storage → DB 順）
+10. [x] Next.js: 各 Go API に対応するプロキシ（`/api/v1/conversations`, `/api/v1/conversations/[id]/messages`, `/api/v1/chat/messages`, SSE プロキシ `chat/messages/[messageId]/stream`）。Supabase JWT 検証 + 所有権チェック
 11. [ ] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理
+    - 現状: `frontend/src/features/editor/domains/workspace/services/chat-api.ts` の `waitForCodegenResult()` で `/api/v1/jobs/{jobId}` を 1.5s 間隔ポーリング、`isChatLoading` で pending UI 管理
+    - 残: SSE (`EventSource`) 受信への切り替え、リロード時の進行中ストリーム再接続（issue #18）
+
+#### 残タスク
+- [ ] Worker: chat_understanding executor で LLM 出力チャンクを逐次 Pub/Sub publish（`backend/cmd/worker/main.go:591-593` の TODO、現状は完了時 single payload のみ）
+- [ ] Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続（上記 11）
 
 ### Phase 9: 嗜好メモリ
 
@@ -114,12 +113,10 @@ Go 詳細手順は `docs/implementation/go-lang-backend-implementation-order.md`
 ## 依存関係
 
 ```
-完了済み (Phase 1-5 骨格)
+完了済み (Phase 1-5 骨格 + 6)
     ↓
-Phase 5 残り (Go 強化)
-    ↓
-Phase 6 (エクスポート) ←── Phase 7 (Worker) は並行可能
-    ↓                       ↓ Redis 基盤を共有
+Phase 5 残り (Go 強化) ←── Phase 7 (Worker) は並行可能
+    ↓                      ↓ Redis 基盤を共有
 Phase 8 (LLM チャット: Go が LLM 直接呼出) ───→ Phase 9 (嗜好メモリ: Go が管理)
     ↓
 Phase 10 (LP) ← 並行可能
@@ -155,7 +152,7 @@ Phase 11 (運用)
 |--------------|-------|--------------|
 | セキュリティ基盤 | 横断 ✅ | proxy.ts 認証一括制御、OAuth リダイレクト検証強化、レート制限、CORS、構造化ログ + request_id |
 | MVP α | 4 ✅ | 素材アップロード + プレビュー + エディタ |
-| MVP β | 6 | エクスポート可能 |
+| MVP β | 6 ✅ | エクスポート可能 |
 | MVP γ | 8 | AI 対話で編集可能 |
 | v1.0 | 9 | 嗜好学習 + 全機能統合 |
 | Production | 11 | 本番運用開始 |

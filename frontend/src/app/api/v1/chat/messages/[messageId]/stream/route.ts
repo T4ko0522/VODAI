@@ -2,14 +2,12 @@ import type { NextRequest } from "next/server";
 import { apiLogger, logger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { AUTH_ACCESS_TOKEN_COOKIE } from "@v1/(lib)/authCookie";
+import { goFetch } from "@v1/(lib)/go-bridge";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 
 import "server-only";
 
 export const runtime = "nodejs";
-
-const GO_BACKEND_URL = process.env.GO_BACKEND_URL ?? "http://localhost:8081";
-const GO_SERVICE_TOKEN = process.env.GO_SERVICE_TOKEN ?? "";
 
 function getToken(request: NextRequest) {
   const authorization = request.headers.get("Authorization");
@@ -67,18 +65,18 @@ export async function GET(
       );
     }
 
-    const upstreamUrl
-      = `${GO_BACKEND_URL}/chat/messages/${encodeURIComponent(messageId)}/stream`
+    const upstreamPath
+      = `/chat/messages/${encodeURIComponent(messageId)}/stream`
         + `?user_id=${encodeURIComponent(userId)}`;
 
-    const upstream = await fetch(upstreamUrl, {
+    // クライアントが切断したら上流もキャンセルする。AbortSignal.timeout は
+    // SSE では使わない（長期接続を切るため）。
+    // user_id は URL クエリで Go に渡しており、X-Vodai-User-Id は
+    // 二重認証として userId オプションで添付する。
+    const upstream = await goFetch(upstreamPath, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${GO_SERVICE_TOKEN}`,
-        Accept: "text/event-stream",
-      },
-      // クライアントが切断したら上流もキャンセルする。AbortSignal.timeout は
-      // SSE では使わない（長期接続を切るため）。
+      userId,
+      headers: { Accept: "text/event-stream" },
       signal: request.signal,
     });
 

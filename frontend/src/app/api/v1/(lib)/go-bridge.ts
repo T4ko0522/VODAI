@@ -18,10 +18,20 @@ export async function goFetch(
     body?: unknown
     timeoutMs?: number
     userId?: string
+    /** 追加ヘッダ（例: SSE 用 Accept: text/event-stream） */
+    headers?: Record<string, string>
+    /**
+     * 外部から渡される AbortSignal。
+     * 指定された場合は timeoutMs を無視し、このシグナルだけで abort を制御する。
+     * SSE のような長期接続では `request.signal` を渡すことでクライアント切断時に
+     * 上流も切断する。
+     */
+    signal?: AbortSignal
   },
 ): Promise<Response> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${GO_SERVICE_TOKEN}`,
+    ...options.headers,
   };
 
   if (options.userId) {
@@ -38,6 +48,6 @@ export async function goFetch(
     method: options.method,
     headers,
     body: bodyStr,
-    signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+    signal: options.signal ?? AbortSignal.timeout(options.timeoutMs ?? 30_000),
   });
 }

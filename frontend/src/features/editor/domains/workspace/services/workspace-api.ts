@@ -10,6 +10,8 @@ export type ApiWorkspaceFile = {
   storage_object_key?: string
 };
 
+export type SaveTrigger = "auto-debounce" | "export-prep" | "retry";
+
 type LoadWorkspaceApiResponse = {
   saved_at: string
   files: ApiWorkspaceFile[]
@@ -130,8 +132,10 @@ function serializeWorkspaceFiles(files: Map<string, WorkspaceFile>): ApiWorkspac
 export async function saveWorkspaceToApi(
   projectId: string,
   files: Map<string, WorkspaceFile>,
+  options?: { trigger?: SaveTrigger },
 ): Promise<{ savedAt: string }> {
   const startedAt = Date.now();
+  const trigger: SaveTrigger = options?.trigger ?? "auto-debounce";
   const payloadFiles = serializeWorkspaceFiles(files);
   if (payloadFiles.length === 0) {
     throw new Error("保存対象ファイルがありません");
@@ -155,6 +159,7 @@ export async function saveWorkspaceToApi(
       fileCount: payloadFiles.length,
       duration: Date.now() - startedAt,
       error: message,
+      trigger,
     });
     throw new Error(message);
   }
@@ -169,6 +174,7 @@ export async function saveWorkspaceToApi(
     fileCount: payloadFiles.length,
     duration: Date.now() - startedAt,
     error: null,
+    trigger,
   });
   return { savedAt: data.saved_at };
 }

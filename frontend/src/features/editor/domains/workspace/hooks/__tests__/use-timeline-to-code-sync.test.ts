@@ -30,6 +30,7 @@ const mockComputeDataSignature = vi.fn(() => "sig-base");
 const mockGenerateClipFile = vi.fn((clip: TimelineClip) => `// ${clip.id} code`);
 const mockGenerateCompositionFile = vi.fn(() => "// composition");
 const mockGenerateTimelineDataFile = vi.fn(() => "// timeline-data");
+const mockPatchClipPropsBlock = vi.fn<(existing: string, generated: string) => string | null>();
 
 vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   clipFilePath: (id: string) => mockClipFilePath(id),
@@ -38,6 +39,7 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   generateClipFile: (clip: any) => mockGenerateClipFile(clip),
   generateCompositionFile: () => mockGenerateCompositionFile(),
   generateTimelineDataFile: () => mockGenerateTimelineDataFile(),
+  patchClipPropsBlock: (existing: string, generated: string) => mockPatchClipPropsBlock(existing, generated),
 }));
 
 // ── Fixtures ─────────────────────────────────────────────
@@ -58,6 +60,8 @@ function resetMocks() {
   mockGenerateClipFile.mockReset().mockImplementation((clip: TimelineClip) => `// ${clip.id} code`);
   mockGenerateCompositionFile.mockReset().mockReturnValue("// composition");
   mockGenerateTimelineDataFile.mockReset().mockReturnValue("// timeline-data");
+  // デフォルトはマーカ無し扱い (null) → 既存ファイルは preserve される
+  mockPatchClipPropsBlock.mockReset().mockReturnValue(null);
 }
 
 beforeEach(() => {
@@ -147,13 +151,15 @@ describe("useTimelineToCodeSync", () => {
     expect(mockCreateFile).toHaveBeenCalledWith("src/Composition.tsx", "// composition");
   });
 
-  it("クリップ内容が変更された場合は既存ファイルを更新する（create ではなく update）", () => {
-    // 既存のファイルをセットアップ（内容が異なる）
+  it("既存クリップに CLIP_PROPS マーカがある場合は patch 結果で update する", () => {
+    // 既存のファイルをセットアップ（マーカ有り想定）
     mockFiles.set("src/clips/clip-1.tsx", {
       path: "src/clips/clip-1.tsx",
-      content: "// old content",
+      content: "// old content with markers",
       language: "typescript",
     });
+    // patchClipPropsBlock が patch 後の content を返す = マーカ有り扱い
+    mockPatchClipPropsBlock.mockReturnValue("// patched content");
 
     const ref = makeRef();
     renderHook(() =>
@@ -168,9 +174,41 @@ describe("useTimelineToCodeSync", () => {
       }),
     );
 
-    // clip ファイルは update が呼ばれる（content が異なるため）
-    expect(mockUpdateFile).toHaveBeenCalledWith("src/clips/clip-1.tsx", "// clip-1 code");
-    // create は呼ばれない（既存ファイルに対して）
+    // patchClipPropsBlock 経由の update が呼ばれる (生成 content そのものではなく patch 結果)
+    expect(mockPatchClipPropsBlock).toHaveBeenCalledWith("// old content with markers", "// clip-1 code");
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/clips/clip-1.tsx", "// patched content");
+    const clipCreateCalls = mockCreateFile.mock.calls.filter(
+      ([path]) => path === "src/clips/clip-1.tsx",
+    );
+    expect(clipCreateCalls).toHaveLength(0);
+  });
+
+  it("既存クリップにマーカが無い (patch=null) 場合はファイルを保持する", () => {
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// fully custom file (no markers)",
+      language: "typescript",
+    });
+    // mockPatchClipPropsBlock は default で null を返す → patch 不能 → preserve
+
+    const ref = makeRef();
+    renderHook(() =>
+      useTimelineToCodeSync({
+        clips: [makeClip()],
+        tracks: [makeTrack()],
+        media: [makeMedia()],
+        fps: 30,
+        lastAppliedSignatureRef: ref,
+        hydrationState: "ready",
+        enabled: true,
+      }),
+    );
+
+    // 既存ファイルへの update も create も走らない
+    const clipUpdateCalls = mockUpdateFile.mock.calls.filter(
+      ([path]) => path === "src/clips/clip-1.tsx",
+    );
+    expect(clipUpdateCalls).toHaveLength(0);
     const clipCreateCalls = mockCreateFile.mock.calls.filter(
       ([path]) => path === "src/clips/clip-1.tsx",
     );

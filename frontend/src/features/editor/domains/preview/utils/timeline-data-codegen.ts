@@ -353,6 +353,36 @@ export function parseClipProps(content: string): Record<string, unknown> | null 
   }
 }
 
+/**
+ * 既存のクリップファイル内容に対し、CLIP_PROPS ブロックのみを最新の
+ * テンプレート出力で差し替える。レンダラ本体（LLM 編集や手書きカスタム）は
+ * そのまま保持する。
+ *
+ * - 既存にマーカが無い → null を返す（呼び出し側でファイルをそのまま保持する判断）
+ * - 新生成側にマーカが無い → null を返す（差し替え不可）
+ * - 既存と新生成のレンダラ本体が同一の場合は new content をそのまま返す
+ *   （等価な内容なので変更なし扱い）
+ */
+export function patchClipPropsBlock(
+  existingContent: string,
+  newGeneratedContent: string,
+): string | null {
+  const newBegin = newGeneratedContent.indexOf(CLIP_PROPS_BEGIN);
+  const newEnd = newGeneratedContent.indexOf(CLIP_PROPS_END);
+  if (newBegin < 0 || newEnd < 0 || newEnd <= newBegin)
+    return null;
+  const newPropsBlock = newGeneratedContent.slice(newBegin, newEnd + CLIP_PROPS_END.length);
+
+  const existingBegin = existingContent.indexOf(CLIP_PROPS_BEGIN);
+  const existingEnd = existingContent.indexOf(CLIP_PROPS_END);
+  if (existingBegin < 0 || existingEnd < 0 || existingEnd <= existingBegin)
+    return null;
+
+  return existingContent.slice(0, existingBegin)
+    + newPropsBlock
+    + existingContent.slice(existingEnd + CLIP_PROPS_END.length);
+}
+
 // ---------------------------------------------------------------------------
 // Composition.tsx generation (per-clip import style)
 // ---------------------------------------------------------------------------

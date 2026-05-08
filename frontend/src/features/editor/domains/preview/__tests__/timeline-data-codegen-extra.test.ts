@@ -1,6 +1,6 @@
 import type { MediaItem, TimelineClip } from "../../../types";
 import { describe, expect, it } from "vitest";
-import { clipFilePath, computeDataSignature, generateClipFile, parseClipProps } from "../utils/timeline-data-codegen";
+import { clipFilePath, computeDataSignature, generateClipFile, parseClipProps, patchClipPropsBlock } from "../utils/timeline-data-codegen";
 
 function makeMedia(overrides: Partial<MediaItem> & { id: string, url: string, type: MediaItem["type"] }): MediaItem {
   return {
@@ -151,5 +151,47 @@ describe("computeDataSignature", () => {
     const media2 = [makeMedia({ id: "m1", url: "blob:xyz", type: "video", objectKey: "key1" })];
     // URL が違っても objectKey が同じなら同じシグネチャ
     expect(computeDataSignature(media1, [])).toBe(computeDataSignature(media2, []));
+  });
+});
+
+describe("patchClipPropsBlock", () => {
+  it("既存のレンダラ本体を保持しつつ CLIP_PROPS ブロックだけ差し替える", () => {
+    const baseClip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1", speed: 1.0, scale: 100 });
+    const media = makeMedia({ id: "m1", url: "test.mp4", type: "video" });
+    const original = generateClipFile(baseClip, media);
+    // LLM がレンダラ本体に "CUSTOM_RENDERER_MARKER" を入れたと仮定
+    const customized = original.replace("export const ClipRenderer", "// CUSTOM_RENDERER_MARKER\nexport const ClipRenderer");
+
+    // timeline 側で speed が変わった
+    const newClip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1", speed: 2.5, scale: 150 });
+    const newGenerated = generateClipFile(newClip, media);
+
+    const patched = patchClipPropsBlock(customized, newGenerated);
+
+    expect(patched).not.toBeNull();
+    // カスタムマーカは保持される
+    expect(patched).toContain("CUSTOM_RENDERER_MARKER");
+    // clipProps は新しい値に差し替わっている
+    const patchedProps = parseClipProps(patched!);
+    expect(patchedProps?.speed).toBe(2.5);
+    expect(patchedProps?.scale).toBe(150);
+  });
+
+  it("既存にマーカが無い場合は null を返す", () => {
+    const fullyCustom = "// 完全にカスタムなファイル (マーカ無し)\nexport const ClipRenderer = () => null;";
+    const baseClip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1" });
+    const media = makeMedia({ id: "m1", url: "test.mp4", type: "video" });
+    const generated = generateClipFile(baseClip, media);
+
+    expect(patchClipPropsBlock(fullyCustom, generated)).toBeNull();
+  });
+
+  it("新生成側にマーカが無い場合は null を返す", () => {
+    const baseClip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1" });
+    const media = makeMedia({ id: "m1", url: "test.mp4", type: "video" });
+    const existing = generateClipFile(baseClip, media);
+    const malformed = "// マーカ無しの new content";
+
+    expect(patchClipPropsBlock(existing, malformed)).toBeNull();
   });
 });

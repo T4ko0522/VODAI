@@ -26,6 +26,8 @@ function resetStore() {
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,
+    retryCount: 0,
+    nextRetryAt: null,
   });
 }
 
@@ -66,7 +68,25 @@ describe("workspace remote sync", () => {
     expect(useWorkspaceStore.getState().lastRemoteSavedAt).toBe("2026-03-03T01:23:45.000Z");
   });
 
-  it("保存成功後にファイル変更すると remote save 状態を未保存へ戻す", async () => {
+  it("saveWorkspaceToServer に trigger を渡すと API へ伝搬する", async () => {
+    const store = useWorkspaceStore.getState();
+    await store.initFromTemplate();
+    useWorkspaceStore.setState({
+      projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
+      hydrationState: "ready",
+    });
+
+    await useWorkspaceStore.getState().saveWorkspaceToServer({ trigger: "export-prep" });
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+    expect(saveWorkspaceToApiMock).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.any(Map),
+      { trigger: "export-prep" },
+    );
+  });
+
+  it("保存成功後にファイル変更すると remoteSaveState は dirty へ移り lastRemoteSavedAt を保持する", async () => {
     const store = useWorkspaceStore.getState();
     await store.initFromTemplate();
     useWorkspaceStore.setState({
@@ -81,9 +101,37 @@ describe("workspace remote sync", () => {
 
     useWorkspaceStore.getState().updateFile("src/Root.tsx", "// dirty");
 
-    expect(useWorkspaceStore.getState().remoteSaveState).toBe("idle");
-    expect(useWorkspaceStore.getState().lastRemoteSavedAt).toBeNull();
-    expect(useWorkspaceStore.getState().remoteSaveError).toBeNull();
+    const after = useWorkspaceStore.getState();
+    expect(after.remoteSaveState).toBe("dirty");
+    expect(after.lastRemoteSavedAt).toBe("2026-03-03T01:23:45.000Z");
+    expect(after.remoteSaveError).toBeNull();
+  });
+
+  it("保存中に追加編集が走った場合、save 完了後の状態は dirty になる", async () => {
+    const store = useWorkspaceStore.getState();
+    await store.initFromTemplate();
+    useWorkspaceStore.setState({
+      projectId: "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6",
+      hydrationState: "ready",
+    });
+
+    let resolveSave: (value: { savedAt: string }) => void = () => {};
+    saveWorkspaceToApiMock.mockImplementationOnce(() => new Promise<{ savedAt: string }>((resolve) => {
+      resolveSave = resolve;
+    }));
+
+    const savePromise = useWorkspaceStore.getState().saveWorkspaceToServer();
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("saving");
+
+    // 保存リクエスト送信中にユーザー編集
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// concurrent edit");
+
+    resolveSave({ savedAt: "2026-03-03T01:23:45.000Z" });
+    const ok = await savePromise;
+
+    expect(ok).toBe(true);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("dirty");
+    expect(useWorkspaceStore.getState().lastRemoteSavedAt).toBe("2026-03-03T01:23:45.000Z");
   });
 
   it("scratch は remote load/save を行わない", async () => {

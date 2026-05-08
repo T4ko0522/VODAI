@@ -1,3 +1,4 @@
+import type { SaveTrigger } from "../services/workspace-api";
 import type { CleanFileData } from "./clean-snapshot";
 import { create } from "zustand";
 import { isScratchProjectId } from "../../project/utils/project-id";
@@ -47,15 +48,27 @@ export type WorkspaceFile = {
 
 export type HydrationState = "idle" | "loading" | "ready" | "error";
 
+export type RemoteSaveState
+  = | "idle"
+    | "dirty"
+    | "saving"
+    | "success"
+    | "error"
+    | "conflict";
+
 type WorkspaceState = {
   files: Map<string, WorkspaceFile>
   directories: Set<string>
   activeFilePath: string | null
   hydrationState: HydrationState
   projectId: string | null
-  remoteSaveState: "idle" | "saving" | "success" | "error"
+  remoteSaveState: RemoteSaveState
   lastRemoteSavedAt: string | null
   remoteSaveError: string | null
+  /** 自動保存スケジューラが管理する再試行回数 (UI からは参照のみ) */
+  retryCount: number
+  /** 次回再試行の予定時刻 (ms epoch)。UI で「あと○秒」を出すために露出する */
+  nextRetryAt: number | null
 
   // Actions
   initFromTemplate: () => Promise<void>
@@ -78,17 +91,33 @@ type WorkspaceState = {
    * readOnly ガードを bypass するため、PanelPackages 以外から呼ばない。
    */
   setPackageDependencies: (changes: Array<{ name: string, version: string | null }>) => void
-  saveWorkspaceToServer: () => Promise<boolean>
+  saveWorkspaceToServer: (options?: { trigger?: SaveTrigger }) => Promise<boolean>
   /** コードエディタの「反映」ボタンから呼ばれるコールバック。editor.tsx で登録する。 */
   onApplyToTimeline: (() => void) | null
   setOnApplyToTimeline: (fn: (() => void) | null) => void
 };
 
-const REMOTE_DIRTY_STATE = {
-  remoteSaveState: "idle" as const,
-  lastRemoteSavedAt: null,
-  remoteSaveError: null,
-};
+/**
+ * 編集発生時に状態を「未保存」に倒すための部分 state。
+ *
+ * - 進行中 save (`saving`) 中の編集では `remoteSaveState` を上書きしない。
+ *   保存中はインジケータを継続表示しつつ「保存リクエストに渡したスナップショット」
+ *   との差分で保存完了後に dirty 判定する設計のため。
+ * - `lastRemoteSavedAt` は意図的に保持する (UI で「○分前に保存」を出すため)。
+ */
+function buildRemoteDirtyPatch(state: WorkspaceState): {
+  remoteSaveState: RemoteSaveState
+  remoteSaveError: null
+  retryCount: number
+  nextRetryAt: null
+} {
+  return {
+    remoteSaveState: state.remoteSaveState === "saving" ? "saving" : "dirty",
+    remoteSaveError: null,
+    retryCount: 0,
+    nextRetryAt: null,
+  };
+}
 
 // saveWorkspaceToServer の二重実行ガード (モジュールスコープ)
 let inFlightSavePromise: Promise<boolean> | null = null;
@@ -213,6 +242,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   remoteSaveState: "idle",
   lastRemoteSavedAt: null,
   remoteSaveError: null,
+  retryCount: 0,
+  nextRetryAt: null,
   onApplyToTimeline: null,
   setOnApplyToTimeline: (fn) => { set({ onApplyToTimeline: fn }); },
 
@@ -230,6 +261,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       remoteSaveState: "idle",
       lastRemoteSavedAt: null,
       remoteSaveError: null,
+      retryCount: 0,
+      nextRetryAt: null,
     });
 
     const isStale = () => hydrateVersion !== currentHydrateVersion;
@@ -353,7 +386,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -378,7 +411,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         mimeType,
         ...(storageObjectKey ? { storageObjectKey } : {}),
       });
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...REMOTE_DIRTY_STATE };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -389,7 +422,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(path, { ...existing, content });
-      return { files: next, ...REMOTE_DIRTY_STATE };
+      return { files: next, ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -405,7 +438,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const next = new Map(state.files);
       next.delete(normalizedPath);
       const activeFilePath = state.activeFilePath === normalizedPath ? null : state.activeFilePath;
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -422,7 +455,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       next.delete(normalizedOldPath);
       next.set(normalizedNewPath, { ...existing, path: normalizedNewPath, language: inferLanguage(normalizedNewPath) });
       const activeFilePath = state.activeFilePath === normalizedOldPath ? normalizedNewPath : state.activeFilePath;
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
+      return { files: next, directories: rebuildDirectorySet(next, state.directories), activeFilePath, ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -435,7 +468,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       for (const ancestor of collectAncestorDirs(normalizedPath)) {
         directories.add(ancestor);
       }
-      return { directories, ...REMOTE_DIRTY_STATE };
+      // ディレクトリ単独の作成は files を変えず、サーバー側にも永続化経路がないため
+      // 自動保存スケジューラを起こさない。dirty に倒さず directories のみ更新する。
+      // (autosave-scheduler は files の参照変化のみを購読しているため、ここで
+      //  dirty 化すると保存されないまま remoteSaveState が固着する)
+      return { directories };
     });
   },
 
@@ -457,7 +494,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const activeFilePath = state.activeFilePath && (state.activeFilePath === normalizedPath || state.activeFilePath.startsWith(`${normalizedPath}/`))
         ? null
         : state.activeFilePath;
-      return { files: nextFiles, directories: rebuildDirectorySet(nextFiles, state.directories), activeFilePath, ...REMOTE_DIRTY_STATE };
+      return { files: nextFiles, directories: rebuildDirectorySet(nextFiles, state.directories), activeFilePath, ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -492,7 +529,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         directories.add(ancestor);
       }
 
-      return { files: nextFiles, directories, activeFilePath, ...REMOTE_DIRTY_STATE };
+      return { files: nextFiles, directories, activeFilePath, ...buildRemoteDirtyPatch(state) };
     });
   },
 
@@ -564,11 +601,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const newContent = `${JSON.stringify(obj, null, 2)}\n`;
       const next = new Map(state.files);
       next.set("package.json", { ...existing, content: newContent });
-      return { files: next, ...REMOTE_DIRTY_STATE };
+      return { files: next, ...buildRemoteDirtyPatch(state) };
     });
   },
 
-  saveWorkspaceToServer: async () => {
+  saveWorkspaceToServer: async (options) => {
     const state = get();
     const { projectId, files, hydrationState } = state;
     if (!projectId || isScratchProjectId(projectId))
@@ -587,6 +624,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return inFlightSavePromise;
     }
 
+    // 保存リクエストに渡す files の Map インスタンスを固定する。
+    // 保存中にユーザーが追加編集すると state.files は新しい Map に差し替わるため、
+    // 「何を保存したか」を識別するために参照を保持しておく。
+    const filesAtSaveStart = files;
+
     set({
       remoteSaveState: "saving",
       remoteSaveError: null,
@@ -594,22 +636,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     inFlightSavePromise = (async () => {
       try {
-        const result = await saveWorkspaceToApi(projectId, files);
-        // 保存成功 → クリーンスナップショットを更新
+        const result = await saveWorkspaceToApi(projectId, filesAtSaveStart, options);
+        // 保存成功 → 「保存した版」をクリーンスナップショットに反映する。
+        // 進行中編集が走った場合でも snapshot は古い版のままにする (新しい dirty を
+        // 誤って saved と誤認しないため)。
         const cleanMap = new Map<string, CleanFileData>();
-        for (const [path, file] of files) {
+        for (const [path, file] of filesAtSaveStart) {
           cleanMap.set(path, {
             content: file.content,
             language: file.language,
             dataUrl: file.dataUrl,
             mimeType: file.mimeType,
+            storageObjectKey: file.storageObjectKey,
           });
         }
         setCleanSnapshot(cleanMap);
+
+        // save 完了時点の files が保存対象と同一であれば success、
+        // 進行中編集で差し替わっていれば dirty に戻す。
+        const filesAfter = get().files;
+        const stillClean = filesAfter === filesAtSaveStart;
         set({
-          remoteSaveState: "success",
+          remoteSaveState: stillClean ? "success" : "dirty",
           lastRemoteSavedAt: result.savedAt,
           remoteSaveError: null,
+          retryCount: 0,
+          nextRetryAt: null,
         });
         return true;
       }

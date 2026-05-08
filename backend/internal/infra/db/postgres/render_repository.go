@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -33,7 +34,7 @@ FOR UPDATE SKIP LOCKED
 `
 	picked, err := scanJob(tx.QueryRowContext(ctx, pickQ))
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, false, nil
 		}
 		return job.Job{}, false, fmt.Errorf("pick render job: %w", err)

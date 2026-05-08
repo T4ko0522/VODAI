@@ -3,6 +3,7 @@ package redis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -75,7 +76,7 @@ func (q *Queue) PopResult(ctx context.Context, jobType string, timeout time.Dura
 	key := ResultQueuePrefix + jobType
 	result, err := q.client.BRPop(ctx, timeout, key).Result()
 	if err != nil {
-		if err == redis.Nil {
+		if errors.Is(err, redis.Nil) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("brpop %s: %w", key, err)
@@ -100,7 +101,7 @@ func (q *Queue) PopJob(ctx context.Context, jobType string, timeout time.Duratio
 	key := JobQueuePrefix + jobType
 	result, err := q.client.BRPop(ctx, timeout, key).Result()
 	if err != nil {
-		if err == redis.Nil {
+		if errors.Is(err, redis.Nil) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("brpop %s: %w", key, err)

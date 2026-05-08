@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if msg.Status == chat.StatusFailed {
-		emitTerminalFailed(w, flusher, msg.Metadata)
+		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
 		return
 	}
 
@@ -111,7 +112,7 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 			return
 		}
 		if recheck.Status == chat.StatusFailed {
-			emitTerminalFailed(w, flusher, recheck.Metadata)
+			emitTerminalFailed(w, flusher, recheck.Metadata, h.log)
 			return
 		}
 	}
@@ -153,13 +154,13 @@ func (h *ChatHandler) emitTerminalCompleted(
 	msg chat.Message,
 ) {
 	if msg.ContentStorageKey == nil {
-		emitTerminalFailed(w, flusher, msg.Metadata)
+		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
 		return
 	}
 	payload, err := h.storage.Get(ctx, *msg.ContentStorageKey)
 	if err != nil {
 		h.log.Warn("fetch chat content for stream failed", "error", err, "message_id", msg.ID)
-		emitTerminalFailed(w, flusher, msg.Metadata)
+		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
 		return
 	}
 	event := infraredis.ChatEvent{
@@ -172,8 +173,8 @@ func (h *ChatHandler) emitTerminalCompleted(
 	flusher.Flush()
 }
 
-func emitTerminalFailed(w http.ResponseWriter, flusher http.Flusher, metadata json.RawMessage) {
-	errMsg, errCode := failureFieldsFromMetadata(metadata)
+func emitTerminalFailed(w http.ResponseWriter, flusher http.Flusher, metadata json.RawMessage, log *slog.Logger) {
+	errMsg, errCode := failureFieldsFromMetadata(metadata, log)
 	event := infraredis.ChatEvent{
 		Type:      infraredis.ChatEventFailed,
 		Status:    string(chat.StatusFailed),
@@ -185,7 +186,12 @@ func emitTerminalFailed(w http.ResponseWriter, flusher http.Flusher, metadata js
 	flusher.Flush()
 }
 
-func failureFieldsFromMetadata(metadata json.RawMessage) (string, string) {
+// failureFieldsFromMetadata extracts top-level error/error_code so
+// reconnecting SSE clients still see a structured failure payload after the
+// worker stored its error on chat_messages.metadata. Malformed metadata is
+// logged but not propagated as an error — the goal is to never block the
+// terminal SSE event, only to flag the producer-side bug for ops to chase.
+func failureFieldsFromMetadata(metadata json.RawMessage, log *slog.Logger) (string, string) {
 	var fields struct {
 		Error     string `json:"error"`
 		ErrorCode string `json:"error_code"`
@@ -194,6 +200,10 @@ func failureFieldsFromMetadata(metadata json.RawMessage) (string, string) {
 		return "", ""
 	}
 	if err := json.Unmarshal(metadata, &fields); err != nil {
+		if log != nil {
+			log.Warn("decode chat failure metadata for SSE failed; falling back to empty fields",
+				"error", err)
+		}
 		return "", ""
 	}
 	return fields.Error, fields.ErrorCode

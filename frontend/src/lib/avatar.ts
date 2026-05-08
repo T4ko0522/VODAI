@@ -17,7 +17,7 @@ function getColorFromString(str: string): string {
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
   }
-  return COLORS[Math.abs(hash) % COLORS.length];
+  return COLORS[Math.abs(hash) % COLORS.length] ?? "#000000";
 }
 
 function getInitial(name: string): string {
@@ -27,7 +27,7 @@ function getInitial(name: string): string {
   }
 
   const chars = [...trimmed];
-  return chars[0].toUpperCase();
+  return chars[0]?.toUpperCase() ?? "?";
 }
 
 function generateAvatarSvg(name: string): string {

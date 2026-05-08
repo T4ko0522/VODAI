@@ -65,9 +65,10 @@ function isAuthedPage(pathname: string): boolean {
 function isTokenExpired(token: string): boolean {
   try {
     const parts = token.split(".");
-    if (parts.length !== 3)
+    const payloadSegment = parts[1];
+    if (parts.length !== 3 || !payloadSegment)
       return true;
-    const payload = JSON.parse(atob(parts[1]));
+    const payload = JSON.parse(atob(payloadSegment));
     if (typeof payload.exp !== "number")
       return true;
     return payload.exp * 1000 < Date.now();

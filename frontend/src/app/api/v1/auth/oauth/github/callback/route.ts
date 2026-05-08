@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = supabaseAdmin();
-    const userName = buildUserName(githubUser.login || email.split("@")[0], githubUser.id.toString());
+    const userName = buildUserName(githubUser.login || email.split("@")[0] || email, githubUser.id.toString());
     const displayName = userName;
 
     // 4. Supabase Authでユーザーを検索（email で絞り込み）

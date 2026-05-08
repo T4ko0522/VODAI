@@ -26,7 +26,7 @@ describe("computeWorkspaceDiff", () => {
     const local = new Map([makeLocal("a.ts", "hello")]);
     const result = computeWorkspaceDiff(local, []);
     expect(result.changes).toHaveLength(1);
-    expect(result.changes[0].status).toBe("added");
+    expect(result.changes[0]!.status).toBe("added");
     expect(result.addedCount).toBe(1);
   });
 
@@ -35,7 +35,7 @@ describe("computeWorkspaceDiff", () => {
     const remote = [makeRemote("a.ts", "hello")];
     const result = computeWorkspaceDiff(local, remote);
     expect(result.changes).toHaveLength(1);
-    expect(result.changes[0].status).toBe("deleted");
+    expect(result.changes[0]!.status).toBe("deleted");
     expect(result.deletedCount).toBe(1);
   });
 
@@ -44,7 +44,7 @@ describe("computeWorkspaceDiff", () => {
     const remote = [makeRemote("a.ts", "old content")];
     const result = computeWorkspaceDiff(local, remote);
     expect(result.changes).toHaveLength(1);
-    expect(result.changes[0].status).toBe("modified");
+    expect(result.changes[0]!.status).toBe("modified");
     expect(result.modifiedCount).toBe(1);
   });
 
@@ -71,8 +71,8 @@ describe("computeWorkspaceDiff", () => {
     const remote = [makeRemote("img.png", "", { language: "binary", data_url: "data:image/png;base64,BBB" })];
     const result = computeWorkspaceDiff(local, remote);
     expect(result.changes).toHaveLength(1);
-    expect(result.changes[0].status).toBe("modified");
-    expect(result.changes[0].isBinary).toBe(true);
+    expect(result.changes[0]!.status).toBe("modified");
+    expect(result.changes[0]!.isBinary).toBe(true);
   });
 
   it("同じ dataUrl のバイナリファイルは変更なし", () => {

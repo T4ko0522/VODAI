@@ -163,12 +163,12 @@ describe("useEditorUiState", () => {
     });
 
     expect(result.current.markers).toHaveLength(3);
-    expect(result.current.markers[0].label).toBe("A");
-    expect(result.current.markers[0].time).toBe(2);
-    expect(result.current.markers[1].label).toBe("B");
-    expect(result.current.markers[1].time).toBe(10);
-    expect(result.current.markers[2].label).toBe("C");
-    expect(result.current.markers[2].time).toBe(20);
+    expect(result.current.markers[0]!.label).toBe("A");
+    expect(result.current.markers[0]!.time).toBe(2);
+    expect(result.current.markers[1]!.label).toBe("B");
+    expect(result.current.markers[1]!.time).toBe(10);
+    expect(result.current.markers[2]!.label).toBe("C");
+    expect(result.current.markers[2]!.time).toBe(20);
   });
 
   it("handleMarkerDelete: 指定 ID のマーカーを削除する", () => {
@@ -181,14 +181,14 @@ describe("useEditorUiState", () => {
       result.current.handleAddMarker({ time: 10, label: "M2", color: "blue" });
     });
 
-    const markerId = result.current.markers[0].id;
+    const markerId = result.current.markers[0]!.id;
 
     act(() => {
       result.current.handleMarkerDelete(markerId);
     });
 
     expect(result.current.markers).toHaveLength(1);
-    expect(result.current.markers[0].label).toBe("M2");
+    expect(result.current.markers[0]!.label).toBe("M2");
   });
 
   it("handleMarkerClick: onSeek をマーカーの time で呼ぶ", () => {
@@ -200,7 +200,7 @@ describe("useEditorUiState", () => {
     });
 
     act(() => {
-      result.current.handleMarkerClick(result.current.markers[0]);
+      result.current.handleMarkerClick(result.current.markers[0]!);
     });
 
     expect(params.onSeek).toHaveBeenCalledWith(7.5);

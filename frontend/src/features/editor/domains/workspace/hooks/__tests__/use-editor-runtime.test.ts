@@ -121,7 +121,7 @@ describe("useEditorRuntime", () => {
     // Worker was created and postMessage was called; simulate ok response
     expect(workerInstances).toHaveLength(1);
     await act(async () => {
-      respondWorkerOk(workerInstances[0]);
+      respondWorkerOk(workerInstances[0]!);
       // Flush microtasks so the promise chain resolves
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -150,7 +150,7 @@ describe("useEditorRuntime", () => {
 
     expect(workerInstances).toHaveLength(1);
     await act(async () => {
-      respondWorkerOk(workerInstances[0]);
+      respondWorkerOk(workerInstances[0]!);
       await vi.advanceTimersByTimeAsync(0);
     });
 

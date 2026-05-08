@@ -56,22 +56,22 @@ describe("メディアフィルタリングロジック", () => {
   it("video フィルタで動画のみ返す", () => {
     const result = filterMedia(allMedia, "video");
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe("video");
-    expect(result[0].id).toBe("video-1");
+    expect(result[0]!.type).toBe("video");
+    expect(result[0]!.id).toBe("video-1");
   });
 
   it("image フィルタで画像のみ返す", () => {
     const result = filterMedia(allMedia, "image");
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe("image");
-    expect(result[0].id).toBe("image-1");
+    expect(result[0]!.type).toBe("image");
+    expect(result[0]!.id).toBe("image-1");
   });
 
   it("audio フィルタで音声のみ返す", () => {
     const result = filterMedia(allMedia, "audio");
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe("audio");
-    expect(result[0].id).toBe("audio-1");
+    expect(result[0]!.type).toBe("audio");
+    expect(result[0]!.id).toBe("audio-1");
   });
 
   it("該当するメディアがない場合は空配列を返す", () => {

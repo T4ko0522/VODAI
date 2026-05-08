@@ -107,7 +107,7 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     const parsed = parseTimelineDataFile(content);
     expect(parsed).not.toBeNull();
 
-    const pc = parsed!.clips[0];
+    const pc = parsed!.clips[0]!;
     // 構造情報のみ
     expect(pc.id).toBe("c1");
     expect(pc.start).toBe(0);
@@ -146,10 +146,10 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
 
     const parsed = parseTimelineDataFile(content);
     expect(parsed).not.toBeNull();
-    expect(parsed!.media[0].url).toBe("artifacts/user1/media/video.mp4");
-    expect(parsed!.media[0].objectKey).toBe("artifacts/user1/media/video.mp4");
+    expect(parsed!.media[0]!.url).toBe("artifacts/user1/media/video.mp4");
+    expect(parsed!.media[0]!.objectKey).toBe("artifacts/user1/media/video.mp4");
     // objectKey なしの media はそのまま
-    expect(parsed!.media[1].url).toBe("https://example.com/audio.mp3");
+    expect(parsed!.media[1]!.url).toBe("https://example.com/audio.mp3");
   });
 
   it("objectKey なしの場合は URL がそのまま保持される", () => {
@@ -166,7 +166,7 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
     const content = generateTimelineDataFile(clips, tracks, media, FPS);
     const parsed = parseTimelineDataFile(content);
     expect(parsed).not.toBeNull();
-    expect(parsed!.media[0].url).toBe("blob:http://localhost:3000/test-blob");
+    expect(parsed!.media[0]!.url).toBe("blob:http://localhost:3000/test-blob");
   });
 
   it("不正なコンテンツ → null を返す", () => {

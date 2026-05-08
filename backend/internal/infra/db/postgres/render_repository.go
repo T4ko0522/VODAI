@@ -130,14 +130,23 @@ WHERE id = $1 AND status IN ('running', 'uploading')
 }
 
 // MarkCancelled は cancel_requested → cancelled に遷移する。
+// 0 行更新（既にステータスが移った／IDが存在しない）はエラー扱いし、
+// MarkDone/MarkFailed/MarkDLQ と挙動を揃える。
 func (r *JobRepository) MarkCancelled(ctx context.Context, id string) error {
 	const q = `
 UPDATE render_jobs
 SET status = 'cancelled', finished_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'cancel_requested'
 `
-	_, err := r.db.ExecContext(ctx, q, id)
-	return err
+	res, err := r.db.ExecContext(ctx, q, id)
+	if err != nil {
+		return fmt.Errorf("mark cancelled: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("mark cancelled: job %s not in cancel_requested status", id)
+	}
+	return nil
 }
 
 // RefreshLock は locked_at を更新する（stale lock 防止用 heartbeat）。

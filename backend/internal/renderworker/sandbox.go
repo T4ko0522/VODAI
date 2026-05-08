@@ -168,7 +168,9 @@ func RunSandbox(
 				cleanupCtx, cleanupCancel := context.WithTimeout(
 					context.WithoutCancel(ctx), 10*time.Second,
 				)
-				_ = repo.MarkCancelled(cleanupCtx, jobID)
+				if err := repo.MarkCancelled(cleanupCtx, jobID); err != nil {
+					log.Warn("mark cancelled failed", "job_id", jobID, "err", err)
+				}
 				cleanupCancel()
 				return &SandboxResult{
 					ExitCode: -2,

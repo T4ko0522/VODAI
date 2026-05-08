@@ -107,7 +107,7 @@ def main() -> None:
 
                 with tempfile.TemporaryDirectory() as td:
                     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
-                        tar.extractall(td)
+                        tar.extractall(td, filter="data")
 
                     wav_files = sorted(Path(td).rglob("*.wav"))
                     print(f"  extracted {len(wav_files)} files")

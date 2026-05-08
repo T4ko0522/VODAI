@@ -41,6 +41,16 @@ def _stream_download(url: str, dst: Path) -> None:
         shutil.copyfileobj(r, f)
 
 
+def _safe_zip_extract(zf: zipfile.ZipFile, dest: Path) -> None:
+    """Zip Slip 対策: 全エントリの解決後パスが dest 配下であることを検証してから展開する。"""
+    dest_resolved = dest.resolve()
+    for member in zf.infolist():
+        target = (dest_resolved / member.filename).resolve()
+        if dest_resolved != target and dest_resolved not in target.parents:
+            raise ValueError(f"Unsafe path in archive: {member.filename!r}")
+    zf.extractall(dest_resolved)
+
+
 def _resample(signal: np.ndarray, sr: int) -> np.ndarray | None:
     if signal.ndim > 1:
         signal = signal.mean(axis=1)
@@ -142,7 +152,7 @@ def main() -> None:
 
         print("Extracting archive...")
         with zipfile.ZipFile(zip_path) as zf:
-            zf.extractall(td)
+            _safe_zip_extract(zf, td_path)
 
         written_paths: list[Path] = []
         skipped = 0

@@ -176,7 +176,7 @@ def main() -> None:
     extract_root = work / f"{args.split}_extracted"
     extract_root.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tar_path) as tar:
-        tar.extractall(extract_root)
+        tar.extractall(extract_root, filter="data")
 
     print("Reading labels CSV...")
     df = pd.read_csv(csv_path)

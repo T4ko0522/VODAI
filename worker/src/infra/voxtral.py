@@ -86,8 +86,8 @@ class VoxtralClient:
             started = time.perf_counter()
             try:
                 with open(audio_path, "rb") as f:
-                    kwargs["file"] = {"content": f, "file_name": audio_path.name}
-                    response = self._client.audio.transcriptions.complete(**kwargs)
+                    call_kwargs = {**kwargs, "file": {"content": f, "file_name": audio_path.name}}
+                    response = self._client.audio.transcriptions.complete(**call_kwargs)
             except Exception as exc:
                 _classify_and_raise(exc)
 

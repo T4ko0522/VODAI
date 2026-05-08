@@ -9,6 +9,18 @@ import { generateState } from "@/lib/oauth/pkce";
 
 import "server-only";
 
+/**
+ * GitHub OAuth 認可エンドポイント。
+ *
+ * Google 側 (api/v1/auth/oauth/google/route.ts) と異なり PKCE は使わない。
+ * GitHub の OAuth 2.0 実装は PKCE をオプション扱いとしており、
+ * 機密クライアント (server-side client_secret 利用) では code_verifier が
+ * セキュリティ要件として必須にはなっていないため。
+ * state Cookie による CSRF 保護のみで運用する。
+ *
+ * 将来 GitHub 側で PKCE が必須化される、またはモバイル (public client) で
+ * 利用するケースが出た場合は generatePKCE() で code_verifier を併用すること。
+ */
 export async function GET(request: NextRequest) {
   const config = oauthConfig.github;
 

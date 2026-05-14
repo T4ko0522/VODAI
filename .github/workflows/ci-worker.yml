@@ -74,3 +74,34 @@ jobs:
         run: |
           echo "::error::lint --fix が差分を生成しました。ローカルで just worker-lint を実行してコミットしてください。"
           exit 1
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: worker/.python-version
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      # `integration` マーカー付き (Redis/MinIO 等の外部サービスが必要なテスト) は除外。
+      # 重い ML モデル DL を伴うテストが今後増える場合は `slow` などの別マーカーで追加除外する。
+      - name: Run pytest
+        run: uv run pytest -q -m "not integration"

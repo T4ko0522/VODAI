@@ -54,13 +54,6 @@ const chatJobPopTimeout = 5 * time.Second
 // the API ChatHandler so the two enqueue paths agree.
 const codegenJobMaxAttemptsFromChat = 3
 
-// chatJobMaxAttemptsFallback is consulted only when JobMessage.MaxAttempts is
-// unset AND the DB lookup for the row fails. The API always populates
-// MaxAttempts so this should never trigger for a healthy producer; we keep it
-// purely as a safety net to avoid an infinite retry loop on a malformed
-// payload.
-const chatJobMaxAttemptsFallback = 3
-
 // chatExpiryTTL is the TTL after which a conversation (and all its
 // messages and Storage objects) is purged. Anchored on
 // `conversations.last_message_at`.
@@ -622,7 +615,7 @@ func executeChatUnderstandingJob(
 	if err := json.Unmarshal(msg.Input, &input); err != nil {
 		log.Error("decode chat input failed",
 			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushChatFailure(ctx, queue, msg, job.ChatInputErrorCode, err.Error(), log)
+		usecasechat.PushFailure(ctx, queue, msg, job.ChatInputErrorCode, err.Error(), log)
 		return
 	}
 
@@ -649,7 +642,7 @@ func executeChatUnderstandingJob(
 			log.Warn("fetch chat message after MarkStreaming failure failed; using attempt=0",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", fetchErr)
 		}
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, job.ChatDBErrorCode, err.Error(), log)
+		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, job.ChatDBErrorCode, err.Error(), log)
 		return
 	}
 	messageAttempt := streamingMsg.Attempt
@@ -671,7 +664,7 @@ func executeChatUnderstandingJob(
 	if err != nil {
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatLLMErrorCode, err.Error(), log)
+		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatLLMErrorCode, err.Error(), log)
 		return
 	}
 
@@ -693,7 +686,7 @@ func executeChatUnderstandingJob(
 	if err := storage.Save(ctx, key, payload); err != nil {
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatPersistErrorCode, err.Error(), log)
+		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatPersistErrorCode, err.Error(), log)
 		return
 	}
 
@@ -759,7 +752,7 @@ func executeChatUnderstandingJob(
 		// 失敗時に nil を NOT NULL 制約に流すと DB エラーが silent になる。
 		log.Error("marshal completed metadata failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
-		pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, marshalErr.Error(), log)
+		usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, marshalErr.Error(), log)
 		return
 	}
 	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
@@ -776,7 +769,7 @@ func executeChatUnderstandingJob(
 			}
 			log.Warn("mark completed discarded for stale chat attempt",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
-			pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
+			usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
 			return
 		}
 		// Non-stale failure: the UPDATE almost certainly never reached the
@@ -795,10 +788,10 @@ func executeChatUnderstandingJob(
 		}
 		// Only publish a terminal failed event on the final job attempt so
 		// in-progress retries don't surface a false failure.
-		if msg.Attempt >= resolveChatMaxAttempts(ctx, jobRepo, msg, log) {
-			publishChatFailed(ctx, pubsub, input.AssistantMessageID, job.ChatDBErrorCode, err.Error(), log)
+		if msg.Attempt >= usecasechat.ResolveMaxAttempts(ctx, jobRepo, msg, log) {
+			usecasechat.PublishFailed(ctx, pubsub, input.AssistantMessageID, job.ChatDBErrorCode, err.Error(), log)
 		}
-		pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
+		usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
 		return
 	}
 
@@ -937,175 +930,7 @@ func reapExpiredChats(
 	)
 }
 
-// chatMessageFailer captures the single ChatMessageRepository method we need
-// to record a terminal failure. Defining it locally keeps handleChatAttemptFailure
-// unit-testable without standing up Postgres. expectedAttempt scopes the
-// transition to the failing retry generation.
-type chatMessageFailer interface {
-	MarkFailed(ctx context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error)
-}
 
-// chatEventPublisher is the Pub/Sub seam used to surface terminal failures
-// to active SSE subscribers.
-type chatEventPublisher interface {
-	Publish(ctx context.Context, messageID string, event infraredis.ChatEvent) error
-}
 
-// chatResultPusher is the Redis result-queue seam used to transition the
-// render_jobs row out of running.
-type chatResultPusher interface {
-	PushResult(ctx context.Context, jobType string, msg infraredis.ResultMessage) error
-}
 
-// jobMaxAttemptsGetter is the JobRepository.GetJob seam used by
-// resolveChatMaxAttempts to fall back to the DB row when JobMessage.MaxAttempts
-// is missing. Defining it as an interface keeps the DB-backed fallback path
-// unit-testable without standing up Postgres.
-type jobMaxAttemptsGetter interface {
-	GetJob(ctx context.Context, id string) (job.Job, error)
-}
-
-func publishChatFailed(
-	ctx context.Context,
-	pubsub chatEventPublisher,
-	messageID, errCode, errMsg string,
-	log errorOnlyLogger,
-) {
-	if err := pubsub.Publish(ctx, messageID, infraredis.ChatEvent{
-		Type:      infraredis.ChatEventFailed,
-		Status:    "failed",
-		Error:     errMsg,
-		ErrorCode: errCode,
-	}); err != nil {
-		log.Error("publish chat failed event failed",
-			"message_id", messageID, "error", err)
-	}
-}
-
-func handleChatAttemptFailure(
-	ctx context.Context,
-	queue chatResultPusher,
-	msgRepo chatMessageFailer,
-	jobRepo jobMaxAttemptsGetter,
-	pubsub chatEventPublisher,
-	msg *infraredis.JobMessage,
-	messageID string,
-	expectedAttempt int,
-	errCode, errMsg string,
-	log interface {
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
-) {
-	maxAttempts := resolveChatMaxAttempts(ctx, jobRepo, msg, log)
-	if msg.Attempt >= maxAttempts {
-		// Only publish to SSE subscribers when MarkFailed actually
-		// transitioned the row. A stale-attempt drop must not surface a
-		// failed event, otherwise the active subscriber for the newer
-		// retry generation sees a false terminal state.
-		if failChatMessage(ctx, msgRepo, messageID, expectedAttempt, errCode, errMsg, log) {
-			publishChatFailed(ctx, pubsub, messageID, errCode, errMsg, log)
-		}
-	} else {
-		log.Warn("chat attempt failed; retry pending",
-			"job_id", msg.JobID,
-			"message_id", messageID,
-			"attempt", msg.Attempt,
-			"max_attempts", maxAttempts,
-			"error_code", errCode,
-			"error", errMsg,
-		)
-	}
-	pushChatFailure(ctx, queue, msg, errCode, errMsg, log)
-}
-
-// resolveChatMaxAttempts returns the authoritative max_attempts for a chat job.
-// JobMessage.MaxAttempts is preferred (no DB round-trip on the hot failure
-// path); when the producer omitted it we fall back to the DB row so the
-// worker's "is this the final attempt?" decision agrees with the result
-// consumer's RequeueRunningJob SQL guard. The constant is the last-resort
-// safety net so a malformed payload cannot loop forever.
-//
-// A DB lookup failure is logged at Error (not Warn): falling back to the
-// constant when the DB has a divergent max_attempts re-introduces the
-// SQL-guard mismatch this function exists to prevent (e.g. DB row says
-// max_attempts=5 → SQL guard allows requeue at attempt=4, but worker uses
-// fallback=3 and treats attempt=3 as final). Treating it as an error
-// surfaces the inconsistency for operator follow-up.
-func resolveChatMaxAttempts(
-	ctx context.Context,
-	jobRepo jobMaxAttemptsGetter,
-	msg *infraredis.JobMessage,
-	log errorOnlyLogger,
-) int {
-	if msg.MaxAttempts > 0 {
-		return msg.MaxAttempts
-	}
-	if jobRepo == nil {
-		return chatJobMaxAttemptsFallback
-	}
-	found, err := jobRepo.GetJob(ctx, msg.JobID)
-	if err != nil {
-		log.Error("chat job max_attempts lookup failed; using fallback may diverge from SQL guard",
-			"job_id", msg.JobID, "error", err)
-		return chatJobMaxAttemptsFallback
-	}
-	if found.MaxAttempts <= 0 {
-		return chatJobMaxAttemptsFallback
-	}
-	return found.MaxAttempts
-}
-
-// failChatMessage records a terminal failure on chat_messages. Returns
-// true when the row was transitioned, false when the update was discarded
-// because the attempt is stale (a newer retry generation has overtaken it)
-// or another error occurred. Callers use the boolean to decide whether to
-// publish a terminal SSE event — a stale drop must not be surfaced to
-// subscribers of the newer attempt.
-func failChatMessage(
-	ctx context.Context,
-	msgRepo chatMessageFailer,
-	messageID string,
-	expectedAttempt int,
-	errCode, errMsg string,
-	log interface {
-		Error(string, ...any)
-		Warn(string, ...any)
-	},
-) bool {
-	meta, _ := json.Marshal(map[string]any{
-		"error_code": errCode,
-		"error":      errMsg,
-	})
-	if _, err := msgRepo.MarkFailed(ctx, messageID, expectedAttempt, meta); err != nil {
-		if errors.Is(err, postgres.ErrNotFound) {
-			log.Warn("mark chat message failed discarded for stale attempt",
-				"message_id", messageID, "attempt", expectedAttempt)
-			return false
-		}
-		log.Error("mark chat message failed failed",
-			"message_id", messageID, "error", err)
-		return false
-	}
-	return true
-}
-
-func pushChatFailure(
-	ctx context.Context,
-	queue chatResultPusher,
-	msg *infraredis.JobMessage,
-	errCode, errMsg string,
-	log errorOnlyLogger,
-) {
-	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
-		JobID:     msg.JobID,
-		Attempt:   msg.Attempt,
-		Status:    "failed",
-		Error:     errMsg,
-		ErrorCode: errCode,
-	}); err != nil {
-		log.Error("push chat failed result failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-	}
-}
 

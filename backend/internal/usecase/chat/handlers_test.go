@@ -1,4 +1,4 @@
-package main
+package chat
 
 import (
 	"context"
@@ -14,13 +14,13 @@ import (
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
-type stubJobMaxAttemptsGetter struct {
+type stubMaxAttemptsGetter struct {
 	calls int
 	job   job.Job
 	err   error
 }
 
-func (s *stubJobMaxAttemptsGetter) GetJob(_ context.Context, _ string) (job.Job, error) {
+func (s *stubMaxAttemptsGetter) GetJob(_ context.Context, _ string) (job.Job, error) {
 	s.calls++
 	if s.err != nil {
 		return job.Job{}, s.err
@@ -32,7 +32,7 @@ func newDiscardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-type recordingChatMessageFailer struct {
+type recordingMessageFailer struct {
 	calls       int
 	lastID      string
 	lastAttempt int
@@ -40,7 +40,7 @@ type recordingChatMessageFailer struct {
 	err         error
 }
 
-func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error) {
+func (f *recordingMessageFailer) MarkFailed(_ context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error) {
 	f.calls++
 	f.lastID = id
 	f.lastAttempt = expectedAttempt
@@ -51,36 +51,36 @@ func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, ex
 	return chat.Message{}, nil
 }
 
-type recordingChatEventPublisher struct {
+type recordingEventPublisher struct {
 	calls  int
 	events []infraredis.ChatEvent
 }
 
-func (f *recordingChatEventPublisher) Publish(_ context.Context, _ string, event infraredis.ChatEvent) error {
+func (f *recordingEventPublisher) Publish(_ context.Context, _ string, event infraredis.ChatEvent) error {
 	f.calls++
 	f.events = append(f.events, event)
 	return nil
 }
 
-type recordingChatResultPusher struct {
+type recordingResultPusher struct {
 	calls int
 	msgs  []infraredis.ResultMessage
 }
 
-func (f *recordingChatResultPusher) PushResult(_ context.Context, _ string, msg infraredis.ResultMessage) error {
+func (f *recordingResultPusher) PushResult(_ context.Context, _ string, msg infraredis.ResultMessage) error {
 	f.calls++
 	f.msgs = append(f.msgs, msg)
 	return nil
 }
 
-func TestResolveChatMaxAttempts(t *testing.T) {
+func TestResolveMaxAttempts(t *testing.T) {
 	t.Parallel()
 	log := newDiscardLogger()
 
 	t.Run("uses MaxAttempts from message when positive", func(t *testing.T) {
 		t.Parallel()
 		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != 5 {
+		if got := ResolveMaxAttempts(t.Context(), nil, msg, log); got != 5 {
 			t.Fatalf("got %d, want 5", got)
 		}
 	})
@@ -88,16 +88,16 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 	t.Run("falls back to constant when MaxAttempts is zero and jobRepo is nil", func(t *testing.T) {
 		t.Parallel()
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		if got := ResolveMaxAttempts(t.Context(), nil, msg, log); got != fallbackMaxAttempts {
+			t.Fatalf("got %d, want %d", got, fallbackMaxAttempts)
 		}
 	})
 
 	t.Run("uses DB MaxAttempts when message lacks it", func(t *testing.T) {
 		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 7}}
+		repo := &stubMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 7}}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		got := resolveChatMaxAttempts(t.Context(), repo, msg, log)
+		got := ResolveMaxAttempts(t.Context(), repo, msg, log)
 		if got != 7 {
 			t.Fatalf("got %d, want 7", got)
 		}
@@ -108,27 +108,27 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 
 	t.Run("falls back to constant when DB row has zero MaxAttempts", func(t *testing.T) {
 		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 0}}
+		repo := &stubMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 0}}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		if got := ResolveMaxAttempts(t.Context(), repo, msg, log); got != fallbackMaxAttempts {
+			t.Fatalf("got %d, want %d", got, fallbackMaxAttempts)
 		}
 	})
 
 	t.Run("falls back to constant when DB lookup fails", func(t *testing.T) {
 		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{err: errors.New("db down")}
+		repo := &stubMaxAttemptsGetter{err: errors.New("db down")}
 		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
+		if got := ResolveMaxAttempts(t.Context(), repo, msg, log); got != fallbackMaxAttempts {
+			t.Fatalf("got %d, want %d", got, fallbackMaxAttempts)
 		}
 	})
 
 	t.Run("skips DB lookup when message MaxAttempts is positive", func(t *testing.T) {
 		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 99}}
+		repo := &stubMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 99}}
 		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != 5 {
+		if got := ResolveMaxAttempts(t.Context(), repo, msg, log); got != 5 {
 			t.Fatalf("got %d, want 5", got)
 		}
 		if repo.calls != 0 {
@@ -137,14 +137,14 @@ func TestResolveChatMaxAttempts(t *testing.T) {
 	})
 }
 
-func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
+func TestHandleAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
+	msgRepo := &recordingMessageFailer{}
+	pubsub := &recordingEventPublisher{}
+	queue := &recordingResultPusher{}
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
 
-	handleChatAttemptFailure(
+	HandleAttemptFailure(
 		t.Context(),
 		queue,
 		msgRepo,
@@ -178,14 +178,14 @@ func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 	}
 }
 
-func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *testing.T) {
+func TestHandleAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *testing.T) {
 	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
+	msgRepo := &recordingMessageFailer{}
+	pubsub := &recordingEventPublisher{}
+	queue := &recordingResultPusher{}
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 1, MaxAttempts: 3}
 
-	handleChatAttemptFailure(
+	HandleAttemptFailure(
 		t.Context(),
 		queue,
 		msgRepo,
@@ -216,14 +216,14 @@ func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *test
 // MarkFailed is still attempted with the old expectedAttempt and returns
 // ErrNotFound, after which we silently push a failed result so this stale
 // job row exits running.
-func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testing.T) {
+func TestHandleAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testing.T) {
 	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{err: postgres.ErrNotFound}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
+	msgRepo := &recordingMessageFailer{err: postgres.ErrNotFound}
+	pubsub := &recordingEventPublisher{}
+	queue := &recordingResultPusher{}
 	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
 
-	handleChatAttemptFailure(
+	HandleAttemptFailure(
 		t.Context(),
 		queue,
 		msgRepo,
@@ -247,4 +247,3 @@ func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testi
 		t.Errorf("PushResult must still drive the job out of running; got %d", queue.calls)
 	}
 }
-

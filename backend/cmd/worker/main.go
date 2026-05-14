@@ -41,11 +41,7 @@ const (
 // in-process executor goroutines; analyze is consumed by the Python worker.
 var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen, job.TypeChatUnderstanding}
 
-// codegenJobPopTimeout bounds how long a single BRPOP blocks on the
-// codegen job queue before the loop checks ctx.Done().
-const codegenJobPopTimeout = 5 * time.Second
-
-// chatJobPopTimeout mirrors codegenJobPopTimeout for the chat_understanding
+// chatJobPopTimeout mirrors codegen.jobPopTimeout for the chat_understanding
 // queue. Kept separate so individual queues can be tuned independently.
 const chatJobPopTimeout = 5 * time.Second
 
@@ -297,7 +293,7 @@ func main() {
 	// Goroutine: codegen executor (Redis BRPOP jobs:codegen → LLM →
 	// CodegenStore + Redis results:codegen). The result consumer above
 	// then translates the result message into a DB status transition.
-	go runCodegenExecutor(ctx, queue, codegenStore, codegenSvc, log)
+	go codegen.NewExecutor(queue, codegenStore, codegenSvc, log).Run(ctx)
 
 	// Goroutine: chat_understanding executor. Same shape as codegen but
 	// persists the validated chat response to MinIO and updates the
@@ -453,106 +449,6 @@ func consumeResult(
 		log.Error("unknown result status; releasing lease for stale-lock recovery",
 			"job_id", msg.JobID, "status", msg.Status)
 		inflight.Remove(msg.JobID)
-	}
-}
-
-// runCodegenExecutor pulls jobs from vodai:jobs:codegen, runs the code
-// generation LLM, and pushes a ResultMessage to vodai:results:codegen so
-// the existing result consumer transitions the DB row to done/failed.
-//
-// On success, the validated JobOutput is also written to CodegenStore so
-// the API process can serve it via GET /jobs/{jobId}/codegen.
-//
-// This function does not touch render_jobs directly: all DB writes flow
-// through the result consumer to keep the codegen path on the same
-// attempt-tracking and stale-lock recovery semantics as analyze jobs.
-func runCodegenExecutor(
-	ctx context.Context,
-	queue *infraredis.Queue,
-	store *infraredis.CodegenStore,
-	svc *codegen.Service,
-	log workerLogger,
-) {
-	const jType = string(job.TypeCodegen)
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		msg, err := queue.PopJob(ctx, jType, codegenJobPopTimeout)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			log.Error("pop codegen job failed", "error", err)
-			continue
-		}
-		if msg == nil {
-			continue
-		}
-		executeCodegenJob(ctx, queue, store, svc, msg, log)
-	}
-}
-
-func executeCodegenJob(
-	ctx context.Context,
-	queue *infraredis.Queue,
-	store *infraredis.CodegenStore,
-	svc *codegen.Service,
-	msg *infraredis.JobMessage,
-	log workerLogger,
-) {
-	var input codegen.JobInput
-	if err := json.Unmarshal(msg.Input, &input); err != nil {
-		log.Error("decode codegen input failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushCodegenFailure(ctx, queue, msg, "ERR_CODEGEN_INPUT", err.Error(), log)
-		return
-	}
-
-	out, err := svc.Run(ctx, input)
-	if err != nil {
-		log.Warn("codegen execution failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushCodegenFailure(ctx, queue, msg, job.CodegenLLMErrorCode, err.Error(), log)
-		return
-	}
-
-	if err := store.SaveJSON(ctx, msg.JobID, out); err != nil {
-		// Persisting the result is required for the frontend to consume
-		// it. Treat a save failure as a job failure so the user sees a
-		// clear retryable state instead of a "done" job with no payload.
-		log.Error("save codegen result failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushCodegenFailure(ctx, queue, msg, "ERR_CODEGEN_PERSIST", err.Error(), log)
-		return
-	}
-
-	if err := queue.PushResult(ctx, string(job.TypeCodegen), infraredis.ResultMessage{
-		JobID:   msg.JobID,
-		Attempt: msg.Attempt,
-		Status:  "done",
-	}); err != nil {
-		log.Error("push codegen done result failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-	}
-}
-
-func pushCodegenFailure(
-	ctx context.Context,
-	queue *infraredis.Queue,
-	msg *infraredis.JobMessage,
-	errCode, errMsg string,
-	log errorOnlyLogger,
-) {
-	if err := queue.PushResult(ctx, string(job.TypeCodegen), infraredis.ResultMessage{
-		JobID:     msg.JobID,
-		Attempt:   msg.Attempt,
-		Status:    "failed",
-		Error:     errMsg,
-		ErrorCode: errCode,
-	}); err != nil {
-		log.Error("push codegen failed result failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
 	}
 }
 

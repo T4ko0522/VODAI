@@ -109,6 +109,7 @@ export function AuthedHeader() {
                       height={40}
                       className="size-10 shrink-0 rounded-full object-cover"
                       unoptimized
+                      priority
                       aria-hidden
                     />
                   )

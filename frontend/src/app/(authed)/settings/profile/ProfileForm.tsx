@@ -146,6 +146,7 @@ export function ProfileForm() {
                       fill
                       className="object-cover"
                       unoptimized
+                      priority
                     />
                   )
                 : (

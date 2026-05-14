@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"os/signal"
@@ -11,9 +10,7 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
-	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
-	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
@@ -40,15 +37,6 @@ const (
 // codegen and chat_understanding are dispatched here and consumed by
 // in-process executor goroutines; analyze is consumed by the Python worker.
 var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen, job.TypeChatUnderstanding}
-
-// chatJobPopTimeout mirrors codegen.jobPopTimeout for the chat_understanding
-// queue. Kept separate so individual queues can be tuned independently.
-const chatJobPopTimeout = 5 * time.Second
-
-// codegenJobMaxAttemptsFromChat caps automatic retries for codegen jobs
-// that the chat_understanding executor enqueues. Mirrors the constant in
-// the API ChatHandler so the two enqueue paths agree.
-const codegenJobMaxAttemptsFromChat = 3
 
 // chatExpiryTTL is the TTL after which a conversation (and all its
 // messages and Storage objects) is purged. Anchored on
@@ -302,7 +290,7 @@ func main() {
 	// SSE endpoint can forward them to the frontend. When the response
 	// classifies as code_request the executor also enqueues a codegen
 	// job through `repo` so the existing codegen pipeline takes over.
-	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log)
+	go usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log).Run(ctx)
 
 	// Goroutine: chat expiry reaper. 1h tick tombstones expired conversations,
 	// deletes Storage objects, then hard-deletes the conversations row
@@ -452,275 +440,7 @@ func consumeResult(
 	}
 }
 
-// runChatUnderstandingExecutor pulls jobs from vodai:jobs:chat_understanding,
-// runs the conversation understanding LLM, persists the validated body to
-// MinIO, marks the chat_messages row completed, and pushes a ResultMessage
-// to vodai:results:chat_understanding so the existing result consumer
-// transitions the DB row.
-//
-// On any failure path the handler pushes a "failed" ResultMessage so the
-// render_jobs row exits running. Only the final attempt records the error on
-// chat_messages.metadata and publishes a terminal SSE failure; earlier attempts
-// are requeued without showing a false terminal state to the user.
-//
-// Streaming chunk publication to Redis Pub/Sub is added in the SSE step
-// (see implementation-order #25); for now the body is delivered as a
-// single payload at completion.
-func runChatUnderstandingExecutor(
-	ctx context.Context,
-	queue *infraredis.Queue,
-	storage *miniostore.ChatStorage,
-	msgRepo *postgres.ChatMessageRepository,
-	pubsub *infraredis.ChatPubSub,
-	svc *usecasechat.Service,
-	jobRepo *postgres.JobRepository,
-	log workerLogger,
-) {
-	const jType = string(job.TypeChatUnderstanding)
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		msg, err := queue.PopJob(ctx, jType, chatJobPopTimeout)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			log.Error("pop chat job failed", "error", err)
-			continue
-		}
-		if msg == nil {
-			continue
-		}
-		executeChatUnderstandingJob(ctx, queue, storage, msgRepo, pubsub, svc, jobRepo, msg, log)
-	}
-}
 
-func executeChatUnderstandingJob(
-	ctx context.Context,
-	queue *infraredis.Queue,
-	storage *miniostore.ChatStorage,
-	msgRepo *postgres.ChatMessageRepository,
-	pubsub *infraredis.ChatPubSub,
-	svc *usecasechat.Service,
-	jobRepo *postgres.JobRepository,
-	msg *infraredis.JobMessage,
-	log workerLogger,
-) {
-	var input chat.JobInput
-	if err := json.Unmarshal(msg.Input, &input); err != nil {
-		log.Error("decode chat input failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		usecasechat.PushFailure(ctx, queue, msg, job.ChatInputErrorCode, err.Error(), log)
-		return
-	}
-
-	// pending → streaming. The streamingMsg.Attempt value is the
-	// authoritative retry generation for everything that follows: storage key,
-	// MarkCompleted, and any MarkFailed for this attempt's failures. A
-	// MarkStreaming error means the row was not advanced, so the row is at
-	// whatever attempt the previous successful MarkStreaming (if any) left
-	// it. On a retried job (msg.Attempt > 1) that is typically >= 1, so a
-	// hardcoded 0 here would make the final-attempt MarkFailed mismatch and
-	// silently drop as stale, leaving the message in a non-terminal state
-	// (typically streaming) even though retries have been exhausted. Re-read
-	// the row to learn the current attempt; if the lookup itself fails, fall
-	// back to 0 — the worst case is one orphan terminal-failure miss, but
-	// the job result is still pushed so render_jobs exits running.
-	streamingMsg, err := msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
-	if err != nil {
-		log.Error("mark streaming failed",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		expectedAttempt := 0
-		if existing, fetchErr := msgRepo.GetByID(ctx, input.AssistantMessageID, input.UserID); fetchErr == nil {
-			expectedAttempt = existing.Attempt
-		} else {
-			log.Warn("fetch chat message after MarkStreaming failure failed; using attempt=0",
-				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", fetchErr)
-		}
-		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, job.ChatDBErrorCode, err.Error(), log)
-		return
-	}
-	messageAttempt := streamingMsg.Attempt
-
-	var workspace llm.WorkspaceContext
-	if len(input.Workspace) > 0 {
-		if err := json.Unmarshal(input.Workspace, &workspace); err != nil {
-			log.Warn("decode workspace failed; continuing with empty workspace",
-				"job_id", msg.JobID, "error", err)
-		}
-	}
-
-	result, err := svc.Run(ctx, llm.ChatRequest{
-		UserMessage: input.UserMessage,
-		Workspace:   workspace,
-		ProjectID:   input.ProjectID,
-		UserID:      input.UserID,
-	})
-	if err != nil {
-		log.Warn("chat understanding llm failed",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatLLMErrorCode, err.Error(), log)
-		return
-	}
-
-	key := miniostore.ChatMessageAttemptKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID, messageAttempt)
-	payload := miniostore.ChatPayload{
-		Content:      result.Chat.Content,
-		ResponseType: string(result.Chat.ResponseType),
-	}
-	if result.Chat.Requirements != nil {
-		raw, marshalErr := json.Marshal(result.Chat.Requirements)
-		if marshalErr == nil {
-			payload.Requirements = raw
-		}
-	}
-	if len(result.Chat.RelevantFiles) > 0 {
-		payload.RelevantFiles = result.Chat.RelevantFiles
-	}
-
-	if err := storage.Save(ctx, key, payload); err != nil {
-		log.Error("save chat result failed",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		usecasechat.HandleAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatPersistErrorCode, err.Error(), log)
-		return
-	}
-
-	completedMeta := map[string]any{
-		"response_type": string(result.Chat.ResponseType),
-	}
-	if result.Chat.Requirements != nil {
-		completedMeta["requirements"] = result.Chat.Requirements
-	}
-	if len(result.Chat.RelevantFiles) > 0 {
-		completedMeta["relevant_files"] = result.Chat.RelevantFiles
-	}
-
-	// code_request: enqueue a codegen job and surface the codegen_job_id
-	// (or codegen_error) on the assistant message metadata. Failure here
-	// does not roll back the chat reply — the user still sees the
-	// natural-language response.
-	if result.Chat.ResponseType == llm.ResponseTypeCodeRequest && result.Chat.Requirements != nil {
-		var workspaceForCodegen llm.WorkspaceContext
-		if len(input.Workspace) > 0 {
-			_ = json.Unmarshal(input.Workspace, &workspaceForCodegen)
-		}
-		codegenInput := codegen.JobInput{
-			UserID:        input.UserID,
-			ProjectID:     input.ProjectID,
-			Workspace:     workspaceForCodegen,
-			Requirements:  *result.Chat.Requirements,
-			RelevantFiles: result.Chat.RelevantFiles,
-		}
-		codegenInputJSON, marshalErr := json.Marshal(codegenInput)
-		if marshalErr != nil {
-			log.Error("marshal codegen input failed",
-				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
-			completedMeta["codegen_error"] = marshalErr.Error()
-		} else {
-			created, createErr := jobRepo.CreateJob(ctx, postgres.CreateJobParams{
-				UserID:      input.UserID,
-				ProjectID:   input.ProjectID,
-				Type:        job.TypeCodegen,
-				Status:      job.StatusQueued,
-				Priority:    0,
-				MaxAttempts: codegenJobMaxAttemptsFromChat,
-				Input:       codegenInputJSON,
-			})
-			if createErr != nil {
-				log.Error("enqueue codegen from chat failed",
-					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", createErr)
-				completedMeta["codegen_error"] = createErr.Error()
-			} else {
-				log.Info("codegen enqueued from chat",
-					"chat_job_id", msg.JobID,
-					"codegen_job_id", created.ID,
-					"message_id", input.AssistantMessageID,
-				)
-				completedMeta["codegen_job_id"] = created.ID
-			}
-		}
-	}
-
-	metaJSON, marshalErr := json.Marshal(completedMeta)
-	if marshalErr != nil {
-		// completedMeta は string キーの map なので通常 Marshal は失敗しないが、
-		// 失敗時に nil を NOT NULL 制約に流すと DB エラーが silent になる。
-		log.Error("marshal completed metadata failed",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
-		usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, marshalErr.Error(), log)
-		return
-	}
-	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
-		if errors.Is(err, postgres.ErrNotFound) {
-			// Stale: a newer attempt has already advanced or completed the
-			// row, so this attempt's body must not become visible. Remove
-			// the orphan Storage object and exit quietly — do not publish
-			// a failure (it would override the newer generation's result)
-			// and do not mark failed (same reason). Still push a failed
-			// result so this job row transitions out of running.
-			if delErr := storage.Delete(ctx, key); delErr != nil {
-				log.Warn("delete stale chat attempt body failed",
-					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
-			}
-			log.Warn("mark completed discarded for stale chat attempt",
-				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
-			usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
-			return
-		}
-		// Non-stale failure: the UPDATE almost certainly never reached the
-		// DB, so the row is still streaming with no content_storage_key
-		// pointer at this body. The next retry writes to a fresh attempt
-		// key, leaving this attempt's object reachable from neither the
-		// row nor StorageKeysByConversation — a permanent reaper-invisible
-		// orphan. Best-effort delete to avoid the leak; if the rare case
-		// "UPDATE applied but ack lost" actually happened, the user can
-		// re-send to recover.
-		log.Error("mark completed failed; falling back to failed result",
-			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		if delErr := storage.Delete(ctx, key); delErr != nil {
-			log.Warn("delete unreferenced chat attempt body failed",
-				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
-		}
-		// Only publish a terminal failed event on the final job attempt so
-		// in-progress retries don't surface a false failure.
-		if msg.Attempt >= usecasechat.ResolveMaxAttempts(ctx, jobRepo, msg, log) {
-			usecasechat.PublishFailed(ctx, pubsub, input.AssistantMessageID, job.ChatDBErrorCode, err.Error(), log)
-		}
-		usecasechat.PushFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
-		return
-	}
-
-	// Notify any active SSE subscribers so they can close immediately
-	// instead of waiting for the next poll. New subscribers connecting
-	// after this point pick up status=completed from DB and read the
-	// body from Storage.
-	doneEvent := infraredis.ChatEvent{
-		Type:     infraredis.ChatEventDone,
-		Status:   "completed",
-		Content:  result.Chat.Content,
-		Metadata: metaJSON,
-	}
-	if err := pubsub.Publish(ctx, input.AssistantMessageID, doneEvent); err != nil {
-		log.Warn("publish chat done event failed",
-			"message_id", input.AssistantMessageID, "error", err)
-	}
-
-	if err := queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
-		JobID:   msg.JobID,
-		Attempt: msg.Attempt,
-		Status:  "done",
-	}); err != nil {
-		log.Error("push chat done result failed",
-			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-	}
-
-	log.Info("chat understanding done",
-		"job_id", msg.JobID,
-		"message_id", input.AssistantMessageID,
-		"response_type", result.Chat.ResponseType,
-	)
-}
 
 // runChatExpiryReaper periodically purges conversations that have been idle
 // for longer than chatExpiryTTL or were manually tombstoned. Rows are

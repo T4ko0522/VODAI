@@ -21,6 +21,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
+	"github.com/T4ko0522/VODAI/backend/internal/usecase/dispatcher"
 )
 
 const (
@@ -59,13 +60,6 @@ const codegenJobMaxAttemptsFromChat = 3
 // purely as a safety net to avoid an infinite retry loop on a malformed
 // payload.
 const chatJobMaxAttemptsFallback = 3
-
-// resultPersistMaxAttempts caps how many times a single result message may be
-// re-enqueued by handleResultPersistFailure during a transient DB outage.
-// Once the cap is reached we stop re-enqueuing and rely on stale-lock
-// recovery to resolve the job; this prevents a sustained outage from piling
-// duplicate result messages onto the queue indefinitely.
-const resultPersistMaxAttempts = 5
 
 // chatExpiryTTL is the TTL after which a conversation (and all its
 // messages and Storage objects) is purged. Anchored on
@@ -424,7 +418,7 @@ func consumeResult(
 					"job_id", msg.JobID, "attempt", msg.Attempt)
 				return
 			}
-			handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
+			dispatcher.HandleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
 			return
 		}
 		inflight.Remove(msg.JobID)
@@ -444,7 +438,7 @@ func consumeResult(
 				return
 			}
 			if !errors.Is(err, postgres.ErrNotFound) {
-				handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
+				dispatcher.HandleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
 				return
 			}
 		}
@@ -454,7 +448,7 @@ func consumeResult(
 					"job_id", msg.JobID, "attempt", msg.Attempt)
 				return
 			}
-			handleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
+			dispatcher.HandleResultPersistFailure(ctx, queue, inflight, jType, msg, err, log)
 			return
 		}
 		inflight.Remove(msg.JobID)
@@ -963,13 +957,6 @@ type chatResultPusher interface {
 	PushResult(ctx context.Context, jobType string, msg infraredis.ResultMessage) error
 }
 
-// inflightRemover is the inflightTracker.Remove seam, defined as an
-// interface so handleResultPersistFailure is unit-testable without
-// constructing a real tracker.
-type inflightRemover interface {
-	Remove(id string)
-}
-
 // jobMaxAttemptsGetter is the JobRepository.GetJob seam used by
 // resolveChatMaxAttempts to fall back to the DB row when JobMessage.MaxAttempts
 // is missing. Defining it as an interface keeps the DB-backed fallback path
@@ -1122,52 +1109,3 @@ func pushChatFailure(
 	}
 }
 
-// handleResultPersistFailure is invoked when CompleteJob/FailJob returns a
-// non-ErrNotFound error (typically a transient DB failure). Without this,
-// the result message has already been popped from Redis and the job stays
-// in running forever because the heartbeat keeps refreshing locked_at.
-//
-// Strategy: re-enqueue the result so a later consumer tick can retry the
-// DB update, but bound the re-enqueue count by resultPersistMaxAttempts so
-// a sustained outage cannot pile duplicate messages onto the queue. Once
-// the cap is reached, or if the re-enqueue itself fails, release the lease
-// so stale-lock recovery resolves the job (data on disk is lost for that
-// attempt but the job no longer hangs and the result queue stays bounded).
-func handleResultPersistFailure(
-	ctx context.Context,
-	queue chatResultPusher,
-	inflight inflightRemover,
-	jType string,
-	msg *infraredis.ResultMessage,
-	cause error,
-	log workerLogger,
-) {
-	msg.PersistAttempts++
-	if msg.PersistAttempts >= resultPersistMaxAttempts {
-		log.Error("persist result requeue cap reached; releasing lease for stale-lock recovery",
-			"job_id", msg.JobID,
-			"attempt", msg.Attempt,
-			"status", msg.Status,
-			"persist_attempts", msg.PersistAttempts,
-			"error", cause,
-		)
-		inflight.Remove(msg.JobID)
-		return
-	}
-	log.Error("persist result failed; requeuing for retry",
-		"job_id", msg.JobID,
-		"attempt", msg.Attempt,
-		"status", msg.Status,
-		"persist_attempts", msg.PersistAttempts,
-		"error", cause,
-	)
-	if pushErr := queue.PushResult(ctx, jType, *msg); pushErr != nil {
-		log.Error("requeue result failed; releasing lease for stale-lock recovery",
-			"job_id", msg.JobID,
-			"attempt", msg.Attempt,
-			"persist_attempts", msg.PersistAttempts,
-			"error", pushErr,
-		)
-		inflight.Remove(msg.JobID)
-	}
-}

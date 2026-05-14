@@ -257,30 +257,34 @@ chat/{userId}/{projectId}/{conversationId}/{messageId}.json
 
 ### `GET /chat/messages/{messageId}/stream` (SSE)
 
+各 event の詳細仕様は **§9 SSE Event Contract** を正とする。以下は代表例。
+
+進行中 (chunk → meta → done):
+
 ```
 event: chunk
-data: {"text": "背景色を"}
+data: {"type":"chunk","content":"背景色を"}
 
 event: chunk
-data: {"text": "青に変更します"}
+data: {"type":"chunk","content":"青に変更します"}
 
 event: meta
-data: {"response_type": "code_request", "codegen_job_id": "uuid"}
+data: {"type":"meta","metadata":{"response_type":"code_request","codegen_job_id":"uuid"}}
 
 event: done
-data: {"status": "completed"}
+data: {"type":"done","status":"completed","content":"...","metadata":{...}}
 ```
 
-すでに完了している場合:
+すでに完了済み (DB fast-path):
 ```
 event: done
-data: {"status": "completed", "content": "...", "response_type": "chat_reply"}
+data: {"type":"done","status":"completed","content":"...","metadata":{...}}
 ```
 
 失敗時:
 ```
-event: done
-data: {"status": "failed", "error": "..."}
+event: failed
+data: {"type":"failed","status":"failed","error":"...","error_code":"ERR_TRANSIENT_CHAT_LLM","metadata":{...}}
 ```
 
 ### `GET /conversations/{id}/messages`
@@ -309,12 +313,92 @@ data: {"status": "failed", "error": "..."}
 
 ---
 
-## 9. SSE 規約
+## 9. SSE Event Contract
 
-- **接続**: `EventSource` で `/chat/messages/{messageId}/stream`
-- **再接続**: 自動再接続（標準 `EventSource` 挙動）。サーバ側は接続時に「進行中なら Pub/Sub 購読」「完了済みなら本文一発返却」の判定を行う。
-- **タイムアウト**: クライアント側は keep-alive コメントを 15 秒間隔で送信し、ネットワーク異常時はリロード経路に戻る。
-- **キャンセル**: ユーザーが画面遷移したら `EventSource.close()`。Worker 側は ctx をキャンセルして LLM 呼出を中断（render_jobs を `cancel_requested` → `cancelled` に遷移）。
+このセクションは worker (publisher) / Go API (bridge) / frontend (subscriber) の三者が共有する正の契約。差分が出たら **このドキュメントを正**として実装側を直す。
+
+### 9.1 Redis Pub/Sub channel
+
+- **チャネル名**: `vodai:chat:stream:{messageId}` (定数: `infraredis.ChatStreamChannelPrefix` + assistant message id)
+- **publish 主体**: worker (`cmd/worker` の chat_understanding executor)。codegen 完了通知のみ Go API 側でも publish しうる
+- **subscribe 主体**: Go API の SSE handler (`internal/app/api/chat_stream_handler.go`)。
+- **メッセージ寿命**: Pub/Sub なので **存続中の subscriber にのみ届く**。再接続ギャップ中の publish は **失われる** (best effort 方針、§9.5 参照)。
+
+### 9.2 Event types
+
+`event:` 行で SSE event を識別する。サーバ実装は `infraredis.ChatEventType` を 1:1 で SSE event 名に写す:
+
+| event | 用途 | 終端か |
+|---|---|---|
+| `chunk` | 部分コンテンツの delta (LLM ストリーミング途中) | × |
+| `meta` | メタデータ更新 (`response_type` / `codegen_job_id` 等) | × |
+| `done` | 正常終了。完全な content と metadata を含む | ◯ |
+| `failed` | 異常終了。error と error_code を含む | ◯ |
+
+終端 event 受信後、サーバは接続を close する。クライアントは EventSource の自動再接続を無効化するか、サーバ side で 200 を返したまま接続を維持する形を取る (現状実装は close)。
+
+### 9.3 Event data payload
+
+すべての event の `data:` 行は **`infraredis.ChatEvent` を JSON シリアライズしたオブジェクト 1 個**。フィールドは下表のとおり; **送信側が不要なフィールドは省略 (`omitempty`) してよい**:
+
+| field | 型 | chunk | meta | done | failed | 説明 |
+|---|---|---|---|---|---|---|
+| `type` | string | 必須 | 必須 | 必須 | 必須 | event 種別。`event:` 行と同値 |
+| `content` | string | 必須 | — | 必須 | — | chunk は delta、done は full content |
+| `status` | string | — | — | 必須 | 必須 | `chat_messages.status` の値 (`completed` / `failed`) |
+| `metadata` | object | — | 必須 | 任意 | 任意 | `response_type` / `codegen_job_id` / `error_code` 等 |
+| `error` | string | — | — | — | 必須 | 人間可読の失敗理由 |
+| `error_code` | string | — | — | — | 必須 | `internal/domain/job/error_code.go` 定義のコード |
+
+**互換性ポリシー**: schema 外の field はサーバ・クライアントとも **無視する** (`json.Decoder` のデフォルト挙動)。worker 側で新フィールドを足してから handler / frontend が追従する順序での roll-out を許容する。
+
+### 9.4 SSE id / retry の取扱い
+
+- **`id:` 行**: 使用しない。Pub/Sub では Last-Event-ID による補完が成立しないため、id を発行する意味がない (§9.5 参照)。
+- **`retry:` 行**: サーバから指示しない。クライアント (`EventSource`) の標準 3s 再接続をそのまま使う。
+
+### 9.5 再接続方針 — best effort
+
+VODAI は **best effort モデル** を採用する。Redis Pub/Sub の特性 (subscriber 不在時のメッセージは破棄) を前提に、次の二段構えで「最終的なロスト」をゼロに保つ:
+
+1. **進行中 chunk は欠落許容**: ネットワーク断・タブ復帰時に未受信の chunk は失われる。`EventSource` の自動再接続後、サーバは下の DB fast-path に分岐する。
+2. **完了済みは DB から full payload 復元**: 再接続時にハンドラは `chat_messages.status` を確認し、`completed` なら Storage から本文を取得して `event: done` を 1 発返却、`failed` なら `event: failed` を返却する。pending / streaming のみ Pub/Sub を購読する。
+
+**この方針が崩れる条件と影響**:
+- chunk 単位のリアルタイム描画は再接続中の数秒分だけ歯抜けになる。ユーザーは違和感を覚えるが、最終結果は欠けない。
+- 完全な chunk 復元が必要になった場合は **Redis Streams への移行が必要**。Pub/Sub のままでの後付け補完は不可能であることを記録しておく (`[[project_worker-architecture]]` のチャネル選定と地続き)。
+
+**race 回避**:
+- ハンドラは「DB 状態確認 → subscribe → 再度 DB 状態確認」の三段で、初回チェックと subscribe の間に worker が完了した場合の取りこぼしを防ぐ。
+
+### 9.6 Keep-alive とタイムアウト
+
+- **keep-alive**: SSE comment `:keepalive\n\n` を **15 秒間隔** で送信する (`sseKeepAliveInterval`)。中継プロキシのアイドル切断回避が目的。
+- **初回フラッシュタイムアウト**: 進行中ストリームに subscribe してから 5 分 (`sseInitialFlushTimeout`) で接続を閉じる。クライアント側で `EventSource` の標準再接続が走り、§9.5 のフロー (DB fast-path or 再 subscribe) で復帰する。
+
+### 9.7 キャンセル
+
+- **ユーザー操作**: 画面遷移・タブ閉鎖時に `EventSource.close()`。Pub/Sub subscriber が解放されるだけで worker は止まらない (worker は別ジョブとして走り続け、結果は DB に書かれる)。
+- **明示キャンセル**: 必要になれば `render_jobs` を `cancel_requested` → `cancelled` に遷移させる API を別途用意する (現状は未実装)。
+
+### 9.8 接続フロー (簡易シーケンス)
+
+```
+Client                Go API                       Redis Pub/Sub          Worker
+  │ GET /stream         │                                                    │
+  │ ──────────────────▶ │                                                    │
+  │                     │ 1) DB: messages.GetByID                            │
+  │                     │   completed → emit event:done (DB fast-path) ──────│
+  │                     │   failed    → emit event:failed (DB fast-path) ────│
+  │                     │   pending/streaming:                               │
+  │                     │ 2) SUBSCRIBE vodai:chat:stream:{messageId} ───────▶│
+  │                     │ 3) DB recheck (race close)                         │
+  │                     │ 4) Pub/Sub → SSE bridge                            │
+  │ ◀─── event:chunk ◀──┼───────────── Publish ──────────────────────────────│ (chunk)
+  │ ◀─── event:meta  ◀──┼───────────── Publish ──────────────────────────────│ (meta)
+  │ ◀─── event:done  ◀──┼───────────── Publish ──────────────────────────────│ (terminal)
+  │ (close)             │                                                    │
+```
 
 ---
 

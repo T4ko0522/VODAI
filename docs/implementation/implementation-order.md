@@ -32,14 +32,14 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
 - [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
 - [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
-- [ ] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3)
-  - 現状: 約 1200 行に `dispatchJobs` (l.327) / `consumeResult` (l.387) / `executeCodegenJob` (l.511) / `executeChatUnderstandingJob` (l.628) / `reapExpiredChats` (l.882) などビジネスロジックが集中している
-  - `backend.md` 「main は組み立てのみ」原則に違反
-  - 移行先: `internal/usecase/dispatch/`、`internal/usecase/codegen/`（既存）、`internal/usecase/chat/`（既存）等。`cmd/worker/main.go` は wiring + signal handling + goroutine 起動のみに縮退させる
-- [ ] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4)
-  - 現状: `cmd/worker/main.go` に `staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"` / `chatErrInputCode = "ERR_CHAT_INPUT"` / `chatErrLLMCode` / `chatErrPersistCode` / `chatErrDBCode` / `codegenErrorCode` などが散在 (l.29, l.89-97)
-  - `internal/renderworker/errors.go` の `ErrPermanentManifest` / `ErrTransientNetwork` 等とも体系がバラバラ
-  - ジョブドメインのコントラクトを組み立て層に閉じ込めない構造へ統合する
+- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3 / M1c T-05b で完了)
+  - 抽出先: `internal/usecase/dispatcher/{dispatcher,runner,tracker}.go`、`internal/usecase/codegen/executor.go`、`internal/usecase/chat/{handlers,executor,reaper}.go`
+  - `cmd/worker/main.go` は 1188 行 → 100 行 (wiring + signal handling + goroutine 起動のみ) へ縮退
+  - `consumeResult` 内の chat-specific retry 分岐は意図的に generic consumer 内に残置 (M2 観測性整備で再設計予定)
+- [x] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4 / M1a T-04 で完了)
+  - `job.StaleLockErrorCode` / `job.CodegenLLMErrorCode` / `job.ChatInputErrorCode` / `job.ChatLLMErrorCode` / `job.ChatPersistErrorCode` / `job.ChatDBErrorCode` として exported
+  - 値の規約は `ERR_{CLASS}_{DETAIL}` (transient / permanent / resource) に統一、`ClassifyErrorCode` で routing 可能
+  - 残課題: `"ERR_CODEGEN_INPUT"` / `"ERR_CODEGEN_PERSIST"` は未集約 (`internal/usecase/codegen/executor.go` のリテラル文字列)、follow-up パッチで対処予定
 
 ---
 

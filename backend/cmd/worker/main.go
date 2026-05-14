@@ -24,12 +24,11 @@ import (
 )
 
 const (
-	workerID           = "go-worker-dispatcher"
-	staleLockTTL       = 2 * time.Minute
-	staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"
-	reconcileInterval  = 30 * time.Second
-	dispatchInterval   = 2 * time.Second
-	resultPopTimeout   = 5 * time.Second
+	workerID          = "go-worker-dispatcher"
+	staleLockTTL      = 2 * time.Minute
+	reconcileInterval = 30 * time.Second
+	dispatchInterval  = 2 * time.Second
+	resultPopTimeout  = 5 * time.Second
 	// heartbeatInterval must stay well below staleLockTTL so dispatched
 	// jobs whose actual processing happens in the Python worker are kept
 	// alive even when their analyze run takes minutes.
@@ -82,20 +81,6 @@ const chatExpiryReapInterval = 1 * time.Hour
 // tick. Repeated ticks make eventual progress when the backlog exceeds
 // this batch size.
 const chatExpiryReapBatch = 100
-
-// codegenErrorCode is the error_code stored on render_jobs when the
-// codegen LLM step fails. It is intentionally generic; the human-readable
-// reason is stored in the error column.
-const codegenErrorCode = "ERR_CODEGEN_LLM"
-
-// Chat understanding error codes. Persisted on chat_messages.metadata when
-// MarkFailed is called and surfaced to the frontend through the SSE stream.
-const (
-	chatErrInputCode   = "ERR_CHAT_INPUT"
-	chatErrLLMCode     = "ERR_CHAT_LLM"
-	chatErrPersistCode = "ERR_CHAT_PERSIST"
-	chatErrDBCode      = "ERR_CHAT_DB"
-)
 
 // workerLogger is the rich slog-compatible interface used by most goroutines
 // in this binary. observability/logger.Logger satisfies it. Defining it once
@@ -245,7 +230,7 @@ func main() {
 				for _, stale := range staleJobs {
 					recovered, err := repo.ResolveStaleJob(
 						ctx, stale.ID, time.Now().UTC(),
-						staleLockErrorCode, "stale lock detected by reconciler",
+						job.StaleLockErrorCode, "stale lock detected by reconciler",
 					)
 					if err != nil {
 						log.Error("stale lock recovery failed", "error", err, "job_id", stale.ID)
@@ -541,7 +526,7 @@ func executeCodegenJob(
 	if err != nil {
 		log.Warn("codegen execution failed",
 			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushCodegenFailure(ctx, queue, msg, codegenErrorCode, err.Error(), log)
+		pushCodegenFailure(ctx, queue, msg, job.CodegenLLMErrorCode, err.Error(), log)
 		return
 	}
 
@@ -643,7 +628,7 @@ func executeChatUnderstandingJob(
 	if err := json.Unmarshal(msg.Input, &input); err != nil {
 		log.Error("decode chat input failed",
 			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
-		pushChatFailure(ctx, queue, msg, chatErrInputCode, err.Error(), log)
+		pushChatFailure(ctx, queue, msg, job.ChatInputErrorCode, err.Error(), log)
 		return
 	}
 
@@ -670,7 +655,7 @@ func executeChatUnderstandingJob(
 			log.Warn("fetch chat message after MarkStreaming failure failed; using attempt=0",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", fetchErr)
 		}
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, chatErrDBCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, expectedAttempt, job.ChatDBErrorCode, err.Error(), log)
 		return
 	}
 	messageAttempt := streamingMsg.Attempt
@@ -692,7 +677,7 @@ func executeChatUnderstandingJob(
 	if err != nil {
 		log.Warn("chat understanding llm failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, chatErrLLMCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatLLMErrorCode, err.Error(), log)
 		return
 	}
 
@@ -714,7 +699,7 @@ func executeChatUnderstandingJob(
 	if err := storage.Save(ctx, key, payload); err != nil {
 		log.Error("save chat result failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
-		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, chatErrPersistCode, err.Error(), log)
+		handleChatAttemptFailure(ctx, queue, msgRepo, jobRepo, pubsub, msg, input.AssistantMessageID, messageAttempt, job.ChatPersistErrorCode, err.Error(), log)
 		return
 	}
 
@@ -780,7 +765,7 @@ func executeChatUnderstandingJob(
 		// 失敗時に nil を NOT NULL 制約に流すと DB エラーが silent になる。
 		log.Error("marshal completed metadata failed",
 			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
-		pushChatFailure(ctx, queue, msg, chatErrDBCode, marshalErr.Error(), log)
+		pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, marshalErr.Error(), log)
 		return
 	}
 	if _, err := msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
@@ -797,7 +782,7 @@ func executeChatUnderstandingJob(
 			}
 			log.Warn("mark completed discarded for stale chat attempt",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
-			pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+			pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
 			return
 		}
 		// Non-stale failure: the UPDATE almost certainly never reached the
@@ -817,9 +802,9 @@ func executeChatUnderstandingJob(
 		// Only publish a terminal failed event on the final job attempt so
 		// in-progress retries don't surface a false failure.
 		if msg.Attempt >= resolveChatMaxAttempts(ctx, jobRepo, msg, log) {
-			publishChatFailed(ctx, pubsub, input.AssistantMessageID, chatErrDBCode, err.Error(), log)
+			publishChatFailed(ctx, pubsub, input.AssistantMessageID, job.ChatDBErrorCode, err.Error(), log)
 		}
-		pushChatFailure(ctx, queue, msg, chatErrDBCode, err.Error(), log)
+		pushChatFailure(ctx, queue, msg, job.ChatDBErrorCode, err.Error(), log)
 		return
 	}
 

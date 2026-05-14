@@ -153,7 +153,7 @@ func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
 		msg,
 		"asst-1",
 		7,
-		"ERR_CHAT_LLM",
+		job.ChatLLMErrorCode,
 		"boom",
 		newDiscardLogger(),
 	)
@@ -194,7 +194,7 @@ func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *test
 		msg,
 		"asst-1",
 		1,
-		"ERR_CHAT_LLM",
+		job.ChatLLMErrorCode,
 		"transient",
 		newDiscardLogger(),
 	)
@@ -232,7 +232,7 @@ func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testi
 		msg,
 		"asst-1",
 		1,
-		"ERR_CHAT_LLM",
+		job.ChatLLMErrorCode,
 		"stale",
 		newDiscardLogger(),
 	)

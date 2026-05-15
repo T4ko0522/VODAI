@@ -4,7 +4,6 @@ Thumbs.db
 .temp/
 *.pem
 *.log
-.cursorrules
 .claude/settings.local.json
 .claude/worktrees/
 .playwright-mcp/
@@ -48,8 +47,8 @@ worker/runs/**
 worker/tmp/
 worker/data/
 worker/models/
-__pycache__/
 worker/gcp_service-account.json
+__pycache__/
 *.pyc
 *.pyo
 *.pyd
@@ -60,5 +59,3 @@ worker/gcp_service-account.json
 docker/infra/redis/data/
 docker/infra/minio/data/
 docker/infra/secrets/
-
-.stfolder/

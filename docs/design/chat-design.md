@@ -377,7 +377,7 @@ data: {"metadata": {"phase": "codegen_done", "codegen_job_id": "uuid"}}
 
 ### 9.3 Metadata phase 規約
 
-`metadata` フィールドの `phase` キーは統合 SSE のフェーズを識別する唯一の手がかり。`ChatEvent` 構造体に新フィールドは追加せず、すべてのフェーズ情報は `metadata` JSON payload 内の `phase` キーで表現する。
+`metadata` フィールドの `phase` キーは統合 SSE のフェーズを識別する主要な手がかり。`ChatEvent` 構造体に新フィールドは追加せず、すべてのフェーズ情報は `metadata` JSON payload 内の `phase` キーで表現する。ただし、`chat_understanding_done` の `meta` イベントは `phase` キーを含まず、フロントエンドは `event:meta` 受信後に `metadata` の `codegen_job_id` キーの有無で chat 理解完了を判定する。
 
 確定した `phase` 値の一覧:
 
@@ -427,7 +427,9 @@ chunk の欠落は at-most-once の性質上許容される (§9.3 参照)。完
 
 ### 9.7 Feature flag `NEXT_PUBLIC_SSE_ENABLED`
 
-SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御できる。この flag が無効の場合、フロントエンドは従来のポーリング方式 (`streamChatMessagePollingFallback`) に fallback する。段階的移行・不具合発生時の切り戻し用途。本番利用時はこの flag を有効にしてポーリングを完全廃止する。
+SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御できる。この flag が無効の場合、フロントエンドは従来のポーリング方式 (`streamChatMessagePollingFallback`) に fallback する。
+
+> **M1b 時点の制限**: fallback 経路 (`streamChatMessagePollingFallback`) は codegen jobId が必要なパラメータに chat jobId を渡す不備があり、正常動作しない。**本番では必ず `NEXT_PUBLIC_SSE_ENABLED=true` を設定すること**。インシデント発生時の切り戻し用途として `NEXT_PUBLIC_SSE_ENABLED=false` を使うことはできない。fallback 経路の修正は将来タスクで対応する。
 
 ### 9.8 キャンセルとタイムアウト
 

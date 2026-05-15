@@ -230,23 +230,21 @@ export function streamChatMessage(
   es.addEventListener("done", (e: MessageEvent) => {
     try {
       const payload = JSON.parse(String(e.data)) as ChatDonePayload;
+      // onDone は常に同期的に呼ぶ (EventSource 経由の "done" は終端イベント)
+      callbacks.onDone?.(payload);
+      close();
+      // codegen_done + codegen_job_id がある場合のみ result を fetch する
+      // codegen_error がある場合は fetch しない (BLOCKER-N2)
       if (payload.phase === "codegen_done" && payload.codegen_job_id && !payload.codegen_error) {
+        const jobId = payload.codegen_job_id;
         const signal = abortCtrl.signal;
-        fetchCodegenResult(payload.codegen_job_id, signal)
+        fetchCodegenResult(jobId, signal)
           .then((code) => {
             callbacks.onCode?.(code);
           })
           .catch(() => {
             // fetch 失敗は onCode 呼ばない
-          })
-          .finally(() => {
-            callbacks.onDone?.(payload);
-            close();
           });
-      }
-      else {
-        callbacks.onDone?.(payload);
-        close();
       }
     }
     catch {

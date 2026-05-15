@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-**最終同期**: 2026-05-08
+**最終同期**: 2026-05-15
 
 ---
 
@@ -32,14 +32,15 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
 - [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
 - [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
-- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3 / M1c T-05b で完了)
-  - 抽出先: `internal/usecase/dispatcher/{dispatcher,runner,tracker}.go`、`internal/usecase/codegen/executor.go`、`internal/usecase/chat/{handlers,executor,reaper}.go`
+- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3 / M1c で完了)
+  - 抽出先: `internal/usecase/dispatcher/{dispatcher,runner,tracker}.go`、`internal/usecase/codegen/executor.go`、`internal/usecase/chat/{executor,reaper}.go`
   - `cmd/worker/main.go` は 1188 行 → 100 行 (wiring + signal handling + goroutine 起動のみ) へ縮退
+  - M1b 統合時、Runner の `consumeResult` に BLOCKER-N1 publish-after-CompleteJob/FailJob を追加 (`internal/usecase/dispatcher/runner.go::publishCodegenLifecycle`)
   - `consumeResult` 内の chat-specific retry 分岐は意図的に generic consumer 内に残置 (M2 観測性整備で再設計予定)
 - [x] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4 / M1a T-04 で完了)
   - `job.StaleLockErrorCode` / `job.CodegenLLMErrorCode` / `job.ChatInputErrorCode` / `job.ChatLLMErrorCode` / `job.ChatPersistErrorCode` / `job.ChatDBErrorCode` として exported
   - 値の規約は `ERR_{CLASS}_{DETAIL}` (transient / permanent / resource) に統一、`ClassifyErrorCode` で routing 可能
-  - 残課題: `"ERR_CODEGEN_INPUT"` / `"ERR_CODEGEN_PERSIST"` は未集約 (`internal/usecase/codegen/executor.go` のリテラル文字列)、follow-up パッチで対処予定
+  - 残課題: M1b の `internal/usecase/chat/executor.go` には `executorErrInputCode` 等の package-local 定数が残置 (M1a 衝突回避のため)、follow-up で `job.*` へ統一予定。`"ERR_CODEGEN_INPUT"` / `"ERR_CODEGEN_PERSIST"` (`internal/usecase/codegen/executor.go` のリテラル) も同 follow-up で集約。
 
 ---
 
@@ -84,13 +85,33 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 8. [x] Go: `code_request` 時に既存 codegen ジョブ enqueue を chat_understanding executor から呼ぶ統合（`main.go:732-776`、codegen_job_id を assistant message metadata に付与）
 9. [x] Go: 7 日 TTL hard delete reaper goroutine（`runChatExpiryReaper`、Storage → DB 順）
 10. [x] Next.js: 各 Go API に対応するプロキシ（`/api/v1/conversations`, `/api/v1/conversations/[id]/messages`, `/api/v1/chat/messages`, SSE プロキシ `chat/messages/[messageId]/stream`）。Supabase JWT 検証 + 所有権チェック
-11. [ ] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理
-    - 現状: `frontend/src/features/editor/domains/workspace/services/chat-api.ts` の `waitForCodegenResult()` で `/api/v1/jobs/{jobId}` を 1.5s 間隔ポーリング、`isChatLoading` で pending UI 管理
-    - 残: SSE (`EventSource`) 受信への切り替え、リロード時の進行中ストリーム再接続（issue #18）
+11. [x] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理 (M1b T-03)
+    - `streamChatMessage` (EventSource ベース) を新設、`waitForCodegenResult` ループポーリングを削除し SSE 経路に統一
+    - phase fall-through: `meta{phase:chat_understanding_done}` → SSE 継続、`done{phase:codegen_done}` → close
+    - `NEXT_PUBLIC_SSE_ENABLED` および `streamChatMessagePollingFallback` は M1b リトライで削除済み (`ea66ad8`)、SSE 必須化
+    - Vitest で SSE クライアントモック (MockEventSource) テスト 6/6 / use-editor-ui-state.test.ts 11/11 pass
+
+#### M1b 完了タスク (2026-05-15)
+
+- [x] **T-01b**: Worker: chat_understanding executor の LLM 出力 publish インフラ整備。codegen 完了 publish を `consumeResult` の `CompleteJob` / `FailJob` 成功後に配置し、DB 確定後に必ず publish される invariant を確保 (BLOCKER-N1 解消)
+- [x] **T-02**: SSE bridge の `ChatHandler` interface 化 + 8 ケース recheck マシン実装 (`chat_stream_handler.go`)。`sseInitialFlushTimeout` を 10 分に延長
+
+  | ケース | chat status | codegen 状態 | 動作 | テスト |
+  |--------|------------|--------------|------|--------|
+  | 1 | pending / streaming | — | subscribe 継続 | T-02-c1 |
+  | 2 | completed | codegen_job_id なし / codegen_error なし | `done{phase:chat_done}` emit | T-02-c2, c7 |
+  | 3 | completed | codegen_job_id あり / queued,running,uploading 等 | subscribe 継続 | T-02-c3a〜d, m4 |
+  | 4 | completed | codegen done | `done{phase:codegen_done}` emit | T-02-c4 |
+  | 5 | completed | codegen failed/dlq/cancelled | `failed{phase:codegen_failed}` emit | T-02-c5a〜c |
+  | 6 | failed | — | `failed{phase:chat_failed}` emit | T-02-c6 |
+  | 7 | completed (stale) | codegen_job_id なし + codegen_error なし | `done{phase:chat_done}` emit (ケース 2 と同路) | T-02-c7 |
+  | 8 | completed | codegen_job_id なし + codegen_error あり | `failed{phase:codegen_enqueue_failed}` emit | T-02-c8 |
+- [x] **T-03**: Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続 (上記 11)
+- [x] **T-05a**: chat executor を `internal/usecase/chat/executor.go` に抽出。7 interface 定義 (`ResultPusher` / `Storage` / `MessageRepository` / `EventPublisher` / `MaxAttemptsGetter` / `CodegenEnqueuer` / `DebugLogger`)。`cmd/worker/main.go` は wiring のみに縮退
 
 #### 残タスク
-- [ ] Worker: chat_understanding executor で LLM 出力チャンクを逐次 Pub/Sub publish（`backend/cmd/worker/main.go:591-593` の TODO、現状は完了時 single payload のみ）
-- [ ] Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続（上記 11）
+
+- [ ] **T-08**: Playwright E2E 本実装 — ユーザー指示により M1b スコープ外。`frontend/e2e/chat-sse.spec.ts` に 3 シナリオ (`chat_reply` / `code_request→codegen` / リロード再接続) の `test.skip` スケルトンのみ存在。LLM stub サーバーの追加を含めフォロー PR で対応
 
 ### Phase 9: 嗜好メモリ
 

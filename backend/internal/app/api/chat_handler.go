@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -16,6 +17,30 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
+
+// chatMessageReader abstracts postgres.ChatMessageRepository for all ChatHandler paths.
+// Named "Reader" for the SSE/GET primary usage; write methods are also included so
+// the POST /chat/messages handler can share the same field.
+type chatMessageReader interface {
+	GetByID(ctx context.Context, id, userID string) (chat.Message, error)
+	InsertUserMessage(ctx context.Context, id, userID, conversationID, contentStorageKey string) (chat.Message, error)
+	InsertPendingAssistantMessage(ctx context.Context, id, userID, conversationID string) (chat.Message, error)
+	MarkFailed(ctx context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error)
+}
+
+// chatStreamSubscriber abstracts infraredis.ChatPubSub for SSE subscription.
+type chatStreamSubscriber interface {
+	Subscribe(ctx context.Context, messageID string) (*infraredis.ChatSubscription, error)
+}
+
+// chatContentReader abstracts miniostore.ChatStorage for all ChatHandler paths.
+// Named "Reader" for the SSE primary usage; Save/Delete are included so the POST
+// /chat/messages handler can share the same field.
+type chatContentReader interface {
+	Get(ctx context.Context, key string) (miniostore.ChatPayload, error)
+	Save(ctx context.Context, key string, payload miniostore.ChatPayload) error
+	Delete(ctx context.Context, key string) error
+}
 
 // chatJobMaxAttempts caps automatic retries for a chat_understanding job.
 // Validation failures inside the worker also count an attempt.
@@ -36,13 +61,16 @@ const userMessageMaxLen = 4000
 // `codegenStore` is retained because the existing
 // `GET /jobs/{jobId}/codegen` endpoint still needs it; the chat-driven
 // codegen pipeline is unchanged from §13 of the design doc.
+// ChatHandler handles chat HTTP endpoints.
+// Concrete storage/messaging dependencies are abstracted via interfaces so
+// test doubles can be substituted without spinning up real infrastructure.
 type ChatHandler struct {
-	conversations *postgres.ConversationRepository
-	messages      *postgres.ChatMessageRepository
-	jobs          jobStore
-	storage       *miniostore.ChatStorage
-	codegenStore  *infraredis.CodegenStore
-	pubsub        *infraredis.ChatPubSub
+	conversations *postgres.ConversationRepository // POST /chat/messages で使用 (残置)
+	messages      chatMessageReader                // SSE / GET で使用
+	jobs          jobStore                         // GET codegen result + recheck で使用
+	storage       chatContentReader                // SSE content fetch で使用
+	codegenStore  *infraredis.CodegenStore         // GET /jobs/{jobId}/codegen で使用 (残置)
+	pubsub        chatStreamSubscriber             // SSE subscribe で使用
 	log           *slog.Logger
 }
 

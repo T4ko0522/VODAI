@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
@@ -11,6 +12,85 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
+
+// chatEventPublisher は codegen ライフサイクル (codegen_done / codegen_failed) を
+// SSE チャネルに転送するための seam (M1b BLOCKER-N1)。
+// テスト容易性のため interface として定義し、infraredis.ChatPubSub を満たす。
+type chatEventPublisher interface {
+	Publish(ctx context.Context, messageID string, event infraredis.ChatEvent) error
+}
+
+// jobInputGetter は codegen ジョブの input から AssistantMessageID を取り出すための
+// seam。Runner では *postgres.JobRepository を渡すが、ユニットテストでは
+// stub を渡せるよう interface 化した。
+type jobInputGetter interface {
+	GetJob(ctx context.Context, id string) (job.Job, error)
+}
+
+// publishCodegenLifecycle は publishCodegenLifecycleToChat のテスト用 entry。
+// Runner メソッドから interface seam に切り出すことで、postgres.JobRepository
+// 実体に依存せずに BLOCKER-N1 不変条件 (publish-after-complete) を検証できる。
+func publishCodegenLifecycle(
+	ctx context.Context,
+	getter jobInputGetter,
+	publisher chatEventPublisher,
+	log *slog.Logger,
+	msg *infraredis.ResultMessage,
+	phase, errCode, errMsg string,
+) {
+	if publisher == nil {
+		return
+	}
+	j, err := getter.GetJob(ctx, msg.JobID)
+	if err != nil {
+		log.Warn("publishCodegenLifecycle: GetJob failed; skipping SSE publish",
+			"job_id", msg.JobID, "error", err)
+		return
+	}
+
+	var input struct {
+		AssistantMessageID string `json:"assistant_message_id"`
+	}
+	if err := json.Unmarshal(j.Input, &input); err != nil {
+		log.Warn("publishCodegenLifecycle: unmarshal input failed; skipping SSE publish",
+			"job_id", msg.JobID, "error", err)
+		return
+	}
+	if input.AssistantMessageID == "" {
+		return
+	}
+
+	var ev infraredis.ChatEvent
+	if errCode != "" || errMsg != "" {
+		meta, _ := json.Marshal(map[string]any{
+			"phase":      phase,
+			"error_code": errCode,
+			"error":      errMsg,
+		})
+		ev = infraredis.ChatEvent{
+			Type:      infraredis.ChatEventFailed,
+			Status:    "failed",
+			ErrorCode: errCode,
+			Error:     errMsg,
+			Metadata:  meta,
+		}
+	} else {
+		meta, _ := json.Marshal(map[string]any{
+			"phase":          phase,
+			"codegen_job_id": msg.JobID,
+		})
+		ev = infraredis.ChatEvent{
+			Type:     infraredis.ChatEventDone,
+			Status:   "completed",
+			Metadata: meta,
+		}
+	}
+
+	if err := publisher.Publish(ctx, input.AssistantMessageID, ev); err != nil {
+		log.Warn("publishCodegenLifecycle: publish failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+	}
+}
 
 const (
 	workerID          = "go-worker-dispatcher"
@@ -39,19 +119,25 @@ var dispatchableTypes = []job.Type{job.TypeAnalyze, job.TypeCodegen, job.TypeCha
 //
 // Run launches all four and blocks until ctx is cancelled.
 type Runner struct {
-	repo     *postgres.JobRepository
-	queue    *infraredis.Queue
-	inflight *inflightTracker
-	log      *slog.Logger
+	repo       *postgres.JobRepository
+	queue      *infraredis.Queue
+	inflight   *inflightTracker
+	chatPubSub chatEventPublisher
+	log        *slog.Logger
 }
 
 // NewRunner constructs a dispatcher runner.
-func NewRunner(repo *postgres.JobRepository, queue *infraredis.Queue, log *slog.Logger) *Runner {
+//
+// chatPubSub は codegen の DB 確定後に SSE へ codegen_done / codegen_failed を
+// publish するための seam (M1b BLOCKER-N1)。nil を渡すと publish はスキップされる
+// — テストや chat-less ワーカー構成での組み立てを許容するため。
+func NewRunner(repo *postgres.JobRepository, queue *infraredis.Queue, chatPubSub chatEventPublisher, log *slog.Logger) *Runner {
 	return &Runner{
-		repo:     repo,
-		queue:    queue,
-		inflight: newInflightTracker(),
-		log:      log,
+		repo:       repo,
+		queue:      queue,
+		inflight:   newInflightTracker(),
+		chatPubSub: chatPubSub,
+		log:        log,
 	}
 }
 
@@ -243,6 +329,11 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 		}
 		r.inflight.Remove(msg.JobID)
 		r.log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
+		// M1b BLOCKER-N1: codegen 完了の SSE publish は CompleteJob が成功した「後」だけ。
+		// done 受信 = DB 確定済みの invariant を確立し、fetchCodegenResult の 425 race を排除する。
+		if jType == string(job.TypeCodegen) {
+			r.publishCodegenLifecycleToChat(ctx, msg, "codegen_done", "", "")
+		}
 	case "failed":
 		if jType == string(job.TypeChatUnderstanding) {
 			retried, err := r.repo.RequeueRunningJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error)
@@ -273,6 +364,10 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 		}
 		r.inflight.Remove(msg.JobID)
 		r.log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
+		// M1b BLOCKER-N1: codegen 失敗の SSE publish も FailJob 成功後だけ。
+		if jType == string(job.TypeCodegen) {
+			r.publishCodegenLifecycleToChat(ctx, msg, "codegen_failed", msg.ErrorCode, msg.Error)
+		}
 	default:
 		// Unknown status indicates a producer bug; we cannot replay safely.
 		// Release the lease so the stale-lock reconciler can recover the
@@ -281,4 +376,17 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 			"job_id", msg.JobID, "status", msg.Status)
 		r.inflight.Remove(msg.JobID)
 	}
+}
+
+// publishCodegenLifecycleToChat は publishCodegenLifecycle のメソッドラッパー。
+// Runner の repo / chatPubSub / log を free 関数に橋渡しする。
+func (r *Runner) publishCodegenLifecycleToChat(
+	ctx context.Context,
+	msg *infraredis.ResultMessage,
+	phase, errCode, errMsg string,
+) {
+	if r.chatPubSub == nil {
+		return
+	}
+	publishCodegenLifecycle(ctx, r.repo, r.chatPubSub, r.log, msg, phase, errCode, errMsg)
 }

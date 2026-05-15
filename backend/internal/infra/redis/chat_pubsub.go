@@ -81,6 +81,14 @@ func (s *ChatSubscription) Close() error {
 	return s.pubsub.Close()
 }
 
+// NewTestSubscription creates a ChatSubscription backed by an in-memory events
+// channel. The underlying redis.PubSub is nil so Close is a no-op.
+// Intended for unit tests that need to inject synthetic events without a real
+// Redis connection.
+func NewTestSubscription(events chan ChatEvent) *ChatSubscription {
+	return &ChatSubscription{pubsub: nil, Events: events}
+}
+
 // Subscribe creates a subscription on the channel for messageID and starts
 // a goroutine that decodes incoming Redis messages into ChatEvent values.
 // The goroutine exits when ctx is cancelled or the underlying pubsub

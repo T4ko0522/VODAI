@@ -232,8 +232,20 @@ export function streamChatMessage(
           .then((code) => {
             callbacks.onCode?.(code);
           })
-          .catch(() => {
-            // fetch 失敗は onCode 呼ばない
+          .catch((err: unknown) => {
+            // 利用者の明示的な abort は通知不要 (パネル離脱・新規送信などの正常系)。
+            if (signal.aborted)
+              return;
+            // それ以外の API / 認証 / ネットワーク失敗は UI が
+            // 「結果も来ず、エラーも出ない」状態にならないよう onFailed に伝播する
+            // (chatgpt-codex-connector P2)。
+            const message = err instanceof Error
+              ? err.message
+              : "コード生成結果の取得に失敗しました";
+            callbacks.onFailed?.({
+              phase: "codegen_failed",
+              error: message,
+            });
           });
       }
     }

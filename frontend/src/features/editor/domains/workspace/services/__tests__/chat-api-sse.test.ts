@@ -273,6 +273,81 @@ describe("streamChatMessage", () => {
     abort();
   });
 
+  // P2 (chatgpt-codex-connector): codegen_done 後の fetchCodegenResult が失敗したら
+  // onCode は呼ばれず、onFailed({phase:"codegen_failed"}) でエラーが利用側に伝播する。
+  it("P2: codegen_done 後の fetchCodegenResult 失敗を onFailed に伝播する", async () => {
+    // 一発で reject させて microtask キューを単純化する。
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("network down"),
+    );
+    const onCode = vi.fn();
+    const onFailed = vi.fn<[ChatFailedPayload], void>();
+
+    const { abort } = streamChatMessage("asst-p2", { onCode, onFailed });
+
+    await Promise.resolve();
+    const src = getLastMockSource();
+
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      metadata: { phase: "codegen_done", codegen_job_id: "cg-p2" },
+    });
+
+    // .catch が走るまで microtask を flush する。Vitest の waitFor を使うと
+    // 実時間に依存せずに条件成立を待てる (フレイキー対策)。
+    await vi.waitFor(() => {
+      expect(onFailed).toHaveBeenCalled();
+    });
+
+    expect(onCode).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "codegen_failed",
+        error: "network down",
+      }),
+    );
+
+    fetchSpy.mockRestore();
+    abort();
+  });
+
+  // P2: abort() された後は fetchCodegenResult が AbortError で reject されても
+  // 利用側を二重通知しない (panel 離脱や次メッセージ送信時の正常系)。
+  it("P2: 明示的 abort 後の fetchCodegenResult エラーは onFailed を呼ばない", async () => {
+    let rejectFetch: ((err: unknown) => void) | undefined;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () => new Promise((_resolve, reject) => {
+        rejectFetch = reject;
+      }),
+    );
+    const onCode = vi.fn();
+    const onFailed = vi.fn<[ChatFailedPayload], void>();
+
+    const { abort } = streamChatMessage("asst-p2-abort", { onCode, onFailed });
+
+    await Promise.resolve();
+    const src = getLastMockSource();
+
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      metadata: { phase: "codegen_done", codegen_job_id: "cg-p2-abort" },
+    });
+
+    // fetch は pending のまま abort() を呼ぶ
+    abort();
+    rejectFetch?.(new DOMException("aborted", "AbortError"));
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onCode).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+
+    fetchSpy.mockRestore();
+  });
+
   // meta イベント → onMeta が呼ばれるが EventSource は閉じない
   it("meta イベントを受信すると onMeta が呼ばれ EventSource は継続する", async () => {
     const onMeta = vi.fn<[ChatMetaPayload], void>();

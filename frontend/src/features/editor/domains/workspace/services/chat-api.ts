@@ -38,6 +38,43 @@ export type ChatFailedPayload = {
   error_code?: string
 };
 
+// ---------------------------------------------------------------------------
+// SSE wire envelope 型 (バックエンドの ChatEvent 構造に対応)
+// ---------------------------------------------------------------------------
+
+/**
+ * バックエンドが SSE data: フィールドに送る JSON 形式。
+ * phase / codegen_job_id 等は metadata オブジェクトの中に入っている。
+ */
+type SseWireEnvelopeMetadata = {
+  phase?: string
+  response_type?: string
+  codegen_job_id?: string
+  codegen_error?: string
+  [key: string]: unknown
+};
+
+type SseDoneWire = {
+  type: "done"
+  status?: string
+  content?: string
+  metadata?: SseWireEnvelopeMetadata
+};
+
+type SseMetaWire = {
+  type: "meta"
+  status?: string
+  metadata?: SseWireEnvelopeMetadata
+};
+
+type SseFailedWire = {
+  type: "failed"
+  status?: string
+  error?: string
+  error_code?: string
+  metadata?: SseWireEnvelopeMetadata
+};
+
 type StreamChatMessageCallbacks = {
   onMeta?: (payload: ChatMetaPayload) => void
   onDone?: (payload: ChatDonePayload) => void
@@ -219,7 +256,13 @@ export function streamChatMessage(
 
   es.addEventListener("meta", (e: MessageEvent) => {
     try {
-      const payload = JSON.parse(String(e.data)) as ChatMetaPayload;
+      const wire = JSON.parse(String(e.data)) as SseMetaWire;
+      const md = wire.metadata ?? {};
+      const payload: ChatMetaPayload = {
+        phase: "chat_understanding_done",
+        response_type: md.response_type,
+        codegen_job_id: md.codegen_job_id,
+      };
       callbacks.onMeta?.(payload);
     }
     catch {
@@ -229,7 +272,14 @@ export function streamChatMessage(
 
   es.addEventListener("done", (e: MessageEvent) => {
     try {
-      const payload = JSON.parse(String(e.data)) as ChatDonePayload;
+      const wire = JSON.parse(String(e.data)) as SseDoneWire;
+      const md = wire.metadata ?? {};
+      const payload: ChatDonePayload = {
+        phase: (md.phase as ChatDonePayload["phase"]) ?? "chat_done",
+        response_type: md.response_type,
+        codegen_job_id: md.codegen_job_id,
+        codegen_error: md.codegen_error,
+      };
       // onDone は常に同期的に呼ぶ (EventSource 経由の "done" は終端イベント)
       callbacks.onDone?.(payload);
       close();
@@ -254,7 +304,13 @@ export function streamChatMessage(
 
   es.addEventListener("failed", (e: MessageEvent) => {
     try {
-      const payload = JSON.parse(String(e.data)) as ChatFailedPayload;
+      const wire = JSON.parse(String(e.data)) as SseFailedWire;
+      const md = wire.metadata ?? {};
+      const payload: ChatFailedPayload = {
+        phase: (md.phase as ChatFailedPayload["phase"]) ?? "chat_failed",
+        error: wire.error,
+        error_code: wire.error_code,
+      };
       callbacks.onFailed?.(payload);
     }
     catch {

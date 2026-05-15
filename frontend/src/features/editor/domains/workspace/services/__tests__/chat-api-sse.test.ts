@@ -9,6 +9,13 @@
 //   MockEventSource class を Vitest で DI し、イベントを直接注入する。
 // - AbortSignal / abort() は同期的に呼ぶ。
 // - タイムアウトは実時間に依存しない (MockEventSource で即座に制御)。
+//
+// フィクスチャ形式:
+// バックエンドは ChatEvent 構造体を JSON シリアライズして SSE data: に送る。
+// phase / codegen_job_id 等は metadata オブジェクトの中に入っている。
+//   done  : { type:"done", status:"completed", content:"...", metadata:{phase, ...} }
+//   meta  : { type:"meta", status:"completed", metadata:{response_type, codegen_job_id} }
+//   failed: { type:"failed", status:"failed", error:"...", error_code:"...", metadata:{phase} }
 
 import type { ChatDonePayload, ChatFailedPayload, ChatMetaPayload } from "../chat-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,7 +59,7 @@ class MockEventSource {
     this.readyState = 2; // CLOSED
   }
 
-  // テスト用ヘルパー: イベントを注入する
+  // テスト用ヘルパー: wire envelope 形式でイベントを注入する
   emit(type: string, data: object) {
     const event = new MessageEvent(type, { data: JSON.stringify(data) });
     const listeners = this.listeners.get(type) ?? [];
@@ -100,10 +107,17 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    const payload: ChatDonePayload = { phase: "chat_done" };
-    src.emit("done", payload);
+    // wire 形式: metadata に phase が入っている
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      content: "テスト返答です。",
+      metadata: { phase: "chat_done" },
+    });
 
-    expect(onDone).toHaveBeenCalledWith(payload);
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "chat_done" }),
+    );
     expect(src.readyState).toBe(2); // CLOSED
 
     abort(); // cleanup
@@ -121,13 +135,19 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    const payload: ChatDonePayload = { phase: "codegen_done", codegen_job_id: "cg-002" };
-    src.emit("done", payload);
+    // wire 形式: metadata に phase + codegen_job_id が入っている
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      metadata: { phase: "codegen_done", codegen_job_id: "cg-002" },
+    });
 
     // fetchCodegenResult は非同期なので次の tick まで待つ
     await Promise.resolve();
 
-    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ phase: "codegen_done" }));
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "codegen_done" }),
+    );
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining("cg-002"),
       expect.anything(),
@@ -147,13 +167,17 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    // codegen_error あり → fetchCodegenResult を呼ばない
-    const payload: ChatDonePayload = {
-      phase: "chat_done",
-      response_type: "code_request",
-      codegen_error: "create job failed: redis down",
-    };
-    src.emit("done", payload);
+    // wire 形式: codegen_error がある場合 fetchCodegenResult は呼ばない
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      content: "",
+      metadata: {
+        phase: "chat_done",
+        response_type: "code_request",
+        codegen_error: "create job failed: redis down",
+      },
+    });
 
     await Promise.resolve();
 
@@ -162,6 +186,9 @@ describe("streamChatMessage", () => {
       call => String(call[0]).includes("/codegen"),
     );
     expect(codegenFetchCalls).toHaveLength(0);
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ codegen_error: "create job failed: redis down" }),
+    );
 
     fetchSpy.mockRestore();
     abort();
@@ -179,14 +206,22 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    const payload: ChatFailedPayload = {
-      phase: "chat_failed",
+    // wire 形式: error / error_code はトップレベル、phase は metadata に
+    src.emit("failed", {
+      type: "failed",
+      status: "failed",
       error: "llm error",
       error_code: "ERR_CHAT_LLM",
-    };
-    src.emit("failed", payload);
+      metadata: { phase: "chat_failed" },
+    });
 
-    expect(onFailed).toHaveBeenCalledWith(payload);
+    expect(onFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "chat_failed",
+        error: "llm error",
+        error_code: "ERR_CHAT_LLM",
+      }),
+    );
     expect(src.readyState).toBe(2); // CLOSED
 
     abort();
@@ -212,24 +247,37 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    const metaPayload: ChatMetaPayload = {
-      phase: "chat_understanding_done",
-      response_type: "code_request",
-      codegen_job_id: "cg-005",
-    };
-    src.emit("meta", metaPayload);
+    // wire 形式: metadata に response_type / codegen_job_id が入っている (phase は無い)
+    src.emit("meta", {
+      type: "meta",
+      status: "completed",
+      metadata: {
+        response_type: "code_request",
+        codegen_job_id: "cg-005",
+      },
+    });
 
-    expect(onMeta).toHaveBeenCalledWith(metaPayload);
+    expect(onMeta).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response_type: "code_request",
+        codegen_job_id: "cg-005",
+      }),
+    );
     // EventSource はまだ開いている
     expect(src.readyState).not.toBe(2);
 
     // done で終端
-    const donePayload: ChatDonePayload = { phase: "codegen_done", codegen_job_id: "cg-005" };
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ files: [] }), { status: 200 }),
     );
-    src.emit("done", donePayload);
-    expect(onDone).toHaveBeenCalledWith(donePayload);
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      metadata: { phase: "codegen_done", codegen_job_id: "cg-005" },
+    });
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "codegen_done" }),
+    );
     expect(src.readyState).toBe(2);
 
     fetchSpy.mockRestore();

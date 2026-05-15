@@ -50,12 +50,12 @@ func (s *stubStorage) Delete(_ context.Context, _ string) error {
 
 // stubMessageRepository は MessageRepository の test double。
 type stubMessageRepository struct {
-	streamingMsg   chat.Message
-	completedMsg   chat.Message
-	failedMsg      chat.Message
-	markStreamErr  error
+	streamingMsg    chat.Message
+	completedMsg    chat.Message
+	failedMsg       chat.Message
+	markStreamErr   error
 	markCompleteErr error
-	markFailErr    error
+	markFailErr     error
 }
 
 func (s *stubMessageRepository) MarkStreaming(_ context.Context, _ string) (chat.Message, error) {
@@ -243,7 +243,9 @@ func TestExecutor_Execute_NeedsClarificationPublishesDoneWithPhaseChatDone(t *te
 	if lastEv.Type != infraredis.ChatEventDone {
 		t.Errorf("event type: got %q, want done", lastEv.Type)
 	}
-	var meta struct{ Phase string `json:"phase"` }
+	var meta struct {
+		Phase string `json:"phase"`
+	}
 	if err := json.Unmarshal(lastEv.Metadata, &meta); err != nil {
 		t.Fatalf("unmarshal metadata: %v", err)
 	}
@@ -369,7 +371,9 @@ func TestExecutor_Execute_ChatReplyPublishesDoneWithPhase(t *testing.T) {
 	// Done イベントの metadata.phase 確認
 	for _, ev := range publisher.events {
 		if ev.Type == infraredis.ChatEventDone {
-			var meta struct{ Phase string `json:"phase"` }
+			var meta struct {
+				Phase string `json:"phase"`
+			}
 			if err := json.Unmarshal(ev.Metadata, &meta); err != nil {
 				t.Fatalf("unmarshal done metadata: %v", err)
 			}

@@ -66,11 +66,11 @@ const userMessageMaxLen = 4000
 // test doubles can be substituted without spinning up real infrastructure.
 type ChatHandler struct {
 	conversations *postgres.ConversationRepository // POST /chat/messages で使用 (残置)
-	messages      chatMessageReader                 // SSE / GET で使用
-	jobs          jobStore                          // GET codegen result + recheck で使用
-	storage       chatContentReader                 // SSE content fetch で使用
-	codegenStore  *infraredis.CodegenStore          // GET /jobs/{jobId}/codegen で使用 (残置)
-	pubsub        chatStreamSubscriber              // SSE subscribe で使用
+	messages      chatMessageReader                // SSE / GET で使用
+	jobs          jobStore                         // GET codegen result + recheck で使用
+	storage       chatContentReader                // SSE content fetch で使用
+	codegenStore  *infraredis.CodegenStore         // GET /jobs/{jobId}/codegen で使用 (残置)
+	pubsub        chatStreamSubscriber             // SSE subscribe で使用
 	log           *slog.Logger
 }
 

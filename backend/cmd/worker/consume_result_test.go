@@ -118,11 +118,11 @@ func TestConsumeResult_CodegenDone_PublishesToChatStream_WhenAssistantMessageIDP
 	// interface 化後: テストが通る (Green)
 	consumeResult(
 		t.Context(),
-		completer,    // jobResultCompleter interface (未定義 → Red)
-		getter,       // jobGetter interface (未定義 → Red)
-		queue,        // resultPopper interface (未定義 → Red)
+		completer, // jobResultCompleter interface (未定義 → Red)
+		getter,    // jobGetter interface (未定義 → Red)
+		queue,     // resultPopper interface (未定義 → Red)
 		inflight,
-		publisher,    // chatEventPublisher (既定義)
+		publisher, // chatEventPublisher (既定義)
 		string(job.TypeCodegen),
 		newDiscardLogger(),
 	)

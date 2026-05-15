@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	executorErrInputCode   = "ERR_CHAT_INPUT"
-	executorErrLLMCode     = "ERR_CHAT_LLM"
-	executorErrPersistCode = "ERR_CHAT_PERSIST"
-	executorErrDBCode      = "ERR_CHAT_DB"
+	executorErrInputCode       = "ERR_CHAT_INPUT"
+	executorErrLLMCode         = "ERR_CHAT_LLM"
+	executorErrPersistCode     = "ERR_CHAT_PERSIST"
+	executorErrDBCode          = "ERR_CHAT_DB"
 	executorCodegenMaxAttempts = 3
 )
 

@@ -40,21 +40,6 @@ func (c *stubStreamingClient) Stream(_ context.Context, _ llm.Role, _ []llm.Mess
 	return ch, nil
 }
 
-// stubCompleteClient は Complete のみ実装し、RunStream のフォールバック検証に使う。
-// RunStream が Run と同じ結果を返すことを確認するために使用。
-type stubCompleteClient struct {
-	response string
-	err      error
-}
-
-func (c *stubCompleteClient) Complete(_ context.Context, _ llm.Role, _ []llm.Message) (string, error) {
-	return c.response, c.err
-}
-
-func (c *stubCompleteClient) Stream(_ context.Context, _ llm.Role, _ []llm.Message) (<-chan llm.StreamEvent, error) {
-	panic("stubCompleteClient.Stream not expected in Complete-path tests")
-}
-
 // T-01b-s1: RunStream — onDelta が各 chunk で呼ばれる
 func TestRunStream_CallsOnDeltaForEachChunk(t *testing.T) {
 	t.Parallel()

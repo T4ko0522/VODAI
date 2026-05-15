@@ -529,9 +529,9 @@ func publishCodegenLifecycleToChat(
 	var ev infraredis.ChatEvent
 	if errCode != "" || errMsg != "" {
 		meta, _ := json.Marshal(map[string]any{
-			"phase":     phase,
+			"phase":      phase,
 			"error_code": errCode,
-			"error":     errMsg,
+			"error":      errMsg,
 		})
 		ev = infraredis.ChatEvent{
 			Type:      infraredis.ChatEventFailed,
@@ -542,7 +542,7 @@ func publishCodegenLifecycleToChat(
 		}
 	} else {
 		meta, _ := json.Marshal(map[string]any{
-			"phase":         phase,
+			"phase":          phase,
 			"codegen_job_id": msg.JobID,
 		})
 		ev = infraredis.ChatEvent{

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
@@ -32,7 +33,7 @@ type orderedJobCompleter struct {
 	failErr     error
 }
 
-func (s *orderedJobCompleter) CompleteJob(_ context.Context, _, _ string, _ int, _ time.Time) (job.Job, error) {
+func (s *orderedJobCompleter) CompleteJob(_ context.Context, _ string, _ int, _ time.Time) (job.Job, error) {
 	*s.seq = append(*s.seq, "complete")
 	return job.Job{}, s.completeErr
 }
@@ -42,9 +43,9 @@ func (s *orderedJobCompleter) FailJob(_ context.Context, _ string, _ int, _ time
 	return job.Job{}, s.failErr
 }
 
-func (s *orderedJobCompleter) RequeueRunningJob(_ context.Context, _ string, _ int, _ time.Time, _, _ string) (interface{}, error) {
+func (s *orderedJobCompleter) RequeueRunningJob(_ context.Context, _ string, _ int, _ time.Time, _, _ string) (postgres.RetryJobResult, error) {
 	*s.seq = append(*s.seq, "requeue")
-	return nil, nil
+	return postgres.RetryJobResult{}, nil
 }
 
 // orderedChatPublisher は Publish の呼び出しを seq に記録する stub。

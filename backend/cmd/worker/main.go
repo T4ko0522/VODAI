@@ -316,7 +316,7 @@ func main() {
 				return
 			default:
 				for _, jType := range dispatchableTypes {
-					consumeResult(ctx, repo, queue, inflight, string(jType), log)
+					consumeResult(ctx, repo, repo, queue, inflight, chatPubSub, string(jType), log)
 				}
 			}
 		}
@@ -407,9 +407,11 @@ func dispatchJobs(
 
 func consumeResult(
 	ctx context.Context,
-	repo *postgres.JobRepository,
-	queue *infraredis.Queue,
-	inflight *inflightTracker,
+	completer jobResultCompleter,
+	getter jobGetter,
+	queue resultPopper,
+	inflight inflightRemover,
+	publisher chatEventPublisher,
 	jType string,
 	log workerLogger,
 ) {
@@ -428,7 +430,7 @@ func consumeResult(
 	now := time.Now().UTC()
 	switch msg.Status {
 	case "done":
-		if _, err := repo.CompleteJob(ctx, msg.JobID, msg.Attempt, now); err != nil {
+		if _, err := completer.CompleteJob(ctx, msg.JobID, msg.Attempt, now); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
 				// Stale-attempt result: drop the message but do NOT touch
 				// inflight. A newer attempt may be tracked under the same
@@ -444,9 +446,13 @@ func consumeResult(
 		}
 		inflight.Remove(msg.JobID)
 		log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
+		// BLOCKER-N1: publish after CompleteJob succeeds only.
+		if jType == string(job.TypeCodegen) {
+			publishCodegenLifecycleToChat(ctx, getter, publisher, msg, "codegen_done", "", "", log)
+		}
 	case "failed":
 		if jType == string(job.TypeChatUnderstanding) {
-			retried, err := repo.RequeueRunningJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error)
+			retried, err := completer.RequeueRunningJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error)
 			if err == nil {
 				inflight.Remove(msg.JobID)
 				log.Warn("chat job retry scheduled",
@@ -463,7 +469,7 @@ func consumeResult(
 				return
 			}
 		}
-		if _, err := repo.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
+		if _, err := completer.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
 				log.Warn("fail result discarded (no matching running attempt)",
 					"job_id", msg.JobID, "attempt", msg.Attempt)
@@ -474,6 +480,10 @@ func consumeResult(
 		}
 		inflight.Remove(msg.JobID)
 		log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
+		// BLOCKER-N1: publish after FailJob succeeds only.
+		if jType == string(job.TypeCodegen) {
+			publishCodegenLifecycleToChat(ctx, getter, publisher, msg, "codegen_failed", msg.ErrorCode, msg.Error, log)
+		}
 	default:
 		// Unknown status indicates a producer bug; we cannot replay safely.
 		// Release the lease so the stale-lock reconciler can recover the
@@ -481,6 +491,70 @@ func consumeResult(
 		log.Error("unknown result status; releasing lease for stale-lock recovery",
 			"job_id", msg.JobID, "status", msg.Status)
 		inflight.Remove(msg.JobID)
+	}
+}
+
+// publishCodegenLifecycleToChat looks up the AssistantMessageID from the
+// codegen job's input and publishes a lifecycle event to the chat SSE channel.
+// If GetJob fails or the input cannot be unmarshalled, the error is logged and
+// the function returns without publishing (non-fatal: the SSE recheck machine
+// will surface the final state on the next poll).
+func publishCodegenLifecycleToChat(
+	ctx context.Context,
+	getter jobGetter,
+	publisher chatEventPublisher,
+	msg *infraredis.ResultMessage,
+	phase, errCode, errMsg string,
+	log workerLogger,
+) {
+	j, err := getter.GetJob(ctx, msg.JobID)
+	if err != nil {
+		log.Warn("publishCodegenLifecycleToChat: GetJob failed; skipping SSE publish",
+			"job_id", msg.JobID, "error", err)
+		return
+	}
+
+	var input struct {
+		AssistantMessageID string `json:"assistant_message_id"`
+	}
+	if err := json.Unmarshal(j.Input, &input); err != nil {
+		log.Warn("publishCodegenLifecycleToChat: unmarshal input failed; skipping SSE publish",
+			"job_id", msg.JobID, "error", err)
+		return
+	}
+	if input.AssistantMessageID == "" {
+		return
+	}
+
+	var ev infraredis.ChatEvent
+	if errCode != "" || errMsg != "" {
+		meta, _ := json.Marshal(map[string]any{
+			"phase":     phase,
+			"error_code": errCode,
+			"error":     errMsg,
+		})
+		ev = infraredis.ChatEvent{
+			Type:      infraredis.ChatEventFailed,
+			Status:    "failed",
+			ErrorCode: errCode,
+			Error:     errMsg,
+			Metadata:  meta,
+		}
+	} else {
+		meta, _ := json.Marshal(map[string]any{
+			"phase":         phase,
+			"codegen_job_id": msg.JobID,
+		})
+		ev = infraredis.ChatEvent{
+			Type:     infraredis.ChatEventDone,
+			Status:   "completed",
+			Metadata: meta,
+		}
+	}
+
+	if err := publisher.Publish(ctx, input.AssistantMessageID, ev); err != nil {
+		log.Warn("publishCodegenLifecycleToChat: publish failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
 	}
 }
 
@@ -970,6 +1044,25 @@ type chatMessageFailer interface {
 // to active SSE subscribers.
 type chatEventPublisher interface {
 	Publish(ctx context.Context, messageID string, event infraredis.ChatEvent) error
+}
+
+// jobResultCompleter transitions a running job to done/failed/requeued.
+type jobResultCompleter interface {
+	CompleteJob(ctx context.Context, id string, attempt int, now time.Time) (job.Job, error)
+	FailJob(ctx context.Context, id string, attempt int, now time.Time, errorCode, errorMsg string) (job.Job, error)
+	RequeueRunningJob(ctx context.Context, id string, attempt int, now time.Time, errorCode, errorMsg string) (postgres.RetryJobResult, error)
+}
+
+// jobGetter fetches a single job by ID. Used by consumeResult to look up
+// AssistantMessageID for codegen jobs before publishing SSE lifecycle events.
+type jobGetter interface {
+	GetJob(ctx context.Context, id string) (job.Job, error)
+}
+
+// resultPopper pops and pushes result messages on the Redis result queue.
+type resultPopper interface {
+	PopResult(ctx context.Context, jobType string, timeout time.Duration) (*infraredis.ResultMessage, error)
+	PushResult(ctx context.Context, jobType string, msg infraredis.ResultMessage) error
 }
 
 // chatResultPusher is the Redis result-queue seam used to transition the

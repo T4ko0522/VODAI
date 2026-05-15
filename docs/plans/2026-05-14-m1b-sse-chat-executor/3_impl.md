@@ -178,3 +178,42 @@ T-01b と同一コミット `7957b45` でまとめて実装 (executor.go / types
 - エスカレーション: 発生せず (`reviews/3_impl.escalation.md` は未作成)
 - BLOCKER-N1 解消の実装: `cmd/worker/main.go` の `consumeResult` 内、`CompleteJob` 成功後の `if jType == TypeCodegen` 分岐で `publishCodegenLifecycleToChat` を呼ぶ (7957b45 / 703bd33)
 - BLOCKER-N2 解消の実装: `chat_stream_handler.go` の recheck マシン ケース 8 (`codegen_enqueue_failed`) と `chat-api.ts` の done ハンドラ (codegen_error あり時に fetchCodegenResult を呼ばない、phase=chat_done で onDone)
+
+---
+
+## Phase 3 リトライ (BLOCKER-1 / BLOCKER-3 / BLOCKER-4 対応)
+
+Phase 3R Opus/Codex レビューで確定した BLOCKER 4 件のうち BLOCKER-2 はドキュメントエージェントが対応済み。残り 3 件を at-implementer が修正。
+
+### 修正コミット一覧
+
+| SHA | メッセージ | 対応 BLOCKER |
+|---|---|---|
+| 1c1e728 | refactor(worker): ♻️ 新 chat Executor を wiring に組み込む (BLOCKER-1) | BLOCKER-1 (dead code wiring) |
+| be0f330 | refactor(worker): 🔥 旧 runChatUnderstandingExecutor / executeChatUnderstandingJob を削除 | BLOCKER-1 (旧コード削除) |
+| 7817cff | feat(backend): ✨ Executor の Meta event metadata に phase=chat_understanding_done を追加 (BLOCKER-3) | BLOCKER-3 (phase キー欠落) |
+| ea66ad8 | refactor(frontend): 🔥 streamChatMessagePollingFallback / NEXT_PUBLIC_SSE_ENABLED を削除し SSE 必須化 (BLOCKER-4) | BLOCKER-4 + frontend phase hardcode 解消 |
+
+### main.go 行数縮退
+
+- 修正前: 1281 行
+- 修正後: ~630 行（旧 runChatUnderstandingExecutor / executeChatUnderstandingJob / 5 ヘルパー関数 / 4 未使用インタフェース / 2 定数 削除）
+- 150 行未満目標は master の dispatcher/inflight-tracker 抽出コミット（6ddaba8）がこの worktree に未取込のため未達。worktree を master にマージすることで達成可能。
+
+### BLOCKER-3 設計メモ
+
+`completedMeta`（DB 永続化用 json.RawMessage）には phase を含めない。SSE wire 専用に `metaWireMap` を独立構築し `"phase": "chat_understanding_done"` を注入する。DB の metadata から phase を読み出す recheck パスが存在しても誤った phase を参照しない。
+
+### テスト追加
+
+- `executor_test.go` に T-05a-e5b（`TestExecutor_Execute_CodeRequestMetaEventContainsPhase`）を追加。§9.3 invariant を pin。
+- `main_test.go` の削除対象テスト 4 件（旧 `resolveChatMaxAttempts` / `handleChatAttemptFailure` 依存）を旧コード削除と同時に削除。`TestHandleResultPersistFailure*` 3 件は維持。
+
+### Phase 3 リトライ最終テスト結果
+
+| 区分 | 結果 |
+|---|---|
+| Backend `go test ./...` | **ok (全パッケージ Green)** |
+| Backend `golangci-lint run` | **0 issues** |
+| Frontend Vitest 全件 | **621 / 621 Green** |
+| Frontend ESLint | **0 errors / 0 warnings** |

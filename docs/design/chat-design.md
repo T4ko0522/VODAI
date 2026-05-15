@@ -385,11 +385,13 @@ data: {"metadata": {"phase": "codegen_done", "codegen_job_id": "uuid"}}
 |---|---|---|---|
 | `chat_done` | done | chat executor | chat_reply / needs_clarification の正常終了 (= 全体終端) |
 | `chat_understanding_done` | meta | chat executor | code_request 時の chat フェーズ完了。SSE は継続し、codegen フェーズに移行する |
-| `codegen_started` | meta | result consumer | codegen フェーズ開始 (optional)。UI の「コード生成中」表示への切り替えヒント |
 | `codegen_done` | done | result consumer | codegen 正常終了 (= 全体終端)。成果物は `GET /jobs/{codegenJobId}/codegen` で取得 |
 | `chat_failed` | failed | chat executor | chat フェーズの異常終了 (= 全体終端) |
 | `codegen_failed` | failed | result consumer | codegen フェーズの異常終了 (= 全体終端) |
-| `codegen_enqueue_failed` | failed | SSE handler | codegen ジョブ enqueue 失敗 (= 全体終端)。silent failure の明示的報告 |
+| `codegen_enqueue_failed` | failed | SSE handler (recheck) / chat executor (live) | codegen ジョブ enqueue 失敗 (= 全体終端)。silent failure の明示的報告 |
+| `codegen_started` | meta | result consumer | codegen フェーズ開始 (optional)。UI の「コード生成中」表示への切り替えヒント。M1b 時点では未実装、将来の UI 改善で導入予定 |
+
+> **`codegen_enqueue_failed` の経路差異**: recheck 経路 (リロード後の再接続) では SSE handler が DB の `codegen_error` フィールドを見て `event:failed{phase:"codegen_enqueue_failed"}` を emit する。live 経路 (リアルタイム push 時) では chat executor が `event:done{phase:"chat_done", codegen_error:"..."}` の形で emit する非対称な実装になっている。フロントエンドが両経路を正しく処理するには `done` イベント受信時も `codegen_error` キーの有無を確認する必要がある。M1b リトライで live 経路を recheck 経路に統一する方向で調整中。
 
 **不変条件 (invariant)**:
 

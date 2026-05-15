@@ -53,8 +53,22 @@ T-01b と同一コミット `7957b45` でまとめて実装 (executor.go / types
 | 725d146 | test(frontend): ✅ T-03 streamChatMessage Vitest テストを追加 (SSE クライアントモック) |
 | 99b4fda / 75f5178 | feat(frontend): ✨ streamChatMessage (SSE クライアント) を新設 |
 | 4a7a515 | refactor(frontend): ♻️ waitForCodegenResult を削除し SSE 経路に統一 (T-03) |
+| **c8533ba** | **fix(frontend): 🐛 SSE wire envelope を正規化し phase を metadata から取得 (T-03)** |
 
 (注: 75f5178 と 99b4fda は同一メッセージで残ったが、最終的に `chat-api.ts` の SSE クライアントは BLOCKER-N1 invariant に従う最終形になっている。重複コミットは history-cleanup として後段で squash しても良い。)
+
+**重要バグ修正 (c8533ba): SSE wire envelope 正規化**
+
+- **発覚原因**: `chat_pubsub.go` の `ChatEvent` struct と `chat_stream_handler.go` の実 emit 関数を精査したところ、Go backend は `phase`/`codegen_job_id`/`codegen_error` を `metadata` オブジェクト (json.RawMessage) に格納して送信していた。
+- **修正前の問題**: T-03 以前のコードは `JSON.parse(e.data)` した結果から直接 `payload.phase` を参照していたが、backend の wire は `payload.metadata.phase` である。`payload.phase` は常に `undefined` → `codegen_done` 分岐が実際には機能せず、`fetchCodegenResult` は本番環境では一度も呼ばれていなかった。
+- **テストが気づかなかった理由**: 修正前の unit test fixtures が `{ phase: "chat_done" }` (フラット形式) を使っており、壊れた parser でも通ってしまっていた。
+- **修正内容**:
+  - `SseWireEnvelopeMetadata` / `SseDoneWire` / `SseMetaWire` / `SseFailedWire` 型を `chat-api.ts` に追加
+  - 各 EventSource listener で wire を受け取りアプリ型 (`ChatDonePayload` / `ChatMetaPayload` / `ChatFailedPayload`) に正規化するよう書き直し
+  - `error`/`error_code` は `failed` イベントのトップレベル、`phase` 等は `metadata` 内という非対称な構造に対応
+  - `meta` イベントで backend が `phase` を送らない設計のため `phase: "chat_understanding_done"` をフロントエンド側で固定値として設定
+  - `chat-api-sse.test.ts` の全 fixtures を wire-envelope 形式に書き直し (リグレッションガード)
+- **修正後**: 6/6 Vitest Green、lint clean
 
 ### T-08 (E2E スケルトン)
 | SHA | メッセージ |
@@ -106,6 +120,7 @@ T-01b と同一コミット `7957b45` でまとめて実装 (executor.go / types
 - [x] **feature flag `NEXT_PUBLIC_SSE_ENABLED` でポーリング fallback** (`streamChatMessagePollingFallback` 経由)
 - [x] Vitest で SSE クライアントモック (`MockEventSource`) テストが 6/6 pass
 - [x] `use-editor-ui-state.test.ts` SSE モック (`captureStream`) で 11/11 pass
+- [x] **[c8533ba 追加修正] SSE wire envelope 正規化 — `phase`/`codegen_job_id`/`codegen_error` を `metadata` オブジェクトから取得するよう修正 (初期実装 99b4fda/75f5178 で潜在していた本番障害級バグを解消)**
 
 ### §5. E2E カバレッジ (T-08)
 - [⚠️] ユーザー指示により本実装スコープ外。skip スケルトンのみ存在。
@@ -139,7 +154,7 @@ T-01b と同一コミット `7957b45` でまとめて実装 (executor.go / types
 | Backend `golangci-lint run` | **0 issues** |
 | Frontend Vitest 全件 | **622 / 622 Green** |
 | Frontend ESLint | **0 errors / 0 warnings** |
-| chat-api-sse.test.ts (T-03) | **6 / 6 Green** |
+| chat-api-sse.test.ts (T-03) | **6 / 6 Green** (wire-envelope 修正後 c8533ba) |
 | use-editor-ui-state.test.ts | **11 / 11 Green** (SSE モック書き換え後) |
 | Backend recheck マシン (T-02) | **33 / 33 Green** |
 | consumeResult 順序検証 (T-01b / BLOCKER-N1) | **Green** |

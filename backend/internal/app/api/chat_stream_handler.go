@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
@@ -21,10 +22,12 @@ const (
 	// ignored by the EventSource client.
 	sseKeepAliveInterval = 15 * time.Second
 
-	// sseInitialFlushTimeout caps how long we wait when the assistant
-	// message is still pending before the first event is emitted. The
-	// browser's default EventSource reconnect (3s) takes over after that.
-	sseInitialFlushTimeout = 5 * time.Minute
+	// sseInitialFlushTimeout caps how long we wait before the first terminal
+	// event is emitted. Sized to cover both phases combined:
+	// chat understanding (max 60s + retry 60s = 120s) + codegen (max 120s + retry 120s = 240s)
+	// ≒ 6 分を上限とする。余裕をもって 10 分に設定。EventSource は client 側
+	// built-in reconnect + readyState ベース手動 retry (T-03 / SHOULD-3) で復帰可能。
+	sseInitialFlushTimeout = 10 * time.Minute
 )
 
 // handleChatMessageStream serves Server-Sent Events for a single assistant
@@ -80,11 +83,8 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	// Terminal-fast path.
-	if msg.Status == chat.StatusCompleted {
-		h.emitTerminalCompleted(r.Context(), w, flusher, msg)
-		return
-	}
+	// Terminal-fast path for failed. Completed goes through the full recheck
+	// machine below because it may need to inspect codegen job status.
 	if msg.Status == chat.StatusFailed {
 		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
 		return
@@ -105,20 +105,63 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 	defer sub.Close()
 
 	// Re-fetch in case the worker completed between the first GetByID and
-	// the subscribe.
+	// the subscribe. Apply the 8-case recheck machine (Q13 v4).
 	recheck, recheckErr := h.messages.GetByID(streamCtx, messageID, userID)
 	if recheckErr != nil {
 		// 致命ではない（pubsub に切り替えるだけ）が、原因解析のためログは残す。
 		h.log.Warn("chat stream recheck failed",
 			"error", recheckErr, "message_id", messageID, "user_id", userID)
 	} else {
-		if recheck.Status == chat.StatusCompleted {
-			h.emitTerminalCompleted(streamCtx, w, flusher, recheck)
-			return
-		}
-		if recheck.Status == chat.StatusFailed {
+		switch recheck.Status {
+		case chat.StatusFailed:
+			// ケース 6: chat phase failed
 			emitTerminalFailed(w, flusher, recheck.Metadata, h.log)
 			return
+
+		case chat.StatusCompleted:
+			codegenJobID := extractCodegenJobID(recheck.Metadata)
+			codegenErr := extractCodegenError(recheck.Metadata)
+
+			if codegenJobID == "" {
+				if codegenErr != "" {
+					// ケース 8 (v4 / BLOCKER-N2): code_request だが enqueue 失敗
+					emitCodegenEnqueueFailed(w, flusher, codegenErr)
+					return
+				}
+				// ケース 2 / 7: chat_reply / needs_clarification または stale 復旧
+				h.emitTerminalCompleted(streamCtx, w, flusher, recheck)
+				return
+			}
+
+			codegenJob, getErr := h.jobs.GetJob(streamCtx, codegenJobID)
+			if getErr != nil {
+				// warn のみ: Pub/Sub 経由の event で復帰を待つ
+				h.log.Warn("recheck GetJob failed; falling through to subscribe",
+					"codegen_job_id", codegenJobID, "error", getErr)
+				// subscribeLoop へ fall-through
+			} else if codegenJob.Type != job.TypeCodegen {
+				// MUST-4: type=codegen 以外は subscribe 継続
+				h.log.Warn("recheck GetJob returned non-codegen job; subscribing",
+					"codegen_job_id", codegenJobID, "type", codegenJob.Type)
+				// subscribeLoop へ fall-through
+			} else {
+				switch codegenJob.Status {
+				case job.StatusDone:
+					// ケース 4: codegen 完了
+					emitCodegenDone(w, flusher, codegenJobID)
+					return
+				case job.StatusFailed, job.StatusDLQ, job.StatusCancelled:
+					// ケース 5: codegen terminal failure
+					emitCodegenFailed(w, flusher, codegenJobID, codegenJob)
+					return
+				default:
+					// ケース 3 (MUST-1): queued / running / cancel_requested / uploading
+					// subscribe を維持
+				}
+			}
+
+		default:
+			// ケース 1: pending / streaming — subscribe 維持
 		}
 	}
 
@@ -222,6 +265,96 @@ func failureFieldsFromMetadata(metadata json.RawMessage, log *slog.Logger) (stri
 		return "", ""
 	}
 	return fields.Error, fields.ErrorCode
+}
+
+// extractCodegenJobID は chat_messages.metadata から codegen_job_id を取得する。
+// フィールドが無いか空文字列の場合は "" を返す。
+func extractCodegenJobID(metadata json.RawMessage) string {
+	if len(metadata) == 0 {
+		return ""
+	}
+	var fields struct {
+		CodegenJobID string `json:"codegen_job_id"`
+	}
+	if err := json.Unmarshal(metadata, &fields); err != nil {
+		return ""
+	}
+	return fields.CodegenJobID
+}
+
+// extractCodegenError は chat_messages.metadata から codegen_error を取得する。
+// v4 新規: ケース 8 (enqueue 失敗) の検出に使用。
+func extractCodegenError(metadata json.RawMessage) string {
+	if len(metadata) == 0 {
+		return ""
+	}
+	var fields struct {
+		CodegenError string `json:"codegen_error"`
+	}
+	if err := json.Unmarshal(metadata, &fields); err != nil {
+		return ""
+	}
+	return fields.CodegenError
+}
+
+// emitCodegenDone は SSE "done" イベントを emit する (recheck ケース 4)。
+// Metadata: {"phase":"codegen_done","codegen_job_id":"<uuid>"}
+func emitCodegenDone(w http.ResponseWriter, flusher http.Flusher, codegenJobID string) {
+	metaPayload, _ := json.Marshal(map[string]any{
+		"phase":          "codegen_done",
+		"codegen_job_id": codegenJobID,
+	})
+	event := infraredis.ChatEvent{
+		Type:     infraredis.ChatEventDone,
+		Status:   "completed",
+		Metadata: metaPayload,
+	}
+	_ = writeSSEEvent(w, string(event.Type), event)
+	flusher.Flush()
+}
+
+// emitCodegenFailed は SSE "failed" イベントを emit する (recheck ケース 5)。
+// Metadata: {"phase":"codegen_failed","codegen_job_id":"<uuid>"}
+func emitCodegenFailed(w http.ResponseWriter, flusher http.Flusher, codegenJobID string, j job.Job) {
+	errMsg := ""
+	if j.Error != nil {
+		errMsg = *j.Error
+	}
+	errCode := ""
+	if j.ErrorCode != nil {
+		errCode = *j.ErrorCode
+	}
+	metaPayload, _ := json.Marshal(map[string]any{
+		"phase":          "codegen_failed",
+		"codegen_job_id": codegenJobID,
+	})
+	event := infraredis.ChatEvent{
+		Type:      infraredis.ChatEventFailed,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+		Metadata:  metaPayload,
+	}
+	_ = writeSSEEvent(w, string(event.Type), event)
+	flusher.Flush()
+}
+
+// emitCodegenEnqueueFailed は SSE "failed" イベントを emit する (recheck ケース 8 / v4 新規 / BLOCKER-N2)。
+// phase: "codegen_enqueue_failed"
+// codegen_job_id が無く codegen_error がある場合に使用。
+func emitCodegenEnqueueFailed(w http.ResponseWriter, flusher http.Flusher, codegenErr string) {
+	metaPayload, _ := json.Marshal(map[string]any{
+		"phase": "codegen_enqueue_failed",
+		"error": codegenErr,
+	})
+	event := infraredis.ChatEvent{
+		Type:     infraredis.ChatEventFailed,
+		Status:   "failed",
+		Error:    codegenErr,
+		Metadata: metaPayload,
+	}
+	_ = writeSSEEvent(w, string(event.Type), event)
+	flusher.Flush()
 }
 
 // writeSSEEvent serialises one Server-Sent Event with a named event type.

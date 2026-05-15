@@ -3,12 +3,14 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
@@ -20,7 +22,8 @@ func TestEmitTerminalFailedCopiesErrorFieldsFromMetadata(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	emitTerminalFailed(rec, rec, json.RawMessage(`{"error_code":"ERR_CHAT_LLM","error":"temporary llm error"}`), newDiscardLogger())
+	metadata := json.RawMessage(fmt.Sprintf(`{"error_code":%q,"error":"temporary llm error"}`, job.ChatLLMErrorCode))
+	emitTerminalFailed(rec, rec, metadata, newDiscardLogger())
 
 	body := rec.Body.String()
 	if !strings.HasPrefix(body, "event: failed\n") {
@@ -32,7 +35,7 @@ func TestEmitTerminalFailedCopiesErrorFieldsFromMetadata(t *testing.T) {
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
 		t.Fatalf("unmarshal event: %v", err)
 	}
-	if event.ErrorCode != "ERR_CHAT_LLM" {
+	if event.ErrorCode != job.ChatLLMErrorCode {
 		t.Fatalf("error_code: got %q", event.ErrorCode)
 	}
 	if event.Error != "temporary llm error" {

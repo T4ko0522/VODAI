@@ -68,3 +68,26 @@ jobs:
         run: |
           echo "::error::lint --fix が差分を生成しました。ローカルで just backend-lint を実行してコミットしてください。"
           exit 1
+
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # `//go:build integration` 付きファイルはビルドタグ指定なしのため除外される。
+      - name: Run go test
+        run: go test ./...

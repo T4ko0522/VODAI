@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
@@ -21,7 +22,8 @@ import (
 
 // ---- stub 実装 ----
 
-// stubResultPusher は ResultPusher の test double。
+// stubResultPusher は executorJobQueue の test double。
+// Executor.Execute は PushResult のみ呼ぶため PopJob は no-op stub で良い。
 type stubResultPusher struct {
 	calls int
 	msgs  []infraredis.ResultMessage
@@ -32,6 +34,11 @@ func (s *stubResultPusher) PushResult(_ context.Context, _ string, msg infraredi
 	s.calls++
 	s.msgs = append(s.msgs, msg)
 	return s.err
+}
+
+// PopJob は interface 充足用の no-op。Executor.Execute 経由のテストでは呼ばれない。
+func (s *stubResultPusher) PopJob(_ context.Context, _ string, _ time.Duration) (*infraredis.JobMessage, error) {
+	return nil, nil
 }
 
 // stubStorage は Storage の test double。

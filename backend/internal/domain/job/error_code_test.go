@@ -20,3 +20,27 @@ func TestClassifyErrorCode(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerErrorCodesObeyPrefixConvention(t *testing.T) {
+	tests := []struct {
+		name string
+		code string
+		want ErrorClass
+	}{
+		{name: "StaleLock", code: StaleLockErrorCode, want: ErrorClassResource},
+		{name: "CodegenLLM", code: CodegenLLMErrorCode, want: ErrorClassTransient},
+		{name: "ChatLLM", code: ChatLLMErrorCode, want: ErrorClassTransient},
+		{name: "ChatPersist", code: ChatPersistErrorCode, want: ErrorClassTransient},
+		{name: "ChatDB", code: ChatDBErrorCode, want: ErrorClassTransient},
+		{name: "ChatInput", code: ChatInputErrorCode, want: ErrorClassPermanent},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ClassifyErrorCode(tc.code)
+			if got != tc.want {
+				t.Fatalf("code=%s: got=%s want=%s", tc.code, got, tc.want)
+			}
+		})
+	}
+}

@@ -1,4 +1,4 @@
-package main
+package dispatcher
 
 import (
 	"context"
@@ -14,34 +14,23 @@ func newDiscardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-type recordingChatEventPublisher struct {
-	calls  int
-	events []infraredis.ChatEvent
-}
-
-func (f *recordingChatEventPublisher) Publish(_ context.Context, _ string, event infraredis.ChatEvent) error {
-	f.calls++
-	f.events = append(f.events, event)
-	return nil
-}
-
-type recordingChatResultPusher struct {
+type recordingResultPusher struct {
 	calls int
 	msgs  []infraredis.ResultMessage
 }
 
-func (f *recordingChatResultPusher) PushResult(_ context.Context, _ string, msg infraredis.ResultMessage) error {
+func (f *recordingResultPusher) PushResult(_ context.Context, _ string, msg infraredis.ResultMessage) error {
 	f.calls++
 	f.msgs = append(f.msgs, msg)
 	return nil
 }
 
-type failingChatResultPusher struct {
+type failingResultPusher struct {
 	calls int
 	err   error
 }
 
-func (f *failingChatResultPusher) PushResult(_ context.Context, _ string, _ infraredis.ResultMessage) error {
+func (f *failingResultPusher) PushResult(_ context.Context, _ string, _ infraredis.ResultMessage) error {
 	f.calls++
 	return f.err
 }
@@ -60,11 +49,11 @@ func (r *recordingInflightRemover) Remove(id string) {
 
 func TestHandleResultPersistFailureRequeuesUnderCap(t *testing.T) {
 	t.Parallel()
-	queue := &recordingChatResultPusher{}
+	queue := &recordingResultPusher{}
 	inflight := &recordingInflightRemover{}
 	msg := &infraredis.ResultMessage{JobID: "job-1", Attempt: 1, Status: "done"}
 
-	handleResultPersistFailure(
+	HandleResultPersistFailure(
 		t.Context(),
 		queue,
 		inflight,
@@ -90,7 +79,7 @@ func TestHandleResultPersistFailureRequeuesUnderCap(t *testing.T) {
 
 func TestHandleResultPersistFailureReleasesAtCap(t *testing.T) {
 	t.Parallel()
-	queue := &recordingChatResultPusher{}
+	queue := &recordingResultPusher{}
 	inflight := &recordingInflightRemover{}
 	// One increment short of the cap so the next call hits it.
 	msg := &infraredis.ResultMessage{
@@ -100,7 +89,7 @@ func TestHandleResultPersistFailureReleasesAtCap(t *testing.T) {
 		PersistAttempts: resultPersistMaxAttempts - 1,
 	}
 
-	handleResultPersistFailure(
+	HandleResultPersistFailure(
 		t.Context(),
 		queue,
 		inflight,
@@ -126,11 +115,11 @@ func TestHandleResultPersistFailureReleasesAtCap(t *testing.T) {
 
 func TestHandleResultPersistFailureFallsBackOnPushError(t *testing.T) {
 	t.Parallel()
-	queue := &failingChatResultPusher{err: errors.New("redis down")}
+	queue := &failingResultPusher{err: errors.New("redis down")}
 	inflight := &recordingInflightRemover{}
 	msg := &infraredis.ResultMessage{JobID: "job-1", Attempt: 1, Status: "done"}
 
-	handleResultPersistFailure(
+	HandleResultPersistFailure(
 		t.Context(),
 		queue,
 		inflight,

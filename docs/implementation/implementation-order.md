@@ -32,13 +32,15 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
 - [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
 - [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
-- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3) — M1b T-05a / M1c で完了
-  - 現状: `main.go` は 858 行に縮退、wiring + signal handling + goroutine 起動のみ
-  - 抽出先: `internal/usecase/chat/executor.go` (M1b T-05a `be0f330`) / `internal/usecase/codegen/` (M1c `82d7317`) / `internal/usecase/chat/reaper.go` (M1c `dcc4442`) / `internal/usecase/dispatch/` (M1c `6ddaba8` / `71f9f63`)
-- [ ] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4)
-  - 現状: `cmd/worker/main.go` に `staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"` / `chatErrInputCode = "ERR_CHAT_INPUT"` / `chatErrLLMCode` / `chatErrPersistCode` / `chatErrDBCode` / `codegenErrorCode` などが散在 (l.29, l.89-97)
-  - `internal/renderworker/errors.go` の `ErrPermanentManifest` / `ErrTransientNetwork` 等とも体系がバラバラ
-  - ジョブドメインのコントラクトを組み立て層に閉じ込めない構造へ統合する
+- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3 / M1c で完了)
+  - 抽出先: `internal/usecase/dispatcher/{dispatcher,runner,tracker}.go`、`internal/usecase/codegen/executor.go`、`internal/usecase/chat/{executor,reaper}.go`
+  - `cmd/worker/main.go` は 1188 行 → 100 行 (wiring + signal handling + goroutine 起動のみ) へ縮退
+  - M1b 統合時、Runner の `consumeResult` に BLOCKER-N1 publish-after-CompleteJob/FailJob を追加 (`internal/usecase/dispatcher/runner.go::publishCodegenLifecycle`)
+  - `consumeResult` 内の chat-specific retry 分岐は意図的に generic consumer 内に残置 (M2 観測性整備で再設計予定)
+- [x] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4 / M1a T-04 で完了)
+  - `job.StaleLockErrorCode` / `job.CodegenLLMErrorCode` / `job.ChatInputErrorCode` / `job.ChatLLMErrorCode` / `job.ChatPersistErrorCode` / `job.ChatDBErrorCode` として exported
+  - 値の規約は `ERR_{CLASS}_{DETAIL}` (transient / permanent / resource) に統一、`ClassifyErrorCode` で routing 可能
+  - 残課題: M1b の `internal/usecase/chat/executor.go` には `executorErrInputCode` 等の package-local 定数が残置 (M1a 衝突回避のため)、follow-up で `job.*` へ統一予定。`"ERR_CODEGEN_INPUT"` / `"ERR_CODEGEN_PERSIST"` (`internal/usecase/codegen/executor.go` のリテラル) も同 follow-up で集約。
 
 ---
 

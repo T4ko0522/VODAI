@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
@@ -21,6 +22,10 @@ const (
 	executorErrPersistCode     = "ERR_CHAT_PERSIST"
 	executorErrDBCode          = "ERR_CHAT_DB"
 	executorCodegenMaxAttempts = 3
+
+	// jobPopTimeout bounds how long a single BRPOP blocks on the
+	// chat_understanding job queue before the loop checks ctx.Done().
+	jobPopTimeout = 5 * time.Second
 )
 
 // MessageRepository is the chat_messages persistence seam used by Executor.
@@ -47,8 +52,9 @@ type executorStorage interface {
 	Delete(ctx context.Context, key string) error
 }
 
-// executorResultPusher pushes result messages to the Redis result queue.
-type executorResultPusher interface {
+// executorJobQueue は Executor が依存する Redis キュー操作 (BRPOP / 結果 push)。
+type executorJobQueue interface {
+	PopJob(ctx context.Context, jobType string, timeout time.Duration) (*infraredis.JobMessage, error)
 	PushResult(ctx context.Context, jobType string, msg infraredis.ResultMessage) error
 }
 
@@ -67,7 +73,7 @@ type executorLogger interface {
 // Executor runs a chat_understanding job end-to-end:
 // decode input → LLM → persist → publish SSE events → push result message.
 type Executor struct {
-	queue          executorResultPusher
+	queue          executorJobQueue
 	storage        executorStorage
 	msgRepo        MessageRepository
 	publisher      EventPublisher
@@ -80,7 +86,7 @@ type Executor struct {
 
 // NewExecutor creates an Executor wired with the provided dependencies.
 func NewExecutor(
-	queue executorResultPusher,
+	queue executorJobQueue,
 	storage executorStorage,
 	msgRepo MessageRepository,
 	publisher EventPublisher,
@@ -99,6 +105,29 @@ func NewExecutor(
 		enqueuer:       enqueuer,
 		log:            log,
 		marshalCodegen: json.Marshal,
+	}
+}
+
+// Run consumes jobs from vodai:jobs:chat_understanding until ctx is cancelled.
+// main.go から `go executor.Run(ctx)` で起動する。
+func (e *Executor) Run(ctx context.Context) {
+	const jType = string(job.TypeChatUnderstanding)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		msg, err := e.queue.PopJob(ctx, jType, jobPopTimeout)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			e.log.Error("pop chat job failed", "error", err)
+			continue
+		}
+		if msg == nil {
+			continue
+		}
+		e.Execute(ctx, msg)
 	}
 }
 

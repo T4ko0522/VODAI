@@ -432,6 +432,46 @@ SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御�
 - **キャンセル**: ユーザーが画面遷移したら `EventSource.close()`。Worker 側は ctx をキャンセルして LLM 呼出を中断（render_jobs を `cancel_requested` → `cancelled` に遷移）。
 - **keep-alive**: クライアント側は keep-alive コメントを 15 秒間隔で確認し、ネットワーク異常時はリロード経路に戻る。
 
+### 9.9 手動動作確認手順（T-08 skip 中の最低保証）
+
+T-08 (Playwright E2E) はスコープ外のため skip スケルトン状態。SSE 経路の動作確認は以下の手動手順で実施する。
+
+**1. ローカル起動**
+
+```bash
+just docker-up        # Redis + MinIO 起動
+just backend-dev      # Go API + Worker（scripts/dev.ps1 で両方起動）
+just frontend-dev     # Next.js (Turbopack)
+```
+
+**2. chat_reply ケース確認**
+
+1. ブラウザで `http://localhost:3000` を開き、エディタ画面に遷移する
+2. チャット欄で「この動画のテーマは何ですか？」のような自然言語の質問を送信する
+3. Chrome DevTools → Network タブ → EventStream フィルタで SSE ストリームを確認する
+4. `event: done` に `data: {"metadata":{"phase":"chat_done"}}` が返ることを確認する
+5. assistant メッセージがチャット欄に表示されることを確認する
+
+**3. code_request → codegen 完了ケース確認**
+
+1. 「背景色を青に変えて」のような編集指示を送信する
+2. EventStream で以下の順序のイベントを確認する:
+   - `event: meta` — `{"metadata":{"phase":"chat_understanding_done","codegen_job_id":"..."}}`
+   - (codegen ジョブ実行中は keep-alive コメントが流れる)
+   - `event: done` — `{"metadata":{"phase":"codegen_done","codegen_job_id":"..."}}`
+3. プレビューに変更が反映されることを確認する
+
+**4. リロード再接続確認**
+
+1. 編集指示を送信し、SSE ストリームが開いた直後に F5 でリロードする
+2. リロード後、チャット欄に進行中のメッセージが再表示されることを確認する
+3. codegen 完了後、`event: done{phase:"codegen_done"}` が返ることを確認する（即時返却のケースでは chunk なしで done のみ）
+
+**5. chat_failed / codegen_failed ケース確認**
+
+- LLM API キーを無効にした状態でリクエストを送ると `event: failed{phase:"chat_failed"}` が返ることを確認する
+- codegen enqueue に失敗するシナリオでは `event: failed{phase:"codegen_enqueue_failed"}` が返る（recheck 経路）
+
 ---
 
 ## 10. セキュリティ

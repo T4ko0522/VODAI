@@ -93,7 +93,18 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 #### M1b 完了タスク (2026-05-15)
 
 - [x] **T-01b**: Worker: chat_understanding executor の LLM 出力 publish インフラ整備。codegen 完了 publish を `consumeResult` の `CompleteJob` / `FailJob` 成功後に配置し、DB 確定後に必ず publish される invariant を確保 (BLOCKER-N1 解消)
-- [x] **T-02**: SSE bridge の `ChatHandler` interface 化 + 8 ケース recheck マシン実装 (`chat_done` / `chat_understanding_done` / `codegen_started` / `codegen_done` / `chat_failed` / `codegen_failed` / codegen stale / `codegen_enqueue_failed`)。`sseInitialFlushTimeout` を 10 分に延長
+- [x] **T-02**: SSE bridge の `ChatHandler` interface 化 + 8 ケース recheck マシン実装 (`chat_stream_handler.go`)。`sseInitialFlushTimeout` を 10 分に延長
+
+  | ケース | chat status | codegen 状態 | 動作 | テスト |
+  |--------|------------|--------------|------|--------|
+  | 1 | pending / streaming | — | subscribe 継続 | T-02-c1 |
+  | 2 | completed | codegen_job_id なし / codegen_error なし | `done{phase:chat_done}` emit | T-02-c2, c7 |
+  | 3 | completed | codegen_job_id あり / queued,running,uploading 等 | subscribe 継続 | T-02-c3a〜d, m4 |
+  | 4 | completed | codegen done | `done{phase:codegen_done}` emit | T-02-c4 |
+  | 5 | completed | codegen failed/dlq/cancelled | `failed{phase:codegen_failed}` emit | T-02-c5a〜c |
+  | 6 | failed | — | `failed{phase:chat_failed}` emit | T-02-c6 |
+  | 7 | completed (stale) | codegen_job_id なし + codegen_error なし | `done{phase:chat_done}` emit (ケース 2 と同路) | T-02-c7 |
+  | 8 | completed | codegen_job_id なし + codegen_error あり | `failed{phase:codegen_enqueue_failed}` emit | T-02-c8 |
 - [x] **T-03**: Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続 (上記 11)
 - [x] **T-05a**: chat executor を `internal/usecase/chat/executor.go` に抽出。7 interface 定義 (`ResultPusher` / `Storage` / `MessageRepository` / `EventPublisher` / `MaxAttemptsGetter` / `CodegenEnqueuer` / `DebugLogger`)。`cmd/worker/main.go` は wiring のみに縮退
 

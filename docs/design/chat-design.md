@@ -27,24 +27,31 @@
   Redis: vodai:jobs:chat_understanding
     ↓
   Worker: 会話理解 LLM ストリーム
-    ├─ chunk → Redis Pub/Sub: vodai:chat:stream:{messageId}
-    └─ 完了 → Storage 保存 + chat_messages.status=completed
-                ↓
-              code_request の場合のみ codegen ジョブを enqueue
-                ↓
-              vodai:jobs:codegen → Worker: コード生成 LLM
-                ↓
-              CodegenStore + chat_messages.metadata.code_artifact_id
-                ↓
-              Pub/Sub: vodai:chat:stream:{messageId} (codegen 完了通知)
+    ├─ chunk → Redis Pub/Sub: vodai:chat:stream:{messageId}  (インフラのみ / チャンク emit は thinking indicator)
+    ├─ 完了 → Storage 保存 + chat_messages.status=completed
+    │          └─ chat_reply / needs_clarification:
+    │               Pub/Sub: vodai:chat:stream:{messageId}  event:done  (= 全体終端)
+    └─ code_request の場合のみ:
+         codegen ジョブを enqueue
+         Pub/Sub: vodai:chat:stream:{messageId}  event:meta{phase:"chat_understanding_done", codegen_job_id:...}
+              ↓
+         vodai:jobs:codegen → Worker: コード生成 LLM
+              ↓
+         CodegenStore + chat_messages.metadata.code_artifact_id
+              ↓
+         DB: render_jobs.status=done 確定 後 (BLOCKER-N1 解消)
+         Pub/Sub: vodai:chat:stream:{messageId}  event:done{phase:"codegen_done"}  (= 全体終端)
 ```
 
 - **会話理解 LLM**: 意図分類 (`chat_reply` / `needs_clarification` / `code_request`) と要件構造化。
 - **コード生成 LLM**: 構造化された要件から Remotion コードを生成。
+- **同一 Pub/Sub チャネル** `vodai:chat:stream:{assistantMessageId}` で chat / codegen 両フェーズを流す。新しい SSE 接続フィールドは追加せず、`ChatEvent.Metadata` の JSON payload 内 `phase` キーで識別する。
 - **OpenAI 互換 API** で統一（Gemini / Ollama / vLLM 切替可能）。
 - **Python Worker は関与しない**（ASR・感情検出・シーン検出専任）。
 
-### 2.3 通信アーキテクチャ
+### 2.3 通信アーキテクチャ (M1b: 統合 SSE)
+
+M1b 以降は 1 本の EventSource で chat 理解 → codegen → 完了まで fall-through 受信する。ループポーリング (`waitForCodegenResult`) は廃止済み。
 
 ```
 Frontend (Next.js)
@@ -59,22 +66,33 @@ Go API
     ▼ (DB)
                 ⇡ ② Worker dispatcher (DB queued → Redis LPUSH)
                 ⇡ ③ Chat understanding executor (Redis BRPOP → LLM stream)
-                ⇡    ├─ chunk → Pub/Sub: vodai:chat:stream:{messageId}
+                ⇡    ├─ chunk → Pub/Sub (thinking indicator 用、本文 emit なし)
                 ⇡    ├─ 完了 → Storage 保存 + chat_messages.status=completed
-                ⇡    └─ code_request 時: codegen ジョブを enqueue (既存パイプライン)
+                ⇡    └─ code_request 時:
+                ⇡         codegen ジョブを enqueue
+                ⇡         Pub/Sub: event:meta{phase:"chat_understanding_done", codegen_job_id:...}
+                ⇡         ↓ 既存 codegen パイプライン
                 ⇡ ④ Result consumer (Redis BRPOP results → DB 完了状態へ)
+                ⇡    └─ CompleteJob / FailJob 成功後 に Pub/Sub: event:done/failed
 
 Frontend (Next.js)
     │ ⑤ GET /api/v1/chat/messages/{messageId}/stream で SSE 接続
-    │   - Pub/Sub から流れてくる chunk をそのまま受信
-    │   - status=completed なら Storage の本文を一発返却して close
-    │ ⑥ 完了したら GET /api/v1/conversations/{id}/messages で履歴再取得
+    │   ─ chat 理解フェーズ ─────────────────────────────────
+    │   │ event:chunk (thinking indicator, 本文は流さない)
+    │   │ event:meta{phase:"chat_understanding_done"} → SSE 継続
+    │   │ event:done{phase:"chat_done"}               → close (chat_reply / needs_clarification)
+    │   ─ codegen フェーズ (code_request 時のみ) ─────────────
+    │   │ event:meta{phase:"codegen_started"}          → (optional, UI 切り替え用)
+    │   │ event:done{phase:"codegen_done"}             → close, 成果物取得へ
+    │   └─ event:failed                               → close (いずれかのフェーズ失敗)
+    │ ⑥ done 受信後: GET /api/v1/jobs/{codegenJobId}/codegen で成果物を 1 回取得
+    │ ⑦ 完了後: GET /api/v1/conversations/{id}/messages で履歴再取得
 ```
 
 - **Frontend → Go**: Supabase JWT を Next.js が検証し、service token で Go へ転送。
 - **Storage**: 本文は MinIO に保存。DB は Storage パスのみ保持。
-- **Redis Pub/Sub**: 生成中のチャンクを SSE にブリッジするための短命チャネル。
-- **既存 codegen パイプラインは再利用**: code_request 時にこれまで通り codegen ジョブを enqueue する。
+- **Redis Pub/Sub**: 生成中のチャンクを SSE にブリッジするための短命チャネル。at-most-once 保証 (Last-Event-ID 非対応)。
+- **codegen 成果物は Pub/Sub に載せない**: 数十 KB の JSON ペイロードを Redis に載せないための設計判断。`event:done` 受信後に 1 回だけ `GET /jobs/{codegenJobId}/codegen` で取得する。これはポーリング廃止の対象外 (§9.4 参照)。
 
 ### 2.4 リロード耐性
 
@@ -257,6 +275,8 @@ chat/{userId}/{projectId}/{conversationId}/{messageId}.json
 
 ### `GET /chat/messages/{messageId}/stream` (SSE)
 
+**パターン 1: chat_reply / needs_clarification (コード生成なし)**
+
 ```
 event: chunk
 data: {"text": "背景色を"}
@@ -264,24 +284,60 @@ data: {"text": "背景色を"}
 event: chunk
 data: {"text": "青に変更します"}
 
+event: done
+data: {"metadata": {"phase": "chat_done"}}
+```
+
+**パターン 2: code_request → codegen 完了**
+
+```
+event: chunk
+data: {"text": "背景色を青に変更するコードを生成します"}
+
 event: meta
-data: {"response_type": "code_request", "codegen_job_id": "uuid"}
+data: {"metadata": {"phase": "chat_understanding_done", "codegen_job_id": "uuid"}}
+
+event: meta
+data: {"metadata": {"phase": "codegen_started"}}
 
 event: done
-data: {"status": "completed"}
+data: {"metadata": {"phase": "codegen_done", "codegen_job_id": "uuid"}}
 ```
 
-すでに完了している場合:
+注: `event:meta{phase:"codegen_started"}` は optional。UI の「コード生成中」表示への切り替えヒントとして emit される場合がある。
+
+**パターン 3: chat フェーズ失敗**
+
 ```
-event: done
-data: {"status": "completed", "content": "...", "response_type": "chat_reply"}
+event: failed
+data: {"metadata": {"phase": "chat_failed"}, "error": "LLM error: ..."}
 ```
 
-失敗時:
+**パターン 4: codegen フェーズ失敗**
+
+```
+event: meta
+data: {"metadata": {"phase": "chat_understanding_done", "codegen_job_id": "uuid"}}
+
+event: failed
+data: {"metadata": {"phase": "codegen_failed"}, "error": "codegen error: ..."}
+```
+
+**パターン 5: codegen enqueue 失敗 (ジョブ自体が作られなかった場合)**
+
+```
+event: failed
+data: {"metadata": {"phase": "codegen_enqueue_failed"}, "error": "enqueue error: ..."}
+```
+
+**リロード後の再接続で codegen 完了済みの場合 (パターン 2 の即時返却)**
+
 ```
 event: done
-data: {"status": "failed", "error": "..."}
+data: {"metadata": {"phase": "codegen_done", "codegen_job_id": "uuid"}}
 ```
+
+接続時点で DB に結果が確定済みのため、chunk なしで即座に `event:done` が返る。
 
 ### `GET /conversations/{id}/messages`
 
@@ -311,10 +367,70 @@ data: {"status": "failed", "error": "..."}
 
 ## 9. SSE 規約
 
-- **接続**: `EventSource` で `/chat/messages/{messageId}/stream`
-- **再接続**: 自動再接続（標準 `EventSource` 挙動）。サーバ側は接続時に「進行中なら Pub/Sub 購読」「完了済みなら本文一発返却」の判定を行う。
-- **タイムアウト**: クライアント側は keep-alive コメントを 15 秒間隔で送信し、ネットワーク異常時はリロード経路に戻る。
+### 9.1 接続
+
+`EventSource` で `/api/v1/chat/messages/{assistantMessageId}/stream` に接続する。認証には `withCredentials: true` (Supabase Auth Cookie) を使用する。
+
+### 9.2 終端判定
+
+`event:done` または `event:failed` を受信したら、クライアントは `EventSource.close()` を呼んで接続を閉じる。これらは全フェーズの終端を意味する。`metadata.phase` はクライアント側の UI 振り分けにのみ使い、接続の close 判定には使わない。
+
+### 9.3 Metadata phase 規約
+
+`metadata` フィールドの `phase` キーは統合 SSE のフェーズを識別する唯一の手がかり。`ChatEvent` 構造体に新フィールドは追加せず、すべてのフェーズ情報は `metadata` JSON payload 内の `phase` キーで表現する。
+
+確定した `phase` 値の一覧:
+
+| phase | event 種別 | 送信者 | 意味 |
+|---|---|---|---|
+| `chat_done` | done | chat executor | chat_reply / needs_clarification の正常終了 (= 全体終端) |
+| `chat_understanding_done` | meta | chat executor | code_request 時の chat フェーズ完了。SSE は継続し、codegen フェーズに移行する |
+| `codegen_started` | meta | result consumer | codegen フェーズ開始 (optional)。UI の「コード生成中」表示への切り替えヒント |
+| `codegen_done` | done | result consumer | codegen 正常終了 (= 全体終端)。成果物は `GET /jobs/{codegenJobId}/codegen` で取得 |
+| `chat_failed` | failed | chat executor | chat フェーズの異常終了 (= 全体終端) |
+| `codegen_failed` | failed | result consumer | codegen フェーズの異常終了 (= 全体終端) |
+| `codegen_enqueue_failed` | failed | SSE handler | codegen ジョブ enqueue 失敗 (= 全体終端)。silent failure の明示的報告 |
+
+**不変条件 (invariant)**:
+
+- `event:done` を受信した時点で、DB の状態 (`chat_messages.status` または `render_jobs.status`) は確定済みであることを保証する。フロントが直後に `GET /jobs/{codegenJobId}/codegen` を呼んでも必ず 200 が返る。この保証は codegen 完了 publish を `consumeResult` の `CompleteJob` / `FailJob` 成功後に行うことで実現している。
+- SSE は **at-most-once** 保証 (Last-Event-ID 非対応、Redis Pub/Sub の特性による)。再接続後の chunk は欠落しうる。完了・失敗の終端 event はリロード時の DB 再確認 (§9.5) で必ず補完される。
+
+### 9.4 ポーリング廃止の定義
+
+M1b 完了により廃止されたのは**状態のループ取得 (繰り返し fetch)**。`waitForCodegenResult` (1.5s 間隔での `/jobs/{jobId}` 繰り返し呼び出し) がこれに該当し、M1b で完全削除された。
+
+「1 回だけ取得する」`fetchCodegenResult` (`GET /api/v1/jobs/{codegenJobId}/codegen`) はポーリング廃止の対象に含まれない。これは Pub/Sub に数十 KB の JSON ペイロードを載せないための設計判断であり、ストリーミング廃止ではない。
+
+### 9.5 リロード時の状態復元
+
+リロードしても進行中の assistant message に再接続できる。フロントは同じ endpoint (`GET /api/v1/chat/messages/{assistantMessageId}/stream`) に再接続するだけでよく、サーバ側の recheck マシンが DB 状態を確認して適切なレスポンスを返す。
+
+リロード時点の状態別の動作:
+
+| リロード時点のチャット状態 | codegen 状態 | ユーザーに見える動作 |
+|---|---|---|
+| chat 理解中 | — | 再接続後、chat フェーズの続きから受信 (chunk が欠落する場合あり) |
+| chat 完了・codegen 進行中 | queued / running 等 | 再接続後、codegen フェーズの続き (完了通知) を受信 |
+| chat 完了・codegen 完了 | done | 即座に `done{phase:codegen_done}` が返り、成果物取得へ |
+| chat 完了・codegen 失敗 | failed | 即座に `failed{phase:codegen_failed}` が返る |
+| chat 完了・codegen enqueue 失敗 | (ジョブなし) | 即座に `failed{phase:codegen_enqueue_failed}` が返る |
+| chat 失敗 | — | 即座に `failed{phase:chat_failed}` が返る |
+
+chunk の欠落は at-most-once の性質上許容される (§9.3 参照)。完了・失敗の終端 event は必ず届く。
+
+### 9.6 初回フラッシュタイムアウト
+
+サーバ側の `sseInitialFlushTimeout` は **10 分**。chat 理解フェーズ (最大 60s × retry 1 回 = 120s) と codegen フェーズ (最大 120s × retry 1 回 = 240s) の合算で約 6 分となるため、余裕を持って 10 分に設定している。M1a 時点の 5 分から M1b で延長した。
+
+### 9.7 Feature flag `NEXT_PUBLIC_SSE_ENABLED`
+
+SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御できる。この flag が無効の場合、フロントエンドは従来のポーリング方式 (`streamChatMessagePollingFallback`) に fallback する。段階的移行・不具合発生時の切り戻し用途。本番利用時はこの flag を有効にしてポーリングを完全廃止する。
+
+### 9.8 キャンセルとタイムアウト
+
 - **キャンセル**: ユーザーが画面遷移したら `EventSource.close()`。Worker 側は ctx をキャンセルして LLM 呼出を中断（render_jobs を `cancel_requested` → `cancelled` に遷移）。
+- **keep-alive**: クライアント側は keep-alive コメントを 15 秒間隔で確認し、ネットワーク異常時はリロード経路に戻る。
 
 ---
 

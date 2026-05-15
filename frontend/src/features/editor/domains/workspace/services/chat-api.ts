@@ -11,6 +11,50 @@ import {
 } from "@/app/api/v1/chat/messages/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
+// ---------------------------------------------------------------------------
+// SSE ペイロード型
+// ---------------------------------------------------------------------------
+
+/** chat_understanding_done フェーズ: LLM が意図を解釈済みだが最終 done 前 */
+export type ChatMetaPayload = {
+  phase: "chat_understanding_done"
+  response_type?: string
+  codegen_job_id?: string
+};
+
+/** chat/codegen 完了フェーズ */
+export type ChatDonePayload = {
+  phase: "chat_done" | "codegen_done"
+  response_type?: string
+  codegen_job_id?: string
+  /** codegen エンキュー失敗など、codegen が走らなかった理由 */
+  codegen_error?: string
+};
+
+/** chat/codegen 失敗フェーズ */
+export type ChatFailedPayload = {
+  phase: "chat_failed" | "codegen_failed" | "codegen_enqueue_failed"
+  error?: string
+  error_code?: string
+};
+
+type StreamChatMessageCallbacks = {
+  onMeta?: (payload: ChatMetaPayload) => void
+  onDone?: (payload: ChatDonePayload) => void
+  onFailed?: (payload: ChatFailedPayload) => void
+  /** codegen_done のとき fetchCodegenResult の結果を渡す。エラー時は呼ばれない */
+  onCode?: (code: ChatCodeResponse) => void
+  /** デバッグ用 chunk 受信コールバック */
+  onChunk?: (delta: string) => void
+};
+
+type StreamHandle = {
+  abort: () => void
+};
+
+// NEXT_PUBLIC_SSE_ENABLED=false のとき旧ポーリング経路にフォールバックする
+const SSE_ENABLED = process.env.NEXT_PUBLIC_SSE_ENABLED !== "false";
+
 type ChatApiFile = {
   path: string
   content: string
@@ -138,6 +182,134 @@ export async function waitForCodegenResult(
   }
 
   throw new Error("コード生成がタイムアウトしました");
+}
+
+// ---------------------------------------------------------------------------
+// SSE クライアント
+// ---------------------------------------------------------------------------
+
+/**
+ * assistantMessageId に対する SSE ストリームを開き、イベントをコールバックに渡す。
+ *
+ * phase fall-through:
+ *   meta (chat_understanding_done) → onMeta → 継続
+ *   done (chat_done / codegen_done / codegen_enqueue_failed 相当) → [fetchCodegenResult] → onDone → close
+ *   failed (chat_failed / codegen_failed) → onFailed → close
+ *
+ * NEXT_PUBLIC_SSE_ENABLED=false のとき、waitForCodegenResult ポーリング経路に
+ * フォールバックする。フォールバック時は jobId が必要なため options に渡す。
+ */
+export function streamChatMessage(
+  assistantMessageId: string,
+  callbacks: StreamChatMessageCallbacks,
+  options: { jobId?: string } = {},
+): StreamHandle {
+  if (!SSE_ENABLED) {
+    return streamChatMessagePollingFallback(assistantMessageId, callbacks, options);
+  }
+
+  const abortCtrl = new AbortController();
+
+  const url = `/api/v1/chat/messages/${encodeURIComponent(assistantMessageId)}/stream`;
+  const es = new EventSource(url, { withCredentials: true });
+
+  function close() {
+    es.close();
+  }
+
+  es.addEventListener("meta", (e: MessageEvent) => {
+    try {
+      const payload = JSON.parse(String(e.data)) as ChatMetaPayload;
+      callbacks.onMeta?.(payload);
+    }
+    catch {
+      // parse 失敗はスキップ
+    }
+  });
+
+  es.addEventListener("done", (e: MessageEvent) => {
+    try {
+      const payload = JSON.parse(String(e.data)) as ChatDonePayload;
+      if (payload.phase === "codegen_done" && payload.codegen_job_id && !payload.codegen_error) {
+        const signal = abortCtrl.signal;
+        fetchCodegenResult(payload.codegen_job_id, signal)
+          .then((code) => {
+            callbacks.onCode?.(code);
+          })
+          .catch(() => {
+            // fetch 失敗は onCode 呼ばない
+          })
+          .finally(() => {
+            callbacks.onDone?.(payload);
+            close();
+          });
+      }
+      else {
+        callbacks.onDone?.(payload);
+        close();
+      }
+    }
+    catch {
+      close();
+    }
+  });
+
+  es.addEventListener("failed", (e: MessageEvent) => {
+    try {
+      const payload = JSON.parse(String(e.data)) as ChatFailedPayload;
+      callbacks.onFailed?.(payload);
+    }
+    catch {
+      // parse 失敗はスキップ
+    }
+    close();
+  });
+
+  es.addEventListener("chunk", (e: MessageEvent) => {
+    callbacks.onChunk?.(String(e.data));
+  });
+
+  es.onerror = () => {
+    close();
+  };
+
+  return {
+    abort: () => {
+      abortCtrl.abort();
+      close();
+    },
+  };
+}
+
+function streamChatMessagePollingFallback(
+  _assistantMessageId: string,
+  callbacks: StreamChatMessageCallbacks,
+  options: { jobId?: string },
+): StreamHandle {
+  const abortCtrl = new AbortController();
+
+  if (options.jobId) {
+    const jobId = options.jobId;
+    waitForCodegenResult(jobId, { signal: abortCtrl.signal })
+      .then((code) => {
+        callbacks.onCode?.(code);
+        const payload: ChatDonePayload = { phase: "codegen_done", codegen_job_id: jobId };
+        callbacks.onDone?.(payload);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError")
+          return;
+        const msg = err instanceof Error ? err.message : "ポーリング失敗";
+        const payload: ChatFailedPayload = { phase: "chat_failed", error: msg };
+        callbacks.onFailed?.(payload);
+      });
+  }
+
+  return {
+    abort: () => {
+      abortCtrl.abort();
+    },
+  };
 }
 
 async function fetchJobStatus(

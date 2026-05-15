@@ -1,6 +1,7 @@
 # テスト計画と結果 — M1b: SSE 切替完成 + chat executor 抽出
 
 作成日: 2026-05-15
+更新日: 2026-05-15 (Phase 3R リトライ反映)
 
 ---
 
@@ -20,10 +21,10 @@
 | `emitCodegenEnqueueFailed` | `func(w http.ResponseWriter, flusher http.Flusher, codegenErr string)` |
 | `sseInitialFlushTimeout` | `const = 10 * time.Minute` (MUST-5) |
 | `Service.RunStream` | `func(ctx, req llm.ChatRequest, onDelta func(string)) (*Result, error)` |
-| `consumeResult` | `func(ctx, repo, queue, inflight, chatPubSub, jType, log)` |
-| `publishCodegenLifecycleToChat` | `func(ctx, repo, chatPubSub, msg, phase, errCode, errMsg, log)` |
+| `consumeResult` | `func(ctx, completer, getter, queue, inflight, publisher, jType, log)` |
+| `publishCodegenLifecycleToChat` | `func(ctx, getter, publisher, msg, phase, errCode, errMsg, log)` |
 | `Executor.Execute` | `func(ctx, msg *infraredis.JobMessage)` |
-| `NewExecutor` | 7 interface 引数 + `*Service` + `workerLogger` |
+| `NewExecutor` | 8 interface 引数 + `*Service` + `workerLogger` |
 | `streamChatMessage` (TS) | `func(assistantMessageId, handlers) { abort: () => void }` |
 
 ### 着手順
@@ -75,32 +76,34 @@
 | T-02-c8 | AC-3 | integration | recheck: chat completed + codegen_error != "" → codegen_enqueue_failed emit (ケース8 / BLOCKER-N2) | green |
 | T-02-m4 | AC-3 | integration | recheck: GetJob が non-codegen type → subscribe 継続 (MUST-4) | green |
 | T-02-ft | AC-3 | integration | fall-through: Meta イベント → Done イベント の順で受信 → SSE に両方流れて終端 | green |
-| T-01b-s1 | AC-2 | unit | `Service.RunStream` — onDelta が各 chunk で呼ばれる | red |
-| T-01b-s2 | AC-2 | unit | `Service.RunStream` — 成功時に Result を返す | red |
-| T-01b-s3 | AC-2 | unit | `Service.RunStream` — LLM エラー時にエラーを返す | red |
-| T-01b-s4 | AC-2 | unit | `Service.RunStream` — onDelta=nil でパニックしない | red |
-| T-01b-c1 | AC-2 | unit | `consumeResult`: codegen done + AssistantMessageID あり → ChatStream に publish | red |
-| T-01b-c2 | AC-2 | unit | `consumeResult`: codegen done + AssistantMessageID なし → publish スキップ | red |
-| T-01b-c3 | AC-2 | unit | `consumeResult`: codegen done → CompleteJob 後に publish (順序検証 BLOCKER-N1) | red |
-| T-01b-c4 | AC-2 | unit | `consumeResult`: codegen done + CompleteJob 失敗 → publish しない | red |
-| T-01b-c5 | AC-2 | unit | `consumeResult`: codegen failed → ChatStream に failed publish | red |
-| T-01b-c6 | AC-2 | unit | `consumeResult`: chat job (non-codegen) → publish しない | red |
-| T-01b-p1 | AC-2 | unit | `publishCodegenLifecycleToChat`: GetJob 失敗 → warn ログ + 処理継続 | red |
-| T-01b-p2 | AC-2 | unit | `publishCodegenLifecycleToChat`: Unmarshal 失敗 → warn ログ + 処理継続 | red |
-| T-05a-e1 | AC-1 | unit | `Executor.Execute`: chat_reply → Done{phase:chat_done} publish | red |
-| T-05a-e2 | AC-1 | unit | `Executor.Execute`: needs_clarification → Done{phase:chat_done} publish | red |
-| T-05a-e3 | AC-1 | unit | `Executor.Execute`: LLM 失敗 → handleChatAttemptFailure 呼び出し | red |
-| T-05a-e4 | AC-1 | unit | `Executor.Execute`: 永続化失敗 → handleChatAttemptFailure 呼び出し | red |
-| T-05a-e5 | AC-1 | unit | `Executor.Execute`: code_request + enqueue 成功 → Meta publish、Done は publish しない (v3 invariant) | red |
-| T-05a-e6 | AC-1 | unit | `Executor.Execute`: chat_reply → Done に phase フィールドあり | red |
-| T-05a-e7 | AC-1 | unit | `Executor.Execute`: code_request → AssistantMessageID を codegen JobInput にセット | red |
-| T-05a-e8 | AC-1 | unit | `Executor.Execute`: code_request + enqueue 失敗 → Done{codegen_error} publish (v4) | red |
-| T-05a-e9 | AC-1 | unit | `Executor.Execute`: code_request + marshal 失敗 → Done{codegen_error} publish (v4) | red |
-| T-03-v1 | AC-4 | unit | `streamChatMessage`: done{phase:chat_done} → onDone 呼び + EventSource close | red |
-| T-03-v2 | AC-4 | unit | `streamChatMessage`: done{phase:codegen_done} → onDone 呼び + fetchCodegenResult 呼び出し | red |
-| T-03-v3 | AC-4 | unit | `streamChatMessage`: done{codegen_error あり} → fetchCodegenResult を呼ばない (BLOCKER-N2) | red |
-| T-03-v4 | AC-4 | unit | `streamChatMessage`: failed イベント → onFailed 呼び + EventSource close | red |
-| T-03-v5 | AC-4 | unit | `NEXT_PUBLIC_SSE_ENABLED=false` → polling fallback 経路を通る | red |
+| T-01b-s1 | AC-2 | unit | `Service.RunStream` — onDelta が各 chunk で呼ばれる | green |
+| T-01b-s2 | AC-2 | unit | `Service.RunStream` — 成功時に Result を返す | green |
+| T-01b-s3 | AC-2 | unit | `Service.RunStream` — LLM エラー時にエラーを返す | green |
+| T-01b-s4 | AC-2 | unit | `Service.RunStream` — onDelta=nil でパニックしない | green |
+| T-01b-c1 | AC-2 | unit | `consumeResult`: codegen done + AssistantMessageID あり → ChatStream に publish + phase/codegen_job_id 検証 | green |
+| T-01b-c2 | AC-2 | unit | `consumeResult`: codegen done + AssistantMessageID なし → publish スキップ | green |
+| T-01b-c3 | AC-2 | unit | `consumeResult`: codegen done → CompleteJob 後に publish (順序検証 BLOCKER-N1) | green |
+| T-01b-c4 | AC-2 | unit | `consumeResult`: codegen done + CompleteJob 失敗 → publish しない | green |
+| T-01b-c5 | AC-2 | unit | `consumeResult`: codegen failed → ChatStream に failed publish + phase 検証 | green |
+| T-01b-c6 | AC-2 | unit | `consumeResult`: chat job (non-codegen) → publish しない | green |
+| T-01b-p1 | AC-2 | unit | `publishCodegenLifecycleToChat`: GetJob 失敗 → warn ログ + 処理継続 | green |
+| T-01b-p2 | AC-2 | unit | `publishCodegenLifecycleToChat`: Unmarshal 失敗 → warn ログ + 処理継続 | green |
+| T-05a-e1 | AC-1 | unit | `Executor.Execute`: chat_reply → Done{phase:chat_done} publish | green |
+| T-05a-e2 | AC-1 | unit | `Executor.Execute`: needs_clarification → Done{phase:chat_done} publish | green |
+| T-05a-e3 | AC-1 | unit | `Executor.Execute`: LLM 失敗 + 最終 attempt → handleChatAttemptFailure 呼び出し | green |
+| T-05a-e3b | AC-1 | unit | `Executor.Execute`: LLM 失敗 + 非最終 attempt → Failed event publish なし / PushResult あり (MUST-T2) | green |
+| T-05a-e4 | AC-1 | unit | `Executor.Execute`: 永続化失敗 → handleChatAttemptFailure 呼び出し | green |
+| T-05a-e5 | AC-1 | unit | `Executor.Execute`: code_request + enqueue 成功 → Meta publish、Done は publish しない (v3 invariant) | green |
+| T-05a-e6 | AC-1 | unit | `Executor.Execute`: chat_reply → Done に phase フィールドあり | green |
+| T-05a-e7 | AC-1 | unit | `Executor.Execute`: code_request → AssistantMessageID を codegen JobInput にセット | green |
+| T-05a-e8 | AC-1 | unit | `Executor.Execute`: code_request + enqueue 失敗 → Done{codegen_error} publish (v4) | green |
+| T-05a-e9 | AC-1 | unit | `Executor.Execute`: code_request + marshal 失敗 → enqueuer 非呼出し + Done{codegen_error} publish (v4 / BLOCKER-T1) | green |
+| T-03-v1 | AC-4 | unit | `streamChatMessage`: done{phase:chat_done} → onDone 呼び + EventSource close | green |
+| T-03-v2 | AC-4 | unit | `streamChatMessage`: done{phase:codegen_done} → onDone 呼び + fetchCodegenResult 呼び出し | green |
+| T-03-v3 | AC-4 | unit | `streamChatMessage`: done{codegen_error あり} → fetchCodegenResult を呼ばない (BLOCKER-N2) | green |
+| T-03-v4 | AC-4 | unit | `streamChatMessage`: failed イベント → onFailed 呼び + EventSource close | green |
+| T-03-v5 | AC-4 | unit | `NEXT_PUBLIC_SSE_ENABLED=false` → polling fallback (削除: fallback 実装が at-implementer リトライで除去されたため / BLOCKER-T2) | 削除 |
+| T-03-meta | AC-4 | unit | `streamChatMessage`: meta イベント → onMeta 呼び + EventSource 継続 | green |
 | T-08-e1 | AC-5 | e2e | chat_reply 完了シナリオ: POST → SSE done → UI 確認 | skip (skeleton) |
 | T-08-e2 | AC-5 | e2e | code_request → codegen 完了: SSE meta → done → fetchCodegenResult → UI 確認 | skip (skeleton) |
 | T-08-e3 | AC-5 | e2e | streaming 中リロード → 再接続 → done 受信確認 | skip (skeleton) |
@@ -128,62 +131,90 @@ ok  github.com/T4ko0522/VODAI/backend/internal/app/api  1.915s
 - TestRecheck_{ChatPending,ChatCompletedNoCodegen,ChatCompletedCodegenQueued,ChatCompletedCodegenRunning,ChatCompletedCodegenUploading,ChatCompletedCodegenCancelRequested,ChatCompletedCodegenDone,ChatCompletedCodegenFailed,ChatCompletedCodegenDLQ,ChatCompletedCodegenCancelled,ChatFailed,ChatCompletedButCodegenIDAbsent,ChatCompletedCodegenEnqueueFailed,GetJobReturnsNonCodegenType}_*
 - TestStreamFallthrough_ChatMetaThenCodegenDone
 
-### T-01b (backend worker) — Red (at-implementer 実装待ち)
+### T-01b (backend worker) — Green 確認済み (2026-05-15 Phase 3R リトライ)
 
 ```
-$ cd backend && go vet ./cmd/worker/... 2>&1 | head -5
-# cmd/worker: consume_result_test.go:124:3: too many arguments in call to consumeResult
+$ cd backend && go test ./cmd/worker/... -count=1
+ok  github.com/T4ko0522/VODAI/backend/cmd/worker  1.294s
 ```
 
-`consumeResult` / `publishCodegenLifecycleToChat` の interface 化完了後に Green となる。
+対象テスト (15 件すべて pass):
+- TestConsumeResult_CodegenDone_PublishesToChatStream_WhenAssistantMessageIDPresent
+- TestConsumeResult_CodegenDone_SkipsPublish_WhenAssistantMessageIDEmpty
+- TestConsumeResult_CodegenDone_PublishOrderIsAfterCompleteJob
+- TestConsumeResult_CodegenDone_SkipsPublish_WhenCompleteJobFails
+- TestConsumeResult_CodegenFailed_PublishesFailedToChatStream
+- TestConsumeResult_NonCodegenJob_SkipsPublish
+- TestPublishCodegenLifecycleToChat_GetJobFails_LogsAndContinues
+- TestPublishCodegenLifecycleToChat_UnmarshalFails_LogsAndContinues
+- TestResolveChatMaxAttempts (サブテスト5件含む)
+- TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt
+- TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt
+- TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale
+- TestHandleResultPersistFailureRequeuesUnderCap
+- TestHandleResultPersistFailureReleasesAtCap
+- TestHandleResultPersistFailureFallsBackOnPushError
 
-### T-05a (backend usecase/chat) — Red (at-implementer 実装待ち)
+### T-05a (backend usecase/chat) — Green 確認済み (2026-05-15 Phase 3R リトライ)
 
 ```
-$ cd backend && go vet ./internal/usecase/chat/... 2>&1 | head -3
-# internal/usecase/chat: executor_test.go:151:10: undefined: MessageRepository
-# internal/usecase/chat: service_test.go:76:16: svc.RunStream undefined
+$ cd backend && go test ./internal/usecase/chat/... -count=1
+ok  github.com/T4ko0522/VODAI/backend/internal/usecase/chat  1.451s
 ```
 
-`executor.go` / `types.go` の作成 + `Service.RunStream` 実装後に Green となる。
+対象テスト (16 件すべて pass):
+- TestRunStream_CallsOnDeltaForEachChunk
+- TestRunStream_CallsOnDeltaInOrder
+- TestRunStream_ReturnsResultOnSuccess
+- TestRunStream_ReturnsErrorOnLLMFailure
+- TestRunStream_NilOnDeltaDoesNotPanic
+- TestExecutor_Execute_ChatReplyPublishesDoneWithPhaseChatDone
+- TestExecutor_Execute_NeedsClarificationPublishesDoneWithPhaseChatDone
+- TestExecutor_Execute_LLMFailureCallsHandleChatAttemptFailure
+- TestExecutor_Execute_ChatFailureOnNonFinalAttempt_DoesNotPublishFailed (新規 MUST-T2)
+- TestExecutor_Execute_PersistFailureCallsHandleChatAttemptFailure
+- TestExecutor_Execute_CodeRequestSuccessPublishesMetaNotDone
+- TestExecutor_Execute_ChatReplyPublishesDoneWithPhase
+- TestExecutor_Execute_PassesAssistantMessageIDToCodegenInput
+- TestExecutor_Execute_PassesAssistantMessageIDToCodegenInput_Detailed
+- TestExecutor_Execute_CodeRequestEnqueueFailurePublishesDoneWithCodegenError
+- TestExecutor_Execute_CodeRequestMarshalFailurePublishesDoneWithCodegenError (実テスト化 BLOCKER-T1)
 
-### T-03 (frontend Vitest) — Red (at-implementer 実装待ち)
+### T-03 (frontend Vitest) — Green 確認済み (2026-05-15 Phase 3R リトライ)
 
-`streamChatMessage` / `ChatDonePayload` 等が `chat-api.ts` に未定義のため TypeScript エラー。
-at-implementer の T-03 実装完了後に Green となる。
+```
+$ cd frontend && pnpm vitest run src/features/editor/domains/workspace/services/__tests__/chat-api-sse.test.ts
+  5 tests passed
+```
 
-### T-08 (frontend E2E Playwright) — skip (at-implementer 実装待ち)
+```
+$ cd frontend && pnpm vitest run src/features/editor/domains/layout/hooks/__tests__/use-editor-ui-state.test.ts
+  11 tests passed
+```
 
-全シナリオに `test.skip(true)` を設定。at-implementer の T-03/T-08 実装完了後に有効化。
+T-03-v5 は at-implementer リトライで polling fallback が削除されたため、テスト自体を削除 (BLOCKER-T2)。
+
+### T-08 (frontend E2E Playwright) — skip (skeleton 維持)
+
+全シナリオに `test.skip(true)` を設定。E2E 有効化は M2 以降。
 
 ## カバレッジ
 
-（実装完了後に記載）
+```
+backend/internal/usecase/chat: 16 tests, 0 failures
+backend/cmd/worker:             15 tests, 0 failures
+backend/internal/app/api:       33 tests, 0 failures (T-02)
+frontend (Vitest):              16 tests, 0 failures (T-03 + use-editor-ui-state)
+```
 
 ---
 
 ## 補足
 
-### seam blocker (T-01b)
+### seam blocker (T-01b) — 解消済み
 
-`3_contract.md` L207-209 / L221-224 では `consumeResult` / `publishCodegenLifecycleToChat` の引数に `*infraredis.ChatPubSub` (concrete) / `*postgres.JobRepository` (concrete) が指定されているが、testcontainers 禁止のためスタブ注入不可。
-
-テストは以下の interface シグネチャを前提として Red で先行実装する:
-
-```go
-// consumeResult の chatPubSub 引数
-type chatEventPublisher interface {
-    Publish(ctx context.Context, messageID string, event infraredis.ChatEvent) error
-}
-
-// publishCodegenLifecycleToChat の repo 引数
-type jobGetter interface {
-    GetJob(ctx context.Context, id string) (job.Job, error)
-}
-```
-
-既存の `recordingChatEventPublisher` と `stubJobMaxAttemptsGetter` がそれぞれ上記 interface を実装しており、パターンとして確立済み。
-at-implementer が concrete 型で実装した場合、テストがコンパイルエラーとなるため、interface 化を促すシグナルとして機能する。
+`consumeResult` / `publishCodegenLifecycleToChat` の interface 化が at-implementer により完了。
+`chatEventPublisher` / `jobGetter` / `jobResultCompleter` / `resultPopper` / `inflightRemover` interface が `main.go` に定義されており、テストから stub 注入が可能になった。
 
 ### 呼び出し順序検証 (BLOCKER-N1 invariant)
 
@@ -196,12 +227,37 @@ func (s *orderedStub) Publish(...) { s.seq = append(s.seq, "publish") }
 // assert: seq == ["complete", "publish"]
 ```
 
-### T-05a の workerLogger
+### marshalCodegen seam (BLOCKER-T1)
 
-`internal/usecase/chat/executor.go` 内の `workerLogger` は package-local interface と想定。
-テストは `slog.Logger` を `io.Discard` にルーティングしたものを使用する (既存パターン踏襲)。
+`Executor.marshalCodegen func(any)([]byte,error)` フィールドを追加し、`json.Marshal` 失敗を
+テストから注入できる seam を設けた。`NewExecutor` のシグネチャは不変 (既存テストへの影響なし)。
+production 経路はデフォルト `json.Marshal` のまま。
 
-### T-03 / T-08 の実装タイミング
+### T-03-v5 削除 (BLOCKER-T2)
 
-T-03 (Vitest) と T-08 (Playwright E2E) は at-implementer の T-03 / T-08 実装完了後に Green 確認。
-現時点では test ファイル skeleton のみ作成し、Red 状態を記録する。
+`NEXT_PUBLIC_SSE_ENABLED` feature flag と `streamChatMessagePollingFallback` が
+at-implementer リトライで除去されたため、テスト自体を削除した。
+fallback 経路そのものが存在しないため、テストの存在意義がない。
+
+### T-08 セレクタ実在性チェック (NICE-N2 フォロー)
+
+T-08 有効化 (test.skip 解除) 前に以下のコマンドでセレクタ実在性を確認すること:
+
+```sh
+grep -r "data-testid=\"chat-input\"" frontend/src/
+grep -r "data-testid=\"assistant-message-pending\"" frontend/src/
+grep -r "data-testid=\"assistant-message-completed\"" frontend/src/
+grep -r "data-testid=\"codegen-completed\"" frontend/src/
+```
+
+### Phase 3 リトライ (2026-05-15)
+
+Phase 3R レビュー (test Opus / Codex) の指摘を受けて以下を修正:
+
+| 修正 | 内容 | コミット |
+| --- | --- | --- |
+| BLOCKER-T1 | T-05a-e9 実テスト化 (marshalCodegen seam + enqueuer 非呼出し + Done{codegen_error} assert) | 0caf61a |
+| BLOCKER-T2 | T-03-v5 削除 (fallback 実装除去に伴い) | ad60d48 |
+| MUST-T1 | T-01b-c1/c5 に metadata.phase/codegen_job_id 検証追加 | 86ca7fc |
+| MUST-T2 | T-05a-e3b 新規追加 (non-final attempt で Failed event 非 publish を pin) | 1a0a9de |
+| MUST-T3 | 本ファイル (3_test.md) 状態列を green に更新 | 本コミット |

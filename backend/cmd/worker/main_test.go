@@ -2,53 +2,16 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"testing"
 
-	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
-	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
-	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
-type stubJobMaxAttemptsGetter struct {
-	calls int
-	job   job.Job
-	err   error
-}
-
-func (s *stubJobMaxAttemptsGetter) GetJob(_ context.Context, _ string) (job.Job, error) {
-	s.calls++
-	if s.err != nil {
-		return job.Job{}, s.err
-	}
-	return s.job, nil
-}
-
 func newDiscardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
-type recordingChatMessageFailer struct {
-	calls       int
-	lastID      string
-	lastAttempt int
-	lastMeta    json.RawMessage
-	err         error
-}
-
-func (f *recordingChatMessageFailer) MarkFailed(_ context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error) {
-	f.calls++
-	f.lastID = id
-	f.lastAttempt = expectedAttempt
-	f.lastMeta = metadata
-	if f.err != nil {
-		return chat.Message{}, f.err
-	}
-	return chat.Message{}, nil
 }
 
 type recordingChatEventPublisher struct {
@@ -71,181 +34,6 @@ func (f *recordingChatResultPusher) PushResult(_ context.Context, _ string, msg 
 	f.calls++
 	f.msgs = append(f.msgs, msg)
 	return nil
-}
-
-func TestResolveChatMaxAttempts(t *testing.T) {
-	t.Parallel()
-	log := newDiscardLogger()
-
-	t.Run("uses MaxAttempts from message when positive", func(t *testing.T) {
-		t.Parallel()
-		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != 5 {
-			t.Fatalf("got %d, want 5", got)
-		}
-	})
-
-	t.Run("falls back to constant when MaxAttempts is zero and jobRepo is nil", func(t *testing.T) {
-		t.Parallel()
-		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), nil, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
-		}
-	})
-
-	t.Run("uses DB MaxAttempts when message lacks it", func(t *testing.T) {
-		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 7}}
-		msg := &infraredis.JobMessage{JobID: "job-1"}
-		got := resolveChatMaxAttempts(t.Context(), repo, msg, log)
-		if got != 7 {
-			t.Fatalf("got %d, want 7", got)
-		}
-		if repo.calls != 1 {
-			t.Errorf("GetJob calls: got %d, want 1", repo.calls)
-		}
-	})
-
-	t.Run("falls back to constant when DB row has zero MaxAttempts", func(t *testing.T) {
-		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 0}}
-		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
-		}
-	})
-
-	t.Run("falls back to constant when DB lookup fails", func(t *testing.T) {
-		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{err: errors.New("db down")}
-		msg := &infraredis.JobMessage{JobID: "job-1"}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != chatJobMaxAttemptsFallback {
-			t.Fatalf("got %d, want %d", got, chatJobMaxAttemptsFallback)
-		}
-	})
-
-	t.Run("skips DB lookup when message MaxAttempts is positive", func(t *testing.T) {
-		t.Parallel()
-		repo := &stubJobMaxAttemptsGetter{job: job.Job{ID: "job-1", MaxAttempts: 99}}
-		msg := &infraredis.JobMessage{JobID: "job-1", MaxAttempts: 5}
-		if got := resolveChatMaxAttempts(t.Context(), repo, msg, log); got != 5 {
-			t.Fatalf("got %d, want 5", got)
-		}
-		if repo.calls != 0 {
-			t.Errorf("GetJob must not be called when message MaxAttempts is set; got %d calls", repo.calls)
-		}
-	})
-}
-
-func TestHandleChatAttemptFailureSurfacesTerminalOnFinalAttempt(t *testing.T) {
-	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
-	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
-
-	handleChatAttemptFailure(
-		t.Context(),
-		queue,
-		msgRepo,
-		nil,
-		pubsub,
-		msg,
-		"asst-1",
-		7,
-		"ERR_CHAT_LLM",
-		"boom",
-		newDiscardLogger(),
-	)
-
-	if msgRepo.calls != 1 {
-		t.Errorf("MarkFailed calls: got %d, want 1", msgRepo.calls)
-	}
-	if msgRepo.lastAttempt != 7 {
-		t.Errorf("MarkFailed expectedAttempt: got %d, want 7", msgRepo.lastAttempt)
-	}
-	if pubsub.calls != 1 {
-		t.Errorf("Publish calls: got %d, want 1", pubsub.calls)
-	}
-	if queue.calls != 1 {
-		t.Errorf("PushResult calls: got %d, want 1", queue.calls)
-	}
-	if len(pubsub.events) == 1 && pubsub.events[0].Type != infraredis.ChatEventFailed {
-		t.Errorf("event type: got %s, want %s", pubsub.events[0].Type, infraredis.ChatEventFailed)
-	}
-	if len(queue.msgs) == 1 && queue.msgs[0].Status != "failed" {
-		t.Errorf("result status: got %s, want failed", queue.msgs[0].Status)
-	}
-}
-
-func TestHandleChatAttemptFailureSuppressesTerminalOnIntermediateAttempt(t *testing.T) {
-	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
-	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 1, MaxAttempts: 3}
-
-	handleChatAttemptFailure(
-		t.Context(),
-		queue,
-		msgRepo,
-		nil,
-		pubsub,
-		msg,
-		"asst-1",
-		1,
-		"ERR_CHAT_LLM",
-		"transient",
-		newDiscardLogger(),
-	)
-
-	if msgRepo.calls != 0 {
-		t.Errorf("MarkFailed must NOT be called on intermediate attempt; got %d", msgRepo.calls)
-	}
-	if pubsub.calls != 0 {
-		t.Errorf("Publish must NOT be called on intermediate attempt; got %d", pubsub.calls)
-	}
-	if queue.calls != 1 {
-		t.Errorf("PushResult must be called once to drive consumer requeue; got %d", queue.calls)
-	}
-}
-
-// A delayed final-attempt failure that finds the row already advanced (e.g. a
-// newer retry generation has taken over) must NOT publish a terminal failed
-// event — that would clobber the active subscriber for the newer attempt.
-// MarkFailed is still attempted with the old expectedAttempt and returns
-// ErrNotFound, after which we silently push a failed result so this stale
-// job row exits running.
-func TestHandleChatAttemptFailureSuppressesPublishWhenMarkFailedIsStale(t *testing.T) {
-	t.Parallel()
-	msgRepo := &recordingChatMessageFailer{err: postgres.ErrNotFound}
-	pubsub := &recordingChatEventPublisher{}
-	queue := &recordingChatResultPusher{}
-	msg := &infraredis.JobMessage{JobID: "job-1", Attempt: 3, MaxAttempts: 3}
-
-	handleChatAttemptFailure(
-		t.Context(),
-		queue,
-		msgRepo,
-		nil,
-		pubsub,
-		msg,
-		"asst-1",
-		1,
-		"ERR_CHAT_LLM",
-		"stale",
-		newDiscardLogger(),
-	)
-
-	if msgRepo.calls != 1 {
-		t.Errorf("MarkFailed must be attempted once; got %d", msgRepo.calls)
-	}
-	if pubsub.calls != 0 {
-		t.Errorf("Publish must NOT be called when MarkFailed found a stale attempt; got %d", pubsub.calls)
-	}
-	if queue.calls != 1 {
-		t.Errorf("PushResult must still drive the job out of running; got %d", queue.calls)
-	}
 }
 
 type failingChatResultPusher struct {

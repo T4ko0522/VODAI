@@ -562,3 +562,46 @@ func TestExecutor_Execute_CodeRequestMarshalFailurePublishesDoneWithCodegenError
 		t.Error("Done event with codegen_error not found in published events")
 	}
 }
+
+// TestExecutor_Execute_ChatFailureOnNonFinalAttempt_DoesNotPublishFailed: MUST-T2
+// MaxAttempts=3, Attempt=1 (非最終) で LLM 失敗 → Failed event が publish されない。
+// executor.go:325-334 の非最終 retry ブランチ (warn ログのみ) を検証。
+// PushResult は呼ばれる (driver がリトライをスケジュールするため)。
+func TestExecutor_Execute_ChatFailureOnNonFinalAttempt_DoesNotPublishFailed(t *testing.T) {
+	t.Parallel()
+
+	publisher := &stubEventPublisher{}
+	queue := &stubResultPusher{}
+	msgRepo := &stubMessageRepository{
+		streamingMsg: chat.Message{ID: "asst-retry", Attempt: 1},
+	}
+
+	client := &stubLLMClientForExecutor{err: errors.New("llm transient error")}
+	svc := NewService(client, newDiscardLogger())
+	// newChatMsg は Attempt=1, MaxAttempts=3 のメッセージを作る (非最終 attempt)
+	msg := newChatMsg("job-retry", "asst-retry")
+	// MaxAttempts=3 を JobMessage に明示 (resolveMaxAttempts が msg.MaxAttempts > 0 で先分岐する)
+	msg.MaxAttempts = 3
+	msg.Attempt = 1
+
+	ex := NewExecutor(
+		queue,
+		&stubStorage{},
+		msgRepo,
+		publisher,
+		svc,
+		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
+		&stubCodegenEnqueuer{},
+		&discardWorkerLogger{},
+	)
+	ex.Execute(t.Context(), msg)
+
+	// 非最終 attempt: Failed event は publish されない
+	if publisher.calls != 0 {
+		t.Errorf("Publish must NOT be called on non-final attempt; got %d calls", publisher.calls)
+	}
+	// PushResult は呼ばれる (failed status でリトライドライバに通知)
+	if queue.calls == 0 {
+		t.Error("PushResult must be called even on non-final attempt to drive consumer requeue")
+	}
+}

@@ -25,24 +25,25 @@ import (
 
 // orderedJobCompleter は CompleteJob / FailJob の呼び出し順序を記録する stub。
 // BLOCKER-N1 invariant: publish は CompleteJob/FailJob 成功後のみ行うことを検証。
+// seq は orderedChatPublisher と同じポインタを共有することで操作の全順序を追跡する。
 type orderedJobCompleter struct {
-	seq      []string // 呼ばれた操作名を記録 ("complete", "fail")
+	seq         *[]string // orderedChatPublisher.seq と共有するポインタ
 	completeErr error
 	failErr     error
 }
 
 func (s *orderedJobCompleter) CompleteJob(_ context.Context, _, _ string, _ int, _ time.Time) (job.Job, error) {
-	s.seq = append(s.seq, "complete")
+	*s.seq = append(*s.seq, "complete")
 	return job.Job{}, s.completeErr
 }
 
 func (s *orderedJobCompleter) FailJob(_ context.Context, _ string, _ int, _ time.Time, _, _ string) (job.Job, error) {
-	s.seq = append(s.seq, "fail")
+	*s.seq = append(*s.seq, "fail")
 	return job.Job{}, s.failErr
 }
 
 func (s *orderedJobCompleter) RequeueRunningJob(_ context.Context, _ string, _ int, _ time.Time, _, _ string) (interface{}, error) {
-	s.seq = append(s.seq, "requeue")
+	*s.seq = append(*s.seq, "requeue")
 	return nil, nil
 }
 

@@ -101,9 +101,9 @@
 | T-03-v3 | AC-4 | unit | `streamChatMessage`: done{codegen_error あり} → fetchCodegenResult を呼ばない (BLOCKER-N2) | red |
 | T-03-v4 | AC-4 | unit | `streamChatMessage`: failed イベント → onFailed 呼び + EventSource close | red |
 | T-03-v5 | AC-4 | unit | `NEXT_PUBLIC_SSE_ENABLED=false` → polling fallback 経路を通る | red |
-| T-08-e1 | AC-5 | e2e | chat_reply 完了シナリオ: POST → SSE done → UI 確認 | red |
-| T-08-e2 | AC-5 | e2e | code_request → codegen 完了: SSE meta → done → fetchCodegenResult → UI 確認 | red |
-| T-08-e3 | AC-5 | e2e | streaming 中リロード → 再接続 → done 受信確認 | red |
+| T-08-e1 | AC-5 | e2e | chat_reply 完了シナリオ: POST → SSE done → UI 確認 | skip (skeleton) |
+| T-08-e2 | AC-5 | e2e | code_request → codegen 完了: SSE meta → done → fetchCodegenResult → UI 確認 | skip (skeleton) |
+| T-08-e3 | AC-5 | e2e | streaming 中リロード → 再接続 → done 受信確認 | skip (skeleton) |
 
 ---
 

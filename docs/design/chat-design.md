@@ -476,28 +476,27 @@ SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御�
 
 | 層 | 役割 | 主なファイル |
 |----|------|--------------|
-| DB | 構造化メタデータ | `supabase/migrations/00019_*.sql`, `supabase/migrations/00023_*.sql` (新規) |
+| DB | 構造化メタデータ | `supabase/migrations/00019_*.sql`, `supabase/migrations/00023_*.sql` |
 | Storage | メッセージ本文 | MinIO `chat/{userId}/{projectId}/{conversationId}/{messageId}.json` |
-| Go API | 会話 CRUD + チャット enqueue + SSE 配信 | `backend/internal/app/api/chat_handler.go`, `backend/internal/app/api/conversation_handler.go` (新規), `backend/internal/app/api/sse_handler.go` (新規) |
-| Go usecase | チャット理解ジョブの実行 | `backend/internal/usecase/chat_understanding/service.go` (新規)（既存 `chat/service.go` をリネーム） |
-| Go infra | Storage クライアント、Redis Pub/Sub | `backend/internal/infra/minio/client.go` (新規), `backend/internal/infra/redis/chat_pubsub.go` (新規) |
-| Worker | chat_understanding ジョブ実行 + reaper | `backend/cmd/worker/main.go` の executor goroutine 追加, `runChatExpiryReaper` 追加 |
-| Frontend | チャット UI + SSE 受信 + リロード復元 | `frontend/src/features/editor/domains/chat/` (再構成), API プロキシ `frontend/src/app/api/v1/chat/`, `/conversations/` |
+| Go API | 会話 CRUD + チャット enqueue + SSE 配信 | `backend/internal/app/api/chat_handler.go`, `backend/internal/app/api/conversation_handler.go`, `backend/internal/app/api/chat_stream_handler.go` |
+| Go usecase | LLM 実行 / ジョブ実行 | `backend/internal/usecase/chat/service.go` (LLM 実行), `backend/internal/usecase/chat/executor.go` (ジョブ実行 entry) |
+| Go infra | Storage クライアント、Redis Pub/Sub | `backend/internal/infra/minio/client.go`, `backend/internal/infra/redis/chat_pubsub.go` |
+| Worker | wiring + goroutine 起動 + reaper | `backend/cmd/worker/main.go` (wiring / signal handling / goroutine 起動), `runChatExpiryReaper` |
+| Frontend | チャット UI + SSE 受信 + リロード復元 | `frontend/src/features/editor/domains/workspace/services/chat-api.ts`, API プロキシ `frontend/src/app/api/v1/chat/`, `/conversations/` |
 
 ---
 
 ## 13. 実装フェーズ（概略）
 
-詳細は `docs/implementation/implementation-order.md` を参照。
+M1a / M1b で完了済み。詳細は `docs/implementation/implementation-order.md` Phase 8 を参照。
 
-1. マイグレーション 00023（last_message_at, content_storage_key, attempt, トリガー）
-2. Go: MinIO クライアント + chat 本文の保存/取得 helper
-3. Go: 会話 CRUD API（`/conversations`, `/conversations/{id}/messages`）
-4. Go: `chat_understanding` ジョブ型を追加 + Worker の executor 実装
-5. Go: Redis Pub/Sub クライアント + SSE エンドポイント
-6. Go: chat 削除 API + reaper goroutine（7d TTL）
-7. Frontend: API プロキシ + チャット送信 + SSE 受信 + リロード復元
-8. Frontend: 進行中/完了 UI 状態管理
+主要な実装ポイント:
+
+- **会話 CRUD / チャット enqueue**: `chat_handler.go` + `conversation_handler.go` が担当
+- **SSE 配信**: `chat_stream_handler.go` が 8 ケース recheck マシンを持ち、DB 状態確認後に適切なイベントを返す
+- **LLM 実行**: `internal/usecase/chat/service.go` が会話理解 LLM を呼び出す
+- **ジョブ実行制御**: `internal/usecase/chat/executor.go` の `Executor.Execute` が chat_understanding ジョブの lifecycle を管理
+- **Worker 起動**: `cmd/worker/main.go` は wiring・signal handling・goroutine 起動のみに縮退
 
 ---
 

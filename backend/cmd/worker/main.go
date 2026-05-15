@@ -327,14 +327,11 @@ func main() {
 	// then translates the result message into a DB status transition.
 	go runCodegenExecutor(ctx, queue, codegenStore, codegenSvc, log)
 
-	// Goroutine: chat_understanding executor. Same shape as codegen but
-	// persists the validated chat response to MinIO and updates the
-	// chat_messages row (status=completed) instead of writing to a Redis
-	// CodegenStore. Lifecycle events are published to chatPubSub so the
-	// SSE endpoint can forward them to the frontend. When the response
-	// classifies as code_request the executor also enqueues a codegen
-	// job through `repo` so the existing codegen pipeline takes over.
-	go runChatUnderstandingExecutor(ctx, queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, log)
+	// Goroutine: chat_understanding executor (新 Executor を使用).
+	// repo は executorMaxAttemptsGetter (GetJob) と CodegenEnqueuer (CreateJob)
+	// の両用途を満たす。
+	chatExecutor := usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, repo, log)
+	go runChatExecutorLoop(ctx, queue, chatExecutor, log)
 
 	// Goroutine: chat expiry reaper. 1h tick tombstones expired conversations,
 	// deletes Storage objects, then hard-deletes the conversations row
@@ -655,6 +652,40 @@ func pushCodegenFailure(
 	}); err != nil {
 		log.Error("push codegen failed result failed",
 			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+}
+
+// chatJobExecutor は usecasechat.Executor の Execute メソッドを持つ最小インタフェース。
+// main_test での unit test を可能にするための seam。
+type chatJobExecutor interface {
+	Execute(ctx context.Context, msg *infraredis.JobMessage)
+}
+
+// runChatExecutorLoop は chat_understanding キューを BRPOP で読み取り、
+// Executor.Execute に委譲するループ。キューが空の場合は chatJobPopTimeout だけ待機する。
+func runChatExecutorLoop(
+	ctx context.Context,
+	queue *infraredis.Queue,
+	executor chatJobExecutor,
+	log workerLogger,
+) {
+	const jType = string(job.TypeChatUnderstanding)
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		msg, err := queue.PopJob(ctx, jType, chatJobPopTimeout)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Error("pop chat job failed", "error", err)
+			continue
+		}
+		if msg == nil {
+			continue
+		}
+		executor.Execute(ctx, msg)
 	}
 }
 

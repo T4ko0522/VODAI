@@ -425,11 +425,9 @@ chunk の欠落は at-most-once の性質上許容される (§9.3 参照)。完
 
 サーバ側の `sseInitialFlushTimeout` は **10 分**。chat 理解フェーズ (最大 60s × retry 1 回 = 120s) と codegen フェーズ (最大 120s × retry 1 回 = 240s) の合算で約 6 分となるため、余裕を持って 10 分に設定している。M1a 時点の 5 分から M1b で延長した。
 
-### 9.7 Feature flag `NEXT_PUBLIC_SSE_ENABLED`
+### 9.7 SSE 必須化 (M1b)
 
-SSE 受信への切り替えは `NEXT_PUBLIC_SSE_ENABLED` 環境変数で制御できる。この flag が無効の場合、フロントエンドは従来のポーリング方式 (`streamChatMessagePollingFallback`) に fallback する。
-
-> **M1b 時点の制限**: fallback 経路 (`streamChatMessagePollingFallback`) は codegen jobId が必要なパラメータに chat jobId を渡す不備があり、正常動作しない。**本番では必ず `NEXT_PUBLIC_SSE_ENABLED=true` を設定すること**。インシデント発生時の切り戻し用途として `NEXT_PUBLIC_SSE_ENABLED=false` を使うことはできない。fallback 経路の修正は将来タスクで対応する。
+M1b のリトライ (`ea66ad8`) で `streamChatMessagePollingFallback` および `NEXT_PUBLIC_SSE_ENABLED` 環境変数はフロントエンドから完全削除された。フロントエンドは SSE 経路でのみチャット応答を受信する。polling fallback 経路は存在しない。SSE が利用できない環境のサポートは現時点では行わない。インシデント発生時の切り戻し手段は M2 以降で別途設計する。
 
 ### 9.8 キャンセルとタイムアウト
 

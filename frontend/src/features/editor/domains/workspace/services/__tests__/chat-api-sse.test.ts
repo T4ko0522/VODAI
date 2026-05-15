@@ -99,7 +99,7 @@ function getLastMockSource(): MockEventSource {
 
 describe("streamChatMessage", () => {
   it("T-03-v1: done{phase:chat_done} を受信すると onDone が呼ばれ EventSource が閉じる", async () => {
-    const onDone = vi.fn<[ChatDonePayload], void>();
+    const onDone = vi.fn<(payload: ChatDonePayload) => void>();
 
     const { abort } = streamChatMessage("asst-001", { onDone });
 
@@ -128,7 +128,7 @@ describe("streamChatMessage", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ files: [] }), { status: 200 }),
     );
-    const onDone = vi.fn<[ChatDonePayload], void>();
+    const onDone = vi.fn<(payload: ChatDonePayload) => void>();
 
     const { abort } = streamChatMessage("asst-002", { onDone });
 
@@ -160,7 +160,7 @@ describe("streamChatMessage", () => {
   // T-03-v3: done{codegen_error あり} → fetchCodegenResult を呼ばない (BLOCKER-N2)
   it("T-03-v3: done{codegen_error あり} では fetchCodegenResult を呼ばない (BLOCKER-N2)", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const onDone = vi.fn<[ChatDonePayload], void>();
+    const onDone = vi.fn<(payload: ChatDonePayload) => void>();
 
     const { abort } = streamChatMessage("asst-003", { onDone });
 
@@ -196,7 +196,7 @@ describe("streamChatMessage", () => {
 
   // T-03-v4: failed イベント → onFailed 呼び + EventSource close
   it("T-03-v4: failed イベントを受信すると onFailed が呼ばれ EventSource が閉じる", async () => {
-    const onFailed = vi.fn<[ChatFailedPayload], void>();
+    const onFailed = vi.fn<(payload: ChatFailedPayload) => void>();
 
     const { abort } = streamChatMessage("asst-004", {
       onDone: vi.fn(),
@@ -229,7 +229,7 @@ describe("streamChatMessage", () => {
 
   // T-03-v5: chat_reply で content が onDone payload に渡されること
   it("T-03-v5: done{phase:chat_done, content} を受信すると onDone の payload.content に本文が渡される", async () => {
-    const onDone = vi.fn<[ChatDonePayload], void>();
+    const onDone = vi.fn<(payload: ChatDonePayload) => void>();
 
     const { abort } = streamChatMessage("asst-005a", { onDone });
 
@@ -256,7 +256,7 @@ describe("streamChatMessage", () => {
 
   // T-03-v6: emitError() で onFailed が呼ばれて EventSource が閉じる (MUST-4 / AC §4)
   it("T-03-v6: emitError() で onFailed が呼ばれ EventSource が閉じる", async () => {
-    const onFailed = vi.fn<[ChatFailedPayload], void>();
+    const onFailed = vi.fn<(payload: ChatFailedPayload) => void>();
 
     const { abort } = streamChatMessage("asst-005b", { onFailed });
 
@@ -281,7 +281,7 @@ describe("streamChatMessage", () => {
       new Error("network down"),
     );
     const onCode = vi.fn();
-    const onFailed = vi.fn<[ChatFailedPayload], void>();
+    const onFailed = vi.fn<(payload: ChatFailedPayload) => void>();
 
     const { abort } = streamChatMessage("asst-p2", { onCode, onFailed });
 
@@ -322,7 +322,7 @@ describe("streamChatMessage", () => {
       }),
     );
     const onCode = vi.fn();
-    const onFailed = vi.fn<[ChatFailedPayload], void>();
+    const onFailed = vi.fn<(payload: ChatFailedPayload) => void>();
 
     const { abort } = streamChatMessage("asst-p2-abort", { onCode, onFailed });
 
@@ -350,8 +350,8 @@ describe("streamChatMessage", () => {
 
   // meta イベント → onMeta が呼ばれるが EventSource は閉じない
   it("meta イベントを受信すると onMeta が呼ばれ EventSource は継続する", async () => {
-    const onMeta = vi.fn<[ChatMetaPayload], void>();
-    const onDone = vi.fn<[ChatDonePayload], void>();
+    const onMeta = vi.fn<(payload: ChatMetaPayload) => void>();
+    const onDone = vi.fn<(payload: ChatDonePayload) => void>();
 
     const { abort } = streamChatMessage("asst-005", { onMeta, onDone });
 

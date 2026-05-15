@@ -235,12 +235,13 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
                 ]);
               }
               else if (payload.content && payload.phase === "chat_done") {
+                const content = payload.content;
                 setChatMessages(prev => [
                   ...prev,
                   {
                     id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                     role: "assistant",
-                    content: payload.content,
+                    content,
                   },
                 ]);
               }

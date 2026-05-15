@@ -227,6 +227,52 @@ describe("streamChatMessage", () => {
     abort();
   });
 
+  // T-03-v5: chat_reply で content が onDone payload に渡されること
+  it("T-03-v5: done{phase:chat_done, content} を受信すると onDone の payload.content に本文が渡される", async () => {
+    const onDone = vi.fn<[ChatDonePayload], void>();
+
+    const { abort } = streamChatMessage("asst-005a", { onDone });
+
+    await Promise.resolve();
+    const src = getLastMockSource();
+
+    src.emit("done", {
+      type: "done",
+      status: "completed",
+      content: "これは chat_reply の返答です。",
+      metadata: { phase: "chat_done", response_type: "chat_reply" },
+    });
+
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: "chat_done",
+        content: "これは chat_reply の返答です。",
+      }),
+    );
+    expect(src.readyState).toBe(2); // CLOSED
+
+    abort();
+  });
+
+  // T-03-v6: emitError() で onFailed が呼ばれて EventSource が閉じる (MUST-4 / AC §4)
+  it("T-03-v6: emitError() で onFailed が呼ばれ EventSource が閉じる", async () => {
+    const onFailed = vi.fn<[ChatFailedPayload], void>();
+
+    const { abort } = streamChatMessage("asst-005b", { onFailed });
+
+    await Promise.resolve();
+    const src = getLastMockSource();
+
+    src.emitError();
+
+    expect(onFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "chat_failed" }),
+    );
+    expect(src.readyState).toBe(2); // CLOSED
+
+    abort();
+  });
+
   // meta イベント → onMeta が呼ばれるが EventSource は閉じない
   it("meta イベントを受信すると onMeta が呼ばれ EventSource は継続する", async () => {
     const onMeta = vi.fn<[ChatMetaPayload], void>();

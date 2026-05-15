@@ -237,6 +237,70 @@ describe("useEditorUiState", () => {
     expect(params.onSeek).toHaveBeenCalledWith(7.5);
   });
 
+  describe("chat_reply / onerror ハンドリング", () => {
+    it("onDone(chat_reply) で assistant メッセージが chatMessages に追加される (MUST-3)", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-cr1",
+        user_message_id: "user-cr1",
+        assistant_message_id: "asst-cr1",
+        job_id: "job-cr1",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("どうすればいいですか？");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "chat_done",
+          response_type: "chat_reply",
+          content: "こうすれば良いです。",
+        });
+        await Promise.resolve();
+      });
+
+      const messages = result.current.chatMessages;
+      const assistantMsg = messages.find(m => m.role === "assistant" && m.content === "こうすれば良いです。");
+      expect(assistantMsg).toBeDefined();
+      expect(result.current.isChatLoading).toBe(false);
+    });
+
+    it("onDone(codegen_done) では content があっても assistant メッセージを追加しない", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-cd1",
+        user_message_id: "user-cd1",
+        assistant_message_id: "asst-cd1",
+        job_id: "job-cd1",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("コードを変えてください");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "codegen_done",
+          codegen_job_id: "cg-cd1",
+        });
+        await Promise.resolve();
+      });
+
+      // onCode が呼ばれていないので system メッセージは追加されない
+      // user メッセージのみ存在する
+      const assistantMsgs = result.current.chatMessages.filter(m => m.role === "assistant");
+      expect(assistantMsgs).toHaveLength(0);
+      expect(result.current.isChatLoading).toBe(false);
+    });
+  });
+
   describe("codegen SSE ストリームの projectId 隔離", () => {
     it("受信中にプロジェクトが切り替わったら onCode 内で applyChatCodeChanges を呼ばない", async () => {
       sendChatMessageMock.mockResolvedValueOnce({

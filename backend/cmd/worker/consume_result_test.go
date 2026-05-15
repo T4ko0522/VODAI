@@ -139,6 +139,20 @@ func TestConsumeResult_CodegenDone_PublishesToChatStream_WhenAssistantMessageIDP
 	if publisher.events[0].Type != infraredis.ChatEventDone {
 		t.Errorf("published event type: got %q, want done", publisher.events[0].Type)
 	}
+	// MUST-T1: metadata.phase と codegen_job_id の検証
+	var doneMeta struct {
+		Phase        string `json:"phase"`
+		CodegenJobID string `json:"codegen_job_id"`
+	}
+	if err := json.Unmarshal(publisher.events[0].Metadata, &doneMeta); err != nil {
+		t.Fatalf("unmarshal done event metadata: %v", err)
+	}
+	if doneMeta.Phase != "codegen_done" {
+		t.Errorf("metadata.phase: got %q, want codegen_done", doneMeta.Phase)
+	}
+	if doneMeta.CodegenJobID != "cg-001" {
+		t.Errorf("metadata.codegen_job_id: got %q, want cg-001", doneMeta.CodegenJobID)
+	}
 }
 
 // T-01b-c2: codegen done + AssistantMessageID なし → publish スキップ
@@ -282,8 +296,19 @@ func TestConsumeResult_CodegenFailed_PublishesFailedToChatStream(t *testing.T) {
 	if len(publisher.events) == 0 {
 		t.Fatal("Publish must be called for codegen failed")
 	}
-	if publisher.events[len(publisher.events)-1].Type != infraredis.ChatEventFailed {
-		t.Errorf("published event type: got %q, want failed", publisher.events[len(publisher.events)-1].Type)
+	lastEv := publisher.events[len(publisher.events)-1]
+	if lastEv.Type != infraredis.ChatEventFailed {
+		t.Errorf("published event type: got %q, want failed", lastEv.Type)
+	}
+	// MUST-T1: metadata.phase の検証 (failed 経路は codegen_job_id を含まない)
+	var failedMeta struct {
+		Phase string `json:"phase"`
+	}
+	if err := json.Unmarshal(lastEv.Metadata, &failedMeta); err != nil {
+		t.Fatalf("unmarshal failed event metadata: %v", err)
+	}
+	if failedMeta.Phase != "codegen_failed" {
+		t.Errorf("metadata.phase: got %q, want codegen_failed", failedMeta.Phase)
 	}
 }
 

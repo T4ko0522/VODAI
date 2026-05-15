@@ -1,6 +1,6 @@
 # VODAI 実装順序ガイド
 
-**最終同期**: 2026-05-08
+**最終同期**: 2026-05-15
 
 ---
 
@@ -84,13 +84,22 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 8. [x] Go: `code_request` 時に既存 codegen ジョブ enqueue を chat_understanding executor から呼ぶ統合（`main.go:732-776`、codegen_job_id を assistant message metadata に付与）
 9. [x] Go: 7 日 TTL hard delete reaper goroutine（`runChatExpiryReaper`、Storage → DB 順）
 10. [x] Next.js: 各 Go API に対応するプロキシ（`/api/v1/conversations`, `/api/v1/conversations/[id]/messages`, `/api/v1/chat/messages`, SSE プロキシ `chat/messages/[messageId]/stream`）。Supabase JWT 検証 + 所有権チェック
-11. [ ] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理
-    - 現状: `frontend/src/features/editor/domains/workspace/services/chat-api.ts` の `waitForCodegenResult()` で `/api/v1/jobs/{jobId}` を 1.5s 間隔ポーリング、`isChatLoading` で pending UI 管理
-    - 残: SSE (`EventSource`) 受信への切り替え、リロード時の進行中ストリーム再接続（issue #18）
+11. [x] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理 (M1b T-03)
+    - `streamChatMessage` (EventSource ベース) を新設、`waitForCodegenResult` ループポーリングを削除し SSE 経路に統一
+    - phase fall-through: `meta{phase:chat_understanding_done}` → SSE 継続、`done{phase:codegen_done}` → close
+    - `NEXT_PUBLIC_SSE_ENABLED=false` で `streamChatMessagePollingFallback` へ fallback
+    - Vitest で SSE クライアントモック (MockEventSource) テスト 6/6 / use-editor-ui-state.test.ts 11/11 pass
+
+#### M1b 完了タスク (2026-05-15)
+
+- [x] **T-01b**: Worker: chat_understanding executor の LLM 出力 publish インフラ整備。codegen 完了 publish を `consumeResult` の `CompleteJob` / `FailJob` 成功後に配置し、DB 確定後に必ず publish される invariant を確保 (BLOCKER-N1 解消)
+- [x] **T-02**: SSE bridge の `ChatHandler` interface 化 + 8 ケース recheck マシン実装 (`chat_done` / `chat_understanding_done` / `codegen_started` / `codegen_done` / `chat_failed` / `codegen_failed` / codegen stale / `codegen_enqueue_failed`)。`sseInitialFlushTimeout` を 10 分に延長
+- [x] **T-03**: Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続 (上記 11)
+- [x] **T-05a**: chat executor を `internal/usecase/chat/executor.go` に抽出。7 interface 定義 (`ResultPusher` / `Storage` / `MessageRepository` / `EventPublisher` / `MaxAttemptsGetter` / `CodegenEnqueuer` / `DebugLogger`)。`cmd/worker/main.go` は wiring のみに縮退
 
 #### 残タスク
-- [ ] Worker: chat_understanding executor で LLM 出力チャンクを逐次 Pub/Sub publish（`backend/cmd/worker/main.go:591-593` の TODO、現状は完了時 single payload のみ）
-- [ ] Frontend: ポーリングから SSE (`EventSource`) への切り替え + リロード再接続（上記 11）
+
+- [ ] **T-08**: Playwright E2E 本実装 — ユーザー指示により M1b スコープ外。`frontend/e2e/chat-sse.spec.ts` に 3 シナリオ (`chat_reply` / `code_request→codegen` / リロード再接続) の `test.skip` スケルトンのみ存在。LLM stub サーバーの追加を含めフォロー PR で対応
 
 ### Phase 9: 嗜好メモリ
 

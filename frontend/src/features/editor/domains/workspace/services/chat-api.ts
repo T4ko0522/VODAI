@@ -152,7 +152,7 @@ export async function sendChatMessage(
  *
  * AbortSignal を渡すと中断できる（メッセージ削除や離脱時に呼ぶ）。
  */
-export async function waitForCodegenResult(
+async function waitForCodegenResult(
   jobId: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<ChatCodeResponse> {

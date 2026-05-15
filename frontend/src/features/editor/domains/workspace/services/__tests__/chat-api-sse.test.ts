@@ -11,7 +11,7 @@
 // - タイムアウトは実時間に依存しない (MockEventSource で即座に制御)。
 
 import type { ChatDonePayload, ChatFailedPayload, ChatMetaPayload } from "../chat-api";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { streamChatMessage } from "../chat-api";
 
 // ---- MockEventSource ----
@@ -83,7 +83,8 @@ afterEach(() => {
 
 function getLastMockSource(): MockEventSource {
   const src = MockEventSource.instances.at(-1);
-  if (!src) throw new Error("no MockEventSource created");
+  if (!src)
+    throw new Error("no MockEventSource created");
   return src;
 }
 

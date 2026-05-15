@@ -216,8 +216,70 @@ Codex BLOCKER-B2 指摘: `NEXT_PUBLIC_SSE_ENABLED=false` 時の fallback が bro
 
 コミット: `fd8c2cf` (`docs/implementation/implementation-order.md`)
 
-### 未解決事項・引き継ぎ
+### 未解決事項・引き継ぎ (Phase 3 リトライ時点)
 
-1. **`chat_understanding_done` Meta event の `phase` キー**: frontend が hardcode しているかどうか、live 経路の metadata 構造が正確に何を含むか未確認。将来タスクで `executor.go` L240-265 付近の metaJSON 生成ロジックを再確認すること。
-2. **`NEXT_PUBLIC_SSE_ENABLED` / `streamChatMessagePollingFallback` の扱い**: at-tester コミット `ad60d48` のメッセージと実際のコードが矛盾する。`chat-api.ts` 上は両者が残存しており、fallback 経路は `waitForCodegenResult` に codegen jobId ではなく chat jobId を渡すため broken な状態。M2 以降での整理を推奨する。
-3. **`codegen_enqueue_failed` asymmetry**: live 経路を recheck 経路に統一する改修は M1b では未実施。将来タスクで対応すること。
+1. **`chat_understanding_done` Meta event の `phase` キー** → Phase 3R 2 周目で解消済み (下記参照)
+2. **`NEXT_PUBLIC_SSE_ENABLED` / `streamChatMessagePollingFallback` の扱い** → Phase 3R 2 周目で解消済み (下記参照)
+3. **`codegen_enqueue_failed` asymmetry**: live 経路を recheck 経路に統一する改修は M1b では未実施。将来タスクで対応すること。(残存)
+
+---
+
+## Phase 3R 2 周目反映ログ (2026-05-15)
+
+Phase 3R 2 周目レビュー (`3_doc.opus.v2.md` BLOCKER-V1/V2 + MUST-V1〜V3 / `3_doc.codex.v2.md` MUST-N1〜N4) の指摘を受けてドキュメントを修正した。
+
+### 解消した指摘
+
+#### BLOCKER-V1 / MUST-N1: §9.3 prose と表の自己矛盾解消
+
+Phase 3 リトライ時点で「部分対応」として残置していた §9.3 prose の「`chat_understanding_done` meta は phase キーを含まない」という記述を削除した。実装 (`7817cff`) が meta event に `phase: "chat_understanding_done"` を明示付与しており、表の記述と prose が矛盾していた。
+
+prose を「`done` / `meta` / `failed` のいずれも `metadata.phase` を含む」と書き換えた。
+
+コミット: `1d4e823` (`docs/design/chat-design.md`)
+
+#### BLOCKER-V2 / MUST-N2: §9.7 SSE 必須化への書き換え
+
+Phase 3 リトライ時点で「対応見送り」として残置していた §9.7 の feature flag 記述を全面書き換えた。`ea66ad8` で `streamChatMessagePollingFallback` および `NEXT_PUBLIC_SSE_ENABLED` がフロントエンドから完全削除されており、§9.7 の記述は削除済みコードを前提とする虚偽記述だった。
+
+「SSE 必須化 (M1b)」として節全体を置換した。
+
+コミット: `a7ec95a` (`docs/design/chat-design.md`)
+
+#### MUST-N3: §8 に live 経路の codegen_enqueue_failed wire 例を追記
+
+§8 のパターン 5 を 5a (recheck 経路) と 5b (live 経路) に分割し、live 経路の `done{phase:"chat_done", codegen_error:"..."}` wire 例を追記した。§9.3 blockquote との相互参照も明記した。
+
+コミット: `f3062c1` (`docs/design/chat-design.md`)
+
+#### MUST-V2 / MUST-V3: implementation-order.md の古い記述を最新化
+
+- L90 の「`NEXT_PUBLIC_SSE_ENABLED=false` で fallback」を「削除済み (`ea66ad8`)、SSE 必須化」に書き換え (MUST-V2)
+- H-R3 チェックボックスを `[x]` に変更し、858 行縮退後の現状と M1b/M1c 抽出コミット一覧を記載 (MUST-V3)
+
+コミット: `52044e9` (`docs/implementation/implementation-order.md` + `docs/design/chat-design.md` §2.2 NICE-V1 も同コミットで対応)
+
+#### NICE-V1: §2.2 の内部用語 `(BLOCKER-N1 解消)` を外部読者向け表現に置換
+
+「(BLOCKER-N1 解消)」→「(CompleteJob/FailJob 成功後に publish)」に変換した。
+
+#### MUST-N4: chat-sse.spec.ts の skip コメントを M1c deferred 文脈に更新
+
+コメント: 別コミット `chore(e2e)` で対応 (下記)
+
+### コミット一覧
+
+| SHA | ファイル | 対応指摘 |
+|---|---|---|
+| `1d4e823` | `docs/design/chat-design.md` | BLOCKER-V1 / MUST-N1 |
+| `a7ec95a` | `docs/design/chat-design.md` | BLOCKER-V2 / MUST-N2 |
+| `f3062c1` | `docs/design/chat-design.md` | MUST-N3 |
+| `52044e9` | `docs/implementation/implementation-order.md` + `docs/design/chat-design.md` | MUST-V2 / MUST-V3 / NICE-V1 |
+| (本コミット) | `docs/plans/.../3_doc.md` | MUST-V1 |
+| (次コミット) | `frontend/e2e/chat-sse.spec.ts` | MUST-N4 |
+
+### 残存 NICE と理由
+
+| ID | 内容 | 判断 |
+|---|---|---|
+| NICE-V2 (Opus) | §9.3 表 `codegen_started` 行の「送信者」列を `codegen executor (TBD)` に変更 | 「M1b 時点では未実装」注記が既に存在し読者への情報として十分。実装前に送信者を確定すると誤誘導になる可能性があるため据え置き |

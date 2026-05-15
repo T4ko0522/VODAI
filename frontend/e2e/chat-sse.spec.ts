@@ -52,15 +52,15 @@ async function mockChatReply(
           "Connection": "keep-alive",
         },
         body: [
-          `event: done`,
+          "event: done",
           `data: ${JSON.stringify({
             type: "done",
             status: "completed",
             content: "テスト返答です。",
             metadata: { phase: "chat_done", response_type: "chat_reply" },
           })}`,
-          ``,
-          ``,
+          "",
+          "",
         ].join("\n"),
       });
     },

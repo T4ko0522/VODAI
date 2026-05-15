@@ -323,11 +323,22 @@ event: failed
 data: {"metadata": {"phase": "codegen_failed"}, "error": "codegen error: ..."}
 ```
 
-**パターン 5: codegen enqueue 失敗 (ジョブ自体が作られなかった場合)**
+**パターン 5a: codegen enqueue 失敗 — recheck 経路 (リロード後の再接続)**
+
+リロード後に再接続し、DB の `codegen_error` フィールドを検出した場合に SSE handler が emit する。
 
 ```
 event: failed
 data: {"metadata": {"phase": "codegen_enqueue_failed"}, "error": "enqueue error: ..."}
+```
+
+**パターン 5b: codegen enqueue 失敗 — live 経路 (リアルタイム push 時)**
+
+リアルタイム接続中に chat executor が codegen enqueue に失敗した場合、`event:done` の形で emit される。フロントエンドは `done` 受信時も `codegen_error` キーの有無を確認する必要がある (§9.3 の経路差異 blockquote 参照)。
+
+```
+event: done
+data: {"metadata": {"phase": "chat_done", "response_type": "code_request", "codegen_error": "enqueue error: ..."}}
 ```
 
 **リロード後の再接続で codegen 完了済みの場合 (パターン 2 の即時返却)**

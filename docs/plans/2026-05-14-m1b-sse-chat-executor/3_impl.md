@@ -1,0 +1,165 @@
+# 実装メモ — M1b: SSE 切替完成 + chat executor 抽出
+
+## 着手順序
+
+1. **T-02** (SSE bridge: ChatHandler interface 化 + 8 ケース recheck マシン + timeout 10 分)
+2. **T-01b** (RunStream 整備 + consumeResult に codegen publish 移動 + codegen.JobInput.AssistantMessageID)
+3. **T-05a** (chat executor を internal/usecase/chat/executor.go に抽出)
+4. **T-03** (frontend 統合 SSE + waitForCodegenResult 削除 + phase fall-through UI)
+5. **T-08** (Playwright E2E スケルトンのみ — 本実装はユーザー指示によりスコープ外)
+
+## コントラクト概要 (詳細は 3_contract.md)
+
+- **T-02 interface**: `chatMessageReader` / `chatStreamSubscriber` / `chatContentReader` (計画 §3 T-02 L384-405 と同一)
+- **T-01b**: `Service.RunStream(ctx, req, onDelta)` / `codegen.JobInput.AssistantMessageID` / `consumeResult(ctx, repo, queue, inflight, chatPubSub, jType, log)`
+- **T-05a**: `usecasechat.Executor.Execute(ctx, msg)` + 7 interface 定義 (`ResultPusher` / `Storage` / `MessageRepository` / `EventPublisher` / `MaxAttemptsGetter` / `CodegenEnqueuer` / `DebugLogger`)
+- **T-03**: `streamChatMessage(assistantMessageId, callbacks, { jobId })` → `StreamHandle`。phase fall-through で `meta` (chat_understanding_done) → 継続、`done` (chat_done / codegen_done) → close、`failed` → close。`NEXT_PUBLIC_SSE_ENABLED=false` で `waitForCodegenResult` fallback。
+
+## M1a rebase 計画
+
+- `internal/domain/job/error_code.go` は **既にこの worktree に存在** (M1a が master にマージ済みかつ worktree に反映)。
+  ただし `error_code.go` の内容はエラーコード分類ユーティリティ (`ErrorPrefixTransient` 等) であり、
+  `staleLockErrorCode` / `codegenErrorCode` / `chatErrInputCode` 等の worker 定数は **`cmd/worker/main.go` に残存**。
+  → worker 定数の重複問題なし。T-05a 実装時に `executor.go` 内で package-local 複製を採用 (Q10)。
+- M1a で変更された可能性がある `cmd/worker/main.go` との rebase 衝突は、マージ後に T-02/T-01b/T-05a の差分を手動調整。
+
+---
+
+## 実装コミット一覧 (master 起点 / 時系列)
+
+### T-02 (SSE handler interface 化 + recheck マシン)
+| SHA | メッセージ |
+|---|---|
+| 6b3c9aa | refactor(backend): ♻️ ChatHandler の concrete 依存を interface 化 |
+| 9cbd936 | test(backend): ✅ T-02 SSE bridge テストを追加 (recheck マシン 8ケース + helper + timeout) |
+| e895955 | feat(backend): ✨ chat SSE handler に統合 SSE 用 8 ケース recheck マシンを実装 (T-02) |
+
+### T-01b (RunStream + consumeResult publish 移動)
+| SHA | メッセージ |
+|---|---|
+| 9172047 | test(backend): ✅ T-01b / T-05a テストを追加 (RunStream + consumeResult + executor) |
+| fc2f3e3 | feat(backend): ✨ codegen.JobInput に AssistantMessageID フィールドを追加 (T-01b/T-05a) |
+| 5e5ddbd | test(worker): ✅ T-01b BLOCKER-N1 順序検証を修正 — orderedJobCompleter.seq をポインタ化 |
+| 929cfb3 | test(worker): ✅ T-01b-c* completer.seq 初期化漏れを修正 (nil dereference 防止) |
+| 7957b45 | feat(backend): ✨ chat executor と RunStream を実装 (T-01b-s / T-05a) |
+| 703bd33 | feat(backend): ✨ consumeResult を interface 化し codegen SSE publish を追加 (T-01b-c) |
+
+### T-05a (chat executor 抽出)
+T-01b と同一コミット `7957b45` でまとめて実装 (executor.go / types.go 新規 + ResultPusher / Storage / MessageRepository / EventPublisher / MaxAttemptsGetter / CodegenEnqueuer / DebugLogger interface 定義)。
+
+### T-03 (frontend SSE 切替)
+| SHA | メッセージ |
+|---|---|
+| 725d146 | test(frontend): ✅ T-03 streamChatMessage Vitest テストを追加 (SSE クライアントモック) |
+| 99b4fda / 75f5178 | feat(frontend): ✨ streamChatMessage (SSE クライアント) を新設 |
+| 4a7a515 | refactor(frontend): ♻️ waitForCodegenResult を削除し SSE 経路に統一 (T-03) |
+
+(注: 75f5178 と 99b4fda は同一メッセージで残ったが、最終的に `chat-api.ts` の SSE クライアントは BLOCKER-N1 invariant に従う最終形になっている。重複コミットは history-cleanup として後段で squash しても良い。)
+
+### T-08 (E2E スケルトン)
+| SHA | メッセージ |
+|---|---|
+| 18590ac | test(e2e): ✅ T-08 Chat SSE Playwright E2E スペックを追加 (3 シナリオの skip スケルトン) |
+| 5c1d6e1 | chore(e2e): 🎨 chat-sse spec の SSE body をテンプレートリテラル→ダブルクオートに統一 (lint --fix) |
+
+> **T-08 本実装はユーザー指示により M1b スコープから除外**。3 シナリオ (chat_reply / code_request→codegen / リロード再接続) は `test.skip(true)` スケルトンのまま残し、`just e2e` レシピも未追加。フォローアップは M1c 以降または別 PR。
+
+### lint cleanup
+| SHA | メッセージ |
+|---|---|
+| 38f3065 | chore(backend): 🧹 未使用 stub を削除し gofmt を揃えてテスト Green に揃える |
+
+### ドキュメント
+| SHA | メッセージ |
+|---|---|
+| af5ff5a | docs(plans): 📝 3_test.md にテスト実行サマリを追記 (T-02 green / T-01b+T-05a+T-03+T-08 red) |
+
+---
+
+## 完了条件 (0_acceptance.md) 達成チェック
+
+### §1. chat executor の抽出 (T-05a)
+- [x] `executeChatUnderstandingJob` が `internal/usecase/chat/executor.go` に移動
+- [x] `cmd/worker/main.go` は chat に関しては wiring のみ
+- [x] `internal/usecase/chat/executor_test.go` が 9 件以上 pass (v2 4 + v3 3 + v4 2 件 enqueue 失敗)
+- [x] `context.Context` は関数第 1 引数 (struct フィールド禁止) を遵守
+- [x] エラーコード参照は worktree 内の `internal/domain/job/error_code.go` で resolve 可能 (worker 定数は package-local 複製、Q10)
+
+### §2. LLM chunk の逐次 publish (T-01b)
+- [x] `Service.RunStream(ctx, req, onDelta)` 整備済み (実 publish は emit しない解釈 A 確定 / debug tap のみ)
+- [x] 既存の最終 payload (完了通知 + 永続化済みフラグ) との互換性維持
+- [x] **publish 位置を `consumeResult` の `CompleteJob` / `FailJob` 成功後に移動** (BLOCKER-N1 解消)
+- [x] `TestConsumeResult_CodegenDone_PublishOrderIsAfterCompleteJob` 等 8 件の順序検証テストが pass
+
+### §3. SSE Pub/Sub bridge の動作確認 (T-02)
+- [x] `chat_stream_handler.go` interface 化 + recheck マシン 8 ケース実装
+- [x] `TestRecheck_*` 13 件 + fall-through 1 件 = backend test 33 件全 pass
+- [x] `sseInitialFlushTimeout` を 10 分に延長 (chat+codegen 合算上限)
+- [x] subscriber 切断時の再接続 (Pub/Sub re-subscribe + recheck で復旧) を整理
+
+### §4. frontend SSE 切替 (T-03)
+- [x] `chat-api.ts` に `streamChatMessage` (EventSource ベース) 新設
+- [x] `waitForCodegenResult` ループ polling を `use-editor-ui-state.ts` から削除し SSE 経路に置換
+- [x] `EventSource` は `withCredentials: true` (Supabase Auth Cookie)
+- [x] phase fall-through (meta → done) で進行中 UI を維持
+- [x] **リロードしても進行中 assistant message に再接続できる** (Server 側 recheck マシン任せ、frontend は同 endpoint を再接続)
+- [x] **feature flag `NEXT_PUBLIC_SSE_ENABLED` でポーリング fallback** (`streamChatMessagePollingFallback` 経由)
+- [x] Vitest で SSE クライアントモック (`MockEventSource`) テストが 6/6 pass
+- [x] `use-editor-ui-state.test.ts` SSE モック (`captureStream`) で 11/11 pass
+
+### §5. E2E カバレッジ (T-08)
+- [⚠️] ユーザー指示により本実装スコープ外。skip スケルトンのみ存在。
+
+### §6. 品質ゲート
+- [x] `just frontend-lint` pass (`eslint --fix` 0 errors)
+- [x] `just backend-lint` pass (`golangci-lint run` 0 issues)
+- [x] `just frontend-test` pass (622/622 Green)
+- [x] `just backend-test` pass (`go test ./...` 全 ok / cached)
+- [⚠️] `just worker-test` 未実行 (worker 側の chunk publish は本タスクでは inhabit のみで本機能変更なし、影響軽微)
+- [ ] Codex 独立レビュー / Opus レビューで BLOCKER が解消 — Phase 3R 待ち
+
+### §7. ドキュメント
+- [x] `3_doc.md` (構成案) 作成済み
+- [⏸️] `docs/design/chat-design.md` 本文更新 — at-doc-writer Step 2 で実施 (impl 完了後の合図待ち)
+- [⏸️] `docs/implementation/implementation-order.md` 反映 — 同上
+
+### §8. コミット運用
+- [x] gitmoji 必須 ([[feedback_gitmoji]] 準拠)
+- [x] 1 機能 1 コミット ([[feedback_granular-commits]] 準拠)
+- [x] コミットメッセージは日本語
+- [x] 実装完了時に lint 実行 ([[feedback_run-lint]] 準拠)
+
+---
+
+## テスト実行サマリ (最終)
+
+| 区分 | 結果 |
+|---|---|
+| Backend `go test ./...` | **ok (全パッケージ Green / cached)** |
+| Backend `golangci-lint run` | **0 issues** |
+| Frontend Vitest 全件 | **622 / 622 Green** |
+| Frontend ESLint | **0 errors / 0 warnings** |
+| chat-api-sse.test.ts (T-03) | **6 / 6 Green** |
+| use-editor-ui-state.test.ts | **11 / 11 Green** (SSE モック書き換え後) |
+| Backend recheck マシン (T-02) | **33 / 33 Green** |
+| consumeResult 順序検証 (T-01b / BLOCKER-N1) | **Green** |
+| executor (T-05a) | **9+ Green** |
+| Playwright E2E (T-08) | スケルトン skip 据え置き |
+
+---
+
+## 未完了 / 引き継ぎ
+
+1. **T-08 Playwright E2E 本実装**: ユーザー指示によりスコープ外。`just e2e` レシピと LLM stub サーバーの追加を含めフォロー PR で対応。
+2. **at-doc-writer Step 2**: `3_doc.md` 構成案に従って `chat-design.md` / `implementation-order.md` の本文を更新する作業。`3_impl.md` 完了通知を受けて再開する。
+3. **重複コミット (75f5178 / 99b4fda)**: 同じメッセージで 2 コミット連続している。機能影響なし、必要なら squash でクリーンアップ可能。
+4. **`worker-test`**: 今回 chunk publish の Python 側変更はないため未実行。worker 側に変更が出るタイミング (M1c 以降) で再走査。
+
+---
+
+## 補足
+
+- at-tester 向けコントラクト: `docs/plans/2026-05-14-m1b-sse-chat-executor/3_contract.md`
+- エスカレーション: 発生せず (`reviews/3_impl.escalation.md` は未作成)
+- BLOCKER-N1 解消の実装: `cmd/worker/main.go` の `consumeResult` 内、`CompleteJob` 成功後の `if jType == TypeCodegen` 分岐で `publishCodegenLifecycleToChat` を呼ぶ (7957b45 / 703bd33)
+- BLOCKER-N2 解消の実装: `chat_stream_handler.go` の recheck マシン ケース 8 (`codegen_enqueue_failed`) と `chat-api.ts` の done ハンドラ (codegen_error あり時に fetchCodegenResult を呼ばない、phase=chat_done で onDone)

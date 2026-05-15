@@ -501,17 +501,64 @@ func TestExecutor_Execute_CodeRequestEnqueueFailurePublishesDoneWithCodegenError
 }
 
 // T-05a-e9: code_request + marshal 失敗 → Done{codegen_error} publish (v4)
-// (Executor がジョブ入力のシリアライズに失敗した場合)
-// NOTE: llm.Requirements の marshal は通常失敗しないため、
-// このテストは Requirements が nil の場合など marshal が失敗するパスを通す。
-// 実装者が marshal エラーを適切にハンドルすることを確認する。
+// marshalCodegen seam を使って json.Marshal を強制失敗させる。
+// enqueuer が呼ばれない (marshal が先に失敗する) ことも pin する。
 func TestExecutor_Execute_CodeRequestMarshalFailurePublishesDoneWithCodegenError(t *testing.T) {
 	t.Parallel()
 
-	// このテストは enqueue 失敗と同じ扱いになる想定。
-	// marshal エラーは enqueue エラーとして扱われ、
-	// Done{codegen_error} が publish される。
-	// 実装によっては T-05a-e8 と同一ケースになる可能性がある。
-	t.Log("T-05a-e9: このテストは T-05a-e8 と類似。marshal 失敗も codegen_error を publish するはず。")
-	// 実装確認後に具体的なアサーションを追加する。
+	publisher := &stubEventPublisher{}
+	enqueuer := &stubCodegenEnqueuer{j: job.Job{ID: "cg-9", Type: job.TypeCodegen}}
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
+	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
+	msgRepo := &stubMessageRepository{
+		streamingMsg: chat.Message{ID: "asst-9", Attempt: 1},
+		completedMsg: chat.Message{ID: "asst-9", Status: chat.StatusCompleted},
+	}
+
+	client := &stubLLMClientForExecutor{response: codeResp}
+	svc := NewService(client, newDiscardLogger())
+	ex := NewExecutor(
+		&stubResultPusher{},
+		&stubStorage{},
+		msgRepo,
+		publisher,
+		svc,
+		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
+		enqueuer,
+		&discardWorkerLogger{},
+	)
+	// seam に強制失敗を注入: CreateJob が呼ばれる前の marshal パスを通す
+	ex.marshalCodegen = func(any) ([]byte, error) {
+		return nil, errors.New("forced marshal failure")
+	}
+	ex.Execute(t.Context(), newChatMsg("job-9", "asst-9"))
+
+	// marshal が先に失敗するため enqueuer は呼ばれない
+	if enqueuer.calls != 0 {
+		t.Errorf("CreateJob must NOT be called when marshal fails; got %d calls", enqueuer.calls)
+	}
+
+	// Done イベントが publish され、metadata に codegen_error がある
+	foundDone := false
+	for _, ev := range publisher.events {
+		if ev.Type == infraredis.ChatEventDone {
+			foundDone = true
+			var meta struct {
+				Phase        string `json:"phase"`
+				CodegenError string `json:"codegen_error"`
+			}
+			if err := json.Unmarshal(ev.Metadata, &meta); err != nil {
+				t.Fatalf("unmarshal done metadata: %v", err)
+			}
+			if meta.Phase != "chat_done" {
+				t.Errorf("metadata.phase: got %q, want chat_done", meta.Phase)
+			}
+			if meta.CodegenError != "forced marshal failure" {
+				t.Errorf("codegen_error: got %q, want %q", meta.CodegenError, "forced marshal failure")
+			}
+		}
+	}
+	if !foundDone {
+		t.Error("Done event with codegen_error not found in published events")
+	}
 }

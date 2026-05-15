@@ -67,14 +67,15 @@ type executorLogger interface {
 // Executor runs a chat_understanding job end-to-end:
 // decode input → LLM → persist → publish SSE events → push result message.
 type Executor struct {
-	queue       executorResultPusher
-	storage     executorStorage
-	msgRepo     MessageRepository
-	publisher   EventPublisher
-	svc         *Service
-	maxAttempts executorMaxAttemptsGetter
-	enqueuer    CodegenEnqueuer
-	log         executorLogger
+	queue          executorResultPusher
+	storage        executorStorage
+	msgRepo        MessageRepository
+	publisher      EventPublisher
+	svc            *Service
+	maxAttempts    executorMaxAttemptsGetter
+	enqueuer       CodegenEnqueuer
+	log            executorLogger
+	marshalCodegen func(any) ([]byte, error) // seam for testing marshal failure injection
 }
 
 // NewExecutor creates an Executor wired with the provided dependencies.
@@ -89,14 +90,15 @@ func NewExecutor(
 	log executorLogger,
 ) *Executor {
 	return &Executor{
-		queue:       queue,
-		storage:     storage,
-		msgRepo:     msgRepo,
-		publisher:   publisher,
-		svc:         svc,
-		maxAttempts: maxAttempts,
-		enqueuer:    enqueuer,
-		log:         log,
+		queue:          queue,
+		storage:        storage,
+		msgRepo:        msgRepo,
+		publisher:      publisher,
+		svc:            svc,
+		maxAttempts:    maxAttempts,
+		enqueuer:       enqueuer,
+		log:            log,
+		marshalCodegen: json.Marshal,
 	}
 }
 
@@ -197,7 +199,7 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 			RelevantFiles:      result.Chat.RelevantFiles,
 			AssistantMessageID: input.AssistantMessageID,
 		}
-		codegenInputJSON, marshalErr := json.Marshal(codegenInput)
+		codegenInputJSON, marshalErr := e.marshalCodegen(codegenInput)
 		if marshalErr != nil {
 			e.log.Error("marshal codegen input failed",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)

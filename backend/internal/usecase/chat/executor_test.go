@@ -197,7 +197,7 @@ func TestExecutor_Execute_ChatReplyPublishesDoneWithPhaseChatDone(t *testing.T) 
 	publisher := &stubEventPublisher{}
 	validResp := `{"response_type":"chat_reply","content":"reply text","confidence":0.9}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-1"},
+		streamingMsg: chat.Message{ID: "asst-1", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-1", Status: chat.StatusCompleted},
 	}
 
@@ -229,7 +229,7 @@ func TestExecutor_Execute_NeedsClarificationPublishesDoneWithPhaseChatDone(t *te
 	publisher := &stubEventPublisher{}
 	validResp := `{"response_type":"needs_clarification","content":"please clarify","confidence":0.8}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-2"},
+		streamingMsg: chat.Message{ID: "asst-2", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-2", Status: chat.StatusCompleted},
 	}
 
@@ -258,7 +258,7 @@ func TestExecutor_Execute_LLMFailureCallsHandleChatAttemptFailure(t *testing.T) 
 
 	queue := &stubResultPusher{}
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-3"},
+		streamingMsg: chat.Message{ID: "asst-3", Attempt: 1},
 	}
 
 	client := &stubLLMClientForExecutor{err: errors.New("llm unreachable")}
@@ -287,7 +287,7 @@ func TestExecutor_Execute_PersistFailureCallsHandleChatAttemptFailure(t *testing
 
 	queue := &stubResultPusher{}
 	msgRepo := &stubMessageRepository{
-		streamingMsg:    chat.Message{ID: "asst-4"},
+		streamingMsg:    chat.Message{ID: "asst-4", Attempt: 1},
 		markCompleteErr: errors.New("db connection error"),
 	}
 
@@ -317,10 +317,10 @@ func TestExecutor_Execute_CodeRequestSuccessPublishesMetaNotDone(t *testing.T) {
 
 	publisher := &stubEventPublisher{}
 	enqueuer := &stubCodegenEnqueuer{j: job.Job{ID: "cg-5", Type: job.TypeCodegen}}
-	requirements, _ := json.Marshal(map[string]any{"action": "add subtitles"})
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
 	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-5"},
+		streamingMsg: chat.Message{ID: "asst-5", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-5", Status: chat.StatusCompleted},
 	}
 
@@ -359,7 +359,7 @@ func TestExecutor_Execute_ChatReplyPublishesDoneWithPhase(t *testing.T) {
 	publisher := &stubEventPublisher{}
 	validResp := `{"response_type":"chat_reply","content":"ok","confidence":0.9}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-6"},
+		streamingMsg: chat.Message{ID: "asst-6", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-6", Status: chat.StatusCompleted},
 	}
 
@@ -387,10 +387,10 @@ func TestExecutor_Execute_PassesAssistantMessageIDToCodegenInput(t *testing.T) {
 	t.Parallel()
 
 	enqueuer := &stubCodegenEnqueuer{j: job.Job{ID: "cg-7", Type: job.TypeCodegen}}
-	requirements, _ := json.Marshal(map[string]any{"action": "add subtitles"})
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
 	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-7"},
+		streamingMsg: chat.Message{ID: "asst-7", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-7", Status: chat.StatusCompleted},
 	}
 
@@ -423,10 +423,10 @@ func TestExecutor_Execute_PassesAssistantMessageIDToCodegenInput_Detailed(t *tes
 	t.Parallel()
 
 	enqueuer := &recordingCodegenEnqueuer{j: job.Job{ID: "cg-7d", Type: job.TypeCodegen}}
-	requirements, _ := json.Marshal(map[string]any{"action": "add subtitles"})
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
 	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-7d"},
+		streamingMsg: chat.Message{ID: "asst-7d", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-7d", Status: chat.StatusCompleted},
 	}
 
@@ -467,10 +467,10 @@ func TestExecutor_Execute_CodeRequestEnqueueFailurePublishesDoneWithCodegenError
 
 	publisher := &stubEventPublisher{}
 	enqueuer := &stubCodegenEnqueuer{err: errors.New("db connection refused")}
-	requirements, _ := json.Marshal(map[string]any{"action": "add subtitles"})
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
 	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
 	msgRepo := &stubMessageRepository{
-		streamingMsg: chat.Message{ID: "asst-8"},
+		streamingMsg: chat.Message{ID: "asst-8", Attempt: 1},
 		completedMsg: chat.Message{ID: "asst-8", Status: chat.StatusCompleted},
 	}
 

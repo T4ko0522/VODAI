@@ -1,0 +1,396 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
+	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
+	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
+)
+
+const (
+	executorErrInputCode   = "ERR_CHAT_INPUT"
+	executorErrLLMCode     = "ERR_CHAT_LLM"
+	executorErrPersistCode = "ERR_CHAT_PERSIST"
+	executorErrDBCode      = "ERR_CHAT_DB"
+	executorCodegenMaxAttempts = 3
+)
+
+// MessageRepository is the chat_messages persistence seam used by Executor.
+type MessageRepository interface {
+	MarkStreaming(ctx context.Context, id string) (chat.Message, error)
+	MarkCompleted(ctx context.Context, id string, expectedAttempt int, contentStorageKey string, metadata json.RawMessage) (chat.Message, error)
+	MarkFailed(ctx context.Context, id string, expectedAttempt int, metadata json.RawMessage) (chat.Message, error)
+	GetByID(ctx context.Context, id, userID string) (chat.Message, error)
+}
+
+// EventPublisher sends lifecycle events to SSE subscribers.
+type EventPublisher interface {
+	Publish(ctx context.Context, messageID string, event infraredis.ChatEvent) error
+}
+
+// CodegenEnqueuer creates codegen jobs in the DB.
+type CodegenEnqueuer interface {
+	CreateJob(ctx context.Context, p postgres.CreateJobParams) (job.Job, error)
+}
+
+// executorStorage is the MinIO seam used by Executor for chat payload persistence.
+type executorStorage interface {
+	Save(ctx context.Context, key string, payload miniostore.ChatPayload) error
+	Delete(ctx context.Context, key string) error
+}
+
+// executorResultPusher pushes result messages to the Redis result queue.
+type executorResultPusher interface {
+	PushResult(ctx context.Context, jobType string, msg infraredis.ResultMessage) error
+}
+
+// executorMaxAttemptsGetter fetches the max_attempts for a job from DB.
+type executorMaxAttemptsGetter interface {
+	GetJob(ctx context.Context, id string) (job.Job, error)
+}
+
+// executorLogger is the logging seam for Executor.
+type executorLogger interface {
+	Info(string, ...any)
+	Warn(string, ...any)
+	Error(string, ...any)
+}
+
+// Executor runs a chat_understanding job end-to-end:
+// decode input → LLM → persist → publish SSE events → push result message.
+type Executor struct {
+	queue       executorResultPusher
+	storage     executorStorage
+	msgRepo     MessageRepository
+	publisher   EventPublisher
+	svc         *Service
+	maxAttempts executorMaxAttemptsGetter
+	enqueuer    CodegenEnqueuer
+	log         executorLogger
+}
+
+// NewExecutor creates an Executor wired with the provided dependencies.
+func NewExecutor(
+	queue executorResultPusher,
+	storage executorStorage,
+	msgRepo MessageRepository,
+	publisher EventPublisher,
+	svc *Service,
+	maxAttempts executorMaxAttemptsGetter,
+	enqueuer CodegenEnqueuer,
+	log executorLogger,
+) *Executor {
+	return &Executor{
+		queue:       queue,
+		storage:     storage,
+		msgRepo:     msgRepo,
+		publisher:   publisher,
+		svc:         svc,
+		maxAttempts: maxAttempts,
+		enqueuer:    enqueuer,
+		log:         log,
+	}
+}
+
+// Execute processes a single chat_understanding job message.
+func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
+	var input chat.JobInput
+	if err := json.Unmarshal(msg.Input, &input); err != nil {
+		e.log.Error("decode chat input failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+		e.pushChatFailure(ctx, msg, executorErrInputCode, err.Error())
+		return
+	}
+
+	streamingMsg, err := e.msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
+	if err != nil {
+		e.log.Error("mark streaming failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		expectedAttempt := 0
+		if existing, fetchErr := e.msgRepo.GetByID(ctx, input.AssistantMessageID, input.UserID); fetchErr == nil {
+			expectedAttempt = existing.Attempt
+		} else {
+			e.log.Warn("fetch chat message after MarkStreaming failure failed; using attempt=0",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", fetchErr)
+		}
+		e.handleAttemptFailure(ctx, msg, input.AssistantMessageID, expectedAttempt, executorErrDBCode, err.Error())
+		return
+	}
+	messageAttempt := streamingMsg.Attempt
+
+	var workspace llm.WorkspaceContext
+	if len(input.Workspace) > 0 {
+		if err := json.Unmarshal(input.Workspace, &workspace); err != nil {
+			e.log.Warn("decode workspace failed; continuing with empty workspace",
+				"job_id", msg.JobID, "error", err)
+		}
+	}
+
+	result, err := e.svc.Run(ctx, llm.ChatRequest{
+		UserMessage: input.UserMessage,
+		Workspace:   workspace,
+		ProjectID:   input.ProjectID,
+		UserID:      input.UserID,
+	})
+	if err != nil {
+		e.log.Warn("chat understanding llm failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		e.handleAttemptFailure(ctx, msg, input.AssistantMessageID, messageAttempt, executorErrLLMCode, err.Error())
+		return
+	}
+
+	key := miniostore.ChatMessageAttemptKey(input.UserID, input.ProjectID, input.ConversationID, input.AssistantMessageID, messageAttempt)
+	payload := miniostore.ChatPayload{
+		Content:      result.Chat.Content,
+		ResponseType: string(result.Chat.ResponseType),
+	}
+	if result.Chat.Requirements != nil {
+		raw, marshalErr := json.Marshal(result.Chat.Requirements)
+		if marshalErr == nil {
+			payload.Requirements = raw
+		}
+	}
+	if len(result.Chat.RelevantFiles) > 0 {
+		payload.RelevantFiles = result.Chat.RelevantFiles
+	}
+
+	if err := e.storage.Save(ctx, key, payload); err != nil {
+		e.log.Error("save chat result failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		e.handleAttemptFailure(ctx, msg, input.AssistantMessageID, messageAttempt, executorErrPersistCode, err.Error())
+		return
+	}
+
+	completedMeta := map[string]any{
+		"response_type": string(result.Chat.ResponseType),
+	}
+	if result.Chat.Requirements != nil {
+		completedMeta["requirements"] = result.Chat.Requirements
+	}
+	if len(result.Chat.RelevantFiles) > 0 {
+		completedMeta["relevant_files"] = result.Chat.RelevantFiles
+	}
+
+	// code_request: enqueue a codegen job. On success only publish Meta (no Done),
+	// because Done will arrive via the codegen result consumer when codegen finishes.
+	// On failure, surface the error in metadata so the SSE recheck machine can
+	// emit a codegen_enqueue_failed event (case 8).
+	codegenEnqueued := false
+	if result.Chat.ResponseType == llm.ResponseTypeCodeRequest && result.Chat.Requirements != nil {
+		var workspaceForCodegen llm.WorkspaceContext
+		if len(input.Workspace) > 0 {
+			_ = json.Unmarshal(input.Workspace, &workspaceForCodegen)
+		}
+		codegenInput := codegen.JobInput{
+			UserID:             input.UserID,
+			ProjectID:          input.ProjectID,
+			Workspace:          workspaceForCodegen,
+			Requirements:       *result.Chat.Requirements,
+			RelevantFiles:      result.Chat.RelevantFiles,
+			AssistantMessageID: input.AssistantMessageID,
+		}
+		codegenInputJSON, marshalErr := json.Marshal(codegenInput)
+		if marshalErr != nil {
+			e.log.Error("marshal codegen input failed",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
+			completedMeta["codegen_error"] = marshalErr.Error()
+		} else {
+			created, createErr := e.enqueuer.CreateJob(ctx, postgres.CreateJobParams{
+				UserID:      input.UserID,
+				ProjectID:   input.ProjectID,
+				Type:        job.TypeCodegen,
+				Status:      job.StatusQueued,
+				Priority:    0,
+				MaxAttempts: executorCodegenMaxAttempts,
+				Input:       codegenInputJSON,
+			})
+			if createErr != nil {
+				e.log.Error("enqueue codegen from chat failed",
+					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", createErr)
+				completedMeta["codegen_error"] = createErr.Error()
+			} else {
+				e.log.Info("codegen enqueued from chat",
+					"chat_job_id", msg.JobID,
+					"codegen_job_id", created.ID,
+					"message_id", input.AssistantMessageID,
+				)
+				completedMeta["codegen_job_id"] = created.ID
+				codegenEnqueued = true
+			}
+		}
+	}
+
+	metaJSON, marshalErr := json.Marshal(completedMeta)
+	if marshalErr != nil {
+		e.log.Error("marshal completed metadata failed",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
+		e.pushChatFailure(ctx, msg, executorErrDBCode, marshalErr.Error())
+		return
+	}
+
+	if _, err := e.msgRepo.MarkCompleted(ctx, input.AssistantMessageID, messageAttempt, key, metaJSON); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			if delErr := e.storage.Delete(ctx, key); delErr != nil {
+				e.log.Warn("delete stale chat attempt body failed",
+					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
+			}
+			e.log.Warn("mark completed discarded for stale chat attempt",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "attempt", messageAttempt)
+			e.pushChatFailure(ctx, msg, executorErrDBCode, fmt.Sprintf("stale attempt: %v", err))
+			return
+		}
+		e.log.Error("mark completed failed; falling back to failed result",
+			"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", err)
+		if delErr := e.storage.Delete(ctx, key); delErr != nil {
+			e.log.Warn("delete unreferenced chat attempt body failed",
+				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "key", key, "error", delErr)
+		}
+		if msg.Attempt >= e.resolveMaxAttempts(ctx, msg) {
+			e.publishFailed(ctx, input.AssistantMessageID, executorErrDBCode, err.Error())
+		}
+		e.pushChatFailure(ctx, msg, executorErrDBCode, err.Error())
+		return
+	}
+
+	// v3 invariant: code_request + successful enqueue → Meta only, no Done.
+	// Done will be published by the codegen result consumer when codegen completes.
+	if codegenEnqueued {
+		metaEvent := infraredis.ChatEvent{
+			Type:     infraredis.ChatEventMeta,
+			Status:   "completed",
+			Metadata: metaJSON,
+		}
+		if err := e.publisher.Publish(ctx, input.AssistantMessageID, metaEvent); err != nil {
+			e.log.Warn("publish chat meta event failed",
+				"message_id", input.AssistantMessageID, "error", err)
+		}
+	} else {
+		// chat_reply / needs_clarification / code_request with enqueue failure:
+		// publish Done with phase and optional codegen_error.
+		doneMetaMap := map[string]any{
+			"phase": "chat_done",
+		}
+		if codegenErr, ok := completedMeta["codegen_error"]; ok {
+			doneMetaMap["codegen_error"] = codegenErr
+		}
+		doneMeta, _ := json.Marshal(doneMetaMap)
+		doneEvent := infraredis.ChatEvent{
+			Type:     infraredis.ChatEventDone,
+			Status:   "completed",
+			Content:  result.Chat.Content,
+			Metadata: doneMeta,
+		}
+		if err := e.publisher.Publish(ctx, input.AssistantMessageID, doneEvent); err != nil {
+			e.log.Warn("publish chat done event failed",
+				"message_id", input.AssistantMessageID, "error", err)
+		}
+	}
+
+	if err := e.queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
+		JobID:   msg.JobID,
+		Attempt: msg.Attempt,
+		Status:  "done",
+	}); err != nil {
+		e.log.Error("push chat done result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+
+	e.log.Info("chat understanding done",
+		"job_id", msg.JobID,
+		"message_id", input.AssistantMessageID,
+		"response_type", result.Chat.ResponseType,
+	)
+}
+
+func (e *Executor) handleAttemptFailure(
+	ctx context.Context,
+	msg *infraredis.JobMessage,
+	messageID string,
+	expectedAttempt int,
+	errCode, errMsg string,
+) {
+	maxAttempts := e.resolveMaxAttempts(ctx, msg)
+	if msg.Attempt >= maxAttempts {
+		if e.failMessage(ctx, messageID, expectedAttempt, errCode, errMsg) {
+			e.publishFailed(ctx, messageID, errCode, errMsg)
+		}
+	} else {
+		e.log.Warn("chat attempt failed; retry pending",
+			"job_id", msg.JobID,
+			"message_id", messageID,
+			"attempt", msg.Attempt,
+			"max_attempts", maxAttempts,
+			"error_code", errCode,
+			"error", errMsg,
+		)
+	}
+	e.pushChatFailure(ctx, msg, errCode, errMsg)
+}
+
+func (e *Executor) resolveMaxAttempts(ctx context.Context, msg *infraredis.JobMessage) int {
+	const fallback = 3
+	if msg.MaxAttempts > 0 {
+		return msg.MaxAttempts
+	}
+	found, err := e.maxAttempts.GetJob(ctx, msg.JobID)
+	if err != nil {
+		e.log.Error("chat job max_attempts lookup failed; using fallback",
+			"job_id", msg.JobID, "error", err)
+		return fallback
+	}
+	if found.MaxAttempts <= 0 {
+		return fallback
+	}
+	return found.MaxAttempts
+}
+
+func (e *Executor) failMessage(ctx context.Context, messageID string, expectedAttempt int, errCode, errMsg string) bool {
+	meta, _ := json.Marshal(map[string]any{
+		"error_code": errCode,
+		"error":      errMsg,
+	})
+	if _, err := e.msgRepo.MarkFailed(ctx, messageID, expectedAttempt, meta); err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			e.log.Warn("mark chat message failed discarded for stale attempt",
+				"message_id", messageID, "attempt", expectedAttempt)
+			return false
+		}
+		e.log.Error("mark chat message failed failed",
+			"message_id", messageID, "error", err)
+		return false
+	}
+	return true
+}
+
+func (e *Executor) publishFailed(ctx context.Context, messageID, errCode, errMsg string) {
+	if err := e.publisher.Publish(ctx, messageID, infraredis.ChatEvent{
+		Type:      infraredis.ChatEventFailed,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+	}); err != nil {
+		e.log.Error("publish chat failed event failed",
+			"message_id", messageID, "error", err)
+	}
+}
+
+func (e *Executor) pushChatFailure(ctx context.Context, msg *infraredis.JobMessage, errCode, errMsg string) {
+	if err := e.queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
+		JobID:     msg.JobID,
+		Attempt:   msg.Attempt,
+		Status:    "failed",
+		Error:     errMsg,
+		ErrorCode: errCode,
+	}); err != nil {
+		e.log.Error("push chat failed result failed",
+			"job_id", msg.JobID, "attempt", msg.Attempt, "error", err)
+	}
+}

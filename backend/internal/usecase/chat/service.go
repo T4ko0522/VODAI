@@ -83,3 +83,34 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 
 	return &Result{Chat: chatResp}, nil
 }
+
+// RunStream executes the chat understanding LLM in streaming mode.
+// Each delta chunk is passed to onDelta as it arrives (ignored when nil).
+// The full accumulated text is validated once the stream ends.
+func (s *Service) RunStream(ctx context.Context, req llm.ChatRequest, onDelta func(string)) (*Result, error) {
+	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage)
+	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
+	defer cancel()
+
+	ch, err := s.client.Stream(callCtx, llm.RoleChat, chatMessages)
+	if err != nil {
+		return nil, fmt.Errorf("chat stream llm call: %w", err)
+	}
+
+	var full string
+	for ev := range ch {
+		if ev.Delta != "" {
+			if onDelta != nil {
+				onDelta(ev.Delta)
+			}
+			full += ev.Delta
+		}
+	}
+
+	chatResp, err := llm.ValidateChatResponse(full)
+	if err != nil {
+		return nil, fmt.Errorf("chat stream response validation: %w", err)
+	}
+
+	return &Result{Chat: chatResp}, nil
+}

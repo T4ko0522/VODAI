@@ -275,8 +275,8 @@ Phase 3 リトライ時点で「対応見送り」として残置していた §
 | `a7ec95a` | `docs/design/chat-design.md` | BLOCKER-V2 / MUST-N2 |
 | `f3062c1` | `docs/design/chat-design.md` | MUST-N3 |
 | `52044e9` | `docs/implementation/implementation-order.md` + `docs/design/chat-design.md` | MUST-V2 / MUST-V3 / NICE-V1 |
-| (本コミット) | `docs/plans/.../3_doc.md` | MUST-V1 |
-| (次コミット) | `frontend/e2e/chat-sse.spec.ts` | MUST-N4 |
+| `911097c` | `docs/plans/.../3_doc.md` | MUST-V1 |
+| `0d6c9f0` | `frontend/e2e/chat-sse.spec.ts` | MUST-N4 |
 
 ### 残存 NICE と理由
 

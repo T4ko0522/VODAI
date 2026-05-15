@@ -83,10 +83,19 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	// Terminal-fast path for failed. Completed goes through the full recheck
-	// machine below because it may need to inspect codegen job status.
+	// Terminal-fast path: chat failed は subscribe 前に DB のみで応答完結させる。
 	if msg.Status == chat.StatusFailed {
 		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
+		return
+	}
+
+	// Terminal-fast path: completed かつ codegen も terminal (or 不在) なら
+	// subscribe しない。Redis 一時障害時でも既完了チャットは 200 で返せる
+	// (chatgpt-codex-connector P1 / ケース 2 / 4 / 5 / 7 / 8 に該当)。
+	// 待機事項が残る (codegen in-flight / GetJob 失敗) 場合は false が返り、
+	// 通常の subscribe + recheck path に fall-through する。
+	if msg.Status == chat.StatusCompleted &&
+		h.emitTerminalIfCompleted(r.Context(), w, flusher, msg) {
 		return
 	}
 
@@ -117,49 +126,12 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 			// ケース 6: chat phase failed
 			emitTerminalFailed(w, flusher, recheck.Metadata, h.log)
 			return
-
 		case chat.StatusCompleted:
-			codegenJobID := extractCodegenJobID(recheck.Metadata)
-			codegenErr := extractCodegenError(recheck.Metadata)
-
-			if codegenJobID == "" {
-				if codegenErr != "" {
-					// ケース 8 (v4 / BLOCKER-N2): code_request だが enqueue 失敗
-					emitCodegenEnqueueFailed(w, flusher, codegenErr)
-					return
-				}
-				// ケース 2 / 7: chat_reply / needs_clarification または stale 復旧
-				h.emitTerminalCompleted(streamCtx, w, flusher, recheck)
+			// ケース 2 / 4 / 5 / 7 / 8: emitTerminalIfCompleted が emit して true を返した場合は終了。
+			// in-flight (ケース 3 / MUST-4 / GetJob 失敗) は false が返り subscribe loop へ。
+			if h.emitTerminalIfCompleted(streamCtx, w, flusher, recheck) {
 				return
 			}
-
-			codegenJob, getErr := h.jobs.GetJob(streamCtx, codegenJobID)
-			if getErr != nil {
-				// warn のみ: Pub/Sub 経由の event で復帰を待つ
-				h.log.Warn("recheck GetJob failed; falling through to subscribe",
-					"codegen_job_id", codegenJobID, "error", getErr)
-				// subscribeLoop へ fall-through
-			} else if codegenJob.Type != job.TypeCodegen {
-				// MUST-4: type=codegen 以外は subscribe 継続
-				h.log.Warn("recheck GetJob returned non-codegen job; subscribing",
-					"codegen_job_id", codegenJobID, "type", codegenJob.Type)
-				// subscribeLoop へ fall-through
-			} else {
-				switch codegenJob.Status {
-				case job.StatusDone:
-					// ケース 4: codegen 完了
-					emitCodegenDone(w, flusher, codegenJobID)
-					return
-				case job.StatusFailed, job.StatusDLQ, job.StatusCancelled:
-					// ケース 5: codegen terminal failure
-					emitCodegenFailed(w, flusher, codegenJobID, codegenJob)
-					return
-				default:
-					// ケース 3 (MUST-1): queued / running / cancel_requested / uploading
-					// subscribe を維持
-				}
-			}
-
 		default:
 			// ケース 1: pending / streaming — subscribe 維持
 		}
@@ -189,6 +161,68 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 				return
 			}
 		}
+	}
+}
+
+// emitTerminalIfCompleted は StatusCompleted のチャットメッセージを検査し、
+// 待機事項がなければ SSE 1 イベントを emit して true を返す。codegen が
+// in-flight / GetJob 失敗 / type mismatch の場合は false を返し、呼び出し側で
+// subscribe path に fall-through させる。
+//
+// 8 ケース recheck マシン (chat-design.md §9.3) のうち以下をハンドルする:
+//
+//   - ケース 2 / 7: codegen_job_id 不在 → emitTerminalCompleted で chat_done
+//   - ケース 4:     codegen done       → emitCodegenDone
+//   - ケース 5:     codegen terminal failure → emitCodegenFailed
+//   - ケース 8:     codegen_error あり (enqueue 失敗) → emitCodegenEnqueueFailed
+//
+// ケース 1 / 3 / 6 / MUST-4 は呼び出し側で別途処理する。
+//
+// この helper は subscribe 前後の両方から呼ばれる:
+//   - subscribe 前: Redis 一時障害でも terminal な completed が 500 にならない (P1)
+//   - subscribe 後: subscribe と GetByID の間で完了したレースを救う (BLOCKER-N1)
+func (h *ChatHandler) emitTerminalIfCompleted(
+	ctx context.Context,
+	w http.ResponseWriter,
+	flusher http.Flusher,
+	msg chat.Message,
+) bool {
+	codegenJobID := extractCodegenJobID(msg.Metadata)
+	codegenErr := extractCodegenError(msg.Metadata)
+
+	if codegenJobID == "" {
+		if codegenErr != "" {
+			emitCodegenEnqueueFailed(w, flusher, codegenErr)
+			return true
+		}
+		h.emitTerminalCompleted(ctx, w, flusher, msg)
+		return true
+	}
+
+	codegenJob, getErr := h.jobs.GetJob(ctx, codegenJobID)
+	if getErr != nil {
+		// Pub/Sub event で復帰を待つため subscribe path へ fall-through。
+		h.log.Warn("completed terminal probe: GetJob failed; falling through to subscribe",
+			"codegen_job_id", codegenJobID, "error", getErr)
+		return false
+	}
+	if codegenJob.Type != job.TypeCodegen {
+		// MUST-4: type=codegen 以外は subscribe 継続。
+		h.log.Warn("completed terminal probe: non-codegen job; falling through to subscribe",
+			"codegen_job_id", codegenJobID, "type", codegenJob.Type)
+		return false
+	}
+
+	switch codegenJob.Status {
+	case job.StatusDone:
+		emitCodegenDone(w, flusher, codegenJobID)
+		return true
+	case job.StatusFailed, job.StatusDLQ, job.StatusCancelled:
+		emitCodegenFailed(w, flusher, codegenJobID, codegenJob)
+		return true
+	default:
+		// ケース 3: queued / running / cancel_requested / uploading
+		return false
 	}
 }
 

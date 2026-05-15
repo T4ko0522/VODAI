@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -254,11 +255,19 @@ func (s *stubMessageReader) MarkFailed(_ context.Context, _ string, _ int, _ jso
 }
 
 // stubStreamSubscriber は chatStreamSubscriber の stub 実装。
+// calls カウンタで Subscribe 呼び出し回数を検証できる (P1 fast-path 用)。
+// err が nil でない場合は Subscribe がそれを返す (Redis 一時障害シミュレーション)。
 type stubStreamSubscriber struct {
-	sub *infraredis.ChatSubscription
+	sub   *infraredis.ChatSubscription
+	calls int
+	err   error
 }
 
 func (s *stubStreamSubscriber) Subscribe(_ context.Context, _ string) (*infraredis.ChatSubscription, error) {
+	s.calls++
+	if s.err != nil {
+		return nil, s.err
+	}
 	return s.sub, nil
 }
 
@@ -810,5 +819,95 @@ func TestStreamFallthrough_ChatMetaThenCodegenDone(t *testing.T) {
 	}
 	if m["phase"] != "codegen_done" {
 		t.Errorf("done metadata.phase: want codegen_done, got %v", m["phase"])
+	}
+}
+
+// ---- P1 fast-path: terminal な completed は subscribe しない ----
+// chatgpt-codex-connector P1: Redis 一時障害時に既完了チャットの再接続が 500
+// にならないことを保証する。recheck ケース 2 / 4 / 5 / 7 / 8 が該当。
+
+// ケース 2 / 7 (chat_reply): codegen 不在 → Subscribe を呼ばずに done を emit。
+func TestFastPath_CompletedChatReply_DoesNotSubscribe(t *testing.T) {
+	t.Parallel()
+
+	msg := completedMsgWithMeta(map[string]any{"phase": "chat_done", "response_type": "chat_reply"})
+	sub := &stubStreamSubscriber{sub: infraredis.NewTestSubscription(make(chan infraredis.ChatEvent))}
+	h := &ChatHandler{
+		messages: &stubMessageReader{initial: msg, recheck: msg},
+		jobs:     &stubJobStore{},
+		storage:  &stubContentReader{payload: miniostore.ChatPayload{Content: "reply text"}},
+		pubsub:   sub,
+		log:      newDiscardLogger(),
+	}
+
+	body := runHandler(t, h, "msg-r", "user-1")
+	if !strings.Contains(body, "event: done\n") {
+		t.Fatalf("expected done event in fast-path, got %q", body)
+	}
+	if sub.calls != 0 {
+		t.Errorf("expected 0 Subscribe calls in fast-path, got %d", sub.calls)
+	}
+}
+
+// ケース 4 (codegen done): codegen 終了済み → Subscribe を呼ばずに codegen_done を emit。
+func TestFastPath_CompletedCodegenDone_DoesNotSubscribe(t *testing.T) {
+	t.Parallel()
+
+	msg := completedMsgWithMeta(map[string]any{
+		"phase":          "chat_understanding_done",
+		"codegen_job_id": "cjob-fast",
+	})
+	codegenJob := job.Job{ID: "cjob-fast", Type: job.TypeCodegen, Status: job.StatusDone}
+	sub := &stubStreamSubscriber{sub: infraredis.NewTestSubscription(make(chan infraredis.ChatEvent))}
+	h := &ChatHandler{
+		messages: &stubMessageReader{initial: msg, recheck: msg},
+		jobs:     &stubJobStore{j: codegenJob},
+		storage:  &stubContentReader{},
+		pubsub:   sub,
+		log:      newDiscardLogger(),
+	}
+
+	body := runHandler(t, h, "msg-r", "user-1")
+	if !strings.Contains(body, "event: done\n") {
+		t.Fatalf("expected done event in fast-path, got %q", body)
+	}
+	if sub.calls != 0 {
+		t.Errorf("expected 0 Subscribe calls in fast-path, got %d", sub.calls)
+	}
+}
+
+// Redis 一時障害下でも terminal な completed は 200 を返す。
+// pubsub.Subscribe をエラーで返しても fast-path が先に応答完結させる。
+func TestFastPath_CompletedSurvivesRedisOutage(t *testing.T) {
+	t.Parallel()
+
+	msg := completedMsgWithMeta(map[string]any{"phase": "chat_done", "response_type": "chat_reply"})
+	sub := &stubStreamSubscriber{
+		sub: infraredis.NewTestSubscription(make(chan infraredis.ChatEvent)),
+		err: errors.New("redis: connection refused"),
+	}
+	h := &ChatHandler{
+		messages: &stubMessageReader{initial: msg, recheck: msg},
+		jobs:     &stubJobStore{},
+		storage:  &stubContentReader{payload: miniostore.ChatPayload{Content: "reply text"}},
+		pubsub:   sub,
+		log:      newDiscardLogger(),
+	}
+
+	rec := httptest.NewRecorder()
+	baseReq := newStreamRequest(t, "msg-r", "user-1")
+	ctx, cancel := context.WithTimeout(baseReq.Context(), 5*time.Second)
+	defer cancel()
+	h.handleChatMessageStream(rec, baseReq.WithContext(ctx))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: got %d, want %d (Redis 障害でも fast-path で 200 を返すべき)", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "event: done\n") {
+		t.Errorf("expected done event, got %q", body)
+	}
+	if sub.calls != 0 {
+		t.Errorf("expected 0 Subscribe calls in fast-path, got %d", sub.calls)
 	}
 }

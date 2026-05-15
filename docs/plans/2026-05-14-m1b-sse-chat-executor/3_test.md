@@ -49,32 +49,32 @@
 
 | ID | 受入条件 | レイヤー | 概要 | 状態 |
 | --- | --- | --- | --- | --- |
-| T-02-h1 | AC-3 | unit | `extractCodegenJobID` — metadata にフィールドあり | red |
-| T-02-h2 | AC-3 | unit | `extractCodegenJobID` — フィールドなし / 空文字 | red |
-| T-02-h3 | AC-3 | unit | `extractCodegenJobID` — malformed JSON → 空文字 | red |
-| T-02-h4 | AC-3 | unit | `extractCodegenError` — metadata にフィールドあり | red |
-| T-02-h5 | AC-3 | unit | `extractCodegenError` — フィールドなし / 空文字 | red |
-| T-02-h6 | AC-3 | unit | `emitCodegenDone` — SSE done イベントに phase:codegen_done + codegen_job_id | red |
-| T-02-h7 | AC-3 | unit | `emitCodegenFailed` — SSE failed イベントに phase:codegen_failed + codegen_job_id | red |
-| T-02-h8 | AC-3 | unit | `emitCodegenEnqueueFailed` — SSE failed イベントに phase:codegen_enqueue_failed (BLOCKER-N2) | red |
-| T-02-d | AC-3 | unit | `sseInitialFlushTimeout == 10 * time.Minute` (MUST-5) | red |
-| T-02-b1 | AC-3 | integration | `chunk` イベントを受信しても SSE ループを終了しない | red |
-| T-02-b2 | AC-3 | integration | `meta` イベントを受信しても SSE ループを終了しない | red |
-| T-02-c1 | AC-3 | integration | recheck: chat status=pending → subscribe 継続 (ケース1) | red |
-| T-02-c2 | AC-3 | integration | recheck: chat completed + codegen_job_id なし → chat_done emit (ケース2) | red |
-| T-02-c3a | AC-3 | integration | recheck: chat completed + codegen queued → subscribe 継続 (ケース3a) | red |
-| T-02-c3b | AC-3 | integration | recheck: chat completed + codegen running → subscribe 継続 (ケース3b) | red |
-| T-02-c3c | AC-3 | integration | recheck: chat completed + codegen uploading → subscribe 継続 (ケース3c / MUST-1) | red |
-| T-02-c3d | AC-3 | integration | recheck: chat completed + codegen cancel_requested → subscribe 継続 (ケース3d / MUST-1) | red |
-| T-02-c4 | AC-3 | integration | recheck: chat completed + codegen done → codegen_done emit (ケース4) | red |
-| T-02-c5a | AC-3 | integration | recheck: chat completed + codegen failed → codegen_failed emit (ケース5a) | red |
-| T-02-c5b | AC-3 | integration | recheck: chat completed + codegen dlq → codegen_failed emit (ケース5b) | red |
-| T-02-c5c | AC-3 | integration | recheck: chat completed + codegen cancelled → codegen_failed emit (ケース5c) | red |
-| T-02-c6 | AC-3 | integration | recheck: chat failed → chat_failed emit (ケース6) | red |
-| T-02-c7 | AC-3 | integration | recheck: chat completed + codegen_job_id="" + codegen_error="" → chat_done emit (ケース7) | red |
-| T-02-c8 | AC-3 | integration | recheck: chat completed + codegen_error != "" → codegen_enqueue_failed emit (ケース8 / BLOCKER-N2) | red |
-| T-02-m4 | AC-3 | integration | recheck: GetJob が non-codegen type → subscribe 継続 (MUST-4) | red |
-| T-02-ft | AC-3 | integration | fall-through: Meta イベント → Done イベント の順で受信 → SSE に両方流れて終端 | red |
+| T-02-h1 | AC-3 | unit | `extractCodegenJobID` — metadata にフィールドあり | green |
+| T-02-h2 | AC-3 | unit | `extractCodegenJobID` — フィールドなし / 空文字 | green |
+| T-02-h3 | AC-3 | unit | `extractCodegenJobID` — malformed JSON → 空文字 | green |
+| T-02-h4 | AC-3 | unit | `extractCodegenError` — metadata にフィールドあり | green |
+| T-02-h5 | AC-3 | unit | `extractCodegenError` — フィールドなし / 空文字 | green |
+| T-02-h6 | AC-3 | unit | `emitCodegenDone` — SSE done イベントに phase:codegen_done + codegen_job_id | green |
+| T-02-h7 | AC-3 | unit | `emitCodegenFailed` — SSE failed イベントに phase:codegen_failed + codegen_job_id | green |
+| T-02-h8 | AC-3 | unit | `emitCodegenEnqueueFailed` — SSE failed イベントに phase:codegen_enqueue_failed (BLOCKER-N2) | green |
+| T-02-d | AC-3 | unit | `sseInitialFlushTimeout == 10 * time.Minute` (MUST-5) | green |
+| T-02-b1 | AC-3 | integration | `chunk` イベントを受信しても SSE ループを終了しない | green |
+| T-02-b2 | AC-3 | integration | `meta` イベントを受信しても SSE ループを終了しない | green |
+| T-02-c1 | AC-3 | integration | recheck: chat status=pending → subscribe 継続 (ケース1) | green |
+| T-02-c2 | AC-3 | integration | recheck: chat completed + codegen_job_id なし → chat_done emit (ケース2) | green |
+| T-02-c3a | AC-3 | integration | recheck: chat completed + codegen queued → subscribe 継続 (ケース3a) | green |
+| T-02-c3b | AC-3 | integration | recheck: chat completed + codegen running → subscribe 継続 (ケース3b) | green |
+| T-02-c3c | AC-3 | integration | recheck: chat completed + codegen uploading → subscribe 継続 (ケース3c / MUST-1) | green |
+| T-02-c3d | AC-3 | integration | recheck: chat completed + codegen cancel_requested → subscribe 継続 (ケース3d / MUST-1) | green |
+| T-02-c4 | AC-3 | integration | recheck: chat completed + codegen done → codegen_done emit (ケース4) | green |
+| T-02-c5a | AC-3 | integration | recheck: chat completed + codegen failed → codegen_failed emit (ケース5a) | green |
+| T-02-c5b | AC-3 | integration | recheck: chat completed + codegen dlq → codegen_failed emit (ケース5b) | green |
+| T-02-c5c | AC-3 | integration | recheck: chat completed + codegen cancelled → codegen_failed emit (ケース5c) | green |
+| T-02-c6 | AC-3 | integration | recheck: chat failed → chat_failed emit (ケース6) | green |
+| T-02-c7 | AC-3 | integration | recheck: chat completed + codegen_job_id="" + codegen_error="" → chat_done emit (ケース7) | green |
+| T-02-c8 | AC-3 | integration | recheck: chat completed + codegen_error != "" → codegen_enqueue_failed emit (ケース8 / BLOCKER-N2) | green |
+| T-02-m4 | AC-3 | integration | recheck: GetJob が non-codegen type → subscribe 継続 (MUST-4) | green |
+| T-02-ft | AC-3 | integration | fall-through: Meta イベント → Done イベント の順で受信 → SSE に両方流れて終端 | green |
 | T-01b-s1 | AC-2 | unit | `Service.RunStream` — onDelta が各 chunk で呼ばれる | red |
 | T-01b-s2 | AC-2 | unit | `Service.RunStream` — 成功時に Result を返す | red |
 | T-01b-s3 | AC-2 | unit | `Service.RunStream` — LLM エラー時にエラーを返す | red |
@@ -109,7 +109,52 @@
 
 ## 実行サマリ
 
-（全テスト実装後に最終実行コマンドとサマリを記載）
+### T-02 (backend api) — Green 確認済み (2026-05-15)
+
+```
+$ cd backend && go test ./internal/app/api/... -count=1
+ok  github.com/T4ko0522/VODAI/backend/internal/app/api  1.915s
+```
+
+対象テスト (33 件すべて pass):
+- TestSseInitialFlushTimeout_IsTenMinutes
+- TestExtractCodegenJobID_{Present,MissingField,EmptyString,MalformedJSON,NilMetadata}
+- TestExtractCodegenError_{Present,Missing,EmptyString}
+- TestEmitCodegenDone_SSEPayload
+- TestEmitCodegenFailed_SSEPayload
+- TestEmitCodegenEnqueueFailed_SSEPayload
+- TestChunkEventContinuesSSELoop
+- TestMetaEventContinuesSSELoop
+- TestRecheck_{ChatPending,ChatCompletedNoCodegen,ChatCompletedCodegenQueued,ChatCompletedCodegenRunning,ChatCompletedCodegenUploading,ChatCompletedCodegenCancelRequested,ChatCompletedCodegenDone,ChatCompletedCodegenFailed,ChatCompletedCodegenDLQ,ChatCompletedCodegenCancelled,ChatFailed,ChatCompletedButCodegenIDAbsent,ChatCompletedCodegenEnqueueFailed,GetJobReturnsNonCodegenType}_*
+- TestStreamFallthrough_ChatMetaThenCodegenDone
+
+### T-01b (backend worker) — Red (at-implementer 実装待ち)
+
+```
+$ cd backend && go vet ./cmd/worker/... 2>&1 | head -5
+# cmd/worker: consume_result_test.go:124:3: too many arguments in call to consumeResult
+```
+
+`consumeResult` / `publishCodegenLifecycleToChat` の interface 化完了後に Green となる。
+
+### T-05a (backend usecase/chat) — Red (at-implementer 実装待ち)
+
+```
+$ cd backend && go vet ./internal/usecase/chat/... 2>&1 | head -3
+# internal/usecase/chat: executor_test.go:151:10: undefined: MessageRepository
+# internal/usecase/chat: service_test.go:76:16: svc.RunStream undefined
+```
+
+`executor.go` / `types.go` の作成 + `Service.RunStream` 実装後に Green となる。
+
+### T-03 (frontend Vitest) — Red (at-implementer 実装待ち)
+
+`streamChatMessage` / `ChatDonePayload` 等が `chat-api.ts` に未定義のため TypeScript エラー。
+at-implementer の T-03 実装完了後に Green となる。
+
+### T-08 (frontend E2E Playwright) — skip (at-implementer 実装待ち)
+
+全シナリオに `test.skip(true)` を設定。at-implementer の T-03/T-08 実装完了後に有効化。
 
 ## カバレッジ
 

@@ -25,6 +25,8 @@ export type ChatDonePayload = {
   phase: "chat_done" | "codegen_done"
   response_type?: string
   codegen_job_id?: string
+  /** chat_reply / needs_clarification の LLM 返答本文 */
+  content?: string
   /** codegen エンキュー失敗など、codegen が走らなかった理由 */
   codegen_error?: string
 };
@@ -215,6 +217,7 @@ export function streamChatMessage(
         phase: (md.phase as ChatDonePayload["phase"]) ?? "chat_done",
         response_type: md.response_type,
         codegen_job_id: md.codegen_job_id,
+        content: wire.content,
         codegen_error: md.codegen_error,
       };
       // onDone は常に同期的に呼ぶ (EventSource 経由の "done" は終端イベント)
@@ -261,6 +264,7 @@ export function streamChatMessage(
   });
 
   es.onerror = () => {
+    callbacks.onFailed?.({ phase: "chat_failed", error: "SSE 接続が切断されました" });
     close();
   };
 

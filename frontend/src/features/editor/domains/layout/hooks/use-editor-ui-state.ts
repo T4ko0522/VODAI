@@ -234,6 +234,16 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
                   },
                 ]);
               }
+              else if (payload.content && payload.phase === "chat_done") {
+                setChatMessages(prev => [
+                  ...prev,
+                  {
+                    id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    role: "assistant",
+                    content: payload.content,
+                  },
+                ]);
+              }
               inFlightCodegenControllersRef.current.delete(jobId);
               setIsChatLoading(false);
             },

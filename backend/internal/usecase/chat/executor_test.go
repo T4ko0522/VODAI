@@ -354,6 +354,42 @@ func TestExecutor_Execute_CodeRequestSuccessPublishesMetaNotDone(t *testing.T) {
 	}
 }
 
+// T-05a-e5b: code_request → Meta event の metadata.phase = "chat_understanding_done" (BLOCKER-3)
+// §9.3 invariant: SSE wire の Meta event には必ず phase キーを含むこと。
+// DB 永続化される completedMeta には phase を含めない。
+func TestExecutor_Execute_CodeRequestMetaEventContainsPhase(t *testing.T) {
+	t.Parallel()
+
+	publisher := &stubEventPublisher{}
+	enqueuer := &stubCodegenEnqueuer{j: job.Job{ID: "cg-5b", Type: job.TypeCodegen}}
+	requirements, _ := json.Marshal(map[string]any{"summary": "add subtitles"})
+	codeResp := `{"response_type":"code_request","content":"","confidence":0.95,"requirements":` + string(requirements) + `}`
+	msgRepo := &stubMessageRepository{
+		streamingMsg: chat.Message{ID: "asst-5b", Attempt: 1},
+		completedMsg: chat.Message{ID: "asst-5b", Status: chat.StatusCompleted},
+	}
+
+	ex := newTestExecutor(msgRepo, publisher, enqueuer, nil, codeResp)
+	ex.Execute(t.Context(), newChatMsg("job-5b", "asst-5b"))
+
+	for _, ev := range publisher.events {
+		if ev.Type != infraredis.ChatEventMeta {
+			continue
+		}
+		var meta struct {
+			Phase string `json:"phase"`
+		}
+		if err := json.Unmarshal(ev.Metadata, &meta); err != nil {
+			t.Fatalf("unmarshal meta metadata: %v", err)
+		}
+		if meta.Phase != "chat_understanding_done" {
+			t.Errorf("Meta event metadata.phase: got %q, want %q", meta.Phase, "chat_understanding_done")
+		}
+		return
+	}
+	t.Error("Meta event not found in published events")
+}
+
 // T-05a-e6: chat_reply → Done に phase フィールドがある
 func TestExecutor_Execute_ChatReplyPublishesDoneWithPhase(t *testing.T) {
 	t.Parallel()

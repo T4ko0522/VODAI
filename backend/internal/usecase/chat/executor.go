@@ -264,11 +264,21 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 
 	// v3 invariant: code_request + successful enqueue → Meta only, no Done.
 	// Done will be published by the codegen result consumer when codegen completes.
+	// metaJSON (DB 永続化用) には phase を含めない。SSE wire 専用の metaEventPayload
+	// に phase を付与することで §9.3 invariant を満たす。
 	if codegenEnqueued {
+		metaWireMap := map[string]any{
+			"phase":         "chat_understanding_done",
+			"response_type": string(result.Chat.ResponseType),
+		}
+		if cid, ok := completedMeta["codegen_job_id"]; ok {
+			metaWireMap["codegen_job_id"] = cid
+		}
+		metaEventPayload, _ := json.Marshal(metaWireMap)
 		metaEvent := infraredis.ChatEvent{
 			Type:     infraredis.ChatEventMeta,
 			Status:   "completed",
-			Metadata: metaJSON,
+			Metadata: metaEventPayload,
 		}
 		if err := e.publisher.Publish(ctx, input.AssistantMessageID, metaEvent); err != nil {
 			e.log.Warn("publish chat meta event failed",

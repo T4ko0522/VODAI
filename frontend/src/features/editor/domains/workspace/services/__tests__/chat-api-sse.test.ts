@@ -227,16 +227,6 @@ describe("streamChatMessage", () => {
     abort();
   });
 
-  // T-03-v5: NEXT_PUBLIC_SSE_ENABLED=false → polling fallback 経路を通る
-  // NOTE: このテストは build-time flag の切り替えが必要なため、
-  // at-implementer の feature flag 実装後に具体的な検証を追加する。
-  it("T-03-v5: NEXT_PUBLIC_SSE_ENABLED=false の場合、ポーリング fallback が使われる (placeholder)", () => {
-    // at-implementer が NEXT_PUBLIC_SSE_ENABLED フラグを実装した後に
-    // 具体的なアサーションを追加する。
-    // 現時点では skeleton として pass する。
-    expect(true).toBe(true);
-  });
-
   // meta イベント → onMeta が呼ばれるが EventSource は閉じない
   it("meta イベントを受信すると onMeta が呼ばれ EventSource は継続する", async () => {
     const onMeta = vi.fn<[ChatMetaPayload], void>();

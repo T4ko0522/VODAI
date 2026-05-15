@@ -137,10 +137,15 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     if (storageKeyRef.current === storageKey) {
       return;
     }
+    const hadInFlightChat = inFlightCodegenControllersRef.current.size > 0;
     for (const ctrl of inFlightCodegenControllersRef.current.values()) {
       ctrl.abort();
     }
     inFlightCodegenControllersRef.current.clear();
+    if (hadInFlightChat) {
+      // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+      setIsChatLoading(false);
+    }
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
@@ -194,36 +199,48 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         // 表示を確定させる。code_request 経路では codegen_done 受信時に
         // streamChatMessage が内部で fetchCodegenResult を 1 回呼んで code を返す。
         const { assistant_message_id: assistantMessageId, job_id: jobId } = response;
+        const finishChatRequest = () => {
+          inFlightCodegenControllersRef.current.delete(jobId);
+          setIsChatLoading(false);
+        };
 
         const handle = streamChatMessage(
           assistantMessageId,
           {
             onCode: (code) => {
-              // 適用直前にプロジェクト ID を再確認する。受信中に
-              // プロジェクトを切り替えていた場合、別プロジェクトの workspace
-              // に結果が混入するのを防ぐ。
-              if (useWorkspaceStore.getState().projectId !== projectId)
-                return;
+              try {
+                // 適用直前にプロジェクト ID を再確認する。受信中に
+                // プロジェクトを切り替えていた場合、別プロジェクトの workspace
+                // に結果が混入するのを防ぐ。
+                if (useWorkspaceStore.getState().projectId !== projectId)
+                  return;
 
-              const store = useWorkspaceStore.getState();
-              const applied = applyChatCodeChanges(code, {
-                createFile: store.createFile,
-                updateFile: store.updateFile,
-                deleteFile: store.deleteFile,
-              });
-              if (applied > 0) {
-                onApplyWorkspaceToTimelineRef.current();
-                setChatMessages(prev => [
-                  ...prev,
-                  {
-                    id: `system-${Date.now()}`,
-                    role: "assistant",
-                    content: `${applied}個のファイルを更新しました: ${code.explanation}`,
-                  },
-                ]);
+                const store = useWorkspaceStore.getState();
+                const applied = applyChatCodeChanges(code, {
+                  createFile: store.createFile,
+                  updateFile: store.updateFile,
+                  deleteFile: store.deleteFile,
+                });
+                if (applied > 0) {
+                  onApplyWorkspaceToTimelineRef.current();
+                  setChatMessages(prev => [
+                    ...prev,
+                    {
+                      id: `system-${Date.now()}`,
+                      role: "assistant",
+                      content: `${applied}個のファイルを更新しました: ${code.explanation}`,
+                    },
+                  ]);
+                }
+              }
+              finally {
+                finishChatRequest();
               }
             },
             onDone: (payload) => {
+              const awaitingCodegenResult = payload.phase === "codegen_done"
+                && !!payload.codegen_job_id
+                && !payload.codegen_error;
               if (payload.codegen_error) {
                 setChatMessages(prev => [
                   ...prev,
@@ -245,8 +262,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
                   },
                 ]);
               }
-              inFlightCodegenControllersRef.current.delete(jobId);
-              setIsChatLoading(false);
+              if (!awaitingCodegenResult) {
+                finishChatRequest();
+              }
             },
             onFailed: (payload) => {
               const message = payload.error ?? "失敗しました";
@@ -258,8 +276,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
                   content: `エラー: ${message}`,
                 },
               ]);
-              inFlightCodegenControllersRef.current.delete(jobId);
-              setIsChatLoading(false);
+              finishChatRequest();
             },
           },
         );

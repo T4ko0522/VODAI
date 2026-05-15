@@ -269,7 +269,7 @@ describe("useEditorUiState", () => {
       expect(result.current.isChatLoading).toBe(false);
     });
 
-    it("onDone(codegen_done) では content があっても assistant メッセージを追加しない", async () => {
+    it("onDone(codegen_done) では code 取得完了まで loading を維持する", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         conversation_id: "conv-cd1",
         user_message_id: "user-cd1",
@@ -297,6 +297,16 @@ describe("useEditorUiState", () => {
       // user メッセージのみ存在する
       const assistantMsgs = result.current.chatMessages.filter(m => m.role === "assistant");
       expect(assistantMsgs).toHaveLength(0);
+      expect(result.current.isChatLoading).toBe(true);
+
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "",
+        });
+        await Promise.resolve();
+      });
+
       expect(result.current.isChatLoading).toBe(false);
     });
   });
@@ -359,6 +369,43 @@ describe("useEditorUiState", () => {
       rerender(makeParams({ storageKey: "test-project-other" }));
 
       expect(captured.aborted).toBe(true);
+      expect(result.current.isChatLoading).toBe(false);
+    });
+
+    it("codegen_done 後の code 取得中も storageKey 変更で abort される", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-after-done",
+        user_message_id: "user-after-done",
+        assistant_message_id: "asst-after-done",
+        job_id: "job-after-done",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: makeParams() },
+      );
+
+      await act(async () => {
+        result.current.handleSendChatMessage("test");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "codegen_done",
+          codegen_job_id: "cg-after-done",
+        });
+        await Promise.resolve();
+      });
+
+      expect(result.current.isChatLoading).toBe(true);
+
+      rerender(makeParams({ storageKey: "test-project-other" }));
+
+      expect(captured.aborted).toBe(true);
+      expect(result.current.isChatLoading).toBe(false);
     });
 
     it("同じ storageKey での再 render では in-flight が abort されない (Strict Mode 互換)", async () => {

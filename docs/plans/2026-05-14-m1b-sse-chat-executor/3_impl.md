@@ -217,3 +217,44 @@ Phase 3R Opus/Codex レビューで確定した BLOCKER 4 件のうち BLOCKER-2
 | Backend `golangci-lint run` | **0 issues** |
 | Frontend Vitest 全件 | **621 / 621 Green** |
 | Frontend ESLint | **0 errors / 0 warnings** |
+
+---
+
+## Phase 3R 2 周目反映 (MUST-3 / MUST-4)
+
+### 修正コミット一覧
+
+| SHA | メッセージ | 対応 MUST |
+|---|---|---|
+| c002fbd | feat(frontend): ✨ chat_reply / needs_clarification の LLM 返答本文を SSE done で UI に表示 (MUST-3) | MUST-3 + MUST-4 (実装) |
+| 3c7174d | test(frontend): ✅ chat_reply content 表示 + onerror→onFailed の Vitest を追加 (MUST-3 / MUST-4) | MUST-3 / MUST-4 (テスト) |
+
+### 変更ファイル
+
+- `frontend/src/features/editor/domains/workspace/services/chat-api.ts`
+  - `ChatDonePayload` に `content?: string` フィールドを追加
+  - `done` リスナーで `wire.content` を `payload.content` にマッピング
+  - `es.onerror` で `callbacks.onFailed?.({ phase: "chat_failed", error: "SSE 接続が切断されました" })` を呼んでから `close()`
+- `frontend/src/features/editor/domains/layout/hooks/use-editor-ui-state.ts`
+  - `onDone` に `else if (payload.content && payload.phase === "chat_done")` ブランチを追加し、`chat_reply` / `needs_clarification` の LLM 返答を `setChatMessages` で追加
+- `frontend/src/features/editor/domains/workspace/services/__tests__/chat-api-sse.test.ts`
+  - T-03-v5: `done{chat_done, content}` で `payload.content` に本文が渡ることを検証
+  - T-03-v6: `emitError()` で `onFailed` が呼ばれ EventSource が閉じることを検証 (AC §4)
+- `frontend/src/features/editor/domains/layout/hooks/__tests__/use-editor-ui-state.test.ts`
+  - `onDone(chat_reply)` で assistant メッセージが `chatMessages` に追加されることを検証
+  - `onDone(codegen_done)` では content があっても assistant メッセージを追加しないことを検証
+
+### AC §4 達成状況
+
+- [x] `SSE onerror で onFailed を呼んでローディング状態を解除 (UI 固着回避)` — `es.onerror` に `onFailed?.()` 呼び出しを追加 (MUST-4)
+- [x] `chat_reply / needs_clarification` の LLM 返答本文が UI に表示される — `onDone` で `chat_done + content` 時に assistant メッセージを追加 (MUST-3)
+
+### Phase 3R 2 周目最終テスト結果
+
+| 区分 | 結果 |
+|---|---|
+| Frontend Vitest 全件 | **625 / 625 Green** |
+| Frontend ESLint | **0 errors / 0 warnings** |
+| chat-api-sse.test.ts (T-03 + v5/v6) | **7 / 7 Green** |
+| use-editor-ui-state.test.ts | **13 / 13 Green** |
+| Backend | 今回変更なし (Phase 3 リトライ済み Green を維持) |

@@ -377,7 +377,7 @@ data: {"metadata": {"phase": "codegen_done", "codegen_job_id": "uuid"}}
 
 ### 9.3 Metadata phase 規約
 
-`metadata` フィールドの `phase` キーは統合 SSE のフェーズを識別する主要な手がかり。`ChatEvent` 構造体に新フィールドは追加せず、すべてのフェーズ情報は `metadata` JSON payload 内の `phase` キーで表現する。ただし、`chat_understanding_done` の `meta` イベントは `phase` キーを含まず、フロントエンドは `event:meta` 受信後に `metadata` の `codegen_job_id` キーの有無で chat 理解完了を判定する。
+`metadata` フィールドの `phase` キーは統合 SSE のフェーズを識別する主要な手がかり。`ChatEvent` 構造体に新フィールドは追加せず、すべてのフェーズ情報は `metadata` JSON payload 内の `phase` キーで表現する。`done` / `meta` / `failed` のいずれの event 種別においても `metadata.phase` を含む。`meta` イベント受信時はフロントエンドが `metadata.phase` で種別を判定し、`codegen_job_id` が存在する場合は codegen フェーズへ移行する。
 
 確定した `phase` 値の一覧:
 

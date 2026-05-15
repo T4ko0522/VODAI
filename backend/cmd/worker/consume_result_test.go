@@ -100,7 +100,7 @@ func TestConsumeResult_CodegenDone_PublishesToChatStream_WhenAssistantMessageIDP
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{}
+	completer := &orderedJobCompleter{seq: &seq}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: "asst-001"}
 
@@ -146,7 +146,7 @@ func TestConsumeResult_CodegenDone_SkipsPublish_WhenAssistantMessageIDEmpty(t *t
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{}
+	completer := &orderedJobCompleter{seq: &seq}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: ""} // empty → skip
 
@@ -176,7 +176,7 @@ func TestConsumeResult_CodegenDone_PublishOrderIsAfterCompleteJob(t *testing.T) 
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{}
+	completer := &orderedJobCompleter{seq: &seq}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: "asst-003"}
 
@@ -223,7 +223,7 @@ func TestConsumeResult_CodegenDone_SkipsPublish_WhenCompleteJobFails(t *testing.
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{completeErr: errStub}
+	completer := &orderedJobCompleter{seq: &seq, completeErr: errStub}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: "asst-004"}
 
@@ -253,7 +253,7 @@ func TestConsumeResult_CodegenFailed_PublishesFailedToChatStream(t *testing.T) {
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{}
+	completer := &orderedJobCompleter{seq: &seq}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: "asst-005"}
 
@@ -292,7 +292,7 @@ func TestConsumeResult_NonCodegenJob_SkipsPublish(t *testing.T) {
 	t.Parallel()
 
 	seq := make([]string, 0, 4)
-	completer := &orderedJobCompleter{}
+	completer := &orderedJobCompleter{seq: &seq}
 	publisher := &orderedChatPublisher{seq: &seq}
 	getter := &stubJobGetterWithInput{assistantMessageID: "asst-006"}
 

@@ -7,9 +7,8 @@ import { expect, test } from "@playwright/test";
  * - dev サーバーが起動済み (playwright.config.ts の webServer で自動起動)
  * - global-setup.ts で認証済み (storageState 利用)
  * - LLM 応答はモック / fixture で固定する (フレイキー防止)
- * - NEXT_PUBLIC_SSE_ENABLED=true が設定されていること
  *
- * これらのテストは at-implementer の T-03 / T-08 実装完了後に Green となる。
+ * これらのテストは M1c 以降、SSE 実装完了済み + 4 プロセス webServer 整備後に有効化する。
  * 現時点では skeleton (placeholder) として記録する。
  *
  * シナリオ:
@@ -70,7 +69,7 @@ async function mockChatReply(
 // シナリオ 1: chat_reply 完了シナリオ
 test.describe("T-08-e1: chat_reply 完了シナリオ", () => {
   test("チャット送信 → SSE done → UI 表示確認", async ({ page }) => {
-    test.skip(true, "T-08: at-implementer の SSE 実装完了後に有効化する");
+    test.skip(true, "T-08: M1c 以降、SSE 実装完了済み + 4 プロセス webServer 整備後に有効化する");
 
     const assistantMsgId = "asst-e2e-001";
     await mockChatReply(page, assistantMsgId);
@@ -110,7 +109,7 @@ test.describe("T-08-e1: chat_reply 完了シナリオ", () => {
 // シナリオ 2: code_request → codegen → 完了シナリオ
 test.describe("T-08-e2: code_request → codegen 完了シナリオ", () => {
   test("SSE meta → done → fetchCodegenResult → UI 確認", async ({ page }) => {
-    test.skip(true, "T-08: at-implementer の SSE 実装完了後に有効化する");
+    test.skip(true, "T-08: M1c 以降、SSE 実装完了済み + 4 プロセス webServer 整備後に有効化する");
 
     const assistantMsgId = "asst-e2e-002";
     const codegenJobId = "cg-e2e-002";
@@ -191,7 +190,7 @@ test.describe("T-08-e2: code_request → codegen 完了シナリオ", () => {
 // シナリオ 3: streaming 中リロード → 再接続 → done シナリオ
 test.describe("T-08-e3: streaming 中リロード → 再接続シナリオ", () => {
   test("SSE 接続中にページリロード → 自動再接続 → done 受信確認", async ({ page }) => {
-    test.skip(true, "T-08: at-implementer の SSE 実装完了後に有効化する");
+    test.skip(true, "T-08: M1c 以降、SSE 実装完了済み + 4 プロセス webServer 整備後に有効化する");
 
     const assistantMsgId = "asst-e2e-003";
     let requestCount = 0;

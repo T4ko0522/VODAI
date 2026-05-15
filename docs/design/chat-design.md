@@ -39,7 +39,7 @@
               ↓
          CodegenStore + chat_messages.metadata.code_artifact_id
               ↓
-         DB: render_jobs.status=done 確定 後 (BLOCKER-N1 解消)
+         DB: render_jobs.status=done 確定 後 (CompleteJob/FailJob 成功後に publish)
          Pub/Sub: vodai:chat:stream:{messageId}  event:done{phase:"codegen_done"}  (= 全体終端)
 ```
 

@@ -32,10 +32,9 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] DLQ 監視ログ — `backend/cmd/renderworker/main.go:147` で `MarkDLQ()` 時にログ
 - [ ] 統合テスト（FOR UPDATE SKIP LOCKED、stale lock 回復、retry/dlq 遷移） — testcontainers 未導入
 - [ ] API テスト（認証/入力検証/正常系） — 認証のみ実装（`auth_middleware_test.go`）、入力検証・正常系は未
-- [ ] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3)
-  - 現状: 約 1200 行に `dispatchJobs` (l.327) / `consumeResult` (l.387) / `executeCodegenJob` (l.511) / `executeChatUnderstandingJob` (l.628) / `reapExpiredChats` (l.882) などビジネスロジックが集中している
-  - `backend.md` 「main は組み立てのみ」原則に違反
-  - 移行先: `internal/usecase/dispatch/`、`internal/usecase/codegen/`（既存）、`internal/usecase/chat/`（既存）等。`cmd/worker/main.go` は wiring + signal handling + goroutine 起動のみに縮退させる
+- [x] **`cmd/worker/main.go` のビジネスロジックを `internal/usecase/` へ抽出** (H-R3) — M1b T-05a / M1c で完了
+  - 現状: `main.go` は 858 行に縮退、wiring + signal handling + goroutine 起動のみ
+  - 抽出先: `internal/usecase/chat/executor.go` (M1b T-05a `be0f330`) / `internal/usecase/codegen/` (M1c `82d7317`) / `internal/usecase/chat/reaper.go` (M1c `dcc4442`) / `internal/usecase/dispatch/` (M1c `6ddaba8` / `71f9f63`)
 - [ ] **エラーコード定数を `internal/domain/job/error_code.go` に集約** (H-R4)
   - 現状: `cmd/worker/main.go` に `staleLockErrorCode = "ERR_RESOURCE_STALE_LOCK"` / `chatErrInputCode = "ERR_CHAT_INPUT"` / `chatErrLLMCode` / `chatErrPersistCode` / `chatErrDBCode` / `codegenErrorCode` などが散在 (l.29, l.89-97)
   - `internal/renderworker/errors.go` の `ErrPermanentManifest` / `ErrTransientNetwork` 等とも体系がバラバラ
@@ -87,7 +86,7 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 11. [x] Frontend: チャット送信 → SSE 受信 → リロード復元のフロー実装、進行中 UI 状態管理 (M1b T-03)
     - `streamChatMessage` (EventSource ベース) を新設、`waitForCodegenResult` ループポーリングを削除し SSE 経路に統一
     - phase fall-through: `meta{phase:chat_understanding_done}` → SSE 継続、`done{phase:codegen_done}` → close
-    - `NEXT_PUBLIC_SSE_ENABLED=false` で `streamChatMessagePollingFallback` へ fallback
+    - `NEXT_PUBLIC_SSE_ENABLED` および `streamChatMessagePollingFallback` は M1b リトライで削除済み (`ea66ad8`)、SSE 必須化
     - Vitest で SSE クライアントモック (MockEventSource) テスト 6/6 / use-editor-ui-state.test.ts 11/11 pass
 
 #### M1b 完了タスク (2026-05-15)

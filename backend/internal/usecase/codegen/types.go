@@ -15,12 +15,15 @@ import (
 //
 // Workspace is captured at the moment the user message arrives so the
 // background worker generates code against the same files the chat LLM saw.
+// AssistantMessageID links this job back to the chat_messages row so the
+// result consumer can publish lifecycle events to the correct SSE channel.
 type JobInput struct {
-	UserID        string               `json:"user_id"`
-	ProjectID     string               `json:"project_id"`
-	Workspace     llm.WorkspaceContext `json:"workspace"`
-	Requirements  llm.Requirements     `json:"requirements"`
-	RelevantFiles []string             `json:"relevant_files"`
+	UserID             string               `json:"user_id"`
+	ProjectID          string               `json:"project_id"`
+	Workspace          llm.WorkspaceContext `json:"workspace"`
+	Requirements       llm.Requirements     `json:"requirements"`
+	RelevantFiles      []string             `json:"relevant_files"`
+	AssistantMessageID string               `json:"assistant_message_id,omitempty"`
 }
 
 // JobOutput is the validated code LLM response written back to Redis after

@@ -152,3 +152,72 @@ Step 2 (実反映) で実施予定。確認項目:
 
 - `docs/design/chat-design.md`: §2.2、§2.3、§8、§9 を更新。他節 (§1〜§7、§10〜§14) は変更なし
 - `docs/implementation/implementation-order.md`: Phase 8 セクションのみ変更。他 Phase は変更なし
+
+---
+
+## Phase 3 リトライ反映ログ (2026-05-15)
+
+Phase 3R レビュー (`3_doc.opus.md` / `3_doc.codex.md`) の BLOCKER / MUST 指摘を受けてドキュメントを修正した。
+
+### 対応内容
+
+#### MUST-D1 / §12・§13 パス名修正 (完了)
+
+実ファイル名と齟齬のあったパスを修正した。
+
+- `sse_handler.go` → `chat_stream_handler.go`
+- `chat_understanding/service.go` → `usecase/chat/service.go` (LLM 実行) + `usecase/chat/executor.go` (ジョブ実行 entry)
+- Worker 行の記述を "wiring / signal handling / goroutine 起動" に改訂
+- §13 を「実装前ステップリスト」から「完了サマリー (主要実装ポイント付き)」に書き換え
+
+コミット: `decffef` (`docs/design/chat-design.md`)
+
+#### MUST-D2 / §9.9 手動テスト手順追記 (完了)
+
+T-08 Playwright が対象外となったため、インテグレーション検証を手動手順で代替した (0_acceptance §3 要件への対応)。
+
+- §9.9 を §9.8 の直後に新規追加
+- ローカル起動手順、chat_reply / code_request+codegen / リロード再接続 / 失敗ケースの 5 セクションを記載
+- DevTools EventStream での確認ステップを含む
+
+コミット: `c0449c1` (`docs/design/chat-design.md`)
+
+#### MUST-M1 / §9.3 `codegen_enqueue_failed` 経路差異の明記 (完了)
+
+Codex MUST-M1 指摘: recheck 経路と live 経路で emit する event が異なる非対称実装を文書化した。
+
+- 送信者列を "SSE handler (recheck) / chat executor (live)" に変更
+- `codegen_started` を "M1b 時点では未実装" と注記追加
+- blockquote で経路差異を詳述
+
+その後、executor.go L265-296 の実装を直接確認し「調整中」記述を修正: live 経路は M1b リトライ後も `done{phase:"chat_done", codegen_error:"..."}` を emit する asymmetry が残っているため、「M1b 時点の最終状態」として記述し「調整中」を削除した。
+
+コミット: `9cb6408` (`docs/design/chat-design.md`) + Phase 3 リトライでの追加修正
+
+#### BLOCKER-D1 / BLOCKER-B1 / §9.3 phase キー仕様 (部分対応)
+
+`chat_understanding_done` Meta イベントには metadata の `phase` キーが存在しない実装について調査した。at-implementer の `3_impl.md` および `chat_stream_handler.go` の実装 (recheck 経路) を確認したが、live 経路 (`executor.go`) での Meta event の実際の metadata 構造は executor.go L265-276 の範囲では確認できなかった。
+
+chat-design.md §9.3 の「`metadata.phase` は唯一の手がかり」という記述は recheck 経路向けの説明であり、Meta イベントについては frontend が hardcode している可能性があることを補足として未解決課題に残す。
+
+**未解決**: `chat_understanding_done` Meta event の metadata 構造の正確な仕様は将来タスクで再確認を要する。
+
+#### BLOCKER-B2 / §9.7 feature flag 削除 (対応見送り)
+
+Codex BLOCKER-B2 指摘: `NEXT_PUBLIC_SSE_ENABLED=false` 時の fallback が broken であるとして §9.7 記述の削除を求めた。
+
+しかし at-tester コミット `ad60d48` で「削除された」と記載があるにもかかわらず、`frontend/src/features/editor/domains/workspace/services/chat-api.ts` の grep 結果では `NEXT_PUBLIC_SSE_ENABLED` (L92-93) と `streamChatMessagePollingFallback` (L338) が引き続き存在する。
+
+**コードの実態を信頼し、コミットメッセージに反して §9.7 の削除は見送った**。現状は「fallback 経路は実装上存在するが broken である」という状態であり、§9.7 の記述はそのまま維持する。この discrepancy は main Claude への引き継ぎ事項とする。
+
+#### MUST-M3 / T-02 8ケース表 (完了)
+
+`implementation-order.md` T-02 エントリに、`3_test.md` T-02-c1〜c8 のナンバリングに対応した 8 ケース表を追加した。
+
+コミット: `fd8c2cf` (`docs/implementation/implementation-order.md`)
+
+### 未解決事項・引き継ぎ
+
+1. **`chat_understanding_done` Meta event の `phase` キー**: frontend が hardcode しているかどうか、live 経路の metadata 構造が正確に何を含むか未確認。将来タスクで `executor.go` L240-265 付近の metaJSON 生成ロジックを再確認すること。
+2. **`NEXT_PUBLIC_SSE_ENABLED` / `streamChatMessagePollingFallback` の扱い**: at-tester コミット `ad60d48` のメッセージと実際のコードが矛盾する。`chat-api.ts` 上は両者が残存しており、fallback 経路は `waitForCodegenResult` に codegen jobId ではなく chat jobId を渡すため broken な状態。M2 以降での整理を推奨する。
+3. **`codegen_enqueue_failed` asymmetry**: live 経路を recheck 経路に統一する改修は M1b では未実施。将来タスクで対応すること。

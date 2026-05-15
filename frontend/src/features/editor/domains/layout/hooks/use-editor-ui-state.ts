@@ -251,7 +251,6 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
               setIsChatLoading(false);
             },
           },
-          { jobId },
         );
 
         inFlightCodegenControllersRef.current.set(jobId, handle);

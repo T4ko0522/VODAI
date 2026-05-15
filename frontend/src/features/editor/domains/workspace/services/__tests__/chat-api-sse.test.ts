@@ -237,11 +237,12 @@ describe("streamChatMessage", () => {
     await Promise.resolve();
     const src = getLastMockSource();
 
-    // wire 形式: metadata に response_type / codegen_job_id が入っている (phase は無い)
+    // wire 形式: metadata に phase / response_type / codegen_job_id が入っている (§9.3 invariant)
     src.emit("meta", {
       type: "meta",
       status: "completed",
       metadata: {
+        phase: "chat_understanding_done",
         response_type: "code_request",
         codegen_job_id: "cg-005",
       },
@@ -249,6 +250,7 @@ describe("streamChatMessage", () => {
 
     expect(onMeta).toHaveBeenCalledWith(
       expect.objectContaining({
+        phase: "chat_understanding_done",
         response_type: "code_request",
         codegen_job_id: "cg-005",
       }),

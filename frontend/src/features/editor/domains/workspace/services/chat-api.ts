@@ -2,12 +2,10 @@ import type { WorkspaceFile } from "../state/workspace-store";
 import type {
   ChatCodeResponse,
   ChatMessageResponse,
-  JobStatusResponse,
 } from "@/app/api/v1/chat/messages/schema";
 import {
   ChatCodeResponseSchema,
   ChatMessageResponseSchema,
-  JobStatusResponseSchema,
 } from "@/app/api/v1/chat/messages/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
@@ -89,19 +87,12 @@ type StreamHandle = {
   abort: () => void
 };
 
-// NEXT_PUBLIC_SSE_ENABLED=false のとき旧ポーリング経路にフォールバックする
-const SSE_ENABLED = process.env.NEXT_PUBLIC_SSE_ENABLED !== "false";
-
 type ChatApiFile = {
   path: string
   content: string
   language: string
   read_only?: boolean
 };
-
-/** Codegen ジョブ完了監視のポーリング設定。 */
-const CODEGEN_POLL_INTERVAL_MS = 1500;
-const CODEGEN_POLL_TIMEOUT_MS = 180_000;
 
 /**
  * Collect workspace source files for LLM context.
@@ -120,10 +111,6 @@ export function collectWorkspaceFiles(files: Map<string, WorkspaceFile>): ChatAp
 
 /**
  * Send a chat message with workspace context to the Go backend (via Next.js API proxy).
- *
- * 戻り値の `job_id` はチャット理解 / コード生成ジョブとして Redis キューに積まれており、
- * `waitForCodegenResult` でポーリングし、done になった時点で結果を取得する。
- * SSE による assistant_message_id ストリーミングは issue #18 で実装予定。
  */
 export async function sendChatMessage(
   projectId: string,
@@ -179,48 +166,6 @@ export async function sendChatMessage(
   return data;
 }
 
-/**
- * codegen ジョブの完了を待ち、生成された code 結果を返す。
- *
- * - `GET /api/v1/jobs/{jobId}` で status をポーリング
- * - `done` になったら `GET /api/v1/jobs/{jobId}/codegen` で結果取得
- * - `failed` / `dlq` / `cancelled` は例外として throw
- * - タイムアウト時は throw（呼び出し側で UI 表示）
- *
- * AbortSignal を渡すと中断できる（メッセージ削除や離脱時に呼ぶ）。
- */
-async function waitForCodegenResult(
-  jobId: string,
-  options: { signal?: AbortSignal } = {},
-): Promise<ChatCodeResponse> {
-  const deadline = Date.now() + CODEGEN_POLL_TIMEOUT_MS;
-
-  while (Date.now() < deadline) {
-    if (options.signal?.aborted) {
-      throw new DOMException("aborted", "AbortError");
-    }
-
-    const status = await fetchJobStatus(jobId, options.signal);
-
-    if (status.status === "done") {
-      return await fetchCodegenResult(jobId, options.signal);
-    }
-
-    if (
-      status.status === "failed"
-      || status.status === "dlq"
-      || status.status === "cancelled"
-    ) {
-      const reason = status.error ?? status.error_code ?? "コード生成に失敗しました";
-      throw new Error(reason);
-    }
-
-    await sleep(CODEGEN_POLL_INTERVAL_MS, options.signal);
-  }
-
-  throw new Error("コード生成がタイムアウトしました");
-}
-
 // ---------------------------------------------------------------------------
 // SSE クライアント
 // ---------------------------------------------------------------------------
@@ -232,19 +177,11 @@ async function waitForCodegenResult(
  *   meta (chat_understanding_done) → onMeta → 継続
  *   done (chat_done / codegen_done / codegen_enqueue_failed 相当) → [fetchCodegenResult] → onDone → close
  *   failed (chat_failed / codegen_failed) → onFailed → close
- *
- * NEXT_PUBLIC_SSE_ENABLED=false のとき、waitForCodegenResult ポーリング経路に
- * フォールバックする。フォールバック時は jobId が必要なため options に渡す。
  */
 export function streamChatMessage(
   assistantMessageId: string,
   callbacks: StreamChatMessageCallbacks,
-  options: { jobId?: string } = {},
 ): StreamHandle {
-  if (!SSE_ENABLED) {
-    return streamChatMessagePollingFallback(assistantMessageId, callbacks, options);
-  }
-
   const abortCtrl = new AbortController();
 
   const url = `/api/v1/chat/messages/${encodeURIComponent(assistantMessageId)}/stream`;
@@ -259,7 +196,7 @@ export function streamChatMessage(
       const wire = JSON.parse(String(e.data)) as SseMetaWire;
       const md = wire.metadata ?? {};
       const payload: ChatMetaPayload = {
-        phase: "chat_understanding_done",
+        phase: (md.phase as ChatMetaPayload["phase"]) ?? "chat_understanding_done",
         response_type: md.response_type,
         codegen_job_id: md.codegen_job_id,
       };
@@ -335,56 +272,6 @@ export function streamChatMessage(
   };
 }
 
-function streamChatMessagePollingFallback(
-  _assistantMessageId: string,
-  callbacks: StreamChatMessageCallbacks,
-  options: { jobId?: string },
-): StreamHandle {
-  const abortCtrl = new AbortController();
-
-  if (options.jobId) {
-    const jobId = options.jobId;
-    waitForCodegenResult(jobId, { signal: abortCtrl.signal })
-      .then((code) => {
-        callbacks.onCode?.(code);
-        const payload: ChatDonePayload = { phase: "codegen_done", codegen_job_id: jobId };
-        callbacks.onDone?.(payload);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError")
-          return;
-        const msg = err instanceof Error ? err.message : "ポーリング失敗";
-        const payload: ChatFailedPayload = { phase: "chat_failed", error: msg };
-        callbacks.onFailed?.(payload);
-      });
-  }
-
-  return {
-    abort: () => {
-      abortCtrl.abort();
-    },
-  };
-}
-
-async function fetchJobStatus(
-  jobId: string,
-  signal?: AbortSignal,
-): Promise<JobStatusResponse> {
-  const res = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
-    credentials: "include",
-    signal,
-  });
-  if (!res.ok) {
-    throw new Error(await readErrorMessage(res));
-  }
-  const raw: unknown = await res.json();
-  const parsed = JobStatusResponseSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new Error("ジョブ状態のスキーマが不正です");
-  }
-  return parsed.data;
-}
-
 async function fetchCodegenResult(
   jobId: string,
   signal?: AbortSignal,
@@ -402,26 +289,6 @@ async function fetchCodegenResult(
     throw new Error("コード生成結果のスキーマが不正です");
   }
   return parsed.data;
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException("aborted", "AbortError"));
-      return;
-    }
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const onAbort = () => {
-      if (timer != null)
-        clearTimeout(timer);
-      reject(new DOMException("aborted", "AbortError"));
-    };
-    timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 /**

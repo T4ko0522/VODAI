@@ -14,7 +14,7 @@
  *   - cancel 押下 → onConfirm 呼ばれない
  */
 
-import type { TextOverlayStyle } from "../../../types";
+import type { TextOverlayStyle } from "../../../../types";
 import type { TextPreset } from "../panel-presets";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

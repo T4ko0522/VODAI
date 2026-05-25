@@ -33,8 +33,6 @@ function makeCustomizedTextClip(id: string): TimelineClip {
 }
 
 describe("InspectorPanel 一括適用 UI (MUST-T4)", () => {
-  const firstPreset = DEFAULT_PRESETS[0];
-
   it("複数 text clip 選択 → 一括スタイル適用 UI が表示される", () => {
     const clip1 = makeCustomizedTextClip("c1");
     const clip2 = makeCustomizedTextClip("c2");

@@ -58,6 +58,7 @@ export type Track = {
   volume?: number // 0 to 1
   isMuted?: boolean
   isLocked?: boolean
+  isSolo?: boolean
   order: number
 };
 

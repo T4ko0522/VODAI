@@ -4,12 +4,18 @@ import type * as React from "react";
 
 import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import type { TimelineClipsDiff } from "../state/timeline-history";
+import type { TracksDiff } from "../state/track-history";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   applyRedoTimelineClipsDiff,
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
 } from "../state/timeline-history";
+import {
+  applyRedoTracksDiff,
+  applyUndoTracksDiff,
+  buildTracksDiff,
+} from "../state/track-history";
 import { useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 
 const MAX_HISTORY_SIZE = 100;
@@ -68,10 +74,13 @@ export type UseTimelineStateResult = {
   undo: () => void
   redo: () => void
   commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
+  commitTrackChange: (updater: (prev: Track[]) => Track[]) => void
 
   // Handlers
   handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
   handleTrackUpdate: (id: string, chg: Partial<Track>) => void
+  handleBulkUpdateClips: (clipIds: string[], changes: Partial<TimelineClip>) => void
+  handleAutoSplitFromShots: (clipId: string, cutPointsMs: number[]) => void
   handleAddTrack: () => string
   handleReorderTracks: (trackIds: string[]) => void
   handleSelectClips: (ids: string[]) => void
@@ -179,11 +188,14 @@ export function useTimelineState({
   const [tracks, setTracks] = useState<Track[]>(INITIAL_TRACKS);
   const [timelineClips, setTimelineClips] = useState<TimelineClip[]>(initialClips || []);
 
-  // History for undo/redo
+  // History for undo/redo (clips)
   const [history, setHistory] = useState<TimelineClipsDiff[]>([]);
   const [future, setFuture] = useState<TimelineClipsDiff[]>([]);
   // ドラッグ操作中の pre-drag スナップショット (undo 用)
   const dragSnapshotRef = useRef<TimelineClip[] | null>(null);
+  // History for undo/redo (tracks — §0-H)
+  const [_trackHistory, setTrackHistory] = useState<TracksDiff[]>([]);
+  const [_trackFuture, setTrackFuture] = useState<TracksDiff[]>([]);
 
   // UI state
   const [zoomLevel, setZoomLevel] = useState(40);
@@ -231,6 +243,21 @@ export function useTimelineState({
     });
   }, []);
 
+  const commitTrackChange = useCallback((updater: (prev: Track[]) => Track[]) => {
+    setTracks((prev) => {
+      const next = updater(prev);
+      const diff = buildTracksDiff(prev, next);
+      if (!diff)
+        return prev;
+      setTrackHistory((prevHistory) => {
+        const nextHistory = [...prevHistory, diff];
+        return nextHistory.length > MAX_HISTORY_SIZE ? nextHistory.slice(-MAX_HISTORY_SIZE) : nextHistory;
+      });
+      setTrackFuture([]);
+      return next;
+    });
+  }, []);
+
   // Backward-compatible API: this hook now records history from computed diffs during mutation.
   const pushToHistory = useCallback(() => {}, []);
 
@@ -265,8 +292,18 @@ export function useTimelineState({
   const undo = useCallback(() => {
     setHistory((prevHistory) => {
       const diff = prevHistory[prevHistory.length - 1];
-      if (!diff)
+      if (!diff) {
+        // clips に何もなければ tracks を試みる
+        setTrackHistory((prevTrackHistory) => {
+          const trackDiff = prevTrackHistory[prevTrackHistory.length - 1];
+          if (!trackDiff)
+            return prevTrackHistory;
+          setTracks(prev => applyUndoTracksDiff(prev, trackDiff));
+          setTrackFuture(prevFuture => [trackDiff, ...prevFuture]);
+          return prevTrackHistory.slice(0, -1);
+        });
         return prevHistory;
+      }
       setTimelineClips(prev => applyUndoTimelineClipsDiff(prev, diff));
       setFuture(prevFuture => [diff, ...prevFuture]);
       return prevHistory.slice(0, -1);
@@ -276,8 +313,18 @@ export function useTimelineState({
   const redo = useCallback(() => {
     setFuture((prevFuture) => {
       const diff = prevFuture[0];
-      if (!diff)
+      if (!diff) {
+        // clips に何もなければ tracks を試みる
+        setTrackFuture((prevTrackFuture) => {
+          const trackDiff = prevTrackFuture[0];
+          if (!trackDiff)
+            return prevTrackFuture;
+          setTracks(prev => applyRedoTracksDiff(prev, trackDiff));
+          setTrackHistory(prevHistory => [...prevHistory, trackDiff]);
+          return prevTrackFuture.slice(1);
+        });
         return prevFuture;
+      }
       setTimelineClips(prev => applyRedoTimelineClipsDiff(prev, diff));
       setHistory(prevHistory => [...prevHistory, diff]);
       return prevFuture.slice(1);
@@ -297,8 +344,8 @@ export function useTimelineState({
   );
 
   const handleTrackUpdate = useCallback((id: string, chg: Partial<Track>) => {
-    setTracks(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
-  }, []);
+    commitTrackChange(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
+  }, [commitTrackChange]);
 
   const handleAddTrack = useCallback((): string => {
     const newId = `t${Date.now()}`;
@@ -417,6 +464,59 @@ export function useTimelineState({
         volume: 1,
       };
       commitTimelineChange(prev => prev.map(c => (c.id === clipId ? clip1 : c)).concat(clip2));
+      markPreviewStale();
+    },
+    [commitTimelineChange, timelineClips, markPreviewStale],
+  );
+
+  const handleBulkUpdateClips = useCallback(
+    (clipIds: string[], changes: Partial<TimelineClip>) => {
+      if (clipIds.length === 0)
+        return;
+      commitTimelineChange(prev =>
+        prev.map(c => (clipIds.includes(c.id) ? { ...c, ...changes } : c)),
+      );
+    },
+    [commitTimelineChange],
+  );
+
+  const handleAutoSplitFromShots = useCallback(
+    (clipId: string, cutPointsMs: number[]) => {
+      const clip = timelineClips.find(c => c.id === clipId);
+      if (!clip || cutPointsMs.length === 0)
+        return;
+
+      const clipEndSec = clip.start + clip.duration;
+      const validCuts = cutPointsMs
+        .map(ms => ms / 1000)
+        .filter(t => t > clip.start && t < clipEndSec)
+        .sort((a, b) => a - b);
+
+      if (validCuts.length === 0)
+        return;
+
+      commitTimelineChange((prev) => {
+        const withoutOriginal = prev.filter(c => c.id !== clipId);
+        const boundaries = [clip.start, ...validCuts, clipEndSec];
+        const splitClips: TimelineClip[] = [];
+        const now = Date.now();
+        for (let idx = 0; idx < boundaries.length - 1; idx++) {
+          const segStart = boundaries[idx]!;
+          const segEnd = boundaries[idx + 1]!;
+          const segDuration = segEnd - segStart;
+          if (segDuration < 0.1)
+            continue;
+          const segOffset = clip.offset + (segStart - clip.start);
+          splitClips.push({
+            ...clip,
+            id: idx === 0 ? clip.id : `clip-${now}-split-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+            start: segStart,
+            duration: segDuration,
+            offset: segOffset,
+          });
+        }
+        return [...withoutOriginal, ...splitClips];
+      });
       markPreviewStale();
     },
     [commitTimelineChange, timelineClips, markPreviewStale],
@@ -668,8 +768,11 @@ export function useTimelineState({
     undo,
     redo,
     commitTimelineChange,
+    commitTrackChange,
     handleClipUpdate,
     handleTrackUpdate,
+    handleBulkUpdateClips,
+    handleAutoSplitFromShots,
     handleAddTrack,
     handleReorderTracks,
     handleSelectClips,

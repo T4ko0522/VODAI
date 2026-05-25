@@ -699,6 +699,7 @@ export const Editor: React.FC = () => {
                         onToolChange={setTool}
                         onSelectClips={handleSelectClips}
                         onClipUpdate={handleClipUpdate}
+                        onTrackUpdate={handleTrackUpdate}
 
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}

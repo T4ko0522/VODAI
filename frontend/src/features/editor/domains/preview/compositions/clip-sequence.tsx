@@ -189,7 +189,7 @@ function VideoClipBody({ clip, media, offsetFrame, freezeFrame, durationFrames, 
   return <Audio src={media.url} startFrom={offsetFrame} volume={volume} />;
 }
 
-export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track, mediaMap, fps }) => {
+export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMap, fps }) => {
   const fromFrame = Math.round(clip.start * fps);
   const durationFrames = Math.max(1, Math.round(clip.duration * fps));
   const offsetFrame = Math.max(0, Math.round(clip.offset * fps));
@@ -206,7 +206,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
     ...(filterString !== undefined && { filter: filterString }),
   };
 
-  const volume = clip.volume ?? 1;
+  const volume = track.isMuted ? 0 : (clip.volume ?? 1);
 
   return (
     <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">

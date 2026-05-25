@@ -16,6 +16,10 @@ export const MainComposition: React.FC<MainCompositionProps> = ({ clips, tracks,
   // Higher order (V2, V3…) renders last (foreground / on top).
   const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
 
+  // Solo: derive visible tracks without extra state
+  const hasSolo = sortedTracks.some(t => t.isSolo);
+  const visibleTracks = hasSolo ? sortedTracks.filter(t => t.isSolo) : sortedTracks;
+
   const clipsByTrackId = useMemo(() => {
     const map: Record<string, TimelineClip[]> = {};
     for (const clip of clips) {
@@ -26,7 +30,7 @@ export const MainComposition: React.FC<MainCompositionProps> = ({ clips, tracks,
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
-      {sortedTracks.map(track =>
+      {visibleTracks.map(track =>
         (clipsByTrackId[track.id] ?? []).map(clip => (
           <ClipSequence key={clip.id} clip={clip} track={track} mediaMap={mediaMap} fps={fps} />
         )),

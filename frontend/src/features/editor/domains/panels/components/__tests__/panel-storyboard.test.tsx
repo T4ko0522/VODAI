@@ -79,6 +79,7 @@ describe("PanelStoryboard", () => {
     });
 
     it("サムネイルクリックで onSeek が start_ms/1000 (秒) で呼ばれる", async () => {
+      // コントラクト: 実装者は各 shot に data-testid={`shot-${i}`} を付ける
       mockGetAnalyzeShots.mockResolvedValueOnce(MOCK_SHOTS);
       const onSeek = vi.fn();
 
@@ -87,26 +88,12 @@ describe("PanelStoryboard", () => {
       fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-shots" } });
       fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
 
-      await waitFor(async () => {
-        // start_ms=0 のシーン → onSeek(0)
-        const sceneButtons = screen.getAllByTestId(/shot-|scene-/i);
-        if (sceneButtons.length > 0) {
-          fireEvent.click(sceneButtons[0]!);
-          expect(onSeek).toHaveBeenCalledWith(0);
-        }
-        else {
-          // data-testid が shot- または scene- でない場合のフォールバック
-          // shots ボタン全体から探す
-          const allButtons = screen.getAllByRole("button");
-          const shotButtons = allButtons.filter(b =>
-            b.getAttribute("data-start-ms") !== null
-            || b.textContent?.includes("0:00"),
-          );
-          if (shotButtons.length > 0) {
-            fireEvent.click(shotButtons[0]!);
-            expect(onSeek).toHaveBeenCalled();
-          }
-        }
+      await waitFor(() => {
+        // start_ms=0 の先頭シーン (data-testid="shot-0") をクリック → onSeek(0)
+        const firstShot = screen.queryByTestId("shot-0");
+        expect(firstShot).not.toBeNull();
+        fireEvent.click(firstShot!);
+        expect(onSeek).toHaveBeenCalledWith(0);
       });
     });
   });

@@ -31,3 +31,16 @@ func TestWithUserID_EmptyValueIsTreatedAsAbsent(t *testing.T) {
 		t.Error("expected empty user_id to be treated as absent")
 	}
 }
+
+func TestWithServiceToken_RoundTrip(t *testing.T) {
+	ctx := auth.WithServiceToken(context.Background())
+	if !auth.IsServiceToken(ctx) {
+		t.Fatal("expected service token marker")
+	}
+}
+
+func TestIsServiceToken_Empty(t *testing.T) {
+	if auth.IsServiceToken(context.Background()) {
+		t.Fatal("expected empty context to have no service token marker")
+	}
+}

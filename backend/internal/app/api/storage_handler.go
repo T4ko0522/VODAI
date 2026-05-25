@@ -1,19 +1,28 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
 	"strings"
 
+	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 )
 
 // StorageHandler は workspace manifest の更新など、Frontend では持たせたくない
 // 「複数オブジェクトをまたぐ複合操作」を Go 側で受ける口。
 type StorageHandler struct {
-	manifests *miniostore.WorkspaceManifestStorage
+	manifests workspaceManifestStore
 	log       *slog.Logger
+}
+
+type workspaceManifestStore interface {
+	UpsertEntry(context.Context, string, string, miniostore.WorkspaceManifestEntry) error
 }
 
 // NewStorageHandler は handler を構築する。
@@ -33,6 +42,16 @@ type upsertManifestRequest struct {
 }
 
 func (h *StorageHandler) handleUpsertManifest(w http.ResponseWriter, r *http.Request) {
+	if !auth.IsServiceToken(r.Context()) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "service token required"})
+		return
+	}
+	userID, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "user_id is required"})
+		return
+	}
+
 	var req upsertManifestRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
@@ -48,6 +67,10 @@ func (h *StorageHandler) handleUpsertManifest(w http.ResponseWriter, r *http.Req
 		})
 		return
 	}
+	if err := validateUpsertManifestRequest(userID, req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
 
 	if err := h.manifests.UpsertEntry(r.Context(), req.ManifestKey, req.ArtifactID, req.Entry); err != nil {
 		h.log.Error("upsert manifest failed",
@@ -59,4 +82,46 @@ func (h *StorageHandler) handleUpsertManifest(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func validateUpsertManifestRequest(userID string, req upsertManifestRequest) error {
+	if !isSafeWorkspacePath(req.Entry.Path) {
+		return errors.New("entry.path is invalid")
+	}
+
+	manifestParts := strings.Split(req.ManifestKey, "/")
+	if len(manifestParts) != 5 ||
+		manifestParts[0] != "artifacts" ||
+		manifestParts[1] != userID ||
+		manifestParts[2] == "" ||
+		manifestParts[3] != req.ArtifactID ||
+		manifestParts[4] != "manifest.json" {
+		return errors.New("manifest_key is invalid")
+	}
+
+	objectPrefix := strings.Join(manifestParts[:4], "/") + "/files/"
+	expectedObjectKey := objectPrefix + req.Entry.Path
+	if req.Entry.ObjectKey != expectedObjectKey {
+		return fmt.Errorf("entry.object_key must match %s + entry.path", objectPrefix)
+	}
+	return nil
+}
+
+func isSafeWorkspacePath(p string) bool {
+	if p == "" || len(p) > 512 || strings.HasPrefix(p, "/") {
+		return false
+	}
+	if strings.ContainsAny(p, "\x00\\") {
+		return false
+	}
+	clean := path.Clean(p)
+	if clean == "." || clean != p {
+		return false
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
 }

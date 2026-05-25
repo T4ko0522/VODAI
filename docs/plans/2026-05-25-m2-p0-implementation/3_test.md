@@ -3,7 +3,7 @@
 > SSoT: `2_plan.md` §1 の関数シグネチャ / コントラクト  
 > `3_contract.md` は存在しないため計画 §1 のみ参照  
 > 作成日: 2026-05-25 (Red 段階)  
-> 更新日: 2026-05-25 (MUST-T1〜T6 + stale 修正完了)
+> 更新日: 2026-05-25 (MUST-T1〜T6 + MUST-T2 DOM + stale 修正 全 Green 完了)
 
 ## テスト一覧
 
@@ -110,12 +110,21 @@
 | T-099 | AC-6     | unit     | `domains/timeline/hooks/__tests__/use-timeline-state-bulk.test.ts` | MUST-T6: 一括適用後 textOverlay.text 保持 | green |
 | T-100 | AC-6     | unit     | 同上 | MUST-T6: 一括適用後 textOverlay.position 保持 | green |
 | T-101 | AC-6     | unit     | 同上 | MUST-T6: スタイルフィールドのみ更新 (text/position 不変) | green |
+| T-102 | AC-4     | component | `domains/timeline/components/__tests__/timeline-track-header.test.tsx` | MUST-T2 DOM: M ボタン aria-label "Video 1 ミュート切替" + textContent="M" | green |
+| T-103 | AC-4     | component | 同上 | MUST-T2 DOM: S ボタン aria-label "Video 1 ソロ切替" + textContent="S" | green |
+| T-104 | AC-4     | component | 同上 | MUST-T2 DOM: L ボタン aria-label "Video 1 ロック切替" + textContent="L" | green |
+| T-105 | AC-4     | component | 同上 | MUST-T2 DOM: M クリック → onTrackUpdate("v1", { isMuted: true }) | green |
+| T-106 | AC-4     | component | 同上 | MUST-T2 DOM: M クリック (isMuted=true) → onTrackUpdate("v1", { isMuted: false }) | green |
+| T-107 | AC-4     | component | 同上 | MUST-T2 DOM: S クリック → onTrackUpdate("v1", { isSolo: true }) | green |
+| T-108 | AC-4     | component | 同上 | MUST-T2 DOM: L クリック → onTrackUpdate("v1", { isLocked: true }) | green |
+| T-109 | AC-4     | component | 同上 | MUST-T2 DOM: isMuted=true → M ボタンに bg-yellow-500 クラス | green |
+| T-110 | AC-4     | component | 同上 | MUST-T2 DOM: isLocked=true → L ボタンに bg-red-500 クラス | green |
 
-## 実行サマリ (MUST テスト追加後全 Green 確認 / 2026-05-25)
+## 実行サマリ (MUST-T2 DOM 追加後全 Green 確認 / 2026-05-25)
 
 ```
-Test Files  77 passed (77)
-      Tests 770 passed (770)
+Test Files  78 passed (78)
+      Tests 779 passed (779)
 ```
 
 **実行コマンド**: `pnpm --dir frontend test --run`
@@ -124,7 +133,8 @@ Test Files  77 passed (77)
 
 - Phase 3R BLOCKER-4 修正: `bulk-style-confirm.test.tsx` import path 修正 (既存 10 tests 維持)
 - MUST-T1: `clip-sequence.test.tsx` に 8 tests 追加 (F-C-01 配線 + F-B-05 フェード + F-A-02 ミュート)
-- MUST-T2: `use-timeline-state-track.test.ts` 新規 10 tests (handleTrackUpdate M/S/L + isLocked ガード)
+- MUST-T2 hook: `use-timeline-state-track.test.ts` 新規 10 tests (handleTrackUpdate M/S/L + isLocked ガード)
+- MUST-T2 DOM: `timeline-track-header.test.tsx` 新規 9 tests (aria-label + click → onTrackUpdate + active style)
 - MUST-T3: `panel-transcript.test.tsx` + `panel-storyboard.test.tsx` 各 2 tests 追加 (loading 状態)
 - MUST-T4: `inspector-panel-bulk.test.tsx` 新規 5 tests (F-D-04 統合テスト)
 - MUST-T5: `use-timeline-state-auto-split.test.ts` に 5 tests 追加 (offset 境界値)
@@ -135,6 +145,7 @@ Test Files  77 passed (77)
 
 - `clip-sequence.test.tsx` — 配線テスト (20 tests: 20 pass) ← AbsoluteFill mock に style props を追加
 - `use-timeline-state-track.test.ts` — F-A-02 hook level テスト (10 tests: 10 pass)
+- `timeline-track-header.test.tsx` — F-A-02 DOM テスト (9 tests: 9 pass) ← ResizeObserver stub でjsdom対応
 - `panel-transcript.test.tsx` — F-G-01 loading 状態テスト追加 (7 tests: 7 pass)
 - `panel-storyboard.test.tsx` — F-G-03 loading 状態テスト追加 (7 tests: 7 pass)
 - `inspector-panel-bulk.test.tsx` — F-D-04 統合テスト (5 tests: 5 pass)

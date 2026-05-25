@@ -24,6 +24,7 @@ type ExportDialogProps = {
 const RESOLUTION_OPTIONS: { value: Resolution, label: string }[] = [
   { value: "720p", label: "720p (HD)" },
   { value: "1080p", label: "1080p (Full HD)" },
+  { value: "4k", label: "4K (UHD)" },
 ];
 
 const FPS_OPTIONS: { value: Fps, label: string }[] = [

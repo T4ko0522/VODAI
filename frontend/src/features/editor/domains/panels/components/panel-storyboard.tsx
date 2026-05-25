@@ -10,6 +10,7 @@ import {
 
 type PanelStoryboardProps = {
   onSeek: (timeSec: number) => void
+  onAutoSplit?: (cutPointsMs: number[]) => void
 };
 
 type State
@@ -65,7 +66,7 @@ function ShotGrid({ shots, onSeek }: ShotGridProps) {
   );
 }
 
-export const PanelStoryboard = memo(({ onSeek }: PanelStoryboardProps) => {
+export const PanelStoryboard = memo(({ onSeek, onAutoSplit }: PanelStoryboardProps) => {
   const [jobId, setJobId] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
 
@@ -94,6 +95,12 @@ export const PanelStoryboard = memo(({ onSeek }: PanelStoryboardProps) => {
       }
     }
   }, [jobId]);
+
+  const handleAutoSplit = useCallback(() => {
+    if (state.status !== "success" || !onAutoSplit)
+      return;
+    onAutoSplit(state.result.cut_points_ms);
+  }, [state, onAutoSplit]);
 
   return (
     <PanelContainer>
@@ -145,7 +152,25 @@ export const PanelStoryboard = memo(({ onSeek }: PanelStoryboardProps) => {
         )}
 
         {state.status === "success" && state.result.shots.length > 0 && (
-          <ShotGrid shots={state.result.shots} onSeek={onSeek} />
+          <>
+            {onAutoSplit && (
+              <div className="flex px-2 pb-1">
+                <button
+                  type="button"
+                  onClick={handleAutoSplit}
+                  className="rounded-md bg-(--surface-2) px-3 py-1.5 text-xs font-medium text-(--text-secondary) transition-colors hover:bg-(--surface-3) hover:text-(--text-primary)"
+                >
+                  全シーンで分割
+                  {" "}
+                  (
+                  {state.result.cut_points_ms.length}
+                  {" "}
+                  箇所)
+                </button>
+              </div>
+            )}
+            <ShotGrid shots={state.result.shots} onSeek={onSeek} />
+          </>
         )}
       </PanelContent>
     </PanelContainer>

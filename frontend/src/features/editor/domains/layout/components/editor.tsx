@@ -600,7 +600,14 @@ export const Editor: React.FC = () => {
                       )}
                       {activeView === "storyboard" && (
                         <PanelErrorBoundary fallbackTitle="Storyboard Error" componentName="PanelStoryboard" projectId={logProjectId}>
-                          <PanelStoryboard onSeek={handleSeek} />
+                          <PanelStoryboard
+                            onSeek={handleSeek}
+                            onAutoSplit={cutPointsMs =>
+                              timeline.handleAutoSplitFromShots(
+                                selectedClipIds[0] ?? "",
+                                cutPointsMs,
+                              )}
+                          />
                         </PanelErrorBoundary>
                       )}
                       {activeView === "settings" && (

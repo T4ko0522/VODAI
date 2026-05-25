@@ -333,12 +333,17 @@ export function useTimelineState({
   const handleClipUpdate = useCallback(
     (id: string, chg: Partial<TimelineClip>) => {
       setTimelineClips((prev) => {
+        const clip = prev.find(c => c.id === id);
+        if (!clip)
+          return prev;
+        if (clip.isLocked || tracks.find(t => t.id === clip.trackId)?.isLocked)
+          return prev;
         const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
         return resolveTrackOverlaps(updated, new Set([id]));
       });
       markPreviewStale();
     },
-    [markPreviewStale],
+    [markPreviewStale, tracks],
   );
 
   const handleTrackUpdate = useCallback((id: string, chg: Partial<Track>) => {
@@ -576,11 +581,21 @@ export function useTimelineState({
 
   const handleDeleteClip = useCallback(
     (clipIds: string[]) => {
-      commitTimelineChange(prev => prev.filter(c => !clipIds.includes(c.id)));
+      commitTimelineChange((prev) => {
+        const deletable = clipIds.filter((id) => {
+          const clip = prev.find(c => c.id === id);
+          if (!clip)
+            return false;
+          if (clip.isLocked || tracks.find(t => t.id === clip.trackId)?.isLocked)
+            return false;
+          return true;
+        });
+        return prev.filter(c => !deletable.includes(c.id));
+      });
       setSelectedClipIds([]);
       markPreviewStale();
     },
-    [commitTimelineChange, markPreviewStale],
+    [commitTimelineChange, markPreviewStale, tracks],
   );
 
   const handleRippleDeleteClip = useCallback(

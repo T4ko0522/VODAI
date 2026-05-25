@@ -876,7 +876,7 @@ export const InspectorPanel = memo(({
   const durationInputId = useId();
 
   const isTextClip = !!clip?.textOverlay;
-  const isLocked = !!clip?.isLocked;
+  const isLocked = !!clip?.isLocked || !!track?.isLocked;
 
   const handleSpeedChange = useCallback(
     (speed: number) => {

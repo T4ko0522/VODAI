@@ -485,9 +485,12 @@ export function useTimelineState({
         return;
 
       const clipEndSec = clip.start + clip.duration;
+      // cut_points_ms はメディアの絶対時刻 (ms)。clip.offset を引いてクリップ内相対秒に変換し、
+      // 有効範囲内 (0 < t < duration) のものだけタイムライン秒に戻す。
       const validCuts = cutPointsMs
-        .map(ms => ms / 1000)
-        .filter(t => t > clip.start && t < clipEndSec)
+        .map(ms => ms / 1000 - clip.offset) // → クリップ内相対秒
+        .filter(t => t > 0 && t < clip.duration) // 範囲外は skip
+        .map(t => clip.start + t) // → タイムライン秒
         .sort((a, b) => a - b);
 
       if (validCuts.length === 0)

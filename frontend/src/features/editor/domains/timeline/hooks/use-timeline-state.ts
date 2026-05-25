@@ -472,7 +472,23 @@ export function useTimelineState({
       if (clipIds.length === 0)
         return;
       commitTimelineChange(prev =>
-        prev.map(c => (clipIds.includes(c.id) ? { ...c, ...changes } : c)),
+        prev.map((c) => {
+          if (!clipIds.includes(c.id))
+            return c;
+          // textOverlay は text / position を既存値で維持し、スタイル系のみ上書き
+          if (changes.textOverlay && c.textOverlay) {
+            return {
+              ...c,
+              ...changes,
+              textOverlay: {
+                ...changes.textOverlay,
+                text: c.textOverlay.text,
+                position: c.textOverlay.position,
+              },
+            };
+          }
+          return { ...c, ...changes };
+        }),
       );
     },
     [commitTimelineChange],

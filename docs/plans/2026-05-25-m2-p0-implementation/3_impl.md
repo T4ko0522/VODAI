@@ -88,10 +88,65 @@
 | 8 | `0fab4b4` | F-G-01: 文字起こしパネル |
 | 9 | `2d2a364` | F-G-03: シーン Storyboard パネル |
 | 10 | `7215009` | F-F-04: ストーリーボードから全シーン自動分割 |
+| 11 | `079044a` | BLOCKER-1: handleAutoSplitFromShots clip.offset 考慮修正 |
+| 12 | `543f530` | BLOCKER-2: handleBulkUpdateClips deep merge |
+| 13 | `3776c1c` | BLOCKER-3: export schema に 4k を追加 |
+| 14 | `4c8f4ce` | MUST-A: 自動分割未選択サイレント失敗を解消 |
+| 15 | `5064769` | MUST-B: track.isLocked を Inspector/削除でも反映 |
 
 ---
 
-## テスト結果
+---
+
+## Phase 3R BLOCKER/MUST 修正 (2026-05-25)
+
+### BLOCKER-1: handleAutoSplitFromShots — cut_points_ms 絶対時刻の誤変換
+- **問題**: `ms / 1000` をそのままタイムライン秒として扱い `clip.start` と比較していた
+- **修正**: `ms / 1000 - clip.offset` でクリップ内相対秒へ変換 → `0 < t < clip.duration` でフィルタ → `clip.start + t` でタイムライン秒へ戻す
+- **コミット**: `079044a`
+- **ファイル**: `use-timeline-state.ts:490-494`
+
+### BLOCKER-2: handleBulkUpdateClips — textOverlay の shallow replace
+- **問題**: `{ ...c, ...changes }` がすべてのフィールドを上書きし `textOverlay.text` / `textOverlay.position` が失われた
+- **修正**: `changes.textOverlay && c.textOverlay` の場合は `text` / `position` を既存値で維持して deep merge
+- **コミット**: `543f530`
+- **ファイル**: `use-timeline-state.ts:470-492`
+
+### BLOCKER-3: export schema.ts に "4k" が欠落
+- **問題**: `z.enum(["720p", "1080p"])` が UI/store の `"4k"` を受け付けず 400 を返した
+- **修正**: `z.enum(["720p", "1080p", "4k"])` + `RESOLUTION_MAP["4k"] = { width: 3840, height: 2160 }`
+- **コミット**: `3776c1c`
+- **ファイル**: `frontend/src/app/api/v1/export/schema.ts`
+- **副作用**: `route.test.ts:109` の `resolution: "4k" → 400` が正しい旧テストのまま残っており **1件 Fail** になる。これは at-tester への引き渡し事項（`"4k"` が正常になったので `"8k"` などに差し替える必要あり）。
+
+### MUST-A: 自動分割 — クリップ未選択時のサイレント失敗
+- **修正**: `editor.tsx` の `onAutoSplit` コールバックで `selectedClipIds[0]` が空の場合は `toast.warning` を表示して早期 return
+- **コミット**: `4c8f4ce`
+- **ファイル**: `frontend/src/features/editor/domains/layout/components/editor.tsx:605-615`
+
+### MUST-B: track.isLocked が Inspector / 削除で未反映
+- **修正**:
+  - `handleClipUpdate`: `clip.isLocked || track.isLocked` の場合は `prev` をそのまま返す。`tracks` を deps に追加
+  - `handleDeleteClip`: ロックされたクリップを除外してから `filter`。`tracks` を deps に追加
+  - `inspector-panel.tsx:isLocked`: `!!clip?.isLocked || !!track?.isLocked` に変更
+- **コミット**: `5064769`
+- **ファイル**: `use-timeline-state.ts:333-347`, `use-timeline-state.ts:577-593`, `inspector-panel.tsx:879`
+
+---
+
+## テスト結果 (Phase 3R 修正後)
+
+```
+Test Files  1 failed | 74 passed (75)
+Tests       1 failed | 734 passed (735)
+```
+
+失敗 1 件: `route.test.ts:109` — `resolution: "4k" → 400` (BLOCKER-3 修正により "4k" が有効になったため)。
+これは at-tester への引き渡し事項。at-tester は `"4k"` テストを `"8k" → 400` に変更する必要がある。
+
+ESLint: 0 errors, 2 warnings (react/no-array-index-key — 既存警告のまま)
+
+## テスト結果 (初期 Phase 3)
 
 ```
 Test Files  75 passed (75)

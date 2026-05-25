@@ -3,7 +3,7 @@
 > SSoT: `2_plan.md` §1 の関数シグネチャ / コントラクト  
 > `3_contract.md` は存在しないため計画 §1 のみ参照  
 > 作成日: 2026-05-25 (Red 段階)  
-> 更新日: 2026-05-25 (全 Green 確認)
+> 更新日: 2026-05-25 (MUST-T1〜T6 + stale 修正完了)
 
 ## テスト一覧
 
@@ -75,30 +75,72 @@
 | T-064 | AC-6     | component | 同上 | BulkStyleConfirmDialog: 件数 (customizedCount/totalCount) が本文に表示 | green |
 | T-065 | AC-6     | component | 同上 | BulkStyleConfirmDialog: confirm クリック → onConfirm 呼ばれる | green |
 | T-066 | AC-6     | component | 同上 | BulkStyleConfirmDialog: cancel クリック → onCancel 呼ばれ onConfirm は呼ばれない | green |
+| T-067 | AC-1     | component | `domains/preview/compositions/__tests__/clip-sequence.test.tsx` | MUST-T1: effects.brightness → filter に brightness() 含まれる | green |
+| T-068 | AC-1     | component | 同上 | MUST-T1: effects undefined → filter スタイル未設定 | green |
+| T-069 | AC-1     | component | 同上 | MUST-T1: effects.grayscale=100 → filter に grayscale(1) 含まれる | green |
+| T-070 | AC-4     | component | 同上 | MUST-T1: track.isMuted=true → video volume=0 | green |
+| T-071 | AC-4     | component | 同上 | MUST-T1: track.isMuted=false → clip.volume そのまま使用 | green |
+| T-072 | AC-4     | component | 同上 | MUST-T1: track.isMuted=true → audio volume=0 | green |
+| T-073 | AC-2     | component | 同上 | MUST-T1: fadeIn/fadeOut 設定 → AbsoluteFill に opacity あり | green |
+| T-074 | AC-2     | component | 同上 | MUST-T1: fadeIn/fadeOut 未設定 → AbsoluteFill に opacity なし | green |
+| T-075 | AC-4     | unit     | `domains/timeline/hooks/__tests__/use-timeline-state-track.test.ts` | MUST-T2: handleTrackUpdate 存在確認 | green |
+| T-076 | AC-4     | unit     | 同上 | MUST-T2: isMuted false → true | green |
+| T-077 | AC-4     | unit     | 同上 | MUST-T2: isMuted true → false | green |
+| T-078 | AC-4     | unit     | 同上 | MUST-T2: isSolo false → true | green |
+| T-079 | AC-4     | unit     | 同上 | MUST-T2: isLocked false → true | green |
+| T-080 | AC-4     | unit     | 同上 | MUST-T2: handleTrackUpdate 後 state 更新確認 | green |
+| T-081 | AC-4     | unit     | 同上 | MUST-T2: track.isLocked=true → handleClipUpdate no-op | green |
+| T-082 | AC-4     | unit     | 同上 | MUST-T2: track.isLocked=true → handleDeleteClip no-op | green |
+| T-083 | AC-4     | unit     | 同上 | MUST-T2: track.isLocked=false → handleClipUpdate 変更適用 | green |
+| T-084 | AC-4     | unit     | 同上 | MUST-T2: track.isLocked=false → handleDeleteClip 削除実行 | green |
+| T-085 | AC-7     | component | `domains/panels/components/__tests__/panel-transcript.test.tsx` | MUST-T3: loading 中「読み込み中...」表示 | green |
+| T-086 | AC-7     | component | 同上 | MUST-T3: loading 中ボタン disabled | green |
+| T-087 | AC-8     | component | `domains/panels/components/__tests__/panel-storyboard.test.tsx` | MUST-T3: loading 中「読み込み中...」表示 | green |
+| T-088 | AC-8     | component | 同上 | MUST-T3: loading 中ボタン disabled | green |
+| T-089 | AC-6     | integration | `domains/panels/components/__tests__/inspector-panel-bulk.test.tsx` | MUST-T4: 複数 text clip 選択 → 一括適用 UI 表示 | green |
+| T-090 | AC-6     | integration | 同上 | MUST-T4: カスタマイズあり → 適用ボタン → ダイアログ表示 | green |
+| T-091 | AC-6     | integration | 同上 | MUST-T4: ダイアログ confirm → onBulkUpdateClips 1 回呼び出し + clip IDs 確認 | green |
+| T-092 | AC-6     | integration | 同上 | MUST-T4: ダイアログ cancel → onBulkUpdateClips 呼ばれない | green |
+| T-093 | AC-6     | integration | 同上 | MUST-T4: プリセット一致 → ダイアログなし・即時適用 | green |
+| T-094 | AC-9     | unit     | `domains/timeline/hooks/__tests__/use-timeline-state-auto-split.test.ts` | MUST-T5: offset>0 の cut_point 有効・無効判定 | green |
+| T-095 | AC-9     | unit     | 同上 | MUST-T5: offset>0 の分割後 offset フィールド計算 | green |
+| T-096 | AC-9     | unit     | 同上 | MUST-T5: offset=0 vs offset=3 で cut_point 判定が異なる | green |
+| T-097 | AC-9     | unit     | 同上 | MUST-T5: clip 終端後 cut_point → スキップ | green |
+| T-098 | AC-9     | unit     | 同上 | MUST-T5: 100+ cut_points でもクラッシュしない | green |
+| T-099 | AC-6     | unit     | `domains/timeline/hooks/__tests__/use-timeline-state-bulk.test.ts` | MUST-T6: 一括適用後 textOverlay.text 保持 | green |
+| T-100 | AC-6     | unit     | 同上 | MUST-T6: 一括適用後 textOverlay.position 保持 | green |
+| T-101 | AC-6     | unit     | 同上 | MUST-T6: スタイルフィールドのみ更新 (text/position 不変) | green |
 
-## 実行サマリ (全 Green 確認 / 2026-05-25)
+## 実行サマリ (MUST テスト追加後全 Green 確認 / 2026-05-25)
 
 ```
-Test Files  75 passed (75)
-      Tests 735 passed (735)
+Test Files  77 passed (77)
+      Tests 770 passed (770)
 ```
 
 **実行コマンド**: `pnpm --dir frontend test --run`
 
-**Green 済みテストの実装状況**:
+**追加テスト内訳**:
 
-- `clip-effects-css.test.ts` — F-C-01 `effectsToFilterString` (22 tests: 22 pass)
-- `clip-fade.test.ts` — F-B-05 `computeFadeOpacity` / `clampFadeFrames` (21 tests: 21 pass)
-- `export-resolutions.test.ts` — F-I-01 4K プリセット (6 tests: 6 pass)
-- `track-history.test.ts` — F-A-02 track diff (7 tests: 7 pass)
-- `main-composition.solo.test.tsx` — F-A-02 solo フィルタ (4 tests: 4 pass)
-- `analyze-api.test.ts` — F-G-01/F-G-03 fetch 関数 (10 tests: 10 pass)
-- `text-presets.test.ts` — F-D-03 字幕プリセット 20 種以上 (11 tests: 11 pass) ← 実装後 Green に転化
-- `use-timeline-state-bulk.test.ts` — F-D-04 handleBulkUpdateClips (5 tests: 5 pass) ← 実装後 Green に転化
-- `use-timeline-state-auto-split.test.ts` — F-F-04 handleAutoSplitFromShots (9 tests: 9 pass) ← 実装後 Green に転化
-- `bulk-style-confirm.test.tsx` — F-D-04 BulkStyleConfirmDialog / isCustomized (10 tests: 10 pass) ← 実装後 Green に転化
-- `panel-transcript.test.tsx` — F-G-01 PanelTranscript コンポーネント (5 tests: 5 pass) ← 実装後 Green に転化
-- `panel-storyboard.test.tsx` — F-G-03 PanelStoryboard コンポーネント (5 tests: 5 pass) ← 実装後 Green に転化
+- Phase 3R BLOCKER-4 修正: `bulk-style-confirm.test.tsx` import path 修正 (既存 10 tests 維持)
+- MUST-T1: `clip-sequence.test.tsx` に 8 tests 追加 (F-C-01 配線 + F-B-05 フェード + F-A-02 ミュート)
+- MUST-T2: `use-timeline-state-track.test.ts` 新規 10 tests (handleTrackUpdate M/S/L + isLocked ガード)
+- MUST-T3: `panel-transcript.test.tsx` + `panel-storyboard.test.tsx` 各 2 tests 追加 (loading 状態)
+- MUST-T4: `inspector-panel-bulk.test.tsx` 新規 5 tests (F-D-04 統合テスト)
+- MUST-T5: `use-timeline-state-auto-split.test.ts` に 5 tests 追加 (offset 境界値)
+- MUST-T6: `use-timeline-state-bulk.test.ts` に 3 tests 追加 (deep merge BLOCKER-2 検証)
+- stale 修正: `export/render/route.test.ts` 4k → 8k (BLOCKER-3 余波)
+
+**Green 済みテストの実装状況** (追加分):
+
+- `clip-sequence.test.tsx` — 配線テスト (20 tests: 20 pass) ← AbsoluteFill mock に style props を追加
+- `use-timeline-state-track.test.ts` — F-A-02 hook level テスト (10 tests: 10 pass)
+- `panel-transcript.test.tsx` — F-G-01 loading 状態テスト追加 (7 tests: 7 pass)
+- `panel-storyboard.test.tsx` — F-G-03 loading 状態テスト追加 (7 tests: 7 pass)
+- `inspector-panel-bulk.test.tsx` — F-D-04 統合テスト (5 tests: 5 pass)
+- `use-timeline-state-auto-split.test.ts` — F-F-04 offset 境界値テスト追加 (14 tests: 14 pass)
+- `use-timeline-state-bulk.test.ts` — F-D-04 deep merge テスト追加 (8 tests: 8 pass)
+- `export/render/route.test.ts` — BLOCKER-3 余波修正 (11 tests: 11 pass)
 
 ## カバレッジ
 
@@ -126,4 +168,12 @@ Test Files  75 passed (75)
 - **T-035〜T-039 (panel-transcript コントラクト)**: セグメントは DOM テキスト (`getByText("最初のセグメント")`) でクリック可能であればよく、button ロールは必須としない。クリック対象は segment のテキストを含む要素に `onClick` が付いていれば Green になる。
 - **モック**: fetch は `vi.stubGlobal("fetch", vi.fn())` のみ使用。MSW は worktree で未セットアップのため使用しない。
 - **analyze-api テストが全 Green**: Red テストとして書いたが実装済みのため即 Green。これは implementer 並列実行のアーティファクトであり、テストの妥当性は変わらない。
-- **lint**: 新規テストファイル 6 件は全て ESLint clean (`pnpm --dir frontend exec eslint` で確認済み)。`bulk-style-confirm.tsx` 実装ファイルの `react-refresh/only-export-components` エラーは tester スコープ外 (実装者対応)。
+- **lint**: 新規テストファイル全件 ESLint clean (error 0, warning 0)。`panel-storyboard.tsx` / `panel-transcript.tsx` の `react/no-array-index-key` 警告は実装ファイルの警告であり tester スコープ外 (実装者対応)。
+
+### Phase 3R MUST テスト追加後の補足
+
+- **MUST-T1 (clip-sequence 配線)**: `AbsoluteFill` mock に `style` props を流すよう変更 (`{children, style}` → `<div style={style}>`). 既存テストは影響なし。
+- **MUST-T2 (track header)**: `Timeline` コンポーネントは jsdom 環境で `ResizeObserver` が未定義のためフルレンダー不可。フック (`use-timeline-state`) level で `handleTrackUpdate` + `isLocked` ガードを検証。M/S/L aria-label はソースコード確認済み (`${track.name} ミュート切替` 等)。
+- **MUST-T5 (offset 境界値)**: `offset=0 vs offset=3` で同じ `cut_points_ms` の有効判定が変わることを確認。BLOCKER-1 の regression pin として機能。
+- **MUST-T6 (deep merge)**: `textOverlay.text` および `textOverlay.position` が一括適用後も保持されることを確認。BLOCKER-2 の fix を pin。
+- **stale 修正**: `export/render/route.test.ts` の `"4k" → 400` は BLOCKER-3 (4k 有効化) 後は stale。`"8k" → 400` に修正。

@@ -4,8 +4,8 @@ import { makeClip, makeMedia, makeTextOverlay, makeTrack } from "@/__test-utils_
 import { ClipSequence } from "../clip-sequence";
 
 vi.mock("remotion", () => ({
-  AbsoluteFill: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="absolute-fill">{children}</div>
+  AbsoluteFill: ({ children, style }: { children: React.ReactNode, style?: React.CSSProperties }) => (
+    <div data-testid="absolute-fill" style={style}>{children}</div>
   ),
   Audio: (props: Record<string, unknown>) => (
     <div data-testid="audio" {...props} />
@@ -165,6 +165,141 @@ describe("ClipSequence", () => {
       const freeze = container.querySelector("[data-testid='freeze']");
       expect(freeze).toBeTruthy();
       expect(freeze?.getAttribute("data-frame")).toBe("0");
+    });
+  });
+
+  // MUST-T1: F-C-01 wiring — effectsToFilterString の結果が mediaStyle.filter に反映される
+  describe("ClipEffects wiring (F-C-01)", () => {
+    it("effects.brightness が設定されている場合、OffthreadVideo の filter に brightness() が含まれる", () => {
+      const clip = makeClip({ effects: { brightness: 50 } });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack()}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const video = getByTestId("offthread-video");
+      expect(video.getAttribute("style")).toContain("brightness(1.5)");
+    });
+
+    it("effects が undefined の場合、filter スタイルが設定されない", () => {
+      const clip = makeClip({ effects: undefined });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack()}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const video = getByTestId("offthread-video");
+      const style = video.getAttribute("style") ?? "";
+      // filter が設定されていない (style 属性自体がないか filter: なし)
+      expect(style).not.toContain("filter:");
+    });
+
+    it("effects.grayscale=100 の場合、filter に grayscale(1) が含まれる", () => {
+      const clip = makeClip({ effects: { grayscale: 100 } });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack()}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const video = getByTestId("offthread-video");
+      expect(video.getAttribute("style")).toContain("grayscale(1)");
+    });
+  });
+
+  // MUST-T1: F-B-05 wiring — track.isMuted によるミュートセマンティクス (F-A-02 との統合)
+  describe("ミュートセマンティクス (F-A-02 + F-B-05 配線)", () => {
+    it("track.isMuted=true のとき video の volume が 0 になる", () => {
+      const clip = makeClip({ volume: 0.8 });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack({ isMuted: true })}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const video = getByTestId("offthread-video");
+      expect(video.getAttribute("volume")).toBe("0");
+    });
+
+    it("track.isMuted=false のとき clip.volume がそのまま使われる", () => {
+      const clip = makeClip({ volume: 0.6 });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack({ isMuted: false })}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const video = getByTestId("offthread-video");
+      expect(video.getAttribute("volume")).toBe("0.6");
+    });
+
+    it("track.isMuted=true のとき audio の volume が 0 になる", () => {
+      const clip = makeClip({ volume: 1 });
+      const media = makeMedia({ type: "audio", url: "https://example.com/audio.mp3" });
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack({ isMuted: true })}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const audio = getByTestId("audio");
+      expect(audio.getAttribute("volume")).toBe("0");
+    });
+
+    it("fadeIn/fadeOut が設定されている場合、AbsoluteFill の style に opacity が含まれる", () => {
+      const clip = makeClip({ fadeIn: 1, fadeOut: 1, duration: 5 });
+      const media = makeMedia();
+      const { container } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack()}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      // AbsoluteFill (data-testid="absolute-fill") の style に opacity が設定される
+      const fills = container.querySelectorAll("[data-testid='absolute-fill']");
+      const hasOpacity = Array.from(fills).some(
+        el => (el as HTMLElement).style?.opacity !== "",
+      );
+      expect(hasOpacity).toBe(true);
+    });
+
+    it("fadeIn/fadeOut が未設定の場合、AbsoluteFill の style に opacity が設定されない", () => {
+      const clip = makeClip({ fadeIn: undefined, fadeOut: undefined });
+      const media = makeMedia();
+      const { container } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack()}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+      const fills = container.querySelectorAll("[data-testid='absolute-fill']");
+      const hasOpacity = Array.from(fills).some(
+        el => (el as HTMLElement).style?.opacity !== "",
+      );
+      expect(hasOpacity).toBe(false);
     });
   });
 

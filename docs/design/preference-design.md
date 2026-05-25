@@ -61,11 +61,14 @@
 | | `subtitle.position_y` | `{"value": 80, "unit": "%"}` |
 | | `subtitle.stroke` | `{"color": "#000000", "width": 4}` |
 | | `subtitle.animation` | `{"enter": "fade-in", "exit": "none"}` |
+| | `subtitle.style` (2026-05-18 追加) | `{"value": "tiktok"}` — テロップ全体のテイスト識別子。F-D-02 / F-D-03 で使用 |
 | **color** (配色) | `color.palette` | `{"primary": "#1a1a2e", "accent": "#e94560"}` |
 | | `color.tone` | `{"value": "dark"}` |
 | **tempo** (テンポ) | `tempo.cut_duration` | `{"value": 3, "unit": "seconds"}` |
 | | `tempo.transition` | `{"type": "cross-dissolve", "duration": 0.5}` |
 | | `tempo.pace` | `{"value": "fast"}` |
+| | `tempo.silence_threshold` (2026-05-18 追加) | `{"value": 1.0, "unit": "seconds"}` — 無音圧縮 (F-F-01) のしきい値。これより長い無音を削除候補にする |
+| | `tempo.filler_removal` (2026-05-18 追加) | `{"value": true, "intensity": "moderate"}` — フィラーワード削除 (F-F-02) の強度。個人差大 |
 | **audio** (音声) | `audio.bgm_volume` | `{"value": 0.3}` |
 | | `audio.sfx_preference` | `{"value": "minimal"}` |
 | **layout** (レイアウト) | `layout.aspect_ratio` | `{"value": "16:9"}` |

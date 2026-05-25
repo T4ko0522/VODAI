@@ -1,6 +1,7 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { AbsoluteFill, Audio, Freeze, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
 import { effectsToFilterString } from "../utils/clip-effects-css";
+import { clampFadeFrames, computeFadeOpacity } from "../utils/clip-fade";
 import { buildDropShadowFilter, buildStrokeLayerStyle } from "../utils/text-overlay-styles";
 
 type ClipSequenceProps = {
@@ -127,6 +128,67 @@ function TextOverlayRenderer({ overlay, durationInFrames, fps }: { overlay: Text
   );
 }
 
+type VideoClipBodyProps = {
+  clip: TimelineClip
+  media: MediaItem
+  offsetFrame: number
+  freezeFrame: number | null
+  durationFrames: number
+  fps: number
+  mediaStyle: React.CSSProperties
+  volume: number
+};
+
+function VideoClipBody({ clip, media, offsetFrame, freezeFrame, durationFrames, fps, mediaStyle, volume }: VideoClipBodyProps) {
+  const frame = useCurrentFrame();
+  const fadeInFrames = Math.round((clip.fadeIn ?? 0) * fps);
+  const fadeOutFrames = Math.round((clip.fadeOut ?? 0) * fps);
+  const { fadeIn: clampedIn, fadeOut: clampedOut } = clampFadeFrames(fadeInFrames, fadeOutFrames, durationFrames);
+  const opacity = computeFadeOpacity(frame, durationFrames, clampedIn, clampedOut);
+
+  const hasFade = clampedIn > 0 || clampedOut > 0;
+
+  if (media.type === "video") {
+    const el = freezeFrame != null
+      ? (
+          <Freeze frame={freezeFrame}>
+            <OffthreadVideo
+              src={media.url}
+              startFrom={offsetFrame}
+              playbackRate={clip.speed}
+              volume={volume}
+              style={mediaStyle}
+            />
+          </Freeze>
+        )
+      : (
+          <OffthreadVideo
+            src={media.url}
+            startFrom={offsetFrame}
+            playbackRate={clip.speed}
+            volume={volume}
+            style={mediaStyle}
+          />
+        );
+    return (
+      <AbsoluteFill style={{ overflow: "hidden", ...(hasFade && { opacity }) }}>
+        {el}
+      </AbsoluteFill>
+    );
+  }
+
+  if (media.type === "image") {
+    return (
+      <AbsoluteFill style={{ overflow: "hidden", ...(hasFade && { opacity }) }}>
+        <Img src={media.url} style={mediaStyle} />
+      </AbsoluteFill>
+    );
+  }
+
+  // audio
+  return <Audio src={media.url} startFrom={offsetFrame} volume={volume} />;
+}
+
 export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track, mediaMap, fps }) => {
   const fromFrame = Math.round(clip.start * fps);
   const durationFrames = Math.max(1, Math.round(clip.duration * fps));
@@ -144,43 +206,21 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
     ...(filterString !== undefined && { filter: filterString }),
   };
 
+  const volume = clip.volume ?? 1;
+
   return (
     <Sequence from={fromFrame} durationInFrames={durationFrames} layout="none">
-      {media?.type === "video" && !clip.textOverlay && (
-        <AbsoluteFill style={{ overflow: "hidden" }}>
-          {freezeFrame != null
-            ? (
-                <Freeze frame={freezeFrame}>
-                  <OffthreadVideo
-                    src={media.url}
-                    startFrom={offsetFrame}
-                    playbackRate={clip.speed}
-                    volume={clip.volume ?? 1}
-                    style={mediaStyle}
-                  />
-                </Freeze>
-              )
-            : (
-                <OffthreadVideo
-                  src={media.url}
-                  startFrom={offsetFrame}
-                  playbackRate={clip.speed}
-                  volume={clip.volume ?? 1}
-                  style={mediaStyle}
-                />
-              )}
-        </AbsoluteFill>
-      )}
-      {media?.type === "image" && !clip.textOverlay && (
-        <AbsoluteFill style={{ overflow: "hidden" }}>
-          <Img
-            src={media.url}
-            style={mediaStyle}
-          />
-        </AbsoluteFill>
-      )}
-      {media?.type === "audio" && !clip.textOverlay && (
-        <Audio src={media.url} startFrom={offsetFrame} volume={clip.volume ?? 1} />
+      {media && !clip.textOverlay && (
+        <VideoClipBody
+          clip={clip}
+          media={media}
+          offsetFrame={offsetFrame}
+          freezeFrame={freezeFrame}
+          durationFrames={durationFrames}
+          fps={fps}
+          mediaStyle={mediaStyle}
+          volume={volume}
+        />
       )}
       {clip.textOverlay && (
         <AbsoluteFill data-vodai-text-overlay>

@@ -182,16 +182,16 @@ Phase 11 (運用)
 
 ### M2 / P0 (1〜1.5 ヶ月、半実装回収 + UI のみ Must)
 
-- [ ] F-A-02 — トラック単位ロック / ソロ / ミュート
-- [ ] F-B-03 — トランジション デュレーション GUI 編集
-- [ ] F-B-05 — 映像フェード描画 (TimelineClip.fadeIn/fadeOut の半実装回収)
-- [ ] F-C-01 — 既存型 ClipEffects 6 種の描画実装 (半実装回収)
-- [ ] F-D-03 — 字幕スタイルプリセット拡充 (20+ 種)
-- [ ] F-D-04 — 字幕の一括スタイル変更
-- [ ] F-F-04 — 自動シーン分割 (shots.json で `splitClip` 連打)
-- [ ] F-G-01 — 文字起こしパネル (transcript.json UI 接続)
-- [ ] F-G-03 — シーン Storyboard 復活 (`_initialStoryboard` FIXME 解消)
-- [ ] F-I-01 — エクスポート UI 整備 (frontend 側、backend は Phase 6 ✅)
+- [x] F-A-02 — トラック単位ロック / ソロ / ミュート
+- [ ] F-B-03 — トランジション デュレーション GUI 編集 (P1 で F-B-01 と同時実装に繰越)
+- [x] F-B-05 — 映像フェード描画 (TimelineClip.fadeIn/fadeOut の半実装回収)
+- [x] F-C-01 — 既存型 ClipEffects 6 種の描画実装 (`opacity` を `grayscale` に置換し描画接続)
+- [x] F-D-03 — 字幕スタイルプリセット拡充 (20+ 種)
+- [x] F-D-04 — 字幕の一括スタイル変更 (deep merge / text・position 保護)
+- [x] F-F-04 — 自動シーン分割 (`shots.json` の `cut_points_ms` から一括分割 / single Undo)
+- [x] F-G-01 — 文字起こしパネル (transcript.json UI 接続)
+- [x] F-G-03 — シーン Storyboard 復活 (`initialStoryboard` 未使用パラメータ削除)
+- [x] F-I-01 — エクスポート UI 整備 (4K プリセット追加 / H.265 は既存実装)
 
 ### M2 / P1 (1.5〜3 ヶ月、解析統合 Must + 構造再設計を伴う Must)
 

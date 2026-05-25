@@ -1337,6 +1337,56 @@ export const InspectorPanel = memo(({
                               ))}
                             </div>
                           </div>
+
+                          {/* エフェクト (ClipEffects 6 種) */}
+                          <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
+                            {(
+                              [
+                                { key: "brightness" as const, label: "明るさ", min: -100, max: 100, step: 1 },
+                                { key: "contrast" as const, label: "コントラスト", min: -100, max: 100, step: 1 },
+                                { key: "saturation" as const, label: "彩度", min: -100, max: 100, step: 1 },
+                                { key: "hue" as const, label: "色相", min: -180, max: 180, step: 1 },
+                                { key: "blur" as const, label: "ぼかし", min: 0, max: 20, step: 0.5 },
+                                { key: "grayscale" as const, label: "グレースケール", min: 0, max: 100, step: 1 },
+                              ] as const
+                            ).map(({ key, label, min, max, step }) => (
+                              <div key={key} className="flex items-center justify-between">
+                                <span className="w-24 shrink-0 text-[10px] text-(--text-tertiary)">{label}</span>
+                                <div className="flex flex-1 items-center gap-2">
+                                  <input
+                                    type="range"
+                                    min={min}
+                                    max={max}
+                                    step={step}
+                                    value={clip.effects?.[key] ?? 0}
+                                    onChange={e =>
+                                      onUpdateClip(clip.id, {
+                                        effects: { brightness: 0, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0, ...clip.effects, [key]: Number.parseFloat(e.target.value) },
+                                      })}
+                                    disabled={isLocked}
+                                    className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                  />
+                                  <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
+                                    {clip.effects?.[key] ?? 0}
+                                  </span>
+                                  {(clip.effects?.[key] ?? 0) !== 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateClip(clip.id, {
+                                          effects: { brightness: 0, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0, ...clip.effects, [key]: 0 },
+                                        })}
+                                      disabled={isLocked}
+                                      aria-label={`${label}をリセット`}
+                                      className="text-[9px] text-(--text-tertiary) hover:text-white"
+                                    >
+                                      ↺
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         </InfoCard>
                       </PanelSection>
 

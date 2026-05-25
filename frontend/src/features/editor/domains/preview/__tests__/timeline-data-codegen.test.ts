@@ -88,7 +88,7 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
       offset: 0,
       volume: 0.8,
       scale: 150,
-      effects: { brightness: 10, contrast: 0, saturation: 0, hue: 0, blur: 0, opacity: 100 },
+      effects: { brightness: 10, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0 },
       textOverlay: {
         text: "Hello",
         fontSize: 48,

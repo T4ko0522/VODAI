@@ -1,5 +1,6 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { AbsoluteFill, Audio, Freeze, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
+import { effectsToFilterString } from "../utils/clip-effects-css";
 import { buildDropShadowFilter, buildStrokeLayerStyle } from "../utils/text-overlay-styles";
 
 type ClipSequenceProps = {
@@ -134,11 +135,13 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
   const freezeFrame = clip.freezeAt != null ? Math.round(clip.freezeAt * fps) : null;
 
   const scaleValue = (clip.scale ?? 100) / 100;
+  const filterString = effectsToFilterString(clip.effects);
   const mediaStyle: React.CSSProperties = {
     width: "100%",
     height: "100%",
     objectFit: "cover",
     ...(scaleValue !== 1 && { transform: `scale(${scaleValue})`, transformOrigin: "center center" }),
+    ...(filterString !== undefined && { filter: filterString }),
   };
 
   return (

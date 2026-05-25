@@ -88,13 +88,14 @@ describe("PanelStoryboard", () => {
       fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-shots" } });
       fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
 
+      // waitFor 内では assertion のみ実行 (副作用は waitFor 外で行う)
       await waitFor(() => {
-        // start_ms=0 の先頭シーン (data-testid="shot-0") をクリック → onSeek(0)
-        const firstShot = screen.queryByTestId("shot-0");
-        expect(firstShot).not.toBeNull();
-        fireEvent.click(firstShot!);
-        expect(onSeek).toHaveBeenCalledWith(0);
+        expect(screen.queryByTestId("shot-0")).not.toBeNull();
       });
+
+      // start_ms=0 の先頭シーン (data-testid="shot-0") をクリック → onSeek(0)
+      fireEvent.click(screen.getByTestId("shot-0"));
+      expect(onSeek).toHaveBeenCalledWith(0);
     });
   });
 

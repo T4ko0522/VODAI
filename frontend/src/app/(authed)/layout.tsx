@@ -17,9 +17,9 @@ export default async function AuthedLayout({
   }
 
   const supabase = supabaseServer();
-  const { error } = await supabase.auth.getUser(accessToken);
+  const { data, error } = await supabase.auth.getUser(accessToken);
 
-  if (error) {
+  if (error || !data.user) {
     forbidden();
   }
 

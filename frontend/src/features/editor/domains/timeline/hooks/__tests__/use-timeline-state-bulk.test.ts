@@ -116,4 +116,84 @@ describe("handleBulkUpdateClips", () => {
 
     expect(result.current.history.length).toBe(historyBefore);
   });
+
+  // MUST-T6: BLOCKER-2 (deep merge) 検証
+  it("一括適用後も textOverlay.text が保持される", () => {
+    const overlay = makeTextOverlay({ text: "元のテキスト", fontSize: 36 });
+    const clip1 = makeClip({ id: "c1", trackId: "v1", textOverlay: overlay });
+
+    const { result } = setup({
+      initialClips: [clip1],
+      initialMedia: [makeMedia()],
+    });
+
+    act(() => {
+      result.current.handleBulkUpdateClips(["c1"], {
+        textOverlay: makeTextOverlay({ fontSize: 72 }),
+      });
+    });
+
+    const updated = result.current.timelineClips.find(c => c.id === "c1");
+    // スタイルフィールドは新しい値
+    expect(updated?.textOverlay?.fontSize).toBe(72);
+    // text は元の値が保持される
+    expect(updated?.textOverlay?.text).toBe("元のテキスト");
+  });
+
+  it("一括適用後も textOverlay.position が保持される", () => {
+    const overlay = makeTextOverlay({ position: { x: 30, y: 70 }, fontSize: 36 });
+    const clip1 = makeClip({ id: "c1", trackId: "v1", textOverlay: overlay });
+
+    const { result } = setup({
+      initialClips: [clip1],
+      initialMedia: [makeMedia()],
+    });
+
+    act(() => {
+      result.current.handleBulkUpdateClips(["c1"], {
+        textOverlay: makeTextOverlay({ fontSize: 72, position: { x: 50, y: 50 } }),
+      });
+    });
+
+    const updated = result.current.timelineClips.find(c => c.id === "c1");
+    // スタイルフィールドは新しい値
+    expect(updated?.textOverlay?.fontSize).toBe(72);
+    // position は元の値が保持される (BLOCKER-2 検証)
+    expect(updated?.textOverlay?.position).toEqual({ x: 30, y: 70 });
+  });
+
+  it("一括適用で更新されるのはスタイルフィールドのみ (text/position は不変)", () => {
+    const originalText = "変えないテキスト";
+    const originalPosition = { x: 10, y: 20 };
+    const overlay = makeTextOverlay({
+      text: originalText,
+      position: originalPosition,
+      fontSize: 48,
+      color: "#ffffff",
+    });
+    const clip1 = makeClip({ id: "c1", trackId: "v1", textOverlay: overlay });
+
+    const { result } = setup({
+      initialClips: [clip1],
+      initialMedia: [makeMedia()],
+    });
+
+    act(() => {
+      result.current.handleBulkUpdateClips(["c1"], {
+        textOverlay: makeTextOverlay({
+          fontSize: 60,
+          color: "#ff0000",
+          position: { x: 99, y: 99 }, // 上書きされない
+        }),
+      });
+    });
+
+    const updated = result.current.timelineClips.find(c => c.id === "c1");
+    // スタイル系は新しい値
+    expect(updated?.textOverlay?.fontSize).toBe(60);
+    expect(updated?.textOverlay?.color).toBe("#ff0000");
+    // text / position は元の値が保持される
+    expect(updated?.textOverlay?.text).toBe(originalText);
+    expect(updated?.textOverlay?.position).toEqual(originalPosition);
+  });
 });

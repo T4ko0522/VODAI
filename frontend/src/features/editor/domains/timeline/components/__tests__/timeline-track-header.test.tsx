@@ -160,6 +160,16 @@ describe("Timeline track header M/S/L ボタン (DOM 検証)", () => {
     expect(muteBtn.className).toContain("bg-yellow-500");
   });
 
+  it("track.isSolo=true → S ボタンがアクティブスタイル (bg-green-500) を持つ", () => {
+    const track = makeTrack({ id: "v1", name: "Video 1", isSolo: true });
+    const onTrackUpdate = vi.fn();
+
+    renderTimeline([track], onTrackUpdate);
+
+    const soloBtn = screen.getByRole("button", { name: "Video 1 ソロ切替" });
+    expect(soloBtn.className).toContain("bg-green-500");
+  });
+
   it("track.isLocked=true → L ボタンがアクティブスタイル (bg-red-500) を持つ", () => {
     const track = makeTrack({ id: "v1", name: "Video 1", isLocked: true });
     const onTrackUpdate = vi.fn();

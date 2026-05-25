@@ -3,7 +3,7 @@
 > SSoT: `2_plan.md` §1 の関数シグネチャ / コントラクト  
 > `3_contract.md` は存在しないため計画 §1 のみ参照  
 > 作成日: 2026-05-25 (Red 段階)  
-> 更新日: 2026-05-25 (MUST-T1〜T6 + MUST-T2 DOM + stale 修正 全 Green 完了)
+> 更新日: 2026-05-25 (MUST-T1〜T6 + MUST-T2 DOM M/S/L 全 active style + stale 修正 全 Green 完了)
 
 ## テスト一覧
 
@@ -118,13 +118,14 @@
 | T-107 | AC-4     | component | 同上 | MUST-T2 DOM: S クリック → onTrackUpdate("v1", { isSolo: true }) | green |
 | T-108 | AC-4     | component | 同上 | MUST-T2 DOM: L クリック → onTrackUpdate("v1", { isLocked: true }) | green |
 | T-109 | AC-4     | component | 同上 | MUST-T2 DOM: isMuted=true → M ボタンに bg-yellow-500 クラス | green |
-| T-110 | AC-4     | component | 同上 | MUST-T2 DOM: isLocked=true → L ボタンに bg-red-500 クラス | green |
+| T-110 | AC-4     | component | 同上 | MUST-T2 DOM: isSolo=true → S ボタンに bg-green-500 クラス | green |
+| T-111 | AC-4     | component | 同上 | MUST-T2 DOM: isLocked=true → L ボタンに bg-red-500 クラス | green |
 
-## 実行サマリ (MUST-T2 DOM 追加後全 Green 確認 / 2026-05-25)
+## 実行サマリ (MUST-T2 DOM S ボタン追加後全 Green 確認 / 2026-05-25)
 
 ```
 Test Files  78 passed (78)
-      Tests 779 passed (779)
+      Tests 780 passed (780)
 ```
 
 **実行コマンド**: `pnpm --dir frontend test --run`
@@ -145,7 +146,7 @@ Test Files  78 passed (78)
 
 - `clip-sequence.test.tsx` — 配線テスト (20 tests: 20 pass) ← AbsoluteFill mock に style props を追加
 - `use-timeline-state-track.test.ts` — F-A-02 hook level テスト (10 tests: 10 pass)
-- `timeline-track-header.test.tsx` — F-A-02 DOM テスト (9 tests: 9 pass) ← ResizeObserver stub でjsdom対応
+- `timeline-track-header.test.tsx` — F-A-02 DOM テスト (10 tests: 10 pass) ← ResizeObserver stub でjsdom対応、M/S/L active style 網羅
 - `panel-transcript.test.tsx` — F-G-01 loading 状態テスト追加 (7 tests: 7 pass)
 - `panel-storyboard.test.tsx` — F-G-03 loading 状態テスト追加 (7 tests: 7 pass)
 - `inspector-panel-bulk.test.tsx` — F-D-04 統合テスト (5 tests: 5 pass)

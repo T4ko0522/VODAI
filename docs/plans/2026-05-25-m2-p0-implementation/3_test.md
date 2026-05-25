@@ -130,6 +130,8 @@ Test Files  2 failed | 73 passed (75)
 
 ### テスト設計上の判断
 
-- **T-045 (panel-storyboard サムネイルクリック)**: コントラクト確定: `data-testid={`shot-${i}`}` (0-indexed)。実装者はこの規約で `data-testid` を付与する必要がある。`queryByTestId("shot-0")` で検証。旧実装の `getAllByTestId(/shot-|scene-/i)` は「0件の時に throw する」dead-code fallback があったため修正した。
+- **T-045 (panel-storyboard サムネイルクリック)**: コントラクト確定: `data-testid={`shot-${i}`}` (0-indexed)。実装者はこの規約で `data-testid` を付与する必要がある。`getByTestId("shot-0")` で検証。`waitFor` 内では assertion のみ実行し、`fireEvent.click` は `waitFor` 外に置くことで testing-library の再試行による多重発火を防いでいる。
+- **T-035〜T-039 (panel-transcript コントラクト)**: セグメントは DOM テキスト (`getByText("最初のセグメント")`) でクリック可能であればよく、button ロールは必須としない。クリック対象は segment のテキストを含む要素に `onClick` が付いていれば Green になる。
 - **モック**: fetch は `vi.stubGlobal("fetch", vi.fn())` のみ使用。MSW は worktree で未セットアップのため使用しない。
 - **analyze-api テストが全 Green**: Red テストとして書いたが実装済みのため即 Green。これは implementer 並列実行のアーティファクトであり、テストの妥当性は変わらない。
+- **lint**: 新規テストファイル 6 件は全て ESLint clean (`pnpm --dir frontend exec eslint` で確認済み)。`bulk-style-confirm.tsx` 実装ファイルの `react-refresh/only-export-components` エラーは tester スコープ外 (実装者対応)。

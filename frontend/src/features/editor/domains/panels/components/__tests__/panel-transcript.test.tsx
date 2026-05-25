@@ -134,7 +134,7 @@ describe("PanelTranscript", () => {
       fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
 
       // 読み込みボタンが disabled になっている
-      const button = screen.getByRole("button", { name: /読み込み中/i });
+      const button = screen.getByRole("button", { name: /読み込み中/ });
       expect(button).toHaveProperty("disabled", true);
     });
   });

@@ -231,7 +231,7 @@ describe("handleAutoSplitFromShots", () => {
   it("clip.start より前の cut_point → スキップ", () => {
     // clip: start=5, duration=5, offset=0 → メディア 0~5s を使用
     // cut_point=1000ms (1s) → relative = 1 - 0 = 1, but タイムライン上の分割点は clip.start + 1 = 6s
-    //実際に有効かどうかは (0, duration) の範囲で判定: 1 は (0, 5) 内なので valid
+    // 実際に有効かどうかは (0, duration) の範囲で判定: 1 は (0, 5) 内なので valid
     // "clip.start より前" は実際には offset の影響による範囲外スキップで検証済み
     // ここではクリップ終端後のカット点をスキップすることを検証
     const clip = makeClip({ id: "c1", trackId: "v1", start: 5, duration: 5, offset: 0, mediaId: "media-1" });

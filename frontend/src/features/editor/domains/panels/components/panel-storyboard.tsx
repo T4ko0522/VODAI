@@ -36,7 +36,7 @@ function ShotGrid({ shots, onSeek }: ShotGridProps) {
     <div className="grid grid-cols-2 gap-2 p-2">
       {shots.map((shot, i) => (
         <button
-          key={`${shot.start_ms}-${i}`}
+          key={`${shot.start_ms}-${shot.end_ms}`}
           type="button"
           data-testid={`shot-${i}`}
           onClick={() => onSeek(shot.start_ms / 1000)}

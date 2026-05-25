@@ -69,7 +69,7 @@ function renderTimeline(tracks: Track[], onTrackUpdate: ReturnType<typeof vi.fn>
 }
 
 describe("Timeline track header M/S/L ボタン (DOM 検証)", () => {
-  it("M ボタンに aria-label が設定されている (${track.name} ミュート切替)", () => {
+  it("M ボタンに aria-label が設定されている (track 名 ミュート切替)", () => {
     const track = makeTrack({ id: "v1", name: "Video 1" });
     const onTrackUpdate = vi.fn();
 
@@ -80,7 +80,7 @@ describe("Timeline track header M/S/L ボタン (DOM 検証)", () => {
     expect(muteBtn.textContent).toBe("M");
   });
 
-  it("S ボタンに aria-label が設定されている (${track.name} ソロ切替)", () => {
+  it("S ボタンに aria-label が設定されている (track 名 ソロ切替)", () => {
     const track = makeTrack({ id: "v1", name: "Video 1" });
     const onTrackUpdate = vi.fn();
 
@@ -91,7 +91,7 @@ describe("Timeline track header M/S/L ボタン (DOM 検証)", () => {
     expect(soloBtn.textContent).toBe("S");
   });
 
-  it("L ボタンに aria-label が設定されている (${track.name} ロック切替)", () => {
+  it("L ボタンに aria-label が設定されている (track 名 ロック切替)", () => {
     const track = makeTrack({ id: "v1", name: "Video 1" });
     const onTrackUpdate = vi.fn();
 

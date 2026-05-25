@@ -33,8 +33,8 @@ type SegmentListProps = {
 function SegmentList({ segments, onSeek }: SegmentListProps) {
   return (
     <ul className="flex flex-col gap-1 p-2">
-      {segments.map((seg, i) => (
-        <li key={`${seg.start_ms}-${i}`}>
+      {segments.map(seg => (
+        <li key={`${seg.start_ms}-${seg.end_ms}`}>
           <button
             type="button"
             onClick={() => onSeek(seg.start_ms / 1000)}

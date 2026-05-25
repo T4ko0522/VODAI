@@ -124,7 +124,7 @@ describe("PanelStoryboard", () => {
       fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-loading" } });
       fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
 
-      const button = screen.getByRole("button", { name: /読み込み中/i });
+      const button = screen.getByRole("button", { name: /読み込み中/ });
       expect(button).toHaveProperty("disabled", true);
     });
   });

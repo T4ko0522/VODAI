@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 
-import type { MediaItem, StoryboardPanel, TextOverlayStyle, TimelineClip, Track } from "../../../types";
+import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import type { TimelineClipsDiff } from "../state/timeline-history";
 import type { TracksDiff } from "../state/track-history";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -32,7 +32,6 @@ const INITIAL_TRACKS: Track[] = Array.from({ length: MAX_TRACKS }, (_, i) => ({
 export type UseTimelineStateOptions = {
   initialMedia?: MediaItem[]
   initialClips?: TimelineClip[]
-  initialStoryboard?: StoryboardPanel[]
   onPreviewStale?: () => void
 };
 
@@ -180,7 +179,6 @@ const defaultTextOverlay: TextOverlayStyle = {
 export function useTimelineState({
   initialMedia,
   initialClips,
-  initialStoryboard: _initialStoryboard, // FIXME: unused
   onPreviewStale,
 }: UseTimelineStateOptions): UseTimelineStateResult {
   // Media state

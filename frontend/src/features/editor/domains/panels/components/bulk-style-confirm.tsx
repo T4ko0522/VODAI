@@ -29,6 +29,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- isCustomized はダイアログと同一ファイルに閉じるコントラクト上の要件 (3_contract.md F-D-04)
 export function isCustomized(overlay: TextOverlayStyle, presets: TextPreset[]): boolean {
   return !presets.some(p =>
     SIGNATURE_FIELDS.every(f =>

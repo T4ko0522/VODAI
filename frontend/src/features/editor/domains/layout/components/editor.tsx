@@ -29,7 +29,9 @@ import { PanelErrors } from "../../panels/components/panel-errors";
 import { PanelFavorites } from "../../panels/components/panel-favorites";
 import { PanelMedia } from "../../panels/components/panel-media";
 import { PanelPresets } from "../../panels/components/panel-presets";
+import { PanelStoryboard } from "../../panels/components/panel-storyboard";
 import { PanelText } from "../../panels/components/panel-text";
+import { PanelTranscript } from "../../panels/components/panel-transcript";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
@@ -591,6 +593,16 @@ export const Editor: React.FC = () => {
                           />
                         </PanelErrorBoundary>
                       )}
+                      {activeView === "transcript" && (
+                        <PanelErrorBoundary fallbackTitle="Transcript Error" componentName="PanelTranscript" projectId={logProjectId}>
+                          <PanelTranscript onSeek={handleSeek} />
+                        </PanelErrorBoundary>
+                      )}
+                      {activeView === "storyboard" && (
+                        <PanelErrorBoundary fallbackTitle="Storyboard Error" componentName="PanelStoryboard" projectId={logProjectId}>
+                          <PanelStoryboard onSeek={handleSeek} />
+                        </PanelErrorBoundary>
+                      )}
                       {activeView === "settings" && (
                         <PanelErrorBoundary fallbackTitle="Settings Error" componentName="PanelSettings" projectId={logProjectId}>
                           <SettingsPanel
@@ -699,7 +711,7 @@ export const Editor: React.FC = () => {
                         onToolChange={setTool}
                         onSelectClips={handleSelectClips}
                         onClipUpdate={handleClipUpdate}
-                        onTrackUpdate={handleTrackUpdate}
+                        onTrackUpdate={timeline.handleTrackUpdate}
 
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}
@@ -798,6 +810,7 @@ export const Editor: React.FC = () => {
                     {rightPanelTab === "inspector" && (
                       <InspectorPanel
                         selectedClipId={selectedClipIds[0] ?? null}
+                        selectedClipIds={selectedClipIds}
                         clips={timelineClips}
                         mediaMap={mediaMap}
                         onUpdateClip={handleClipUpdate}
@@ -806,6 +819,7 @@ export const Editor: React.FC = () => {
                         onDuplicateClip={(id: string) => handleDuplicateClip([id])}
                         onSplitClip={handleSplitClip}
                         currentTime={currentTime}
+                        onBulkUpdateClips={timeline.handleBulkUpdateClips}
                       />
                     )}
                   </div>

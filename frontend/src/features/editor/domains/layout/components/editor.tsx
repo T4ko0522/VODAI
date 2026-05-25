@@ -602,11 +602,13 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Storyboard Error" componentName="PanelStoryboard" projectId={logProjectId}>
                           <PanelStoryboard
                             onSeek={handleSeek}
-                            onAutoSplit={cutPointsMs =>
-                              timeline.handleAutoSplitFromShots(
-                                selectedClipIds[0] ?? "",
-                                cutPointsMs,
-                              )}
+                            onAutoSplit={(cutPointsMs) => {
+                              if (!selectedClipIds[0]) {
+                                toast.warning("分割するクリップを先に選択してください");
+                                return;
+                              }
+                              timeline.handleAutoSplitFromShots(selectedClipIds[0], cutPointsMs);
+                            }}
                           />
                         </PanelErrorBoundary>
                       )}

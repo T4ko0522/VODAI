@@ -284,9 +284,17 @@ decay_factor = exp(-λ × days_since_last_update)
 
 | メソッド | パス | 用途 |
 |----------|------|------|
-| `GET` | `/api/v1/preferences` | 嗜好一覧（カテゴリ別グループ化、effective_weight 計算済み） |
+| `GET` | `/api/v1/preferences` | 嗜好一覧（flat DTO、effective_weight 計算済み、カテゴリ別グループ化はクライアント側） |
 | `PATCH` | `/api/v1/preferences/:id` | weight 更新 / 手動編集 |
 | `DELETE` | `/api/v1/preferences/:id` | 論理削除 |
+
+> **実装仕様 (2026-05-25 確定)**
+>
+> - **GET レスポンス DTO**: flat `Preference[]`。カテゴリ別グループ化はクライアント側で `getCategoryFromKey(key)` を呼んで派生する。DTO に `category` フィールドは含まない。
+> - **GET ソート・上限**: DB 取得は `updated_at desc` + `weight desc` の複合ソート、`.limit(200)`。表示時のカテゴリ内ソートはクライアントで `effective_weight` 降順を適用する。
+> - **effective_weight**: API 計算済み (`λ = 0.01`、§5.2 参照)。各 DTO アイテムに `effective_weight: number` が含まれる。
+> - **PATCH `source` 強制書き換え**: リクエストボディに `source` を含めない。`preferencesRepo.updatePreference()` 内部で常に `source: "manual"` を注入する (§3.3 準拠)。
+> - **DELETE 実装**: SOFT DELETE (`is_deleted = true`、`deleted_at = now()`)。レスポンスは 204 No Content。既に論理削除済みのレコードは 404 を返す。
 
 ### 9.2 Go Backend（内部）
 
@@ -301,6 +309,7 @@ decay_factor = exp(-λ × days_since_last_update)
 ## 10. 制約・セキュリティ
 
 - 嗜好レコード上限: 1 ユーザーあたり最大 **200 件**（論理削除除く）
+- **GET 取得上限**: `updated_at desc` + `weight desc` で **200 件** を上限として取得 (DB 取得上限)。表示時はクライアントで `effective_weight` 降順ソートを適用する。
 - `content` の最大長: **1000 文字**
 - `evidence` の最大サイズ: **10KB**
 - バッチ抽出頻度: 最短 **1 時間に 1 回**（同一ユーザー）

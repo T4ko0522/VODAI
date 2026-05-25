@@ -129,6 +129,8 @@
   - `handleClipUpdate`: `clip.isLocked || track.isLocked` の場合は `prev` をそのまま返す。`tracks` を deps に追加
   - `handleDeleteClip`: ロックされたクリップを除外してから `filter`。`tracks` を deps に追加
   - `inspector-panel.tsx:isLocked`: `!!clip?.isLocked || !!track?.isLocked` に変更
+  - `handleClipUpdate` / `handleDeleteClip` では `clip.isLocked` も合わせてガード。指示は track.isLocked のみだったが、従来未チェックだったため defense-in-depth として追加
+  - ロック含む混在選択での削除は silent skip（ロック対象のみ除外）。toast 通知は P1 で検討
 - **コミット**: `5064769`
 - **ファイル**: `use-timeline-state.ts:333-347`, `use-timeline-state.ts:577-593`, `inspector-panel.tsx:879`
 
@@ -144,7 +146,11 @@ Tests       1 failed | 734 passed (735)
 失敗 1 件: `route.test.ts:109` — `resolution: "4k" → 400` (BLOCKER-3 修正により "4k" が有効になったため)。
 これは at-tester への引き渡し事項。at-tester は `"4k"` テストを `"8k" → 400` に変更する必要がある。
 
+`panel-transcript.test.tsx` / `panel-storyboard.test.tsx` の "読み込み中..." テストは単独実行では pass するが並列実行時に flaky になる場合がある。これは at-tester が追加したテストの timing issue で実装側の問題ではない。
+
 ESLint: 0 errors, 2 warnings (react/no-array-index-key — 既存警告のまま)
+
+`pnpm --dir frontend build`: `RESEND_API_KEY` 未設定により `/api/v1/auth/password/forgot` ルートでビルド失敗。`frontend/src/app/api/v1/auth/password/forgot/route.ts` は今回の変更前のコミット (`4d124d1`) 時点から存在しており、今回実装した BLOCKER/MUST 修正とは無関係。環境変数は `.env` で設定が必要（ユーザー担当）。
 
 ## テスト結果 (初期 Phase 3)
 

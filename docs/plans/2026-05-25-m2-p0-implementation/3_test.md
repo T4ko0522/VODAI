@@ -3,7 +3,7 @@
 > SSoT: `2_plan.md` §1 の関数シグネチャ / コントラクト  
 > `3_contract.md` は存在しないため計画 §1 のみ参照  
 > 作成日: 2026-05-25 (Red 段階)  
-> 更新日: 2026-05-25 (中間 Green 確認)
+> 更新日: 2026-05-25 (全 Green 確認)
 
 ## テスト一覧
 
@@ -43,19 +43,19 @@
 | T-032 | AC-7     | unit     | `domains/panels/services/__tests__/analyze-api.test.ts` | getAnalyzeTranscript 200 → TranscriptResult | green |
 | T-033 | AC-7     | unit     | 同上 | getAnalyzeTranscript 404 → AnalyzeApiError(404) | green |
 | T-034 | AC-7     | unit     | 同上 | getAnalyzeTranscript 500 → AnalyzeApiError(500) | green |
-| T-035 | AC-7     | component | `domains/panels/components/__tests__/panel-transcript.test.tsx` | jobId フォームと読み込みボタンが表示 | **red** |
-| T-036 | AC-7     | component | 同上 | 読み込み後にセグメントが描画される | **red** |
-| T-037 | AC-7     | component | 同上 | セグメントクリック → onSeek(start_ms/1000) | **red** |
-| T-038 | AC-7     | component | 同上 | 404 → transcript 未生成エラーメッセージ | **red** |
-| T-039 | AC-7     | component | 同上 | 500 → 汎用エラーメッセージ | **red** |
+| T-035 | AC-7     | component | `domains/panels/components/__tests__/panel-transcript.test.tsx` | jobId フォームと読み込みボタンが表示 | green |
+| T-036 | AC-7     | component | 同上 | 読み込み後にセグメントが描画される | green |
+| T-037 | AC-7     | component | 同上 | セグメントクリック → onSeek(start_ms/1000) | green |
+| T-038 | AC-7     | component | 同上 | 404 → transcript 未生成エラーメッセージ | green |
+| T-039 | AC-7     | component | 同上 | 500 → 汎用エラーメッセージ | green |
 | T-040 | AC-8     | unit     | `domains/panels/services/__tests__/analyze-api.test.ts` | getAnalyzeShots 200 → ShotsResult | green |
 | T-041 | AC-8     | unit     | 同上 | getAnalyzeShots 404 → AnalyzeApiError(404) | green |
 | T-042 | AC-8     | unit     | 同上 | getAnalyzeShots 500 → AnalyzeApiError(500) | green |
-| T-043 | AC-8     | component | `domains/panels/components/__tests__/panel-storyboard.test.tsx` | jobId フォームと読み込みボタンが表示 | **red** |
-| T-044 | AC-8     | component | 同上 | shots 3 件 → サムネイルボタン 3 つ | **red** |
-| T-045 | AC-8     | component | 同上 | サムネイルクリック → onSeek(start_ms/1000); コントラクト: `data-testid={`shot-${i}`}` | **red** |
-| T-046 | AC-8     | component | 同上 | shots 空 → empty state 表示 | **red** |
-| T-047 | AC-8     | component | 同上 | 404 → エラーメッセージ表示 | **red** |
+| T-043 | AC-8     | component | `domains/panels/components/__tests__/panel-storyboard.test.tsx` | jobId フォームと読み込みボタンが表示 | green |
+| T-044 | AC-8     | component | 同上 | shots 3 件 → サムネイルボタン 3 つ | green |
+| T-045 | AC-8     | component | 同上 | サムネイルクリック → onSeek(start_ms/1000); コントラクト: `data-testid={`shot-${i}`}` | green |
+| T-046 | AC-8     | component | 同上 | shots 空 → empty state 表示 | green |
+| T-047 | AC-8     | component | 同上 | 404 → エラーメッセージ表示 | green |
 | T-048 | AC-9     | unit     | `domains/timeline/hooks/__tests__/use-timeline-state-auto-split.test.ts` | handleAutoSplitFromShots が存在する | green |
 | T-049 | AC-9     | unit     | 同上 | cut_points=[2000,5000,8000] → 4 件に分割 | green |
 | T-050 | AC-9     | unit     | 同上 | duration が正しく分割される (2,3,3,2) | green |
@@ -76,21 +76,14 @@
 | T-065 | AC-6     | component | 同上 | BulkStyleConfirmDialog: confirm クリック → onConfirm 呼ばれる | green |
 | T-066 | AC-6     | component | 同上 | BulkStyleConfirmDialog: cancel クリック → onCancel 呼ばれ onConfirm は呼ばれない | green |
 
-## 実行サマリ (中間 Green 確認 / 2026-05-25)
+## 実行サマリ (全 Green 確認 / 2026-05-25)
 
 ```
-Test Files  2 failed | 73 passed (75)
-      Tests 725 passed (725)
+Test Files  75 passed (75)
+      Tests 735 passed (735)
 ```
 
 **実行コマンド**: `pnpm --dir frontend test --run`
-
-**残 Red (モジュール未存在)**:
-
-| テストファイル | fail 理由 |
-|---|---|
-| `panel-transcript.test.tsx` | `../panel-transcript` モジュール未存在 (実装待ち) |
-| `panel-storyboard.test.tsx` | `../panel-storyboard` モジュール未存在 (実装待ち) |
 
 **Green 済みテストの実装状況**:
 
@@ -104,10 +97,12 @@ Test Files  2 failed | 73 passed (75)
 - `use-timeline-state-bulk.test.ts` — F-D-04 handleBulkUpdateClips (5 tests: 5 pass) ← 実装後 Green に転化
 - `use-timeline-state-auto-split.test.ts` — F-F-04 handleAutoSplitFromShots (9 tests: 9 pass) ← 実装後 Green に転化
 - `bulk-style-confirm.test.tsx` — F-D-04 BulkStyleConfirmDialog / isCustomized (10 tests: 10 pass) ← 実装後 Green に転化
+- `panel-transcript.test.tsx` — F-G-01 PanelTranscript コンポーネント (5 tests: 5 pass) ← 実装後 Green に転化
+- `panel-storyboard.test.tsx` — F-G-03 PanelStoryboard コンポーネント (5 tests: 5 pass) ← 実装後 Green に転化
 
 ## カバレッジ
 
-実装完了後に `pnpm --dir frontend test --run --coverage` で計測予定。
+`pnpm --dir frontend test --run --coverage` は実装者と並列作業のため未計測。全 Green を達成した時点でのカバレッジ計測は次フェーズ (レビュー/セキュリティ) 担当に委ねる。
 
 ## 補足
 
@@ -122,11 +117,8 @@ Test Files  2 failed | 73 passed (75)
 - **F-D-03** (`text-presets.ts`): Red テスト作成後に実装済み → 全テスト Green に転化
 - **F-D-04** (`handleBulkUpdateClips` in `use-timeline-state.ts`, `bulk-style-confirm.tsx`): Red テスト作成後に実装済み → 全テスト Green に転化
 - **F-F-04** (`handleAutoSplitFromShots` in `use-timeline-state.ts`): Red テスト作成後に実装済み → 全テスト Green に転化
-
-### 未実装 (Red) テストの対応待ち機能
-
-- **F-G-01 UI**: `panel-transcript.tsx` コンポーネント未作成 → T-035〜T-039
-- **F-G-03 UI**: `panel-storyboard.tsx` コンポーネント未作成 → T-043〜T-047
+- **F-G-01 UI** (`panel-transcript.tsx`): Red テスト作成後に実装済み → 全テスト Green に転化
+- **F-G-03 UI** (`panel-storyboard.tsx`): Red テスト作成後に実装済み → 全テスト Green に転化
 
 ### テスト設計上の判断
 

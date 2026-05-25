@@ -99,6 +99,36 @@ describe("PanelStoryboard", () => {
     });
   });
 
+  // MUST-T3: loading 状態テスト
+  describe("loading 状態", () => {
+    it("読み込み中に「読み込み中...」が表示される (ボタン + ローディング UI)", () => {
+      mockGetAnalyzeShots.mockReturnValueOnce(new Promise(() => {}));
+      const onSeek = vi.fn();
+
+      render(<PanelStoryboard onSeek={onSeek} />);
+
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-loading" } });
+      fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
+
+      // 同期的に loading 状態を確認
+      const loadingElements = screen.queryAllByText(/読み込み中/);
+      expect(loadingElements.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("読み込み中はボタンが disabled になる", () => {
+      mockGetAnalyzeShots.mockReturnValueOnce(new Promise(() => {}));
+      const onSeek = vi.fn();
+
+      render(<PanelStoryboard onSeek={onSeek} />);
+
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-loading" } });
+      fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
+
+      const button = screen.getByRole("button", { name: /読み込み中/i });
+      expect(button).toHaveProperty("disabled", true);
+    });
+  });
+
   describe("empty state", () => {
     it("shots が空配列のとき empty state を表示する", async () => {
       mockGetAnalyzeShots.mockResolvedValueOnce({

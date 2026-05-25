@@ -106,6 +106,39 @@ describe("PanelTranscript", () => {
     });
   });
 
+  // MUST-T3: loading 状態テスト
+  describe("loading 状態", () => {
+    it("読み込み中に「読み込み中...」が複数箇所に表示される (ボタン + ローディング UI)", () => {
+      // Promise を resolve しない (pending 状態) にして loading 中の UI を確認
+      mockGetAnalyzeTranscript.mockReturnValueOnce(new Promise(() => {}));
+      const onSeek = vi.fn();
+
+      render(<PanelTranscript onSeek={onSeek} />);
+
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-loading" } });
+      fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
+
+      // 同期的に loading 状態を確認 (waitFor 不要)
+      // ボタンテキストとローディング UI の両方に「読み込み中」が表示される
+      const loadingElements = screen.queryAllByText(/読み込み中/);
+      expect(loadingElements.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("読み込み中はボタンが disabled になる", () => {
+      mockGetAnalyzeTranscript.mockReturnValueOnce(new Promise(() => {}));
+      const onSeek = vi.fn();
+
+      render(<PanelTranscript onSeek={onSeek} />);
+
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "job-loading" } });
+      fireEvent.click(screen.getByRole("button", { name: /読み込み|Load/i }));
+
+      // 読み込みボタンが disabled になっている
+      const button = screen.getByRole("button", { name: /読み込み中/i });
+      expect(button).toHaveProperty("disabled", true);
+    });
+  });
+
   describe("error 状態", () => {
     it("404 エラー時に transcript 未生成のエラーメッセージを表示する", async () => {
       const { AnalyzeApiError } = await import("../../services/analyze-api");

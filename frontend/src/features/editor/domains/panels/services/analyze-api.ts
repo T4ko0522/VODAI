@@ -122,3 +122,46 @@ export async function getAnalyzeHighlights(jobId: string): Promise<HighlightsRes
   );
   return await parseJsonOrThrow<HighlightsResult>(res);
 }
+
+export type TranscriptSegment = {
+  start_ms: number
+  end_ms: number
+  text: string
+  speaker_id?: string
+};
+
+export type TranscriptResult = {
+  language: string
+  duration_ms: number
+  model: string
+  segments: TranscriptSegment[]
+  words?: { start_ms: number, end_ms: number, word: string, speaker_id?: string }[]
+};
+
+export type ShotItem = {
+  start_ms: number
+  end_ms: number
+};
+
+export type ShotsResult = {
+  detector: string
+  threshold: number
+  shots: ShotItem[]
+  cut_points_ms: number[]
+};
+
+export async function getAnalyzeTranscript(jobId: string): Promise<TranscriptResult> {
+  const res = await fetch(
+    `/api/v1/analyze/${encodeURIComponent(jobId)}/result/transcript`,
+    { credentials: "include" },
+  );
+  return await parseJsonOrThrow<TranscriptResult>(res);
+}
+
+export async function getAnalyzeShots(jobId: string): Promise<ShotsResult> {
+  const res = await fetch(
+    `/api/v1/analyze/${encodeURIComponent(jobId)}/result/shots`,
+    { credentials: "include" },
+  );
+  return await parseJsonOrThrow<ShotsResult>(res);
+}

@@ -8,6 +8,7 @@ import type { SidebarView } from "../components/sidebar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyChatCodeChanges,
+  createConversation,
   sendChatMessage,
   streamChatMessage,
 } from "../../workspace/services/chat-api";
@@ -119,6 +120,14 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
+  // プロジェクトごとにキャッシュする会話ID。
+  // チャット初回送信時に POST /api/v1/conversations で作成し、以降は再利用する。
+  // storageKey 変化（プロジェクト切替）時にリセットする。
+  const conversationIdRef = useRef<string | null>(null);
+  // 同時に複数の送信が走った場合に会話を二重作成しないためのインフライトガード。
+  // 作成中は Promise を保持し、完了まで待機させる。
+  const pendingConversationRef = useRef<Promise<string> | null>(null);
+
   // codegen ジョブごとの中断ハンドル。プロジェクト切替/unmount で
   // in-flight な SSE / ポーリングを中断し、別プロジェクトの workspace に
   // 結果が適用されるのを防ぐ。AbortController も streamChatMessage の
@@ -146,6 +155,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
       setIsChatLoading(false);
     }
+    // プロジェクト切替時は会話IDをリセットして次回送信時に再作成させる
+    conversationIdRef.current = null;
+    pendingConversationRef.current = null;
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
@@ -178,6 +190,27 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     setIsPanelOpen(p => !p);
   }, []);
 
+  // プロジェクトに紐づく会話IDを取得する（未作成なら作成して返す）。
+  // 同時呼び出しがあっても pendingConversationRef により1回のみ作成される。
+  const getOrCreateConversationId = useCallback((projectId: string): Promise<string> => {
+    if (conversationIdRef.current !== null) {
+      return Promise.resolve(conversationIdRef.current);
+    }
+    if (pendingConversationRef.current !== null) {
+      return pendingConversationRef.current;
+    }
+    const pending = createConversation(projectId).then((id) => {
+      conversationIdRef.current = id;
+      pendingConversationRef.current = null;
+      return id;
+    }).catch((err: unknown) => {
+      pendingConversationRef.current = null;
+      throw err;
+    });
+    pendingConversationRef.current = pending;
+    return pending;
+  }, []);
+
   const handleSendChatMessage = useCallback((content: string) => {
     const projectId = useWorkspaceStore.getState().projectId;
     if (!projectId)
@@ -192,7 +225,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     setIsChatLoading(true);
 
     const files = useWorkspaceStore.getState().files;
-    sendChatMessage(projectId, content, files)
+    getOrCreateConversationId(projectId)
+      .then(conversationId => sendChatMessage(projectId, conversationId, content, files))
       .then((response) => {
         // 非同期スキーマ移行後、アシスタント本文は assistant_message_id への
         // SSE ストリーミングで配信される。`done` / `failed` を受信した時点で
@@ -294,7 +328,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         ]);
         setIsChatLoading(false);
       });
-  }, []);
+  }, [getOrCreateConversationId]);
 
   const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
     restoreTimelineClipsRef.current(structuredClone(snapshot));

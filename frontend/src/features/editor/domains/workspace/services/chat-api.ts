@@ -7,6 +7,7 @@ import {
   ChatCodeResponseSchema,
   ChatMessageResponseSchema,
 } from "@/app/api/v1/chat/messages/schema";
+import { CreateConversationResponseSchema } from "@/app/api/v1/conversations/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
 // ---------------------------------------------------------------------------
@@ -112,10 +113,44 @@ export function collectWorkspaceFiles(files: Map<string, WorkspaceFile>): ChatAp
 }
 
 /**
+ * Create a new conversation for the given project.
+ * Returns the conversation id.
+ */
+export async function createConversation(projectId: string): Promise<string> {
+  const response = await fetch("/api/v1/conversations", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_id: projectId }),
+  });
+  if (!response.ok) {
+    const fallback = `会話の作成に失敗しました (${response.status})`;
+    let message = fallback;
+    try {
+      const data = (await response.json()) as { message?: unknown };
+      if (typeof data?.message === "string" && data.message) {
+        message = data.message;
+      }
+    }
+    catch {
+      // parse 失敗はフォールバックメッセージを使用
+    }
+    throw new Error(message);
+  }
+  const raw: unknown = await response.json();
+  const parsed = CreateConversationResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("会話作成レスポンスのスキーマが不正です");
+  }
+  return parsed.data.conversation.id;
+}
+
+/**
  * Send a chat message with workspace context to the Go backend (via Next.js API proxy).
  */
 export async function sendChatMessage(
   projectId: string,
+  conversationId: string,
   userMessage: string,
   files: Map<string, WorkspaceFile>,
 ): Promise<ChatMessageResponse> {
@@ -129,6 +164,7 @@ export async function sendChatMessage(
     body: JSON.stringify({
       user_message: userMessage,
       project_id: projectId,
+      conversation_id: conversationId,
       workspace: { files: workspaceFiles },
     }),
   });

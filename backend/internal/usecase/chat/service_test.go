@@ -102,11 +102,8 @@ func TestRunStream_ReturnsResultOnSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunStream unexpected error: %v", err)
 	}
-	if result == nil {
-		t.Fatal("result must not be nil on success")
-	}
-	if result.Chat == nil {
-		t.Fatal("result.Chat must not be nil")
+	if result == nil || result.Chat == nil {
+		t.Fatal("result and result.Chat must not be nil on success")
 	}
 	if result.Chat.ResponseType != "chat_reply" {
 		t.Errorf("ResponseType: got %q, want chat_reply", result.Chat.ResponseType)

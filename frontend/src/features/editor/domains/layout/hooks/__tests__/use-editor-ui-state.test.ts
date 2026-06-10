@@ -4,7 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyChatCodeChanges,
-
+  createConversation,
   sendChatMessage,
   streamChatMessage,
 } from "../../../workspace/services/chat-api";
@@ -27,6 +27,7 @@ type CapturedStream = {
 };
 
 vi.mock("../../../workspace/services/chat-api", () => ({
+  createConversation: vi.fn(),
   sendChatMessage: vi.fn(),
   applyChatCodeChanges: vi.fn(),
   streamChatMessage: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("../../../workspace/state/workspace-store", () => ({
   },
 }));
 
+const createConversationMock = vi.mocked(createConversation);
 const sendChatMessageMock = vi.mocked(sendChatMessage);
 const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
 const streamChatMessageMock = vi.mocked(streamChatMessage);
@@ -107,6 +109,8 @@ describe("useEditorUiState", () => {
     vi.clearAllMocks();
     localStorage.clear();
     getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
+    // デフォルト: 会話作成は常に成功し、固定の ID を返す
+    createConversationMock.mockResolvedValue("conv-default");
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -458,6 +462,86 @@ describe("useEditorUiState", () => {
       expect(captured.aborted).toBe(false);
       unmount();
       expect(captured.aborted).toBe(true);
+    });
+  });
+
+  describe("conversation_id 管理", () => {
+    it("初回送信時に createConversation が呼ばれ、conversation_id が sendChatMessage に渡される", async () => {
+      const convId = "conv-new-123";
+      createConversationMock.mockResolvedValueOnce(convId);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: convId,
+        user_message_id: "user-x",
+        assistant_message_id: "asst-x",
+        job_id: "job-x",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("テストメッセージ");
+        // createConversation → sendChatMessage のチェーンが flush されるまで待つ
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(createConversationMock).toHaveBeenCalledTimes(1);
+      expect(createConversationMock).toHaveBeenCalledWith("proj-1");
+      // sendChatMessage の第 2 引数が conversation_id であることを確認
+      expect(sendChatMessageMock).toHaveBeenCalledWith(
+        "proj-1",
+        convId,
+        "テストメッセージ",
+        expect.anything(),
+      );
+    });
+
+    it("2回目の送信では createConversation が呼ばれず、同じ conversation_id が再利用される", async () => {
+      const convId = "conv-reuse-456";
+      createConversationMock.mockResolvedValueOnce(convId);
+      sendChatMessageMock.mockResolvedValue({
+        conversation_id: convId,
+        user_message_id: "user-y",
+        assistant_message_id: "asst-y",
+        job_id: "job-y",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+      streamChatMessageMock.mockImplementation((_id, cbs) => {
+        // done を即座に呼んで loading を false にする
+        queueMicrotask(() => cbs.onDone?.({ phase: "chat_done", content: "ok" }));
+        return { abort: () => {} };
+      });
+
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      // 1回目
+      await act(async () => {
+        result.current.handleSendChatMessage("1回目");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      // loading が false になるまで待つ
+      await vi.waitFor(() => {
+        expect(result.current.isChatLoading).toBe(false);
+      });
+
+      // 2回目
+      await act(async () => {
+        result.current.handleSendChatMessage("2回目");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // createConversation は1回だけ
+      expect(createConversationMock).toHaveBeenCalledTimes(1);
+      // sendChatMessage は2回とも同じ conversation_id で呼ばれる
+      expect(sendChatMessageMock).toHaveBeenNthCalledWith(
+        2,
+        "proj-1",
+        convId,
+        "2回目",
+        expect.anything(),
+      );
     });
   });
 });

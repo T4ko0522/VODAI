@@ -3,12 +3,20 @@ import { apiLogger } from "@v1/(lib)/apiLogger";
 import { verifyBearer } from "@v1/(lib)/auth";
 import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
-import { createPreference, listPreferences, mapPreference } from "@v1/preferences/data/preferencesRepo";
+import {
+  countActivePreferences,
+  createPreference,
+  listPreferences,
+  mapPreference,
+} from "@v1/preferences/data/preferencesRepo";
 import { CreatePreferenceRequestSchema } from "@v1/preferences/schema";
 
 import "server-only";
 
 export const runtime = "nodejs";
+
+// 設計書 §10: active 嗜好は 1 ユーザー最大 200 件
+const MAX_ACTIVE_PREFERENCES = 200;
 
 export async function GET(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
@@ -103,6 +111,14 @@ export async function POST(request: NextRequest) {
       return AppResponse(
         ...ErrResp.parse({ code: 400, message }),
         { requestId, userId },
+      );
+    }
+
+    const activeCount = await countActivePreferences(userId);
+    if (activeCount >= MAX_ACTIVE_PREFERENCES) {
+      return AppResponse(
+        ...ErrResp.parse({ code: 409, message: `嗜好の上限 (${MAX_ACTIVE_PREFERENCES} 件) に達しています` }),
+        { requestId, userId, action: "preferences.create" },
       );
     }
 

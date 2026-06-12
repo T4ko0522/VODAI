@@ -129,7 +129,7 @@ describe("PreferencesContainer — 嗜好の手動新規作成", () => {
     const dialog = await openCreateDialog(user);
     await user.type(within(dialog).getByLabelText("タイトル"), "字幕は明朝体");
     await user.type(within(dialog).getByLabelText(/詳細/), "字幕テキストには明朝体を使う");
-    await user.type(within(dialog).getByLabelText(/タグ/), "font, subtitle");
+    await user.type(within(dialog).getByLabelText(/タグ/), "font, subtitle, font");
     fireEvent.change(within(dialog).getByTestId("weight-slider"), { target: { value: "2.5" } });
 
     await user.click(within(dialog).getByRole("button", { name: /追加する/ }));

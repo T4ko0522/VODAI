@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   }),
   verifyBearer: vi.fn(),
   listPreferences: vi.fn(),
+  countActivePreferences: vi.fn(),
   createPreference: vi.fn(),
   mapPreference: vi.fn(),
 }));
@@ -30,6 +31,7 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
 }));
 vi.mock("@v1/preferences/data/preferencesRepo", () => ({
   listPreferences: mocks.listPreferences,
+  countActivePreferences: mocks.countActivePreferences,
   createPreference: mocks.createPreference,
   mapPreference: mocks.mapPreference,
 }));
@@ -183,6 +185,7 @@ describe("POST /api/v1/preferences", () => {
   describe("認証済み", () => {
     beforeEach(() => {
       mocks.verifyBearer.mockResolvedValue({ user: { id: USER_ID } });
+      mocks.countActivePreferences.mockResolvedValue(0);
     });
 
     // P-02: .strict() — source を body に含めると 400
@@ -227,6 +230,24 @@ describe("POST /api/v1/preferences", () => {
       const { POST } = await import("../route");
       const res = await POST(makeReq({ body: { title: "嗜好" } }));
       expect(res.status).toBe(500);
+    });
+
+    // P-06: active 200 件到達 → 409、createPreference は呼ばれない (設計書 §10)
+    it("P-06: active 嗜好が 200 件 → 409、createPreference は呼ばれない", async () => {
+      mocks.countActivePreferences.mockResolvedValue(200);
+
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "201 件目" } }));
+      expect(res.status).toBe(409);
+      expect(mocks.createPreference).not.toHaveBeenCalled();
+    });
+
+    // P-07: weight は手動レンジ上限 10.0 まで (PATCH の 100.0 とは契約分離)
+    it("P-07: weight=10.1 → 400 (POST は手動レンジ 0.1〜10.0)", async () => {
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "嗜好", weight: 10.1 } }));
+      expect(res.status).toBe(400);
+      expect(mocks.createPreference).not.toHaveBeenCalled();
     });
   });
 });

@@ -91,6 +91,24 @@ export async function listPreferences(userId: string): Promise<PreferenceRow[]> 
   return ((data ?? []) as unknown) as PreferenceRow[];
 }
 
+// 設計書 §10: active 嗜好は 1 ユーザー最大 200 件。超過分は GET の
+// .limit(200) で見えなくなるため、POST 側で上限を強制する
+export async function countActivePreferences(userId: string): Promise<number> {
+  assertUserId(userId);
+  const supabase = supabaseAdmin();
+  const { count, error } = await supabase
+    .from("preference_profiles")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("is_deleted", false);
+
+  if (error) {
+    throw error;
+  }
+
+  return count ?? 0;
+}
+
 // 手動作成は scope=user / project_id=null / source=manual に固定 (設計書 §3.3)
 export async function createPreference(
   userId: string,

@@ -153,9 +153,10 @@ describe("CreatePreferenceRequestSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  // C-S04: weight 範囲外は拒否
-  it("C-S04: weight=0 / weight=100.1 → 失敗", () => {
+  // C-S04: weight 範囲外は拒否 (POST は手動レンジ 0.1〜10.0、PATCH の 100.0 とは契約分離)
+  it("C-S04: weight=0 / weight=10.1 → 失敗、weight=10.0 → 成功", () => {
     expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 0 }).success).toBe(false);
-    expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 100.1 }).success).toBe(false);
+    expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 10.1 }).success).toBe(false);
+    expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 10.0 }).success).toBe(true);
   });
 });

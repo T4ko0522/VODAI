@@ -47,13 +47,16 @@ export function PreferenceCreateDialog({
   const canSubmit = title.trim().length > 0 && !isCreating;
 
   const handleSubmit = () => {
+    const tags = tagsText
+      .split(",")
+      .map(tag => tag.trim())
+      .filter(tag => tag.length > 0);
+
     onSubmit({
       title: title.trim(),
       content: content.trim(),
-      tags: tagsText
-        .split(",")
-        .map(tag => tag.trim())
-        .filter(tag => tag.length > 0),
+      // 重複タグは保存しない (一覧描画の key 衝突防止)
+      tags: [...new Set(tags)],
       weight,
     });
   };

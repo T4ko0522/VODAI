@@ -45,6 +45,7 @@ Rules:
 - Output ONLY the JSON object (no backticks, no prefix, no suffix)
 - If the user mentions any visual change, use code_request
 - For code_request, include the relevant src/clips/*.tsx files in relevant_files
+- If a Preferences section is provided, apply those stored editing preferences when writing requirements, unless the user message explicitly overrides them
 - Respond in Japanese for content fields`
 
 // codeSystemPrompt is the system prompt for the code generation LLM.
@@ -107,13 +108,41 @@ Change clipProps.scale from 100 to 150. Do NOT touch ClipRenderer.`
 
 // BuildChatMessages constructs the message list for the conversation understanding LLM.
 // Sends only file path list (not contents) to minimize token usage.
-func BuildChatMessages(workspace WorkspaceContext, userMessage string) []Message {
+// preferences (decayed-weight desc) are rendered as a Preferences section;
+// when empty the wire format stays identical to the pre-injection one.
+func BuildChatMessages(workspace WorkspaceContext, userMessage string, preferences []PreferenceContext) []Message {
 	pathList := buildFilePathList(workspace)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "Files: %s\n", pathList)
+	if block := buildPreferencesBlock(preferences); block != "" {
+		b.WriteString(block)
+	}
+	fmt.Fprintf(&b, "Message: %s", userMessage)
 
 	return []Message{
 		{Role: "system", Content: chatSystemPrompt},
-		{Role: "user", Content: fmt.Sprintf("Files: %s\nMessage: %s", pathList, userMessage)},
+		{Role: "user", Content: b.String()},
 	}
+}
+
+// buildPreferencesBlock renders the stored editing preferences as a prompt
+// section. Returns "" when there is nothing to inject.
+func buildPreferencesBlock(preferences []PreferenceContext) string {
+	if len(preferences) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+	b.WriteString("Preferences (user's stored editing preferences, weight desc):\n")
+	for _, p := range preferences {
+		if p.Content == "" {
+			fmt.Fprintf(&b, "- [%.1f] %s\n", p.EffectiveWeight, p.Title)
+			continue
+		}
+		fmt.Fprintf(&b, "- [%.1f] %s: %s\n", p.EffectiveWeight, p.Title, p.Content)
+	}
+	return b.String()
 }
 
 // BuildCodeMessages constructs the message list for the code generation LLM.

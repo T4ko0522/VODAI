@@ -19,7 +19,7 @@ func TestBuildChatMessages(t *testing.T) {
 		},
 	}
 
-	msgs := llm.BuildChatMessages(ws, "字幕を追加して")
+	msgs := llm.BuildChatMessages(ws, "字幕を追加して", nil)
 
 	if len(msgs) != 2 {
 		t.Fatalf("expected 2 messages, got %d", len(msgs))
@@ -145,9 +145,64 @@ func TestBuildChatMessagesEmptyWorkspace(t *testing.T) {
 	t.Parallel()
 
 	ws := llm.WorkspaceContext{Files: nil}
-	msgs := llm.BuildChatMessages(ws, "テスト")
+	msgs := llm.BuildChatMessages(ws, "テスト", nil)
 
 	if !strings.Contains(msgs[1].Content, "ファイルがありません") {
 		t.Error("expected empty workspace message")
+	}
+}
+
+func TestBuildChatMessagesWithPreferences(t *testing.T) {
+	t.Parallel()
+
+	ws := llm.WorkspaceContext{
+		Files: []llm.WorkspaceFile{
+			{Path: "src/Composition.tsx", Content: "code", Language: "typescript"},
+		},
+	}
+	prefs := []llm.PreferenceContext{
+		{Title: "字幕は明朝体", Content: "字幕テキストには明朝体を使う", EffectiveWeight: 8.5},
+		{Title: "BGM は控えめ", Content: "", EffectiveWeight: 2.0},
+	}
+
+	msgs := llm.BuildChatMessages(ws, "テキストをいい感じにして", prefs)
+	userContent := msgs[1].Content
+
+	// Preferences セクションが weight 付きで含まれる
+	if !strings.Contains(userContent, "Preferences (user's stored editing preferences, weight desc):") {
+		t.Error("expected preferences section header")
+	}
+	if !strings.Contains(userContent, "- [8.5] 字幕は明朝体: 字幕テキストには明朝体を使う") {
+		t.Error("expected preference line with title and content")
+	}
+	// content 空の嗜好は title のみ (末尾コロンなし)
+	if !strings.Contains(userContent, "- [2.0] BGM は控えめ\n") {
+		t.Error("expected content-less preference line with title only")
+	}
+
+	// Files: で始まり Message: で終わる構造は維持される
+	if !strings.HasPrefix(userContent, "Files: ") {
+		t.Error("expected user content to start with 'Files: '")
+	}
+	if !strings.Contains(userContent, "\nMessage: テキストをいい感じにして") {
+		t.Error("expected 'Message: ' after preferences section")
+	}
+}
+
+func TestBuildChatMessagesEmptyPreferencesKeepsWireFormat(t *testing.T) {
+	t.Parallel()
+
+	ws := llm.WorkspaceContext{
+		Files: []llm.WorkspaceFile{
+			{Path: "src/Composition.tsx", Content: "code", Language: "typescript"},
+		},
+	}
+
+	msgs := llm.BuildChatMessages(ws, "テスト", nil)
+	userContent := msgs[1].Content
+
+	// 注入なしのときは従来の 2 行形式のまま (system prompt の few-shot 例と一致させる)
+	if userContent != "Files: src/Composition.tsx\nMessage: テスト" {
+		t.Errorf("expected pre-injection wire format, got %q", userContent)
 	}
 }

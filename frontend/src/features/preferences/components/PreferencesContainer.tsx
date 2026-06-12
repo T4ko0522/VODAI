@@ -1,11 +1,14 @@
 "use client";
 
 import type { Preference } from "@v1/preferences/schema";
+import type { PreferenceCreateFormInput } from "./PreferenceCreateDialog";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { runWithConcurrency } from "@/lib/preferences/concurrency";
 import { BulkActionBar } from "./BulkActionBar";
+import { PreferenceCreateDialog } from "./PreferenceCreateDialog";
 import { PreferenceDeleteDialog } from "./PreferenceDeleteDialog";
 import { PreferencesEmptyState } from "./PreferencesEmptyState";
 import { PreferencesList } from "./PreferencesList";
@@ -25,6 +28,8 @@ export function PreferencesContainer({ initialItems }: Props) {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleWeightChange = async (id: string, newWeight: number) => {
@@ -100,6 +105,44 @@ export function PreferencesContainer({ initialItems }: Props) {
 
   const handleClearSelection = () => {
     setSelectedIds(new Set());
+  };
+
+  const handleCreate = async (input: PreferenceCreateFormInput) => {
+    setIsCreating(true);
+
+    try {
+      const res = await fetch("/api/v1/preferences", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+
+      if (!res.ok) {
+        toast.error("嗜好の追加に失敗しました");
+        return;
+      }
+
+      const data = await res.json() as { item?: Preference };
+      if (data.item) {
+        const created = data.item;
+        setItems(current => [created, ...current]);
+      }
+      toast.success("嗜好を追加しました");
+      setIsCreateDialogOpen(false);
+    }
+    catch {
+      toast.error("嗜好の追加に失敗しました");
+    }
+    finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleCancelCreate = () => {
+    if (isCreating)
+      return;
+    setIsCreateDialogOpen(false);
   };
 
   const handleRequestDeleteSingle = (id: string) => {
@@ -231,6 +274,17 @@ export function PreferencesContainer({ initialItems }: Props) {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-end">
+        <Button
+          type="button"
+          onClick={() => setIsCreateDialogOpen(true)}
+          className="flex items-center gap-2 text-base"
+        >
+          <Plus className="size-4" />
+          嗜好を追加
+        </Button>
+      </div>
+
       <BulkActionBar
         selectedCount={selectedIds.size}
         isDeleting={isDeleting}
@@ -270,6 +324,16 @@ export function PreferencesContainer({ initialItems }: Props) {
         onConfirm={handleConfirmDelete}
         onCancel={handleCancelDelete}
       />
+
+      {/* 閉じたら unmount してフォーム state をリセットする */}
+      {isCreateDialogOpen && (
+        <PreferenceCreateDialog
+          isOpen={isCreateDialogOpen}
+          isCreating={isCreating}
+          onSubmit={(input) => { void handleCreate(input); }}
+          onCancel={handleCancelCreate}
+        />
+      )}
     </div>
   );
 }

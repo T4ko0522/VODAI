@@ -184,6 +184,20 @@ describe("PreferencesContainer — weight 編集", () => {
     });
   });
 
+  // W-07: weight > 10 (accept 加算で到達しうる) → 表示は実値、スライダー位置のみクランプ
+  it("W-07: weight が 10 を超えるとき表示は実値のまま、スライダー位置だけ 10 にクランプされる", () => {
+    const { container } = render(
+      <PreferencesContainer initialItems={[makePref({ weight: 35.0 })]} />,
+    );
+
+    // 表示テキストは保存値そのまま (10.0 と偽らない)
+    expect(container.textContent).toContain("35.0");
+
+    // スライダー位置は UI レンジ上限 10 にクランプ
+    const slider = container.querySelector("[data-testid='weight-slider']") as HTMLInputElement;
+    expect(slider.value).toBe("10");
+  });
+
   // W-06: エラー toast 文言確認 (fetch reject パスの別異常系)
   it("W-06: PATCH fetch が reject したとき '嗜好の更新に失敗しました' の toast.error が呼ばれる", async () => {
     const { toast } = await import("sonner");

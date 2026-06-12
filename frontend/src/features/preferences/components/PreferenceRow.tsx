@@ -40,7 +40,10 @@ export function PreferenceRow({
   onRequestDelete,
 }: Props) {
   const [draftWeight, setDraftWeight] = useState<number | null>(null);
-  const displayWeight = draftWeight ?? Math.min(item.weight, 10.0);
+  // 手動設定レンジは 0.1〜10.0 だが、accept 加算で weight は 10 超になりうる。
+  // 表示は実値のまま、クランプはスライダー位置のみに留める (保存値を 10.0 と偽らない)
+  const displayWeight = draftWeight ?? item.weight;
+  const sliderWeight = Math.min(displayWeight, 10.0);
   const tier = getWeightTier(item.effective_weight);
 
   return (
@@ -85,7 +88,7 @@ export function PreferenceRow({
               min={0.1}
               max={10.0}
               step={0.1}
-              value={[displayWeight]}
+              value={[sliderWeight]}
               onValueChange={([value]) => {
                 if (value !== undefined) {
                   setDraftWeight(value);

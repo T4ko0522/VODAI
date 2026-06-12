@@ -130,8 +130,14 @@ export function PreferencesContainer({ initialItems }: Props) {
       }
       const data = await res.json() as { items?: Preference[] };
       if (data.items) {
+        const nextItems = data.items;
         setErrorMessage(null);
-        setItems(data.items);
+        setItems(nextItems);
+        // 再取得で消えた行への選択が残ると、存在しない id へ DELETE が飛ぶ
+        setSelectedIds((current) => {
+          const aliveIds = new Set(nextItems.map(item => item.id));
+          return new Set([...current].filter(id => aliveIds.has(id)));
+        });
       }
     }
     catch {

@@ -409,6 +409,49 @@ describe("PreferencesContainer — 削除フロー", () => {
     // 一覧はそのまま
     expect(screen.getByText("フォントスタイル")).not.toBeNull();
   });
+
+  // DL-11: refetch 後に消えた行の選択が selectedIds から刈り込まれる
+  // (stale な選択が残ると存在しない id へ一括 DELETE が飛ぶ)
+  it("DL-11: DELETE 失敗 → refetch で行が消えていたら選択件数が刈り込まれる", async () => {
+    const user = userEvent.setup();
+
+    const fetchMock = vi.fn().mockImplementation((_url: string, options?: RequestInit) => {
+      if (options?.method === "DELETE") {
+        return Promise.resolve({ ok: false });
+      }
+      // refetch: PREF_1 はサーバー側で既に消えていて PREF_2 だけ返る
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ items: [PREF_2] }),
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<PreferencesContainer initialItems={[PREF_1, PREF_2]} />);
+
+    // 2 件とも選択
+    const checkboxes = screen.getAllByRole("checkbox");
+    await user.click(checkboxes[0]!);
+    await user.click(checkboxes[1]!);
+
+    await waitFor(() => {
+      expect(screen.getByText("2 件選択中")).not.toBeNull();
+    });
+
+    // PREF_1 を単体削除 → DELETE 失敗 → refetch (PREF_2 のみ返る)
+    const deleteBtn = screen.getByRole("button", { name: /フォントスタイル を忘れる/ });
+    await user.click(deleteBtn);
+
+    const dialog = screen.getByRole("dialog");
+    const confirmBtn = within(dialog).getByRole("button", { name: /忘れる/ });
+    await user.click(confirmBtn);
+
+    // refetch で PREF_1 が消え、選択も pref-001 が刈り込まれて 1 件になる
+    await waitFor(() => {
+      expect(screen.queryByText("フォントスタイル")).toBeNull();
+      expect(screen.getByText("1 件選択中")).not.toBeNull();
+    });
+  });
 });
 
 // B2 (CXR3T-02 + TOR3T-05): エラー UI テスト

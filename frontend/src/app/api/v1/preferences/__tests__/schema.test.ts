@@ -1,6 +1,7 @@
 // preferences/schema.ts の Zod スキーマ単体テスト (2_plan.md §3: S-01〜S-09)
 import { describe, expect, it } from "vitest";
 import {
+  CreatePreferenceRequestSchema,
   PatchPreferenceRequestSchema,
   PreferenceSchema,
   PreferencesListResponseSchema,
@@ -122,5 +123,39 @@ describe("PreferencesListResponseSchema (出力レスポンス)", () => {
   it("空の items 配列も有効", () => {
     const result = PreferencesListResponseSchema.safeParse({ items: [] });
     expect(result.success).toBe(true);
+  });
+});
+
+describe("CreatePreferenceRequestSchema", () => {
+  // C-S01: title のみで作成でき、content/tags/weight にデフォルトが入る
+  it("C-S01: title のみ → success、content='' / tags=[] / weight=1.0 のデフォルトが補完される", () => {
+    const result = CreatePreferenceRequestSchema.safeParse({ title: "字幕は明朝体" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({
+        title: "字幕は明朝体",
+        content: "",
+        tags: [],
+        weight: 1.0,
+      });
+    }
+  });
+
+  // C-S02: title 空文字 (trim 後) は拒否
+  it("C-S02: title が空白のみ → 400 相当の失敗", () => {
+    const result = CreatePreferenceRequestSchema.safeParse({ title: "   " });
+    expect(result.success).toBe(false);
+  });
+
+  // C-S03: .strict() — source を含む body は拒否 (repo が manual を強制するため)
+  it("C-S03: source を含む body → 失敗 (strict)", () => {
+    const result = CreatePreferenceRequestSchema.safeParse({ title: "嗜好", source: "system" });
+    expect(result.success).toBe(false);
+  });
+
+  // C-S04: weight 範囲外は拒否
+  it("C-S04: weight=0 / weight=100.1 → 失敗", () => {
+    expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 0 }).success).toBe(false);
+    expect(CreatePreferenceRequestSchema.safeParse({ title: "嗜好", weight: 100.1 }).success).toBe(false);
   });
 });

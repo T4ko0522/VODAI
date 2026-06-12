@@ -491,3 +491,62 @@ describe("mapPreference", () => {
     );
   });
 });
+
+describe("createPreference", () => {
+  // C-R01: insert payload に owner / scope=user / source=manual が固定で入る
+  it("C-R01: user_id / scope='user' / project_id=null / source='manual' / evidence={} が insert に渡り row を返す", async () => {
+    const singleFn = vi.fn().mockResolvedValue({ data: PREF_ROW, error: null });
+    const selectFn = vi.fn(() => ({ single: singleFn }));
+    const insertFn = vi.fn(() => ({ select: selectFn }));
+    mockSupabaseAdmin.mockReturnValue({ from: vi.fn(() => ({ insert: insertFn })) });
+
+    const { createPreference } = await import("../preferencesRepo");
+
+    const result = await createPreference(USER_ID, {
+      title: "字幕は明朝体",
+      content: "字幕テキストには明朝体を使う",
+      tags: ["font"],
+      weight: 2.0,
+    });
+
+    expect(result.id).toBe(PREF_ID);
+    expect(insertFn).toHaveBeenCalledWith({
+      user_id: USER_ID,
+      scope: "user",
+      project_id: null,
+      title: "字幕は明朝体",
+      content: "字幕テキストには明朝体を使う",
+      tags: ["font"],
+      weight: 2.0,
+      source: "manual",
+      evidence: {},
+    });
+  });
+
+  // C-R02: 不正 userId は owner guard (UUID assertion) で throw
+  it("C-R02: userId が UUID でない → throw (Supabase へ到達しない)", async () => {
+    const fromFn = vi.fn();
+    mockSupabaseAdmin.mockReturnValue({ from: fromFn });
+
+    const { createPreference } = await import("../preferencesRepo");
+
+    await expect(
+      createPreference("not-a-uuid", { title: "嗜好", content: "", tags: [], weight: 1.0 }),
+    ).rejects.toThrow();
+    expect(fromFn).not.toHaveBeenCalled();
+  });
+
+  // C-R03: Supabase error → throw
+  it("C-R03: insert が error を返す → throw", async () => {
+    const singleFn = vi.fn().mockResolvedValue({ data: null, error: new Error("insert failed") });
+    const selectFn = vi.fn(() => ({ single: singleFn }));
+    const insertFn = vi.fn(() => ({ select: selectFn }));
+    mockSupabaseAdmin.mockReturnValue({ from: vi.fn(() => ({ insert: insertFn })) });
+
+    const { createPreference } = await import("../preferencesRepo");
+
+    await expect(
+      createPreference(USER_ID, { title: "嗜好", content: "", tags: [], weight: 1.0 }),
+    ).rejects.toThrow("insert failed");
+  });
+});

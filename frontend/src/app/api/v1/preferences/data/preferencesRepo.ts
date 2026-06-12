@@ -39,6 +39,13 @@ export type PreferenceUpdateInput = {
   tags?: string[]
 };
 
+export type PreferenceCreateInput = {
+  title: string
+  content: string
+  tags: string[]
+  weight: number
+};
+
 const PREFERENCE_SELECT = [
   "id",
   "user_id",
@@ -82,6 +89,36 @@ export async function listPreferences(userId: string): Promise<PreferenceRow[]> 
   }
 
   return ((data ?? []) as unknown) as PreferenceRow[];
+}
+
+// 手動作成は scope=user / project_id=null / source=manual に固定 (設計書 §3.3)
+export async function createPreference(
+  userId: string,
+  payload: PreferenceCreateInput,
+): Promise<PreferenceRow> {
+  assertUserId(userId);
+  const supabase = supabaseAdmin();
+  const { data, error } = await supabase
+    .from("preference_profiles")
+    .insert({
+      user_id: userId,
+      scope: "user",
+      project_id: null,
+      title: payload.title,
+      content: payload.content,
+      tags: payload.tags,
+      weight: payload.weight,
+      source: "manual",
+      evidence: {},
+    })
+    .select(PREFERENCE_SELECT)
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return data as unknown as PreferenceRow;
 }
 
 export async function getPreferenceById(id: string, userId: string): Promise<PreferenceRow | null> {

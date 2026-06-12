@@ -1,4 +1,4 @@
-// GET /api/v1/preferences route テスト (2_plan.md §3: G-01〜G-05)
+// GET / POST /api/v1/preferences route テスト (2_plan.md §3: G-01〜G-05 / 手動新規作成: P-01〜P-05)
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeReq } from "@/__test-utils__/api-helpers";
 
@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   }),
   verifyBearer: vi.fn(),
   listPreferences: vi.fn(),
+  countActivePreferences: vi.fn(),
+  createPreference: vi.fn(),
   mapPreference: vi.fn(),
 }));
 
@@ -29,6 +31,8 @@ vi.mock("@v1/(schema)/ErrorResponseSchema", () => ({
 }));
 vi.mock("@v1/preferences/data/preferencesRepo", () => ({
   listPreferences: mocks.listPreferences,
+  countActivePreferences: mocks.countActivePreferences,
+  createPreference: mocks.createPreference,
   mapPreference: mocks.mapPreference,
 }));
 
@@ -165,6 +169,85 @@ describe("GET /api/v1/preferences", () => {
       const { GET } = await import("../route");
       const res = await GET(makeReq());
       expect(res.status).toBe(500);
+    });
+  });
+});
+
+describe("POST /api/v1/preferences", () => {
+  // P-01: token なし → 401 + repo 不呼び出し
+  it("P-01: Authorization ヘッダなし → 401、createPreference は呼ばれない", async () => {
+    const { POST } = await import("../route");
+    const res = await POST(makeReq({ auth: null, body: { title: "嗜好" } }));
+    expect(res.status).toBe(401);
+    expect(mocks.createPreference).not.toHaveBeenCalled();
+  });
+
+  describe("認証済み", () => {
+    beforeEach(() => {
+      mocks.verifyBearer.mockResolvedValue({ user: { id: USER_ID } });
+      mocks.countActivePreferences.mockResolvedValue(0);
+    });
+
+    // P-02: .strict() — source を body に含めると 400
+    it("P-02: body に source を含める → 400 (strict)", async () => {
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "嗜好", source: "system" } }));
+      expect(res.status).toBe(400);
+      expect(mocks.createPreference).not.toHaveBeenCalled();
+    });
+
+    // P-03: title 欠落 → 400
+    it("P-03: title なし → 400", async () => {
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { content: "内容のみ" } }));
+      expect(res.status).toBe(400);
+    });
+
+    // P-04: 正常系 → 201 + item。デフォルト値 (content='' / tags=[] / weight=1) が repo に渡る
+    it("P-04: title のみ指定 → 201、createPreference にデフォルト値込みで渡る", async () => {
+      mocks.createPreference.mockResolvedValueOnce(PREF_ROW);
+      mocks.mapPreference.mockReturnValue(PREF_ROW);
+
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "字幕は明朝体" } }));
+      expect(res.status).toBe(201);
+
+      const body = await res.json() as { item: { id: string } };
+      expect(body.item.id).toBe("pref-001");
+
+      expect(mocks.createPreference).toHaveBeenCalledWith(USER_ID, {
+        title: "字幕は明朝体",
+        content: "",
+        tags: [],
+        weight: 1.0,
+      });
+    });
+
+    // P-05: repo throw → 500
+    it("P-05: createPreference が throw → 500 を返す", async () => {
+      mocks.createPreference.mockRejectedValueOnce(new Error("DB error"));
+
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "嗜好" } }));
+      expect(res.status).toBe(500);
+    });
+
+    // P-06: active 200 件到達 → 409、createPreference は呼ばれない (設計書 §10)
+    it("P-06: active 嗜好が 200 件 → 409、createPreference は呼ばれない", async () => {
+      mocks.countActivePreferences.mockResolvedValue(200);
+
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "201 件目" } }));
+      expect(res.status).toBe(409);
+      expect(mocks.createPreference).not.toHaveBeenCalled();
+    });
+
+    // P-07: weight は手動レンジ上限 10.0 まで (PATCH の 100.0 とは契約分離)
+    it("P-07: weight=10.1 → 400 (POST は手動レンジ 0.1〜10.0)", async () => {
+      const { POST } = await import("../route");
+      const res = await POST(makeReq({ body: { title: "嗜好", weight: 10.1 } }));
+      expect(res.status).toBe(400);
+      expect(mocks.createPreference).not.toHaveBeenCalled();
     });
   });
 });

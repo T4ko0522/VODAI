@@ -94,7 +94,10 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 
 ### Phase 9: 嗜好メモリ
 
-- [ ] preference_profiles からのプロンプト注入（Go が取得して LLM プロンプトに埋め込み）
+- [x] 嗜好 CRUD API + Settings UI（`/settings/preferences`、一覧 / weight 調整 / 単体・一括削除 = F-L-02 frontend スコープ）
+- [x] 嗜好の手動新規作成（`POST /api/v1/preferences` + Settings の追加ダイアログ、source は `manual` 固定）
+- [x] preference_profiles からのプロンプト注入（Go worker が effective_weight 上位 20 件を取得し chat 理解 LLM の user message に注入。`preference_repository.go` / `executor.go::fetchPreferences` / `prompt.go::buildPreferencesBlock`。取得失敗時は注入なしで続行）
+  - 残課題: カテゴリ別グループ化・確信度ラベル表記（`preference-design.md` §6 注記参照）、codegen プロンプトへの注入
 - [ ] 会話での明示指示から嗜好抽出（source: chat）
 - [ ] 採用/却下ログからの学習（source: accept_reject）
 - [ ] weight（優先度）の動的更新

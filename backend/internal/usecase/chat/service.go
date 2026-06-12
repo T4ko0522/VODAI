@@ -47,7 +47,7 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 		"workspace_files", len(req.Workspace.Files),
 	)
 
-	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage)
+	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage, req.Preferences)
 	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
 	raw, err := s.client.Complete(callCtx, llm.RoleChat, chatMessages)
 	cancel()

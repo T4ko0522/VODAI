@@ -25,6 +25,11 @@ const jobPopTimeout = 5 * time.Second
 // ChatHandler so the two enqueue paths agree.
 const codegenMaxAttemptsFromChat = 3
 
+// maxInjectedPreferences bounds how many stored preferences are injected
+// into the chat understanding prompt (decayed-weight desc) to keep the
+// prompt size predictable.
+const maxInjectedPreferences = 20
+
 // Executor pulls chat_understanding jobs from Redis, runs the conversation
 // understanding LLM via Service, persists the validated body to MinIO,
 // marks the chat_messages row completed, and pushes a ResultMessage so the
@@ -39,13 +44,14 @@ const codegenMaxAttemptsFromChat = 3
 // step (implementation-order #25); for now the body is delivered as a
 // single payload at completion.
 type Executor struct {
-	queue   *infraredis.Queue
-	storage *miniostore.ChatStorage
-	msgRepo *postgres.ChatMessageRepository
-	pubsub  *infraredis.ChatPubSub
-	svc     *Service
-	jobRepo *postgres.JobRepository
-	log     *slog.Logger
+	queue    *infraredis.Queue
+	storage  *miniostore.ChatStorage
+	msgRepo  *postgres.ChatMessageRepository
+	pubsub   *infraredis.ChatPubSub
+	svc      *Service
+	jobRepo  *postgres.JobRepository
+	prefRepo *postgres.PreferenceRepository
+	log      *slog.Logger
 }
 
 // NewExecutor constructs a chat_understanding executor.
@@ -56,16 +62,18 @@ func NewExecutor(
 	pubsub *infraredis.ChatPubSub,
 	svc *Service,
 	jobRepo *postgres.JobRepository,
+	prefRepo *postgres.PreferenceRepository,
 	log *slog.Logger,
 ) *Executor {
 	return &Executor{
-		queue:   queue,
-		storage: storage,
-		msgRepo: msgRepo,
-		pubsub:  pubsub,
-		svc:     svc,
-		jobRepo: jobRepo,
-		log:     log,
+		queue:    queue,
+		storage:  storage,
+		msgRepo:  msgRepo,
+		pubsub:   pubsub,
+		svc:      svc,
+		jobRepo:  jobRepo,
+		prefRepo: prefRepo,
+		log:      log,
 	}
 }
 
@@ -89,6 +97,35 @@ func (e *Executor) Run(ctx context.Context) {
 		}
 		e.executeJob(ctx, msg)
 	}
+}
+
+// fetchPreferences loads the user's top stored preferences for prompt
+// injection. Preferences are an enhancement, not a dependency: any failure
+// is logged and the chat proceeds without injection.
+func (e *Executor) fetchPreferences(ctx context.Context, jobID, userID string) []llm.PreferenceContext {
+	if e.prefRepo == nil {
+		return nil
+	}
+
+	items, err := e.prefRepo.TopByUser(ctx, userID, maxInjectedPreferences)
+	if err != nil {
+		e.log.Warn("fetch preferences failed; continuing without injection",
+			"job_id", jobID, "user_id", userID, "error", err)
+		return nil
+	}
+	if len(items) == 0 {
+		return nil
+	}
+
+	prefs := make([]llm.PreferenceContext, 0, len(items))
+	for _, item := range items {
+		prefs = append(prefs, llm.PreferenceContext{
+			Title:           item.Title,
+			Content:         item.Content,
+			EffectiveWeight: item.EffectiveWeight,
+		})
+	}
+	return prefs
 }
 
 func (e *Executor) executeJob(ctx context.Context, msg *infraredis.JobMessage) {
@@ -141,6 +178,7 @@ func (e *Executor) executeJob(ctx context.Context, msg *infraredis.JobMessage) {
 		Workspace:   workspace,
 		ProjectID:   input.ProjectID,
 		UserID:      input.UserID,
+		Preferences: e.fetchPreferences(ctx, msg.JobID, input.UserID),
 	})
 	if err != nil {
 		e.log.Warn("chat understanding llm failed",

@@ -31,6 +31,18 @@ type PreferenceUpsertInput struct {
 	Evidence   json.RawMessage
 }
 
+// PreferenceAdjustInput is one accept/reject learning weight adjustment.
+type PreferenceAdjustInput struct {
+	UserID          string
+	Key             string
+	Delta           float64
+	CreateIfMissing bool
+	Title           string
+	Content         string
+	Tags            []string
+	Evidence        json.RawMessage
+}
+
 // PreferenceRepository reads preference_profiles for prompt injection and
 // writes chat-extracted preferences from the Go worker pipeline.
 type PreferenceRepository struct {
@@ -197,6 +209,91 @@ UPDATE preference_profiles
 	return false, nil
 }
 
+// AdjustWeightByKey は (user_id, key) の active 嗜好 weight を採否 delta で加減算する。
+func (r *PreferenceRepository) AdjustWeightByKey(ctx context.Context, in PreferenceAdjustInput) (bool, error) {
+	if strings.TrimSpace(in.UserID) == "" {
+		return false, fmt.Errorf("adjust preference by key: user id is empty")
+	}
+	if strings.TrimSpace(in.Key) == "" {
+		return false, fmt.Errorf("adjust preference by key: key is empty")
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin preference adjust: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	existingID, weight, evidence, err := selectActivePreferenceForUpdate(ctx, tx, in.UserID, in.Key)
+	if err != nil {
+		return false, err
+	}
+
+	now := time.Now().UTC()
+	mergedEvidence, err := mergePreferenceEvidence(evidence, in.Evidence, now)
+	if err != nil {
+		return false, fmt.Errorf("merge preference adjust evidence: %w", err)
+	}
+
+	if existingID == "" {
+		if !in.CreateIfMissing {
+			if err := tx.Commit(); err != nil {
+				return false, fmt.Errorf("commit skipped preference adjust: %w", err)
+			}
+			return false, nil
+		}
+		count, err := countActivePreferencesTx(ctx, tx, in.UserID)
+		if err != nil {
+			return false, err
+		}
+		if count >= maxActivePreferences {
+			if err := tx.Commit(); err != nil {
+				return false, fmt.Errorf("commit skipped preference adjust insert: %w", err)
+			}
+			return false, nil
+		}
+
+		const q = `
+INSERT INTO preference_profiles (
+    user_id, scope, project_id, title, content, tags, key, value, weight, source, evidence
+)
+VALUES ($1, 'user', NULL, $2, $3, $4, $5, NULL, $6, 'accept_reject', $7)
+`
+		if _, err := tx.ExecContext(
+			ctx,
+			q,
+			in.UserID,
+			in.Title,
+			in.Content,
+			in.Tags,
+			in.Key,
+			clampWeight(in.Delta),
+			mergedEvidence,
+		); err != nil {
+			return false, fmt.Errorf("insert accept/reject preference: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return false, fmt.Errorf("commit preference adjust insert: %w", err)
+		}
+		return true, nil
+	}
+
+	const q = `
+UPDATE preference_profiles
+   SET weight = $2,
+       evidence = $3,
+       updated_at = now()
+ WHERE id = $1
+`
+	if _, err := tx.ExecContext(ctx, q, existingID, clampWeight(weight+in.Delta), mergedEvidence); err != nil {
+		return false, fmt.Errorf("update accept/reject preference: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit preference adjust update: %w", err)
+	}
+	return false, nil
+}
+
 // SweepLowWeight は effective_weight < 0.1 の active 嗜好を論理削除する。
 func (r *PreferenceRepository) SweepLowWeight(ctx context.Context, userID string) (int, error) {
 	const q = `
@@ -276,21 +373,44 @@ func nullableJSON(raw json.RawMessage) any {
 }
 
 func mergePreferenceEvidence(existingRaw, incomingRaw json.RawMessage, now time.Time) (json.RawMessage, error) {
-	conversationIDs := make([]string, 0)
+	merged := preferenceEvidence{}
 	seen := make(map[string]struct{})
-	if err := collectEvidenceConversationIDs(existingRaw, seen, &conversationIDs); err != nil {
+	if err := collectPreferenceEvidence(existingRaw, seen, &merged); err != nil {
 		return nil, err
 	}
-	if err := collectEvidenceConversationIDs(incomingRaw, seen, &conversationIDs); err != nil {
+	incoming := preferenceEvidence{}
+	if err := collectPreferenceEvidence(incomingRaw, seen, &merged); err != nil {
 		return nil, err
 	}
-	if len(conversationIDs) > maxEvidenceConversation {
-		conversationIDs = conversationIDs[len(conversationIDs)-maxEvidenceConversation:]
+	if len(incomingRaw) > 0 {
+		if err := json.Unmarshal(incomingRaw, &incoming); err != nil {
+			return nil, fmt.Errorf("unmarshal incoming preference evidence: %w", err)
+		}
+	}
+	if len(merged.ConversationIDs) > maxEvidenceConversation {
+		merged.ConversationIDs = merged.ConversationIDs[len(merged.ConversationIDs)-maxEvidenceConversation:]
 	}
 
 	out := map[string]any{
-		"conversation_ids":  conversationIDs,
-		"last_extracted_at": now.Format(time.RFC3339),
+		"conversation_ids": merged.ConversationIDs,
+	}
+	if merged.CodeArtifactID != "" {
+		out["code_artifact_id"] = merged.CodeArtifactID
+	}
+	if incoming.CodeArtifactID != "" {
+		out["code_artifact_id"] = incoming.CodeArtifactID
+	}
+	if merged.LastFeedbackAt != "" {
+		out["last_feedback_at"] = merged.LastFeedbackAt
+	}
+	if merged.LastExtractedAt != "" {
+		out["last_extracted_at"] = merged.LastExtractedAt
+	}
+	// accept_reject 由来 evidence は last_feedback_at、chat 抽出由来は last_extracted_at を更新する。
+	if incoming.LastFeedbackAt != "" || incoming.CodeArtifactID != "" {
+		out["last_feedback_at"] = now.Format(time.RFC3339)
+	} else {
+		out["last_extracted_at"] = now.Format(time.RFC3339)
 	}
 	data, err := json.Marshal(out)
 	if err != nil {
@@ -299,13 +419,18 @@ func mergePreferenceEvidence(existingRaw, incomingRaw json.RawMessage, now time.
 	return json.RawMessage(data), nil
 }
 
-func collectEvidenceConversationIDs(raw json.RawMessage, seen map[string]struct{}, out *[]string) error {
+type preferenceEvidence struct {
+	ConversationIDs []string `json:"conversation_ids"`
+	CodeArtifactID  string   `json:"code_artifact_id"`
+	LastExtractedAt string   `json:"last_extracted_at"`
+	LastFeedbackAt  string   `json:"last_feedback_at"`
+}
+
+func collectPreferenceEvidence(raw json.RawMessage, seen map[string]struct{}, out *preferenceEvidence) error {
 	if len(raw) == 0 {
 		return nil
 	}
-	var evidence struct {
-		ConversationIDs []string `json:"conversation_ids"`
-	}
+	var evidence preferenceEvidence
 	if err := json.Unmarshal(raw, &evidence); err != nil {
 		return fmt.Errorf("unmarshal preference evidence: %w", err)
 	}
@@ -318,7 +443,16 @@ func collectEvidenceConversationIDs(raw json.RawMessage, seen map[string]struct{
 			continue
 		}
 		seen[id] = struct{}{}
-		*out = append(*out, id)
+		out.ConversationIDs = append(out.ConversationIDs, id)
+	}
+	if strings.TrimSpace(evidence.CodeArtifactID) != "" {
+		out.CodeArtifactID = strings.TrimSpace(evidence.CodeArtifactID)
+	}
+	if strings.TrimSpace(evidence.LastExtractedAt) != "" {
+		out.LastExtractedAt = strings.TrimSpace(evidence.LastExtractedAt)
+	}
+	if strings.TrimSpace(evidence.LastFeedbackAt) != "" {
+		out.LastFeedbackAt = strings.TrimSpace(evidence.LastFeedbackAt)
 	}
 	return nil
 }

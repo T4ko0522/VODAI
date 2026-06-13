@@ -14,9 +14,11 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 )
 
 func main() {
@@ -83,11 +85,38 @@ func main() {
 	manifestStorage := miniostore.NewWorkspaceManifestStorage(minioClient, cfg.MinIOBucket)
 	conversations := postgres.NewConversationRepository(db)
 	chatMessages := postgres.NewChatMessageRepository(db)
+	preferences := postgres.NewPreferenceRepository(db)
+	codeArtifacts := postgres.NewCodeArtifactRepository(db)
 	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log)
 	conversationHandler.Register(mux, apiServer.WithAuth)
 
+	// Feedback endpoint reuses the chat preference extraction prompt path.
+	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
+	if err != nil {
+		log.Error("failed to create llm client", "error", err)
+		os.Exit(1)
+	}
+	feedbackService := usecasechat.NewFeedbackService(
+		chatMessages,
+		conversations,
+		chatStorage,
+		llmClient,
+		preferences,
+		codeArtifacts,
+		log,
+	)
+
 	// Chat: enqueues chat_understanding jobs; the worker drives the LLM.
-	chatHandler := appapi.NewChatHandler(conversations, chatMessages, jobs, chatStorage, codegenStore, chatPubSub, log)
+	chatHandler := appapi.NewChatHandler(
+		conversations,
+		chatMessages,
+		jobs,
+		chatStorage,
+		codegenStore,
+		chatPubSub,
+		feedbackService,
+		log,
+	)
 	chatHandler.Register(mux, apiServer.WithAuth)
 
 	// Storage: workspace manifest など、Frontend に持たせたくない複合操作を担う。

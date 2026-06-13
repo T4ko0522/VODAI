@@ -181,6 +181,55 @@ WHERE id = $1 AND user_id = $2
 	return out, nil
 }
 
+// MergeMetadata は既存 metadata に patch を jsonb || で浅くマージする。
+func (r *ChatMessageRepository) MergeMetadata(ctx context.Context, id, userID string, patch json.RawMessage) (chat.Message, error) {
+	if len(patch) == 0 {
+		patch = json.RawMessage(`{}`)
+	}
+	const q = `
+UPDATE chat_messages
+   SET metadata = COALESCE(metadata, '{}'::jsonb) || $3::jsonb,
+       updated_at = now()
+ WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, patch))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("merge message metadata: %w", err)
+	}
+	return out, nil
+}
+
+// PrecedingUserMessage は同一 conversation 内で before より前の直近 completed user message を返す。
+func (r *ChatMessageRepository) PrecedingUserMessage(
+	ctx context.Context,
+	conversationID, userID string,
+	before time.Time,
+) (chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE conversation_id = $1
+  AND user_id = $2
+  AND role = 'user'
+  AND status = 'completed'
+  AND created_at < $3
+ORDER BY created_at DESC
+LIMIT 1
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, conversationID, userID, before))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("get preceding user message: %w", err)
+	}
+	return out, nil
+}
+
 // ListByConversation returns messages in chronological order. The caller
 // is responsible for fetching message bodies from Storage using
 // `content_storage_key`. `LegacyContent` is populated only to serve

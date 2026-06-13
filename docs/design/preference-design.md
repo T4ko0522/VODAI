@@ -124,6 +124,17 @@
 
 **スキーマ検証**: Go が LLM 出力を Zod 相当（Go では JSON Schema or 手動検証）でバリデーション。失敗時は skip。
 
+> **実装仕様 (2026-06-13 確定、chat 抽出パイプライン)**
+>
+> - **トリガー方式**: §12 未決定だった実行方式は **Go の goroutine タイマー (1h tick)** に確定。`backend/internal/usecase/preference/extractor.go` の `Extractor` が `chat.Reaper` と同形で常駐する。`cmd/worker/main.go` で feature flag `PREFERENCE_EXTRACTION_ENABLED` (default true) が有効なときのみ起動。
+> - **冪等性カーソル**: `preference_extraction_cursors` テーブル (migration 00032) でユーザー単位の `last_message_created_at` / `last_run_at` を管理。同一ユーザーの実行は最短 1h 間隔 (§10)、1 tick で最大 20 ユーザー / 1 ユーザーあたり最大 50 メッセージを処理する。
+> - **対象メッセージ**: cursor 以降の `role IN ('user','assistant')` かつ `status='completed'` を `created_at` 昇順で取得し、本文は MinIO (`content_storage_key`) から読む。trigger 判定は `role='user'` のメッセージのみ (assistant 単独更新では発火しない)。
+> - **検証**: 許可カテゴリ prefix (`subtitle`/`color`/`tempo`/`audio`/`layout`/`general`)、`title` 非空、`content` ≤1000 文字、`confidence` ∈ [0,1] を満たさないアイテムは skip。JSON 全体が壊れている場合はバッチ skip し cursor を進めず次 tick で再試行。コードフェンス (```json) 付き出力も剥がしてパースする。
+> - **prompt injection / 機密**: プロンプトで「パスワード / API キー / 個人情報 / 連絡先を抽出しない」ことを明示。`title`/`content` の改行は空白へ潰す。
+> - **書き込み**: `PreferenceRepository.UpsertByKey` がトランザクション (`SELECT ... FOR UPDATE` → INSERT/UPDATE) で (user_id, key) 単位に集約。新規 INSERT は active 件数が 200 (§10) 未満のときのみ。`preference_profiles (user_id, key) WHERE is_deleted=false AND key IS NOT NULL` の部分一意インデックス (migration 00032) で重複を DB レベルでも保証。
+> - **evidence**: `{"conversation_ids": [...], "last_extracted_at": "<RFC3339>"}`。UPDATE 時は会話 ID を和集合 (重複排除、最大 50 件で打ち切り = §10 evidence 10KB 対策)。
+> - **実装箇所**: `extractor.go` (orchestration) / `backend/internal/domain/preference/extract.go` (プロンプト構築・パース・検証) / `preference_repository.go` (`UpsertByKey` / `SweepLowWeight` / `CountActiveByUser`) / `preference_extraction_cursor_repository.go` (`DueUsers` / `Advance`) / `chat_message_repository.go` (`ListCompletedSince`)。
+
 ### 4.2 採用/却下からの抽出（source: accept_reject）
 
 **トリガー**: コード提案の「適用」または「却下」ボタン押下、もしくは適用後の Undo
@@ -180,6 +191,8 @@ decay_factor = exp(-λ × days_since_last_update)
 - 更新時の下限: `0.1`（0 以下にはしない）
 - 上限: `100.0`（青天井を防止）
 - `weight < 0.1` まで下がった嗜好は、次回バッチ時に `is_deleted = true` に設定
+
+> **実装仕様 (2026-06-13)**: weight クランプ (下限 0.1 / 上限 100.0) は `PreferenceRepository.clampWeight` で適用。低 weight の論理削除は `SweepLowWeight` が **effective_weight (減衰後) < 0.1** を条件に各 chat 抽出 tick の末尾で実行する (DB の生 `weight` ではなく注入時と同じ減衰式で判定)。
 
 ---
 
@@ -349,7 +362,7 @@ Phase 9 (嗜好メモリ)
 
 ## 12. 未決定事項
 
-- [ ] バッチ抽出の実行方式（Go goroutine タイマー vs 外部 cron vs Kubernetes CronJob）
+- [x] バッチ抽出の実行方式（**Go goroutine タイマー (1h tick) に確定** — 2026-06-13。§4.1 実装仕様参照）
 - [ ] 嗜好の「矛盾検出」（「テロップは白」と「テロップは黒」が両方ある場合の解消方法）
 - [ ] `project` スコープの有効化タイミング
 - [ ] 嗜好エクスポート / インポート機能の必要性

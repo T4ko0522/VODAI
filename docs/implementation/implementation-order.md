@@ -98,9 +98,10 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] 嗜好の手動新規作成（`POST /api/v1/preferences` + Settings の追加ダイアログ、source は `manual` 固定）
 - [x] preference_profiles からのプロンプト注入（Go worker が effective_weight 上位 20 件を取得し chat 理解 LLM の user message に注入。`preference_repository.go` / `executor.go::fetchPreferences` / `prompt.go::buildPreferencesBlock`。取得失敗時は注入なしで続行）
   - 残課題: カテゴリ別グループ化・確信度ラベル表記（`preference-design.md` §6 注記参照）、codegen プロンプトへの注入
-- [ ] 会話での明示指示から嗜好抽出（source: chat）
+- [x] 会話での明示指示から嗜好抽出（source: chat。Go goroutine 1h tick バッチ。`usecase/preference/extractor.go` / `domain/preference/extract.go` / `preference_extraction_cursors` テーブル migration 00032。`preference-design.md` §4.1 注記参照）
+- [x] weight（優先度）の動的更新（chat 抽出での新規 INSERT = confidence×2 / 既存 +0.5、減衰後 effective_weight<0.1 の論理削除。`preference_repository.go::UpsertByKey` / `SweepLowWeight`）
 - [ ] 採用/却下ログからの学習（source: accept_reject）
-- [ ] weight（優先度）の動的更新
+  - 前提未実装: コード提案の reject ボタン UI、`chat_messages.metadata` への採否書込 API、Undo 暗黙却下検出（timeline-history 連携）。これらは新規 UI/UX を要する別スライス（`preference-design.md` §4.2 / §8 参照）
 
 ### Phase 10: LP・その他ページ
 

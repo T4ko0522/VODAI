@@ -3,7 +3,11 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
+	"time"
 )
 
 // PreferenceItem is one active editing preference with its decayed weight,
@@ -15,9 +19,20 @@ type PreferenceItem struct {
 	EffectiveWeight float64
 }
 
-// PreferenceRepository reads preference_profiles for prompt injection.
-// Writes go through the Next.js CRUD layer (or future extraction pipeline);
-// the Go worker only consumes preferences.
+// PreferenceUpsertInput is one extracted preference to persist.
+type PreferenceUpsertInput struct {
+	UserID     string
+	Key        string
+	Title      string
+	Content    string
+	Value      json.RawMessage
+	Tags       []string
+	Confidence float64
+	Evidence   json.RawMessage
+}
+
+// PreferenceRepository reads preference_profiles for prompt injection and
+// writes chat-extracted preferences from the Go worker pipeline.
 type PreferenceRepository struct {
 	db *sql.DB
 }
@@ -26,6 +41,13 @@ type PreferenceRepository struct {
 func NewPreferenceRepository(db *sql.DB) *PreferenceRepository {
 	return &PreferenceRepository{db: db}
 }
+
+const (
+	minPreferenceWeight     = 0.1
+	maxPreferenceWeight     = 100.0
+	maxActivePreferences    = 200
+	maxEvidenceConversation = 50
+)
 
 // 設計書 §5.2: effective_weight = weight * exp(-λ * 経過日数)、λ = 0.01 (半減期 ≈ 69 日)。
 // 減衰は読み取り時に動的計算し、DB の weight 列は更新しない。
@@ -64,4 +86,239 @@ func (r *PreferenceRepository) TopByUser(ctx context.Context, userID string, lim
 	}
 
 	return items, nil
+}
+
+// CountActiveByUser は論理削除を除く嗜好件数を返す。
+func (r *PreferenceRepository) CountActiveByUser(ctx context.Context, userID string) (int, error) {
+	const q = `
+SELECT count(*)
+FROM preference_profiles
+WHERE user_id = $1 AND is_deleted = false
+`
+	var count int
+	if err := r.db.QueryRowContext(ctx, q, userID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count active preferences: %w", err)
+	}
+	return count, nil
+}
+
+// UpsertByKey は (user_id, key) 単位で chat 由来の嗜好を保存する。
+func (r *PreferenceRepository) UpsertByKey(ctx context.Context, in PreferenceUpsertInput) (bool, error) {
+	if strings.TrimSpace(in.UserID) == "" {
+		return false, fmt.Errorf("upsert preference by key: user id is empty")
+	}
+	if strings.TrimSpace(in.Key) == "" {
+		return false, fmt.Errorf("upsert preference by key: key is empty")
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin preference upsert: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	existingID, weight, evidence, err := selectActivePreferenceForUpdate(ctx, tx, in.UserID, in.Key)
+	if err != nil {
+		return false, err
+	}
+
+	now := time.Now().UTC()
+	mergedEvidence, err := mergePreferenceEvidence(evidence, in.Evidence, now)
+	if err != nil {
+		return false, fmt.Errorf("merge preference evidence: %w", err)
+	}
+	value := nullableJSON(in.Value)
+
+	if existingID == "" {
+		count, err := countActivePreferencesTx(ctx, tx, in.UserID)
+		if err != nil {
+			return false, err
+		}
+		if count >= maxActivePreferences {
+			if err := tx.Commit(); err != nil {
+				return false, fmt.Errorf("commit skipped preference insert: %w", err)
+			}
+			return false, nil
+		}
+
+		const q = `
+INSERT INTO preference_profiles (
+    user_id, scope, project_id, title, content, tags, key, value, weight, source, evidence
+)
+VALUES ($1, 'user', NULL, $2, $3, $4, $5, $6, $7, 'chat', $8)
+`
+		if _, err := tx.ExecContext(
+			ctx,
+			q,
+			in.UserID,
+			in.Title,
+			in.Content,
+			in.Tags,
+			in.Key,
+			value,
+			clampWeight(in.Confidence*2.0),
+			mergedEvidence,
+		); err != nil {
+			return false, fmt.Errorf("insert chat preference: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return false, fmt.Errorf("commit preference insert: %w", err)
+		}
+		return true, nil
+	}
+
+	const q = `
+UPDATE preference_profiles
+   SET title = $2,
+       content = $3,
+       tags = $4,
+       value = $5,
+       weight = $6,
+       evidence = $7,
+       updated_at = now()
+ WHERE id = $1
+`
+	if _, err := tx.ExecContext(
+		ctx,
+		q,
+		existingID,
+		in.Title,
+		in.Content,
+		in.Tags,
+		value,
+		clampWeight(weight+0.5),
+		mergedEvidence,
+	); err != nil {
+		return false, fmt.Errorf("update chat preference: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit preference update: %w", err)
+	}
+	return false, nil
+}
+
+// SweepLowWeight は effective_weight < 0.1 の active 嗜好を論理削除する。
+func (r *PreferenceRepository) SweepLowWeight(ctx context.Context, userID string) (int, error) {
+	const q = `
+UPDATE preference_profiles
+   SET is_deleted = true,
+       deleted_at = now(),
+       updated_at = now()
+ WHERE user_id = $1
+   AND is_deleted = false
+   AND weight * exp(-0.01 * GREATEST(extract(epoch FROM (now() - updated_at)), 0) / 86400.0) < 0.1
+`
+	result, err := r.db.ExecContext(ctx, q, userID)
+	if err != nil {
+		return 0, fmt.Errorf("sweep low-weight preferences: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count swept preferences: %w", err)
+	}
+	return int(affected), nil
+}
+
+func selectActivePreferenceForUpdate(
+	ctx context.Context,
+	tx *sql.Tx,
+	userID string,
+	key string,
+) (string, float64, json.RawMessage, error) {
+	const q = `
+SELECT id, weight, evidence
+FROM preference_profiles
+WHERE user_id = $1 AND key = $2 AND is_deleted = false
+FOR UPDATE
+`
+	var (
+		id          string
+		weight      float64
+		evidenceRaw []byte
+	)
+	if err := tx.QueryRowContext(ctx, q, userID, key).Scan(&id, &weight, &evidenceRaw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", 0, nil, nil
+		}
+		return "", 0, nil, fmt.Errorf("select active preference for update: %w", err)
+	}
+	return id, weight, json.RawMessage(evidenceRaw), nil
+}
+
+func countActivePreferencesTx(ctx context.Context, tx *sql.Tx, userID string) (int, error) {
+	const q = `
+SELECT count(*)
+FROM preference_profiles
+WHERE user_id = $1 AND is_deleted = false
+`
+	var count int
+	if err := tx.QueryRowContext(ctx, q, userID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count active preferences in tx: %w", err)
+	}
+	return count, nil
+}
+
+func clampWeight(w float64) float64 {
+	if w < minPreferenceWeight {
+		return minPreferenceWeight
+	}
+	if w > maxPreferenceWeight {
+		return maxPreferenceWeight
+	}
+	return w
+}
+
+func nullableJSON(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
+}
+
+func mergePreferenceEvidence(existingRaw, incomingRaw json.RawMessage, now time.Time) (json.RawMessage, error) {
+	conversationIDs := make([]string, 0)
+	seen := make(map[string]struct{})
+	if err := collectEvidenceConversationIDs(existingRaw, seen, &conversationIDs); err != nil {
+		return nil, err
+	}
+	if err := collectEvidenceConversationIDs(incomingRaw, seen, &conversationIDs); err != nil {
+		return nil, err
+	}
+	if len(conversationIDs) > maxEvidenceConversation {
+		conversationIDs = conversationIDs[len(conversationIDs)-maxEvidenceConversation:]
+	}
+
+	out := map[string]any{
+		"conversation_ids":  conversationIDs,
+		"last_extracted_at": now.Format(time.RFC3339),
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("marshal preference evidence: %w", err)
+	}
+	return json.RawMessage(data), nil
+}
+
+func collectEvidenceConversationIDs(raw json.RawMessage, seen map[string]struct{}, out *[]string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var evidence struct {
+		ConversationIDs []string `json:"conversation_ids"`
+	}
+	if err := json.Unmarshal(raw, &evidence); err != nil {
+		return fmt.Errorf("unmarshal preference evidence: %w", err)
+	}
+	for _, id := range evidence.ConversationIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		*out = append(*out, id)
+	}
+	return nil
 }

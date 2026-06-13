@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 )
@@ -208,6 +209,44 @@ ORDER BY created_at ASC
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate messages: %w", err)
+	}
+	return out, nil
+}
+
+// ListCompletedSince は user/assistant の completed メッセージを created_at 昇順で返す。
+// 本文は content_storage_key 経由で呼び出し側が Storage から取得する。
+func (r *ChatMessageRepository) ListCompletedSince(
+	ctx context.Context,
+	userID string,
+	since time.Time,
+	limit int,
+) ([]chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE user_id = $1
+  AND status = 'completed'
+  AND role IN ('user', 'assistant')
+  AND created_at > $2
+ORDER BY created_at ASC
+LIMIT $3
+`
+	rows, err := r.db.QueryContext(ctx, q, userID, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list completed messages since cursor: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]chat.Message, 0, limit)
+	for rows.Next() {
+		m, err := scanChatMessage(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan completed message: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate completed messages: %w", err)
 	}
 	return out, nil
 }

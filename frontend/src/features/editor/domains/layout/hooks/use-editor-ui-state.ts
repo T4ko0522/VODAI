@@ -3,11 +3,14 @@
 import type * as React from "react";
 import type { Marker, TimelineClip } from "../../../types";
 import type { ChatMessage } from "../../panels/components/editor-chat";
+import type { WorkspaceFile } from "../../workspace/state/workspace-store";
 import type { SidebarView } from "../components/sidebar";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyChatCodeChanges,
+  revertChatCodeChanges,
+  sendChatFeedback,
   sendChatMessage,
   waitForCodegenResult,
 } from "../../workspace/services/chat-api";
@@ -89,6 +92,9 @@ type UseEditorUiStateResult = {
   handleViewChange: (view: SidebarView) => void
   handleTogglePanel: () => void
   handleSendChatMessage: (content: string) => void
+  handleAcceptChatMessage: (message: ChatMessage) => void
+  handleRejectChatMessage: (message: ChatMessage) => void
+  handleUndoChatMessage: (message: ChatMessage) => void
   handleRestoreSnapshot: (snapshot: TimelineClip[]) => void
   handleAddMarker: (marker: Omit<Marker, "id">) => void
   handleMarkerClick: (marker: Marker) => void
@@ -123,6 +129,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   // in-flight ポーリングを中断し、別プロジェクトの workspace に結果が
   // 適用されるのを防ぐ。
   const inFlightCodegenControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const preApplySnapshotsRef = useRef<Map<string, Map<string, WorkspaceFile>>>(new Map());
+  const appliedPathsRef = useRef<Map<string, string[]>>(new Map());
+  const undoTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // storageKey 変化検知は commit 後の effect に置く。render 本体で
   // setState / abort を呼ぶと Strict Mode の二重 render で abort が
@@ -147,12 +156,49 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
 
   useEffect(() => {
     const controllers = inFlightCodegenControllersRef.current;
+    const undoTimers = undoTimersRef.current;
     return () => {
       for (const ctrl of controllers.values()) {
         ctrl.abort();
       }
       controllers.clear();
+      for (const timer of undoTimers.values()) {
+        clearTimeout(timer);
+      }
+      undoTimers.clear();
     };
+  }, []);
+
+  const updateChatFeedbackState = useCallback((
+    assistantMessageId: string,
+    patch: Pick<ChatMessage, "feedbackDecision"> & { isUndoAvailable?: boolean },
+  ) => {
+    setChatMessages(prev => prev.map((msg) => {
+      if (msg.assistantMessageId !== assistantMessageId)
+        return msg;
+      return { ...msg, ...patch };
+    }));
+  }, []);
+
+  const sendFeedbackInBackground = useCallback((
+    assistantMessageId: string,
+    decision: NonNullable<ChatMessage["feedbackDecision"]>,
+  ) => {
+    void sendChatFeedback(
+      assistantMessageId,
+      decision,
+      appliedPathsRef.current.get(assistantMessageId),
+    ).catch((error: unknown) => {
+      console.warn("チャット採否フィードバックの送信に失敗しました", error);
+    });
+  }, []);
+
+  const clearUndoTimer = useCallback((assistantMessageId: string) => {
+    const timer = undoTimersRef.current.get(assistantMessageId);
+    if (timer) {
+      clearTimeout(timer);
+      undoTimersRef.current.delete(assistantMessageId);
+    }
   }, []);
 
   const toggleFavoriteMedia = useCallback((mediaId: string) => {
@@ -206,20 +252,30 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
             return;
 
           const store = useWorkspaceStore.getState();
+          const preApplySnapshot = new Map(store.files);
           const applied = applyChatCodeChanges(code, {
             createFile: store.createFile,
             updateFile: store.updateFile,
             deleteFile: store.deleteFile,
           });
           if (applied > 0) {
+            const assistantMessageId = response.assistant_message_id;
+            preApplySnapshotsRef.current.set(assistantMessageId, preApplySnapshot);
+            appliedPathsRef.current.set(
+              assistantMessageId,
+              Array.from(new Set(code.files.map(file => file.path))),
+            );
             // workspace の変更を timeline state に反映（プレビューに即座に反映される）
             onApplyWorkspaceToTimelineRef.current();
             setChatMessages(prev => [
               ...prev,
               {
-                id: `system-${Date.now()}`,
+                id: `assistant-${assistantMessageId}`,
                 role: "assistant",
                 content: `${applied}個のファイルを更新しました: ${code.explanation}`,
+                codegenJobId: jobId,
+                assistantMessageId,
+                feedbackDecision: undefined,
               },
             ]);
           }
@@ -242,6 +298,79 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
         setIsChatLoading(false);
       });
   }, []);
+
+  const handleAcceptChatMessage = useCallback((message: ChatMessage) => {
+    const assistantMessageId = message.assistantMessageId;
+    if (!assistantMessageId)
+      return;
+
+    clearUndoTimer(assistantMessageId);
+    updateChatFeedbackState(assistantMessageId, {
+      feedbackDecision: "accept",
+      isUndoAvailable: true,
+    });
+    sendFeedbackInBackground(assistantMessageId, "accept");
+
+    const timer = setTimeout(() => {
+      undoTimersRef.current.delete(assistantMessageId);
+      // 採用維持のまま Undo UI だけを消す。implicit_reject は送らない。
+      updateChatFeedbackState(assistantMessageId, {
+        feedbackDecision: "accept",
+        isUndoAvailable: false,
+      });
+    }, 10_000);
+    undoTimersRef.current.set(assistantMessageId, timer);
+  }, [clearUndoTimer, sendFeedbackInBackground, updateChatFeedbackState]);
+
+  const handleRejectChatMessage = useCallback((message: ChatMessage) => {
+    const assistantMessageId = message.assistantMessageId;
+    if (!assistantMessageId)
+      return;
+
+    clearUndoTimer(assistantMessageId);
+    const snapshot = preApplySnapshotsRef.current.get(assistantMessageId);
+    if (snapshot) {
+      const store = useWorkspaceStore.getState();
+      revertChatCodeChanges(snapshot, {
+        files: store.files,
+        createFile: store.createFile,
+        updateFile: store.updateFile,
+        deleteFile: store.deleteFile,
+      });
+      onApplyWorkspaceToTimelineRef.current();
+    }
+    updateChatFeedbackState(assistantMessageId, {
+      feedbackDecision: "reject",
+      isUndoAvailable: false,
+    });
+    sendFeedbackInBackground(assistantMessageId, "reject");
+  }, [clearUndoTimer, sendFeedbackInBackground, updateChatFeedbackState]);
+
+  const handleUndoChatMessage = useCallback((message: ChatMessage) => {
+    const assistantMessageId = message.assistantMessageId;
+    if (!assistantMessageId)
+      return;
+    if (!undoTimersRef.current.has(assistantMessageId))
+      return;
+
+    clearUndoTimer(assistantMessageId);
+    const snapshot = preApplySnapshotsRef.current.get(assistantMessageId);
+    if (snapshot) {
+      const store = useWorkspaceStore.getState();
+      revertChatCodeChanges(snapshot, {
+        files: store.files,
+        createFile: store.createFile,
+        updateFile: store.updateFile,
+        deleteFile: store.deleteFile,
+      });
+      onApplyWorkspaceToTimelineRef.current();
+    }
+    updateChatFeedbackState(assistantMessageId, {
+      feedbackDecision: "implicit_reject",
+      isUndoAvailable: false,
+    });
+    sendFeedbackInBackground(assistantMessageId, "implicit_reject");
+  }, [clearUndoTimer, sendFeedbackInBackground, updateChatFeedbackState]);
 
   const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
     restoreTimelineClipsRef.current(structuredClone(snapshot));
@@ -297,6 +426,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
+    handleAcceptChatMessage,
+    handleRejectChatMessage,
+    handleUndoChatMessage,
     handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,

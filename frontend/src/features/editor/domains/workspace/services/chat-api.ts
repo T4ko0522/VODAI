@@ -1,9 +1,16 @@
 import type { WorkspaceFile } from "../state/workspace-store";
 import type {
+  ChatFeedbackDecision,
+  ChatFeedbackResponse,
+} from "@/app/api/v1/chat/messages/[messageId]/feedback/schema";
+import type {
   ChatCodeResponse,
   ChatMessageResponse,
   JobStatusResponse,
 } from "@/app/api/v1/chat/messages/schema";
+import {
+  ChatFeedbackResponseSchema,
+} from "@/app/api/v1/chat/messages/[messageId]/feedback/schema";
 import {
   ChatCodeResponseSchema,
   ChatMessageResponseSchema,
@@ -96,6 +103,34 @@ export async function sendChatMessage(
   });
 
   return data;
+}
+
+/** 生成コードを持つ assistant message に採否フィードバックを送る。 */
+export async function sendChatFeedback(
+  assistantMessageId: string,
+  decision: ChatFeedbackDecision,
+  appliedPaths?: string[],
+): Promise<ChatFeedbackResponse> {
+  const response = await fetch(`/api/v1/chat/messages/${encodeURIComponent(assistantMessageId)}/feedback`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      decision,
+      ...(appliedPaths ? { appliedPaths } : {}),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response));
+  }
+
+  const rawData: unknown = await response.json();
+  const parsed = ChatFeedbackResponseSchema.safeParse(rawData);
+  if (!parsed.success) {
+    throw new Error("採否フィードバック応答のスキーマが不正です");
+  }
+  return parsed.data;
 }
 
 /**
@@ -227,6 +262,34 @@ export function applyChatCodeChanges(
     }
   }
   return applied;
+}
+
+/** codegen 適用直前の snapshot へ workspace files を戻す。 */
+export function revertChatCodeChanges(
+  snapshot: Map<string, WorkspaceFile>,
+  store: {
+    files: Map<string, WorkspaceFile>
+    createFile: (path: string, content: string) => void
+    updateFile: (path: string, content: string) => void
+    deleteFile: (path: string) => void
+  },
+): void {
+  for (const [path, snapshotFile] of snapshot) {
+    const current = store.files.get(path);
+    if (!current) {
+      store.createFile(path, snapshotFile.content);
+      continue;
+    }
+    if (current.content !== snapshotFile.content) {
+      store.updateFile(path, snapshotFile.content);
+    }
+  }
+
+  for (const path of store.files.keys()) {
+    if (!snapshot.has(path)) {
+      store.deleteFile(path);
+    }
+  }
 }
 
 async function readErrorMessage(response: Response): Promise<string> {

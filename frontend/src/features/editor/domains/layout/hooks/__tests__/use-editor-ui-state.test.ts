@@ -1,7 +1,11 @@
+import type { WorkspaceFile } from "../../../workspace/state/workspace-store";
+
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyChatCodeChanges,
+  revertChatCodeChanges,
+  sendChatFeedback,
   sendChatMessage,
   waitForCodegenResult,
 } from "../../../workspace/services/chat-api";
@@ -10,7 +14,9 @@ import { useEditorUiState } from "../use-editor-ui-state";
 
 vi.mock("../../../workspace/services/chat-api", () => ({
   sendChatMessage: vi.fn(),
+  sendChatFeedback: vi.fn(),
   applyChatCodeChanges: vi.fn(),
+  revertChatCodeChanges: vi.fn(),
   waitForCodegenResult: vi.fn(),
 }));
 
@@ -21,7 +27,9 @@ vi.mock("../../../workspace/state/workspace-store", () => ({
 }));
 
 const sendChatMessageMock = vi.mocked(sendChatMessage);
+const sendChatFeedbackMock = vi.mocked(sendChatFeedback);
 const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
+const revertChatCodeChangesMock = vi.mocked(revertChatCodeChanges);
 const waitForCodegenResultMock = vi.mocked(waitForCodegenResult);
 const getWorkspaceStateMock = vi.mocked(useWorkspaceStore.getState);
 
@@ -71,11 +79,21 @@ function makeParams(overrides: Record<string, unknown> = {}) {
   };
 }
 
+async function flushPromises(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
 describe("useEditorUiState", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -332,6 +350,169 @@ describe("useEditorUiState", () => {
       expect(capturedSignal?.aborted).toBe(false);
       unmount();
       expect(capturedSignal?.aborted).toBe(true);
+    });
+  });
+
+  describe("チャット codegen 採否フィードバック", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      sendChatFeedbackMock.mockResolvedValue({
+        decision: "accept",
+        updated_keys: [],
+      });
+    });
+
+    function arrangeAppliedCodegen() {
+      const preApplyFiles = new Map<string, WorkspaceFile>([
+        ["src/app.tsx", { path: "src/app.tsx", content: "before", language: "typescript" }],
+        ["src/keep.ts", { path: "src/keep.ts", content: "same", language: "typescript" }],
+      ]);
+      const store = makeStoreState("proj-1");
+      store.files = preApplyFiles;
+      getWorkspaceStateMock.mockReturnValue(store);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-feedback",
+        user_message_id: "user-feedback",
+        assistant_message_id: "asst-feedback",
+        job_id: "job-feedback",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+      waitForCodegenResultMock.mockResolvedValueOnce({
+        files: [{ action: "update", path: "src/app.tsx", content: "after" }],
+        explanation: "見た目を調整しました",
+      } as Awaited<ReturnType<typeof waitForCodegenResult>>);
+      applyChatCodeChangesMock.mockReturnValueOnce(1);
+
+      return { store, preApplyFiles };
+    }
+
+    it("採用すると適用を維持し、accept feedback と 10 秒だけ Undo 表示を設定する", async () => {
+      arrangeAppliedCodegen();
+      const params = makeParams();
+      const { result } = renderHook(() => useEditorUiState(params));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("色を変えて");
+        await flushPromises();
+      });
+
+      const assistant = result.current.chatMessages.find(msg => msg.role === "assistant");
+      expect(assistant).toMatchObject({
+        assistantMessageId: "asst-feedback",
+        codegenJobId: "job-feedback",
+        feedbackDecision: undefined,
+      });
+
+      act(() => {
+        result.current.handleAcceptChatMessage(assistant!);
+      });
+
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"]);
+      expect(revertChatCodeChangesMock).not.toHaveBeenCalled();
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        feedbackDecision: "accept",
+        isUndoAvailable: true,
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+
+      expect(sendChatFeedbackMock).toHaveBeenCalledTimes(1);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        feedbackDecision: "accept",
+        isUndoAvailable: false,
+      });
+    });
+
+    it("却下すると適用前 snapshot へ戻し、reject feedback を送る", async () => {
+      const { preApplyFiles } = arrangeAppliedCodegen();
+      const params = makeParams();
+      const { result } = renderHook(() => useEditorUiState(params));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("色を変えて");
+        await flushPromises();
+      });
+
+      const assistant = result.current.chatMessages.find(msg => msg.role === "assistant");
+
+      act(() => {
+        result.current.handleRejectChatMessage(assistant!);
+      });
+
+      expect(revertChatCodeChangesMock).toHaveBeenCalledTimes(1);
+      expect(revertChatCodeChangesMock.mock.calls[0]![0]).toEqual(preApplyFiles);
+      expect(params.onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(2);
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "reject", ["src/app.tsx"]);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        feedbackDecision: "reject",
+        isUndoAvailable: false,
+      });
+    });
+
+    it("採用後 10 秒以内に取り消すと snapshot へ戻し、implicit_reject feedback を送る", async () => {
+      arrangeAppliedCodegen();
+      const params = makeParams();
+      const { result } = renderHook(() => useEditorUiState(params));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("色を変えて");
+        await flushPromises();
+      });
+
+      const assistant = result.current.chatMessages.find(msg => msg.role === "assistant");
+
+      act(() => {
+        result.current.handleAcceptChatMessage(assistant!);
+      });
+
+      const accepted = result.current.chatMessages.find(msg => msg.assistantMessageId === "asst-feedback");
+
+      act(() => {
+        result.current.handleUndoChatMessage(accepted!);
+      });
+
+      expect(revertChatCodeChangesMock).toHaveBeenCalledTimes(1);
+      expect(params.onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(2);
+      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(1, "asst-feedback", "accept", ["src/app.tsx"]);
+      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(2, "asst-feedback", "implicit_reject", ["src/app.tsx"]);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        feedbackDecision: "implicit_reject",
+        isUndoAvailable: false,
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+
+      expect(sendChatFeedbackMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("採用後に 10 秒無操作で経過しても implicit_reject は送らず、採用を維持する", async () => {
+      arrangeAppliedCodegen();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("色を変えて");
+        await flushPromises();
+      });
+
+      const assistant = result.current.chatMessages.find(msg => msg.role === "assistant");
+
+      act(() => {
+        result.current.handleAcceptChatMessage(assistant!);
+      });
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+
+      expect(revertChatCodeChangesMock).not.toHaveBeenCalled();
+      expect(sendChatFeedbackMock).toHaveBeenCalledTimes(1);
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"]);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        feedbackDecision: "accept",
+        isUndoAvailable: false,
+      });
     });
   });
 });

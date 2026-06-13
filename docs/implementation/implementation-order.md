@@ -100,8 +100,8 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
   - 残課題: カテゴリ別グループ化・確信度ラベル表記（`preference-design.md` §6 注記参照）、codegen プロンプトへの注入
 - [x] 会話での明示指示から嗜好抽出（source: chat。Go goroutine 1h tick バッチ。`usecase/preference/extractor.go` / `domain/preference/extract.go` / `preference_extraction_cursors` テーブル migration 00032。`preference-design.md` §4.1 注記参照）
 - [x] weight（優先度）の動的更新（chat 抽出での新規 INSERT = confidence×2 / 既存 +0.5、減衰後 effective_weight<0.1 の論理削除。`preference_repository.go::UpsertByKey` / `SweepLowWeight`）
-- [ ] 採用/却下ログからの学習（source: accept_reject）
-  - 前提未実装: コード提案の reject ボタン UI、`chat_messages.metadata` への採否書込 API、Undo 暗黙却下検出（timeline-history 連携）。これらは新規 UI/UX を要する別スライス（`preference-design.md` §4.2 / §8 参照）
+- [x] 採用/却下ログからの学習（source: accept_reject）
+  - frontend 採用/却下ボタン + 採用後 10 秒の取り消し（暗黙却下）/ Next.js feedback proxy route / Go `FeedbackService` が既存 chat 抽出ドメインを再利用して key 抽出 → `AdjustWeightByKey`（accept +1 / reject -0.5 / implicit_reject -0.3、冪等・逆適用）+ `code_artifacts` 証跡。`preference-design.md` §4.2 / §8 実装注記参照
 
 ### Phase 10: LP・その他ページ
 

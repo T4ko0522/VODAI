@@ -156,6 +156,27 @@
   2. weight 減算量は却下ボタンより小さい（0.3 vs 0.5）
 ```
 
+> **実装仕様 (2026-06-13 確定、accept_reject フル実装)**
+>
+> - **採否シグナル UX**: コード提案は従来どおり自動適用し、assistant メッセージに**採用/却下ボタン**を出す (`editor-chat.tsx`)。
+>   採用は適用維持、却下は適用前 snapshot へ revert (`chat-api.ts::revertChatCodeChanges`)。
+> - **暗黙却下 (§8.2)**: コードレベル Undo 機構は新設せず、**採用後 10 秒だけ「取り消す」**を表示し、押されたら
+>   revert + `implicit_reject`。**無操作で 10 秒経過しても implicit_reject は送らない** (採用維持)。
+>   実装は `use-editor-ui-state.ts` の `undoTimersRef` / `preApplySnapshotsRef`。
+> - **差分→key**: `action.type` が自由文字列のため静的マッピングは使わず、**既存 chat 抽出ドメイン
+>   (`BuildExtractionMessages` / `ParseExtraction`) を feedback 時に提案の会話 (user + assistant の Requirements) へ
+>   再利用**して key を得る (`FeedbackService.extractPreferenceKeys`)。raw 差分パースはしない (差分は揮発するため)。
+> - **transport**: frontend → Next.js `POST /api/v1/chat/messages/[messageId]/feedback` (薄い proxy) →
+>   Go `POST /chat/messages/{messageId}/feedback`。学習 (weight 更新) は Go の責務に集約。
+> - **weight 適用 (§5.1)**: accept +1.0 / reject -0.5 / implicit_reject -0.3。`PreferenceRepository.AdjustWeightByKey`
+>   (clamp 0.1〜100、accept のみ新規作成・200 件上限尊重)。decision 変更時は前回 delta を逆適用し、
+>   同一 decision 再送は no-op (冪等)。chat_messages.metadata の `feedback:{decision, applied_keys, applied_at}` で管理。
+> - **証跡**: 採用時に `code_artifacts` (kind=`generated`) を記録し、`code_artifact_id` を evidence/metadata に残す。
+> - **フェイルセーフ**: LLM 抽出失敗時は weight 更新を諦め (WARN)、採否の metadata 記録は確定させる。
+> - **実装箇所**: `usecase/chat/feedback.go` / `preference_repository.go` (`AdjustWeightByKey`) /
+>   `chat_message_repository.go` (`MergeMetadata` / `PrecedingUserMessage`) / `code_artifact_repository.go` /
+>   `app/api/chat_handler.go` / Next.js `feedback/route.ts` / frontend `editor-chat.tsx` `use-editor-ui-state.ts` `chat-api.ts`。
+
 ---
 
 ## 5. weight 更新アルゴリズム

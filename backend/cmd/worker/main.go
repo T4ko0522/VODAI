@@ -19,6 +19,7 @@ import (
 	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/dispatcher"
+	usecasepreference "github.com/T4ko0522/VODAI/backend/internal/usecase/preference"
 )
 
 func main() {
@@ -45,6 +46,7 @@ func main() {
 	chatMessages := postgres.NewChatMessageRepository(db)
 	conversations := postgres.NewConversationRepository(db)
 	preferences := postgres.NewPreferenceRepository(db)
+	extractionCursors := postgres.NewExtractionCursorRepository(db)
 
 	rdb, err := infraredis.NewClient(ctx, cfg.Redis)
 	if err != nil {
@@ -93,6 +95,19 @@ func main() {
 	// Chat expiry reaper: 1h tick tombstones expired conversations, deletes
 	// Storage objects, then hard-deletes the row (CASCADE removes chat_messages).
 	go usecasechat.NewReaper(conversations, chatMessages, chatStorage, log).Run(ctx)
+
+	// Preference extraction: 1h tick scans completed chat messages, extracts
+	// durable editing preferences, and updates preference_profiles weights.
+	if cfg.PreferenceExtraction {
+		go usecasepreference.NewExtractor(
+			chatMessages,
+			chatStorage,
+			preferences,
+			extractionCursors,
+			llmClient,
+			log,
+		).Run(ctx)
+	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)

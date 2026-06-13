@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 )
@@ -180,6 +181,55 @@ WHERE id = $1 AND user_id = $2
 	return out, nil
 }
 
+// MergeMetadata は既存 metadata に patch を jsonb || で浅くマージする。
+func (r *ChatMessageRepository) MergeMetadata(ctx context.Context, id, userID string, patch json.RawMessage) (chat.Message, error) {
+	if len(patch) == 0 {
+		patch = json.RawMessage(`{}`)
+	}
+	const q = `
+UPDATE chat_messages
+   SET metadata = COALESCE(metadata, '{}'::jsonb) || $3::jsonb,
+       updated_at = now()
+ WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, id, userID, patch))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("merge message metadata: %w", err)
+	}
+	return out, nil
+}
+
+// PrecedingUserMessage は同一 conversation 内で before より前の直近 completed user message を返す。
+func (r *ChatMessageRepository) PrecedingUserMessage(
+	ctx context.Context,
+	conversationID, userID string,
+	before time.Time,
+) (chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE conversation_id = $1
+  AND user_id = $2
+  AND role = 'user'
+  AND status = 'completed'
+  AND created_at < $3
+ORDER BY created_at DESC
+LIMIT 1
+`
+	out, err := scanChatMessage(r.db.QueryRowContext(ctx, q, conversationID, userID, before))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return chat.Message{}, ErrNotFound
+		}
+		return chat.Message{}, fmt.Errorf("get preceding user message: %w", err)
+	}
+	return out, nil
+}
+
 // ListByConversation returns messages in chronological order. The caller
 // is responsible for fetching message bodies from Storage using
 // `content_storage_key`. `LegacyContent` is populated only to serve
@@ -208,6 +258,44 @@ ORDER BY created_at ASC
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate messages: %w", err)
+	}
+	return out, nil
+}
+
+// ListCompletedSince は user/assistant の completed メッセージを created_at 昇順で返す。
+// 本文は content_storage_key 経由で呼び出し側が Storage から取得する。
+func (r *ChatMessageRepository) ListCompletedSince(
+	ctx context.Context,
+	userID string,
+	since time.Time,
+	limit int,
+) ([]chat.Message, error) {
+	const q = `
+SELECT id, user_id, conversation_id, role, status, attempt, content, content_storage_key, metadata, created_at, updated_at
+FROM chat_messages
+WHERE user_id = $1
+  AND status = 'completed'
+  AND role IN ('user', 'assistant')
+  AND created_at > $2
+ORDER BY created_at ASC
+LIMIT $3
+`
+	rows, err := r.db.QueryContext(ctx, q, userID, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list completed messages since cursor: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]chat.Message, 0, limit)
+	for rows.Next() {
+		m, err := scanChatMessage(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan completed message: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate completed messages: %w", err)
 	}
 	return out, nil
 }

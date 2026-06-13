@@ -15,6 +15,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
+	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 )
 
 // chatJobMaxAttempts caps automatic retries for a chat_understanding job.
@@ -43,6 +44,7 @@ type ChatHandler struct {
 	storage       *miniostore.ChatStorage
 	codegenStore  *infraredis.CodegenStore
 	pubsub        *infraredis.ChatPubSub
+	feedback      *usecasechat.FeedbackService
 	log           *slog.Logger
 }
 
@@ -53,6 +55,7 @@ func NewChatHandler(
 	storage *miniostore.ChatStorage,
 	codegenStore *infraredis.CodegenStore,
 	pubsub *infraredis.ChatPubSub,
+	feedback *usecasechat.FeedbackService,
 	log *slog.Logger,
 ) *ChatHandler {
 	return &ChatHandler{
@@ -62,6 +65,7 @@ func NewChatHandler(
 		storage:       storage,
 		codegenStore:  codegenStore,
 		pubsub:        pubsub,
+		feedback:      feedback,
 		log:           log,
 	}
 }
@@ -69,6 +73,7 @@ func NewChatHandler(
 // Register registers the chat endpoints on the mux.
 func (h *ChatHandler) Register(mux *http.ServeMux, authMiddleware func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("POST /chat/messages", authMiddleware(h.handleChatMessage))
+	mux.HandleFunc("POST /chat/messages/{messageId}/feedback", authMiddleware(h.handleChatMessageFeedback))
 	mux.HandleFunc("GET /chat/messages/{messageId}/stream", authMiddleware(h.handleChatMessageStream))
 	mux.HandleFunc("GET /jobs/{jobId}/codegen", authMiddleware(h.handleGetCodegenResult))
 }
@@ -86,6 +91,18 @@ type chatMessageResponse struct {
 	UserMessageID      string `json:"user_message_id"`
 	AssistantMessageID string `json:"assistant_message_id"`
 	JobID              string `json:"job_id"`
+}
+
+type chatFeedbackRequest struct {
+	Decision             string   `json:"decision"`
+	AppliedPaths         []string `json:"applied_paths"`
+	WorkspaceManifestKey string   `json:"workspace_manifest_key"`
+}
+
+type chatFeedbackResponse struct {
+	Decision       string   `json:"decision"`
+	CodeArtifactID string   `json:"code_artifact_id,omitempty"`
+	UpdatedKeys    []string `json:"updated_keys"`
 }
 
 func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +241,63 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		UserMessageID:      userMessageID,
 		AssistantMessageID: assistantMessageID,
 		JobID:              created.ID,
+	})
+}
+
+func (h *ChatHandler) handleChatMessageFeedback(w http.ResponseWriter, r *http.Request) {
+	if h.feedback == nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "feedback service is not configured"})
+		return
+	}
+	messageID := strings.TrimSpace(r.PathValue("messageId"))
+	if messageID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "messageId is required"})
+		return
+	}
+
+	var req chatFeedbackRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
+		return
+	}
+	req.Decision = strings.TrimSpace(req.Decision)
+	if !usecasechat.IsValidFeedbackDecision(req.Decision) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid decision"})
+		return
+	}
+
+	userID, err := resolveUserID(r, "")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+
+	result, err := h.feedback.ApplyFeedback(r.Context(), usecasechat.FeedbackInput{
+		MessageID:            messageID,
+		UserID:               userID,
+		Decision:             req.Decision,
+		AppliedPaths:         req.AppliedPaths,
+		WorkspaceManifestKey: strings.TrimSpace(req.WorkspaceManifestKey),
+	})
+	if err != nil {
+		if errors.Is(err, postgres.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "message not found"})
+			return
+		}
+		if errors.Is(err, usecasechat.ErrInvalidFeedbackDecision) ||
+			errors.Is(err, usecasechat.ErrFeedbackNotCodeRequest) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		h.log.Error("apply chat feedback failed", "error", err, "message_id", messageID)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to apply feedback"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, chatFeedbackResponse{
+		Decision:       result.Decision,
+		CodeArtifactID: result.CodeArtifactID,
+		UpdatedKeys:    result.UpdatedKeys,
 	})
 }
 

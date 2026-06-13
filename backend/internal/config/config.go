@@ -40,6 +40,7 @@ type Config struct {
 	APIPort                string
 	Concurrency            int
 	ShutdownTimeoutSeconds int
+	PreferenceExtraction   bool
 }
 
 // RedisConfig holds connection parameters for the Redis job queue.
@@ -86,6 +87,7 @@ func Load() (Config, error) {
 	cfg.CORSAllowedOrigins = splitCSV(strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")))
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
+	cfg.PreferenceExtraction = getenvBool("PREFERENCE_EXTRACTION_ENABLED", true)
 
 	cfg.Redis = RedisConfig{
 		Host:     getenvOrDefault("REDIS_HOST", "localhost"),
@@ -160,6 +162,21 @@ func getenvInt(key string, defaultValue int) int {
 	return i
 }
 
+func getenvBool(key string, defaultValue bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return defaultValue
+	}
+	switch strings.ToLower(v) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return defaultValue
+	}
+}
+
 // getenvInt64 は 32-bit プラットフォーム上でも 4 GiB / NanoCPU 等の
 // 大きな値を扱えるよう、int 経由ではなく直接 int64 にパースする。
 func getenvInt64(key string, defaultValue int64) int64 {
@@ -207,6 +224,7 @@ func (c Config) LogSafe() []any {
 		"api_port", c.APIPort,
 		"concurrency", c.Concurrency,
 		"shutdown_timeout_seconds", c.ShutdownTimeoutSeconds,
+		"preference_extraction_enabled", c.PreferenceExtraction,
 		"llm_endpoint", c.LLM.Endpoint,
 		"llm_api_key_set", c.LLM.APIKey != "",
 		"llm_chat_model", c.LLM.ChatModel,

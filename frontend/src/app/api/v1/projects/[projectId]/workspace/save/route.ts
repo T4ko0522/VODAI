@@ -256,6 +256,7 @@ export async function POST(
         file_count: files.length,
         bytes: totalBytes,
         saved_at: savedAt,
+        object_key_manifest: manifestKey,
       },
       undefined,
       { requestId, userId },

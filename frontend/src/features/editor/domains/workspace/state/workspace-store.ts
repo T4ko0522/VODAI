@@ -64,6 +64,8 @@ type WorkspaceState = {
   projectId: string | null
   remoteSaveState: RemoteSaveState
   lastRemoteSavedAt: string | null
+  /** 直近保存した workspace の manifest オブジェクトキー。採用フィードバックの code_artifacts linkage に使う */
+  lastSavedManifestKey: string | null
   remoteSaveError: string | null
   /** 自動保存スケジューラが管理する再試行回数 (UI からは参照のみ) */
   retryCount: number
@@ -241,6 +243,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   projectId: null,
   remoteSaveState: "idle",
   lastRemoteSavedAt: null,
+  lastSavedManifestKey: null,
   remoteSaveError: null,
   retryCount: 0,
   nextRetryAt: null,
@@ -260,6 +263,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       projectId,
       remoteSaveState: "idle",
       lastRemoteSavedAt: null,
+      lastSavedManifestKey: null,
       remoteSaveError: null,
       retryCount: 0,
       nextRetryAt: null,
@@ -659,6 +663,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         set({
           remoteSaveState: stillClean ? "success" : "dirty",
           lastRemoteSavedAt: result.savedAt,
+          lastSavedManifestKey: result.manifestKey ?? get().lastSavedManifestKey,
           remoteSaveError: null,
           retryCount: 0,
           nextRetryAt: null,

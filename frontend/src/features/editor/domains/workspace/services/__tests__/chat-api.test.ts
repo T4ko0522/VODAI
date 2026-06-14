@@ -51,6 +51,27 @@ describe("sendChatFeedback", () => {
     });
   });
 
+  it("workspaceManifestKey を渡すと body に含めて送る", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      decision: "accept",
+      code_artifact_id: "artifact-1",
+      updated_keys: ["style.color"],
+    }));
+
+    await sendChatFeedback("asst-1", "accept", ["src/app.tsx"], "artifacts/u/p/a/manifest.json");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/chat/messages/asst-1/feedback",
+      expect.objectContaining({
+        body: JSON.stringify({
+          decision: "accept",
+          appliedPaths: ["src/app.tsx"],
+          workspaceManifestKey: "artifacts/u/p/a/manifest.json",
+        }),
+      }),
+    );
+  });
+
   it("エラーレスポンスでは message を優先して Error を投げる", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ message: "feedback failed" }, { status: 500 }));
 

@@ -101,7 +101,8 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 - [x] 会話での明示指示から嗜好抽出（source: chat。Go goroutine 1h tick バッチ。`usecase/preference/extractor.go` / `domain/preference/extract.go` / `preference_extraction_cursors` テーブル migration 00032。`preference-design.md` §4.1 注記参照）
 - [x] weight（優先度）の動的更新（chat 抽出での新規 INSERT = confidence×2 / 既存 +0.5、減衰後 effective_weight<0.1 の論理削除。`preference_repository.go::UpsertByKey` / `SweepLowWeight`）
 - [x] 採用/却下ログからの学習（source: accept_reject）
-  - frontend 採用/却下ボタン + 採用後 10 秒の取り消し（暗黙却下）/ Next.js feedback proxy route / Go `FeedbackService` が既存 chat 抽出ドメインを再利用して key 抽出 → `AdjustWeightByKey`（accept +1 / reject -0.5 / implicit_reject -0.3、冪等・逆適用）+ `code_artifacts` 証跡。`preference-design.md` §4.2 / §8 実装注記参照
+  - frontend 採用/却下ボタン + 採用後 10 秒の取り消し（暗黙却下）/ Next.js feedback proxy route / Go `FeedbackService` が既存 chat 抽出ドメインを再利用して key 抽出 → `AdjustWeightByKey`（accept +1 / reject -0.5 / implicit_reject -0.3、冪等・逆適用）+ `code_artifacts` linkage。`preference-design.md` §4.2 / §8 実装注記参照
+- [x] **実 DB 連携テスト（`//go:build integration`、Phase 9 全体）** — Supabase migrations 適用済み Postgres に対し嗜好ループを end-to-end 検証（`internal/testsupport/pgtest` + repo/cursor/extractor/feedback の integration test）。`go test -p 1 -tags integration` で実行。検出した実バグ 2 件（`InsertGenerated` の削除済み列 INSERT → `code_artifacts` linkage 方式へ修正、`UpsertByKey` の nil tags NOT NULL 違反 → `coalesceTags`）を修正。採用証跡は保存ルート作成済み artifact を `FindIDByManifestKey` で参照する linkage に変更し frontend で `workspaceManifestKey` を配線
 
 ### Phase 10: LP・その他ページ
 

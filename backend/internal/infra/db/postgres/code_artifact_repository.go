@@ -3,18 +3,11 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
-// CodeArtifactInput は採用済み生成コードの証跡保存に必要な最小入力。
-type CodeArtifactInput struct {
-	UserID          string
-	ProjectID       string
-	Title           string
-	ObjectKeyBundle *string
-}
-
-// CodeArtifactRepository persists code_artifacts provenance rows.
+// CodeArtifactRepository reads code_artifacts provenance rows.
 type CodeArtifactRepository struct {
 	db *sql.DB
 }
@@ -24,25 +17,23 @@ func NewCodeArtifactRepository(db *sql.DB) *CodeArtifactRepository {
 	return &CodeArtifactRepository{db: db}
 }
 
-// InsertGenerated は採用された chat 由来生成コードの証跡を code_artifacts に記録する。
-func (r *CodeArtifactRepository) InsertGenerated(ctx context.Context, in CodeArtifactInput) (string, error) {
+// FindIDByManifestKey は user の code_artifacts から object_key_manifest 一致行の id を返す。
+// 一致行が無ければ ("", nil)。code_artifacts の正規 writer は workspace 保存ルートのため、
+// 採用フィードバックは新規生成せず、保存済み artifact を manifest key で参照 (linkage) する。
+func (r *CodeArtifactRepository) FindIDByManifestKey(ctx context.Context, userID, manifestKey string) (string, error) {
 	const q = `
-INSERT INTO code_artifacts (
-    user_id, project_id, kind, format, title, object_key_bundle, source
-)
-VALUES ($1, $2, 'generated', 'tsx', $3, $4, 'llm:chat')
-RETURNING id
+SELECT id
+FROM code_artifacts
+WHERE user_id = $1 AND object_key_manifest = $2
+ORDER BY created_at DESC
+LIMIT 1
 `
 	var id string
-	if err := r.db.QueryRowContext(
-		ctx,
-		q,
-		in.UserID,
-		in.ProjectID,
-		in.Title,
-		in.ObjectKeyBundle,
-	).Scan(&id); err != nil {
-		return "", fmt.Errorf("insert generated code artifact: %w", err)
+	if err := r.db.QueryRowContext(ctx, q, userID, manifestKey).Scan(&id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return "", fmt.Errorf("find code artifact by manifest key: %w", err)
 	}
 	return id, nil
 }

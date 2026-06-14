@@ -110,6 +110,7 @@ export async function sendChatFeedback(
   assistantMessageId: string,
   decision: ChatFeedbackDecision,
   appliedPaths?: string[],
+  workspaceManifestKey?: string,
 ): Promise<ChatFeedbackResponse> {
   const response = await fetch(`/api/v1/chat/messages/${encodeURIComponent(assistantMessageId)}/feedback`, {
     method: "POST",
@@ -118,6 +119,7 @@ export async function sendChatFeedback(
     body: JSON.stringify({
       decision,
       ...(appliedPaths ? { appliedPaths } : {}),
+      ...(workspaceManifestKey ? { workspaceManifestKey } : {}),
     }),
   });
 

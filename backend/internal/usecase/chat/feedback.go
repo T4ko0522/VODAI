@@ -56,7 +56,7 @@ type feedbackPreferenceRepository interface {
 }
 
 type feedbackArtifactRepository interface {
-	InsertGenerated(ctx context.Context, in postgres.CodeArtifactInput) (string, error)
+	FindIDByManifestKey(ctx context.Context, userID, manifestKey string) (string, error)
 }
 
 // FeedbackService applies accept/reject feedback to chat messages and preference weights.
@@ -153,8 +153,8 @@ func (s *FeedbackService) ApplyFeedback(ctx context.Context, in FeedbackInput) (
 		}, nil
 	}
 
-	conv, err := s.conversations.Get(ctx, msg.ConversationID, in.UserID)
-	if err != nil {
+	// 会話の存在・所有権を検証する (linkage 方式では project_id は不要になった)。
+	if _, err := s.conversations.Get(ctx, msg.ConversationID, in.UserID); err != nil {
 		return FeedbackResult{}, fmt.Errorf("get feedback conversation: %w", err)
 	}
 
@@ -169,7 +169,7 @@ func (s *FeedbackService) ApplyFeedback(ctx context.Context, in FeedbackInput) (
 
 	var codeArtifactID string
 	if in.Decision == FeedbackDecisionAccept && s.artifacts != nil {
-		codeArtifactID = s.insertCodeArtifact(ctx, in, conv.ProjectID, proposalTitle(meta, assistantPayload))
+		codeArtifactID = s.linkCodeArtifact(ctx, in)
 	}
 
 	requirements := requirementsFromPayload(assistantPayload, meta.Requirements)
@@ -304,35 +304,27 @@ func assistantTranscriptContent(content string, requirements *llm.Requirements) 
 	return strings.TrimSpace(b.String())
 }
 
-func (s *FeedbackService) insertCodeArtifact(ctx context.Context, in FeedbackInput, projectID, title string) string {
-	var objectKey *string
-	if strings.TrimSpace(in.WorkspaceManifestKey) != "" {
-		v := strings.TrimSpace(in.WorkspaceManifestKey)
-		objectKey = &v
+// linkCodeArtifact は採用時に、workspace 保存ルートが作成済みの code_artifacts を
+// manifest key で参照し、その id を採用証跡として返す。新規生成はしない (重複回避)。
+func (s *FeedbackService) linkCodeArtifact(ctx context.Context, in FeedbackInput) string {
+	manifestKey := strings.TrimSpace(in.WorkspaceManifestKey)
+	if manifestKey == "" {
+		// manifest key が無い場合は linkage を張れないため skip する。
+		s.log.Warn("feedback accept without workspace manifest key; skipping code artifact linkage",
+			"message_id", in.MessageID)
+		return ""
 	}
-	id, err := s.artifacts.InsertGenerated(ctx, postgres.CodeArtifactInput{
-		UserID:          in.UserID,
-		ProjectID:       projectID,
-		Title:           title,
-		ObjectKeyBundle: objectKey,
-	})
+	id, err := s.artifacts.FindIDByManifestKey(ctx, in.UserID, manifestKey)
 	if err != nil {
-		s.log.Warn("insert feedback code artifact failed; continuing without artifact",
+		s.log.Warn("link feedback code artifact failed; continuing without linkage",
 			"message_id", in.MessageID, "error", err)
 		return ""
 	}
+	if id == "" {
+		s.log.Warn("feedback workspace manifest key has no matching code artifact",
+			"message_id", in.MessageID, "manifest_key", manifestKey)
+	}
 	return id
-}
-
-func proposalTitle(meta feedbackMetadata, payload miniostore.ChatPayload) string {
-	requirements := requirementsFromPayload(payload, meta.Requirements)
-	if requirements != nil && strings.TrimSpace(requirements.Summary) != "" {
-		return strings.TrimSpace(requirements.Summary)
-	}
-	if strings.TrimSpace(payload.Content) != "" {
-		return strings.TrimSpace(payload.Content)
-	}
-	return "Chat code proposal"
 }
 
 func (s *FeedbackService) applyWeightChanges(

@@ -82,12 +82,12 @@ func (f *fakeFeedbackPreferences) AdjustWeightByKey(_ context.Context, in postgr
 }
 
 type fakeFeedbackArtifacts struct {
-	id     string
-	inputs []postgres.CodeArtifactInput
+	id      string
+	lookups []string
 }
 
-func (f *fakeFeedbackArtifacts) InsertGenerated(_ context.Context, in postgres.CodeArtifactInput) (string, error) {
-	f.inputs = append(f.inputs, in)
+func (f *fakeFeedbackArtifacts) FindIDByManifestKey(_ context.Context, _, manifestKey string) (string, error) {
+	f.lookups = append(f.lookups, manifestKey)
 	return f.id, nil
 }
 
@@ -137,8 +137,8 @@ func TestFeedbackServiceApplyFeedbackAdjustsByDecision(t *testing.T) {
 			if got.CreateIfMissing != tt.wantCreate {
 				t.Errorf("createIfMissing: got %v, want %v", got.CreateIfMissing, tt.wantCreate)
 			}
-			if len(deps.artifacts.inputs) != tt.wantArtifactCnt {
-				t.Errorf("artifact calls: got %d, want %d", len(deps.artifacts.inputs), tt.wantArtifactCnt)
+			if len(deps.artifacts.lookups) != tt.wantArtifactCnt {
+				t.Errorf("artifact lookups: got %d, want %d", len(deps.artifacts.lookups), tt.wantArtifactCnt)
 			}
 			var patch map[string]any
 			if err := json.Unmarshal(deps.messages.merged, &patch); err != nil {

@@ -19,6 +19,7 @@ type LoadWorkspaceApiResponse = {
 
 type SaveWorkspaceApiResponse = {
   saved_at: string
+  object_key_manifest?: string
 };
 
 export type RemoteWorkspacePayload = {
@@ -133,7 +134,7 @@ export async function saveWorkspaceToApi(
   projectId: string,
   files: Map<string, WorkspaceFile>,
   options?: { trigger?: SaveTrigger },
-): Promise<{ savedAt: string }> {
+): Promise<{ savedAt: string, manifestKey: string | null }> {
   const startedAt = Date.now();
   const trigger: SaveTrigger = options?.trigger ?? "auto-debounce";
   const payloadFiles = serializeWorkspaceFiles(files);
@@ -176,7 +177,10 @@ export async function saveWorkspaceToApi(
     error: null,
     trigger,
   });
-  return { savedAt: data.saved_at };
+  return {
+    savedAt: data.saved_at,
+    manifestKey: typeof data.object_key_manifest === "string" ? data.object_key_manifest : null,
+  };
 }
 
 async function readErrorMessage(response: Response): Promise<string> {

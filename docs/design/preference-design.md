@@ -171,11 +171,18 @@
 > - **weight 適用 (§5.1)**: accept +1.0 / reject -0.5 / implicit_reject -0.3。`PreferenceRepository.AdjustWeightByKey`
 >   (clamp 0.1〜100、accept のみ新規作成・200 件上限尊重)。decision 変更時は前回 delta を逆適用し、
 >   同一 decision 再送は no-op (冪等)。chat_messages.metadata の `feedback:{decision, applied_keys, applied_at}` で管理。
-> - **証跡**: 採用時に `code_artifacts` (kind=`generated`) を記録し、`code_artifact_id` を evidence/metadata に残す。
-> - **フェイルセーフ**: LLM 抽出失敗時は weight 更新を諦め (WARN)、採否の metadata 記録は確定させる。
-> - **実装箇所**: `usecase/chat/feedback.go` / `preference_repository.go` (`AdjustWeightByKey`) /
->   `chat_message_repository.go` (`MergeMetadata` / `PrecedingUserMessage`) / `code_artifact_repository.go` /
->   `app/api/chat_handler.go` / Next.js `feedback/route.ts` / frontend `editor-chat.tsx` `use-editor-ui-state.ts` `chat-api.ts`。
+> - **証跡 (linkage 方式, 2026-06-14 改訂)**: `code_artifacts` の正規 writer は **workspace 保存ルート** (`projects/[id]/workspace/save`、`object_key_prefix`/`object_key_manifest` を採番) のため、feedback は**新規生成せず既存 artifact を参照**する。保存ルートが応答に `object_key_manifest` を返し → workspace-store `lastSavedManifestKey` に保持 → accept 時に `workspaceManifestKey` として送信 → Go `CodeArtifactRepository.FindIDByManifestKey(user_id, manifest_key)` で id を解決し `code_artifact_id` を metadata に残す (重複生成しない)。
+> - **フェイルセーフ**: LLM 抽出失敗時は weight 更新を諦め (WARN)、採否の metadata 記録は確定させる。manifest key 不一致・未送信時は linkage を張らず weight 更新と metadata 記録のみ確定。
+> - **実装箇所**: `usecase/chat/feedback.go` (`linkCodeArtifact`) / `preference_repository.go` (`AdjustWeightByKey` / `coalesceTags`) /
+>   `chat_message_repository.go` (`MergeMetadata` / `PrecedingUserMessage`) / `code_artifact_repository.go` (`FindIDByManifestKey`) /
+>   `app/api/chat_handler.go` / Next.js `feedback/route.ts` `workspace/save/route.ts` /
+>   frontend `editor-chat.tsx` `use-editor-ui-state.ts` `chat-api.ts` `workspace-api.ts` `workspace-store.ts`。
+>
+> **実 DB 連携テスト (2026-06-14 追加)**: `//go:build integration` で実 Postgres (Supabase migrations 適用) に対し嗜好ループを検証。
+> `internal/testsupport/pgtest` (接続/seed ヘルパ)、`preference_integration_test.go` (Upsert/Adjust/Sweep/Top/Count の実 SQL)、
+> `preference_cursor_integration_test.go` (DueUsers watermark/minInterval)、`usecase/preference/extractor_integration_test.go` (会話→抽出→cursor 前進)、
+> `usecase/chat/feedback_integration_test.go` (accept/reject の weight 加減算・linkage・metadata)。共有 DB のため `go test -p 1 -tags integration` で直列実行。
+> このテストで `InsertGenerated` の削除済み列 INSERT (00017/00018 で `format`/`title`/`object_key_bundle`/`source` 廃止) と `UpsertByKey` の nil tags NOT NULL 違反を検出し修正済み。
 
 ---
 

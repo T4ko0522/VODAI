@@ -165,7 +165,7 @@ VALUES ($1, 'user', NULL, $2, $3, $4, $5, $6, $7, 'chat', $8)
 			in.UserID,
 			in.Title,
 			in.Content,
-			in.Tags,
+			coalesceTags(in.Tags),
 			in.Key,
 			value,
 			clampWeight(in.Confidence*2.0),
@@ -265,7 +265,7 @@ VALUES ($1, 'user', NULL, $2, $3, $4, $5, NULL, $6, 'accept_reject', $7)
 			in.UserID,
 			in.Title,
 			in.Content,
-			in.Tags,
+			coalesceTags(in.Tags),
 			in.Key,
 			clampWeight(in.Delta),
 			mergedEvidence,
@@ -353,6 +353,15 @@ WHERE user_id = $1 AND is_deleted = false
 		return 0, fmt.Errorf("count active preferences in tx: %w", err)
 	}
 	return count, nil
+}
+
+// coalesceTags は nil スライスを空配列へ正規化する。tags 列は NOT NULL DEFAULT '{}' のため、
+// nil を渡すと NULL 違反になる。抽出嗜好が tags 無しでも安全に書き込めるようにする。
+func coalesceTags(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
 }
 
 func clampWeight(w float64) float64 {

@@ -1,4 +1,5 @@
--- Migration: 00027_email_verifications_auto_cleanup
+-- Migration: 00031_email_verifications_auto_cleanup
+
 -- Description: 期限切れ email_verifications レコードを pg_cron で 5 分ごとに
 --              自動削除する。00011 の "Auto-cleanup expired tokens" コメントが
 --              アウトのまま実装されていなかったのを補う (M-I10)。

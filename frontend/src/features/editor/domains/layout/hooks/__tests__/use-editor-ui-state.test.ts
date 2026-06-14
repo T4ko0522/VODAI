@@ -1,17 +1,36 @@
+import type { ChatDonePayload, ChatFailedPayload, ChatMetaPayload } from "../../../workspace/services/chat-api";
+import type { ChatCodeResponse } from "@/app/api/v1/chat/messages/schema";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyChatCodeChanges,
+  createConversation,
   sendChatMessage,
-  waitForCodegenResult,
+  streamChatMessage,
 } from "../../../workspace/services/chat-api";
 import { useWorkspaceStore } from "../../../workspace/state/workspace-store";
 import { useEditorUiState } from "../use-editor-ui-state";
 
+type StreamCallbacks = {
+  onMeta?: (payload: ChatMetaPayload) => void
+  onDone?: (payload: ChatDonePayload) => void
+  onFailed?: (payload: ChatFailedPayload) => void
+  onCode?: (code: ChatCodeResponse) => void
+  onChunk?: (delta: string) => void
+};
+
+// streamChatMessage を mock し、テストから直接 callbacks を呼べるようにする。
+// abort flag は handle 側に持たせ、テストから observable にする。
+type CapturedStream = {
+  callbacks: StreamCallbacks
+  aborted: boolean
+};
+
 vi.mock("../../../workspace/services/chat-api", () => ({
+  createConversation: vi.fn(),
   sendChatMessage: vi.fn(),
   applyChatCodeChanges: vi.fn(),
-  waitForCodegenResult: vi.fn(),
+  streamChatMessage: vi.fn(),
 }));
 
 vi.mock("../../../workspace/state/workspace-store", () => ({
@@ -20,10 +39,24 @@ vi.mock("../../../workspace/state/workspace-store", () => ({
   },
 }));
 
+const createConversationMock = vi.mocked(createConversation);
 const sendChatMessageMock = vi.mocked(sendChatMessage);
 const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
-const waitForCodegenResultMock = vi.mocked(waitForCodegenResult);
+const streamChatMessageMock = vi.mocked(streamChatMessage);
 const getWorkspaceStateMock = vi.mocked(useWorkspaceStore.getState);
+
+function captureStream(): CapturedStream {
+  const captured: CapturedStream = { callbacks: {}, aborted: false };
+  streamChatMessageMock.mockImplementationOnce((_id, cbs) => {
+    captured.callbacks = cbs;
+    return {
+      abort: () => {
+        captured.aborted = true;
+      },
+    };
+  });
+  return captured;
+}
 
 function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWorkspaceStore.getState> {
   const state = {
@@ -76,6 +109,8 @@ describe("useEditorUiState", () => {
     vi.clearAllMocks();
     localStorage.clear();
     getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
+    // デフォルト: 会話作成は常に成功し、固定の ID を返す
+    createConversationMock.mockResolvedValue("conv-default");
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -206,8 +241,82 @@ describe("useEditorUiState", () => {
     expect(params.onSeek).toHaveBeenCalledWith(7.5);
   });
 
-  describe("codegen ポーリングの projectId 隔離", () => {
-    it("ポーリング中にプロジェクトが切り替わったら applyChatCodeChanges を呼ばない", async () => {
+  describe("chat_reply / onerror ハンドリング", () => {
+    it("onDone(chat_reply) で assistant メッセージが chatMessages に追加される (MUST-3)", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-cr1",
+        user_message_id: "user-cr1",
+        assistant_message_id: "asst-cr1",
+        job_id: "job-cr1",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("どうすればいいですか？");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "chat_done",
+          response_type: "chat_reply",
+          content: "こうすれば良いです。",
+        });
+        await Promise.resolve();
+      });
+
+      const messages = result.current.chatMessages;
+      const assistantMsg = messages.find(m => m.role === "assistant" && m.content === "こうすれば良いです。");
+      expect(assistantMsg).toBeDefined();
+      expect(result.current.isChatLoading).toBe(false);
+    });
+
+    it("onDone(codegen_done) では code 取得完了まで loading を維持する", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-cd1",
+        user_message_id: "user-cd1",
+        assistant_message_id: "asst-cd1",
+        job_id: "job-cd1",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("コードを変えてください");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "codegen_done",
+          codegen_job_id: "cg-cd1",
+        });
+        await Promise.resolve();
+      });
+
+      // onCode が呼ばれていないので system メッセージは追加されない
+      // user メッセージのみ存在する
+      const assistantMsgs = result.current.chatMessages.filter(m => m.role === "assistant");
+      expect(assistantMsgs).toHaveLength(0);
+      expect(result.current.isChatLoading).toBe(true);
+
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "",
+        });
+        await Promise.resolve();
+      });
+
+      expect(result.current.isChatLoading).toBe(false);
+    });
+  });
+
+  describe("codegen SSE ストリームの projectId 隔離", () => {
+    it("受信中にプロジェクトが切り替わったら onCode 内で applyChatCodeChanges を呼ばない", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         conversation_id: "conv-1",
         user_message_id: "user-1",
@@ -215,10 +324,7 @@ describe("useEditorUiState", () => {
         job_id: "job-1",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
-      let resolveWait: (value: Awaited<ReturnType<typeof waitForCodegenResult>>) => void = () => {};
-      waitForCodegenResultMock.mockImplementationOnce(
-        () => new Promise((resolve) => { resolveWait = resolve; }),
-      );
+      const captured = captureStream();
 
       const { result } = renderHook(() => useEditorUiState(makeParams()));
 
@@ -227,22 +333,21 @@ describe("useEditorUiState", () => {
         await Promise.resolve();
       });
 
-      // ポーリング中にプロジェクト切替が発生
+      // SSE 受信中にプロジェクト切替が発生
       getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-2"));
 
       await act(async () => {
-        resolveWait({
+        captured.callbacks.onCode?.({
           files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
           explanation: "",
-        } as Awaited<ReturnType<typeof waitForCodegenResult>>);
-        await Promise.resolve();
+        });
         await Promise.resolve();
       });
 
       expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
     });
 
-    it("storageKey 変更で in-flight ポーリングが abort される", async () => {
+    it("storageKey 変更で in-flight SSE ハンドルが abort される", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         conversation_id: "conv-2",
         user_message_id: "user-2",
@@ -250,11 +355,7 @@ describe("useEditorUiState", () => {
         job_id: "job-2",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
-      let capturedSignal: AbortSignal | undefined;
-      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
-        capturedSignal = options?.signal;
-        return new Promise(() => {});
-      });
+      const captured = captureStream();
 
       const initialParams = makeParams();
       const { result, rerender } = renderHook(
@@ -267,11 +368,48 @@ describe("useEditorUiState", () => {
         await Promise.resolve();
       });
 
-      expect(capturedSignal?.aborted).toBe(false);
+      expect(captured.aborted).toBe(false);
 
       rerender(makeParams({ storageKey: "test-project-other" }));
 
-      expect(capturedSignal?.aborted).toBe(true);
+      expect(captured.aborted).toBe(true);
+      expect(result.current.isChatLoading).toBe(false);
+    });
+
+    it("codegen_done 後の code 取得中も storageKey 変更で abort される", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-after-done",
+        user_message_id: "user-after-done",
+        assistant_message_id: "asst-after-done",
+        job_id: "job-after-done",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: makeParams() },
+      );
+
+      await act(async () => {
+        result.current.handleSendChatMessage("test");
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onDone?.({
+          phase: "codegen_done",
+          codegen_job_id: "cg-after-done",
+        });
+        await Promise.resolve();
+      });
+
+      expect(result.current.isChatLoading).toBe(true);
+
+      rerender(makeParams({ storageKey: "test-project-other" }));
+
+      expect(captured.aborted).toBe(true);
+      expect(result.current.isChatLoading).toBe(false);
     });
 
     it("同じ storageKey での再 render では in-flight が abort されない (Strict Mode 互換)", async () => {
@@ -282,11 +420,7 @@ describe("useEditorUiState", () => {
         job_id: "job-strict",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
-      let capturedSignal: AbortSignal | undefined;
-      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
-        capturedSignal = options?.signal;
-        return new Promise(() => {});
-      });
+      const captured = captureStream();
 
       const params = makeParams();
       const { result, rerender } = renderHook(
@@ -298,17 +432,17 @@ describe("useEditorUiState", () => {
         result.current.handleSendChatMessage("test");
         await Promise.resolve();
       });
-      expect(capturedSignal?.aborted).toBe(false);
+      expect(captured.aborted).toBe(false);
 
       // 同じ storageKey で複数回 rerender。Strict Mode 開発環境を擬似する。
       rerender(makeParams());
       rerender(makeParams());
       rerender(makeParams());
 
-      expect(capturedSignal?.aborted).toBe(false);
+      expect(captured.aborted).toBe(false);
     });
 
-    it("unmount で in-flight ポーリングが abort される", async () => {
+    it("unmount で in-flight SSE ハンドルが abort される", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         conversation_id: "conv-3",
         user_message_id: "user-3",
@@ -316,11 +450,7 @@ describe("useEditorUiState", () => {
         job_id: "job-3",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
-      let capturedSignal: AbortSignal | undefined;
-      waitForCodegenResultMock.mockImplementationOnce((_jobId, options) => {
-        capturedSignal = options?.signal;
-        return new Promise(() => {});
-      });
+      const captured = captureStream();
 
       const { result, unmount } = renderHook(() => useEditorUiState(makeParams()));
 
@@ -329,9 +459,89 @@ describe("useEditorUiState", () => {
         await Promise.resolve();
       });
 
-      expect(capturedSignal?.aborted).toBe(false);
+      expect(captured.aborted).toBe(false);
       unmount();
-      expect(capturedSignal?.aborted).toBe(true);
+      expect(captured.aborted).toBe(true);
+    });
+  });
+
+  describe("conversation_id 管理", () => {
+    it("初回送信時に createConversation が呼ばれ、conversation_id が sendChatMessage に渡される", async () => {
+      const convId = "conv-new-123";
+      createConversationMock.mockResolvedValueOnce(convId);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: convId,
+        user_message_id: "user-x",
+        assistant_message_id: "asst-x",
+        job_id: "job-x",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("テストメッセージ");
+        // createConversation → sendChatMessage のチェーンが flush されるまで待つ
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(createConversationMock).toHaveBeenCalledTimes(1);
+      expect(createConversationMock).toHaveBeenCalledWith("proj-1");
+      // sendChatMessage の第 2 引数が conversation_id であることを確認
+      expect(sendChatMessageMock).toHaveBeenCalledWith(
+        "proj-1",
+        convId,
+        "テストメッセージ",
+        expect.anything(),
+      );
+    });
+
+    it("2回目の送信では createConversation が呼ばれず、同じ conversation_id が再利用される", async () => {
+      const convId = "conv-reuse-456";
+      createConversationMock.mockResolvedValueOnce(convId);
+      sendChatMessageMock.mockResolvedValue({
+        conversation_id: convId,
+        user_message_id: "user-y",
+        assistant_message_id: "asst-y",
+        job_id: "job-y",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+      streamChatMessageMock.mockImplementation((_id, cbs) => {
+        // done を即座に呼んで loading を false にする
+        queueMicrotask(() => cbs.onDone?.({ phase: "chat_done", content: "ok" }));
+        return { abort: () => {} };
+      });
+
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      // 1回目
+      await act(async () => {
+        result.current.handleSendChatMessage("1回目");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      // loading が false になるまで待つ
+      await vi.waitFor(() => {
+        expect(result.current.isChatLoading).toBe(false);
+      });
+
+      // 2回目
+      await act(async () => {
+        result.current.handleSendChatMessage("2回目");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // createConversation は1回だけ
+      expect(createConversationMock).toHaveBeenCalledTimes(1);
+      // sendChatMessage は2回とも同じ conversation_id で呼ばれる
+      expect(sendChatMessageMock).toHaveBeenNthCalledWith(
+        2,
+        "proj-1",
+        convId,
+        "2回目",
+        expect.anything(),
+      );
     });
   });
 });

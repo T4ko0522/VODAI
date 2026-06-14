@@ -287,8 +287,9 @@ func jobOwnerFilter(r *http.Request) (*string, bool) {
 
 // WithAuth wraps a handler with two-stage authentication:
 //
-//  1. Bearer matches an allowed service token → request proceeds with no
-//     user_id attached unless the trusted Next.js proxy sends X-Vodai-User-Id.
+//  1. Bearer matches an allowed service token → request proceeds with a
+//     service-token marker and no user_id attached unless the trusted Next.js
+//     proxy sends X-Vodai-User-Id.
 //  2. Otherwise, if a Supabase JWT verifier is configured, the bearer is
 //     parsed as a Supabase end-user JWT (HS256, aud=authenticated). On
 //     success, the user_id (sub claim) is stored on the request context
@@ -304,9 +305,11 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if _, ok := s.allowedTokens[token]; ok {
+			ctx := auth.WithServiceToken(r.Context())
 			if userID := strings.TrimSpace(r.Header.Get(proxiedUserIDHeader)); userID != "" {
-				r = r.WithContext(auth.WithUserID(r.Context(), userID))
+				ctx = auth.WithUserID(ctx, userID)
 			}
+			r = r.WithContext(ctx)
 			next(w, r)
 			return
 		}

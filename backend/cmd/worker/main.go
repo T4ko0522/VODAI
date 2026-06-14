@@ -75,8 +75,10 @@ func main() {
 	log.Info("worker started", "concurrency", cfg.Concurrency, "env", cfg.Env)
 
 	// Dispatcher owns: stale lock reconciler / lease heartbeat / DB→Redis
-	// dispatch / Redis→DB result consumer.
-	go dispatcher.NewRunner(repo, queue, log).Run(ctx)
+	// dispatch / Redis→DB result consumer. M1b BLOCKER-N1: codegen lifecycle
+	// (codegen_done / codegen_failed) を `CompleteJob` / `FailJob` 成功後に
+	// chatPubSub へ publish するため、Runner に chatPubSub を渡す。
+	go dispatcher.NewRunner(repo, queue, chatPubSub, log).Run(ctx)
 
 	// Codegen executor: BRPOP jobs:codegen → LLM → CodegenStore + results:codegen.
 	// The dispatcher's result consumer transitions render_jobs from the result message.
@@ -88,7 +90,9 @@ func main() {
 	// On code_request the executor enqueues a codegen job through repo so
 	// the existing codegen pipeline takes over. Stored preferences are
 	// injected into the prompt via preferences (T-10).
-	go usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, preferences, log).Run(ctx)
+	// repo は executorMaxAttemptsGetter (GetJob) と CodegenEnqueuer
+	// (CreateJob) の両方を満たす。
+	go usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, repo, preferences, log).Run(ctx)
 
 	// Chat expiry reaper: 1h tick tombstones expired conversations, deletes
 	// Storage objects, then hard-deletes the row (CASCADE removes chat_messages).

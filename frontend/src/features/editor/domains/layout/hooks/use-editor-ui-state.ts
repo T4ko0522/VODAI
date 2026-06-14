@@ -8,8 +8,9 @@ import type { SidebarView } from "../components/sidebar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyChatCodeChanges,
+  createConversation,
   sendChatMessage,
-  waitForCodegenResult,
+  streamChatMessage,
 } from "../../workspace/services/chat-api";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
@@ -119,10 +120,19 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
 
-  // codegen ジョブごとの AbortController。プロジェクト切替/unmount で
-  // in-flight ポーリングを中断し、別プロジェクトの workspace に結果が
-  // 適用されるのを防ぐ。
-  const inFlightCodegenControllersRef = useRef<Map<string, AbortController>>(new Map());
+  // プロジェクトごとにキャッシュする会話ID。
+  // チャット初回送信時に POST /api/v1/conversations で作成し、以降は再利用する。
+  // storageKey 変化（プロジェクト切替）時にリセットする。
+  const conversationIdRef = useRef<string | null>(null);
+  // 同時に複数の送信が走った場合に会話を二重作成しないためのインフライトガード。
+  // 作成中は Promise を保持し、完了まで待機させる。
+  const pendingConversationRef = useRef<Promise<string> | null>(null);
+
+  // codegen ジョブごとの中断ハンドル。プロジェクト切替/unmount で
+  // in-flight な SSE / ポーリングを中断し、別プロジェクトの workspace に
+  // 結果が適用されるのを防ぐ。AbortController も streamChatMessage の
+  // StreamHandle も `{ abort: () => void }` の shape で入る。
+  const inFlightCodegenControllersRef = useRef<Map<string, { abort: () => void }>>(new Map());
 
   // storageKey 変化検知は commit 後の effect に置く。render 本体で
   // setState / abort を呼ぶと Strict Mode の二重 render で abort が
@@ -136,10 +146,18 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     if (storageKeyRef.current === storageKey) {
       return;
     }
+    const hadInFlightChat = inFlightCodegenControllersRef.current.size > 0;
     for (const ctrl of inFlightCodegenControllersRef.current.values()) {
       ctrl.abort();
     }
     inFlightCodegenControllersRef.current.clear();
+    if (hadInFlightChat) {
+      // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+      setIsChatLoading(false);
+    }
+    // プロジェクト切替時は会話IDをリセットして次回送信時に再作成させる
+    conversationIdRef.current = null;
+    pendingConversationRef.current = null;
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
@@ -172,6 +190,27 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     setIsPanelOpen(p => !p);
   }, []);
 
+  // プロジェクトに紐づく会話IDを取得する（未作成なら作成して返す）。
+  // 同時呼び出しがあっても pendingConversationRef により1回のみ作成される。
+  const getOrCreateConversationId = useCallback((projectId: string): Promise<string> => {
+    if (conversationIdRef.current !== null) {
+      return Promise.resolve(conversationIdRef.current);
+    }
+    if (pendingConversationRef.current !== null) {
+      return pendingConversationRef.current;
+    }
+    const pending = createConversation(projectId).then((id) => {
+      conversationIdRef.current = id;
+      pendingConversationRef.current = null;
+      return id;
+    }).catch((err: unknown) => {
+      pendingConversationRef.current = null;
+      throw err;
+    });
+    pendingConversationRef.current = pending;
+    return pending;
+  }, []);
+
   const handleSendChatMessage = useCallback((content: string) => {
     const projectId = useWorkspaceStore.getState().projectId;
     if (!projectId)
@@ -186,47 +225,97 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     setIsChatLoading(true);
 
     const files = useWorkspaceStore.getState().files;
-    sendChatMessage(projectId, content, files)
-      .then(async (response) => {
+    getOrCreateConversationId(projectId)
+      .then(conversationId => sendChatMessage(projectId, conversationId, content, files))
+      .then((response) => {
         // 非同期スキーマ移行後、アシスタント本文は assistant_message_id への
-        // SSE ストリーミングで配信される (issue #18 で実装予定)。それまでは
-        // ここでは即時テキスト付与を行わず、コード生成完了時のシステム
-        // メッセージのみで進捗を伝える。
-        const jobId = response.job_id;
-        const controller = new AbortController();
-        inFlightCodegenControllersRef.current.set(jobId, controller);
-
-        try {
-          const code = await waitForCodegenResult(jobId, { signal: controller.signal });
-
-          // 適用直前にプロジェクト ID を再確認する。ポーリング中に
-          // プロジェクトを切り替えていた場合、別プロジェクトの workspace
-          // に結果が混入するのを防ぐ。
-          if (useWorkspaceStore.getState().projectId !== projectId)
-            return;
-
-          const store = useWorkspaceStore.getState();
-          const applied = applyChatCodeChanges(code, {
-            createFile: store.createFile,
-            updateFile: store.updateFile,
-            deleteFile: store.deleteFile,
-          });
-          if (applied > 0) {
-            // workspace の変更を timeline state に反映（プレビューに即座に反映される）
-            onApplyWorkspaceToTimelineRef.current();
-            setChatMessages(prev => [
-              ...prev,
-              {
-                id: `system-${Date.now()}`,
-                role: "assistant",
-                content: `${applied}個のファイルを更新しました: ${code.explanation}`,
-              },
-            ]);
-          }
-        }
-        finally {
+        // SSE ストリーミングで配信される。`done` / `failed` を受信した時点で
+        // 表示を確定させる。code_request 経路では codegen_done 受信時に
+        // streamChatMessage が内部で fetchCodegenResult を 1 回呼んで code を返す。
+        const { assistant_message_id: assistantMessageId, job_id: jobId } = response;
+        const finishChatRequest = () => {
           inFlightCodegenControllersRef.current.delete(jobId);
-        }
+          setIsChatLoading(false);
+        };
+
+        const handle = streamChatMessage(
+          assistantMessageId,
+          {
+            onCode: (code) => {
+              try {
+                // 適用直前にプロジェクト ID を再確認する。受信中に
+                // プロジェクトを切り替えていた場合、別プロジェクトの workspace
+                // に結果が混入するのを防ぐ。
+                if (useWorkspaceStore.getState().projectId !== projectId)
+                  return;
+
+                const store = useWorkspaceStore.getState();
+                const applied = applyChatCodeChanges(code, {
+                  createFile: store.createFile,
+                  updateFile: store.updateFile,
+                  deleteFile: store.deleteFile,
+                });
+                if (applied > 0) {
+                  onApplyWorkspaceToTimelineRef.current();
+                  setChatMessages(prev => [
+                    ...prev,
+                    {
+                      id: `system-${Date.now()}`,
+                      role: "assistant",
+                      content: `${applied}個のファイルを更新しました: ${code.explanation}`,
+                    },
+                  ]);
+                }
+              }
+              finally {
+                finishChatRequest();
+              }
+            },
+            onDone: (payload) => {
+              const awaitingCodegenResult = payload.phase === "codegen_done"
+                && !!payload.codegen_job_id
+                && !payload.codegen_error;
+              if (payload.codegen_error) {
+                setChatMessages(prev => [
+                  ...prev,
+                  {
+                    id: `error-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    role: "assistant",
+                    content: `エラー: ${payload.codegen_error}`,
+                  },
+                ]);
+              }
+              else if (payload.content && payload.phase === "chat_done") {
+                const content = payload.content;
+                setChatMessages(prev => [
+                  ...prev,
+                  {
+                    id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    role: "assistant",
+                    content,
+                  },
+                ]);
+              }
+              if (!awaitingCodegenResult) {
+                finishChatRequest();
+              }
+            },
+            onFailed: (payload) => {
+              const message = payload.error ?? "失敗しました";
+              setChatMessages(prev => [
+                ...prev,
+                {
+                  id: `error-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  role: "assistant",
+                  content: `エラー: ${message}`,
+                },
+              ]);
+              finishChatRequest();
+            },
+          },
+        );
+
+        inFlightCodegenControllersRef.current.set(jobId, handle);
       })
       .catch((error: unknown) => {
         // プロジェクト切替 / unmount による中断はユーザー向けエラーにしない。
@@ -237,11 +326,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
           ...prev,
           { id: `error-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "assistant", content: `エラー: ${message}` },
         ]);
-      })
-      .finally(() => {
         setIsChatLoading(false);
       });
-  }, []);
+  }, [getOrCreateConversationId]);
 
   const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
     restoreTimelineClipsRef.current(structuredClone(snapshot));

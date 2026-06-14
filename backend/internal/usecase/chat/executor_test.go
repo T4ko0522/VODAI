@@ -171,6 +171,7 @@ func newTestExecutor(
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
 		enqueuer,
+		nil,
 		&discardWorkerLogger{},
 	)
 }
@@ -280,6 +281,7 @@ func TestExecutor_Execute_LLMFailureCallsHandleChatAttemptFailure(t *testing.T) 
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 1}},
 		&stubCodegenEnqueuer{},
+		nil,
 		&discardWorkerLogger{},
 	)
 	ex.Execute(t.Context(), newChatMsg("job-3", "asst-3"))
@@ -311,6 +313,7 @@ func TestExecutor_Execute_PersistFailureCallsHandleChatAttemptFailure(t *testing
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 1}},
 		&stubCodegenEnqueuer{},
+		nil,
 		&discardWorkerLogger{},
 	)
 	ex.Execute(t.Context(), newChatMsg("job-4", "asst-4"))
@@ -487,6 +490,7 @@ func TestExecutor_Execute_PassesAssistantMessageIDToCodegenInput_Detailed(t *tes
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
 		enqueuer,
+		nil,
 		&discardWorkerLogger{},
 	)
 	ex.Execute(t.Context(), newChatMsg("job-7d", "asst-7d"))
@@ -568,6 +572,7 @@ func TestExecutor_Execute_CodeRequestMarshalFailurePublishesDoneWithCodegenError
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
 		enqueuer,
+		nil,
 		&discardWorkerLogger{},
 	)
 	// seam に強制失敗を注入: CreateJob が呼ばれる前の marshal パスを通す
@@ -635,6 +640,7 @@ func TestExecutor_Execute_ChatFailureOnNonFinalAttempt_DoesNotPublishFailed(t *t
 		svc,
 		&stubMaxAttemptsGetter{j: job.Job{MaxAttempts: 3}},
 		&stubCodegenEnqueuer{},
+		nil,
 		&discardWorkerLogger{},
 	)
 	ex.Execute(t.Context(), msg)

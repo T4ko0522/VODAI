@@ -44,6 +44,7 @@ func main() {
 	repo := postgres.NewJobRepository(db)
 	chatMessages := postgres.NewChatMessageRepository(db)
 	conversations := postgres.NewConversationRepository(db)
+	preferences := postgres.NewPreferenceRepository(db)
 
 	rdb, err := infraredis.NewClient(ctx, cfg.Redis)
 	if err != nil {
@@ -87,9 +88,11 @@ func main() {
 	// validated chat response to MinIO and updates chat_messages directly.
 	// Lifecycle events go to chatPubSub for the SSE endpoint to forward.
 	// On code_request the executor enqueues a codegen job through repo so
-	// the existing codegen pipeline takes over. repo は executorMaxAttemptsGetter
-	// (GetJob) と CodegenEnqueuer (CreateJob) の両方を満たす。
-	go usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, repo, log).Run(ctx)
+	// the existing codegen pipeline takes over. Stored preferences are
+	// injected into the prompt via preferences (T-10).
+	// repo は executorMaxAttemptsGetter (GetJob) と CodegenEnqueuer
+	// (CreateJob) の両方を満たす。
+	go usecasechat.NewExecutor(queue, chatStorage, chatMessages, chatPubSub, chatSvc, repo, repo, preferences, log).Run(ctx)
 
 	// Chat expiry reaper: 1h tick tombstones expired conversations, deletes
 	// Storage objects, then hard-deletes the row (CASCADE removes chat_messages).

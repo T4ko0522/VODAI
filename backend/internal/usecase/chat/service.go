@@ -47,7 +47,7 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 		"workspace_files", len(req.Workspace.Files),
 	)
 
-	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage)
+	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage, req.Preferences)
 	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
 	raw, err := s.client.Complete(callCtx, llm.RoleChat, chatMessages)
 	cancel()
@@ -88,7 +88,7 @@ func (s *Service) Run(ctx context.Context, req llm.ChatRequest) (*Result, error)
 // Each delta chunk is passed to onDelta as it arrives (ignored when nil).
 // The full accumulated text is validated once the stream ends.
 func (s *Service) RunStream(ctx context.Context, req llm.ChatRequest, onDelta func(string)) (*Result, error) {
-	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage)
+	chatMessages := llm.BuildChatMessages(req.Workspace, req.UserMessage, req.Preferences)
 	callCtx, cancel := context.WithTimeout(ctx, llmCallTimeout)
 	defer cancel()
 

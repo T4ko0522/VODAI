@@ -28,6 +28,11 @@ const (
 	jobPopTimeout = 5 * time.Second
 )
 
+// maxInjectedPreferences bounds how many stored preferences are injected
+// into the chat understanding prompt (decayed-weight desc) to keep the
+// prompt size predictable.
+const maxInjectedPreferences = 20
+
 // MessageRepository is the chat_messages persistence seam used by Executor.
 type MessageRepository interface {
 	MarkStreaming(ctx context.Context, id string) (chat.Message, error)
@@ -44,6 +49,11 @@ type EventPublisher interface {
 // CodegenEnqueuer creates codegen jobs in the DB.
 type CodegenEnqueuer interface {
 	CreateJob(ctx context.Context, p postgres.CreateJobParams) (job.Job, error)
+}
+
+// PreferenceProvider returns stored user preferences for prompt injection.
+type PreferenceProvider interface {
+	TopByUser(ctx context.Context, userID string, limit int) ([]postgres.PreferenceItem, error)
 }
 
 // executorStorage is the MinIO seam used by Executor for chat payload persistence.
@@ -80,6 +90,7 @@ type Executor struct {
 	svc            *Service
 	maxAttempts    executorMaxAttemptsGetter
 	enqueuer       CodegenEnqueuer
+	preferences    PreferenceProvider
 	log            executorLogger
 	marshalCodegen func(any) ([]byte, error) // seam for testing marshal failure injection
 }
@@ -93,6 +104,7 @@ func NewExecutor(
 	svc *Service,
 	maxAttempts executorMaxAttemptsGetter,
 	enqueuer CodegenEnqueuer,
+	preferences PreferenceProvider,
 	log executorLogger,
 ) *Executor {
 	return &Executor{
@@ -103,6 +115,7 @@ func NewExecutor(
 		svc:            svc,
 		maxAttempts:    maxAttempts,
 		enqueuer:       enqueuer,
+		preferences:    preferences,
 		log:            log,
 		marshalCodegen: json.Marshal,
 	}
@@ -129,6 +142,35 @@ func (e *Executor) Run(ctx context.Context) {
 		}
 		e.Execute(ctx, msg)
 	}
+}
+
+// fetchPreferences loads the user's top stored preferences for prompt
+// injection. Preferences are an enhancement, not a dependency: any failure
+// is logged and the chat proceeds without injection.
+func (e *Executor) fetchPreferences(ctx context.Context, jobID, userID string) []llm.PreferenceContext {
+	if e.preferences == nil {
+		return nil
+	}
+
+	items, err := e.preferences.TopByUser(ctx, userID, maxInjectedPreferences)
+	if err != nil {
+		e.log.Warn("fetch preferences failed; continuing without injection",
+			"job_id", jobID, "user_id", userID, "error", err)
+		return nil
+	}
+	if len(items) == 0 {
+		return nil
+	}
+
+	prefs := make([]llm.PreferenceContext, 0, len(items))
+	for _, item := range items {
+		prefs = append(prefs, llm.PreferenceContext{
+			Title:           item.Title,
+			Content:         item.Content,
+			EffectiveWeight: item.EffectiveWeight,
+		})
+	}
+	return prefs
 }
 
 // Execute processes a single chat_understanding job message.
@@ -170,6 +212,7 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 		Workspace:   workspace,
 		ProjectID:   input.ProjectID,
 		UserID:      input.UserID,
+		Preferences: e.fetchPreferences(ctx, msg.JobID, input.UserID),
 	})
 	if err != nil {
 		e.log.Warn("chat understanding llm failed",

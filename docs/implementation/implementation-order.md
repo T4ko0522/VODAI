@@ -115,7 +115,10 @@ Go の責務は `CLAUDE.md` の "Layer Responsibilities" と `.claude/rules/back
 
 ### Phase 9: 嗜好メモリ
 
-- [ ] preference_profiles からのプロンプト注入（Go が取得して LLM プロンプトに埋め込み）
+- [x] 嗜好 CRUD API + Settings UI（`/settings/preferences`、一覧 / weight 調整 / 単体・一括削除 = F-L-02 frontend スコープ）
+- [x] 嗜好の手動新規作成（`POST /api/v1/preferences` + Settings の追加ダイアログ、source は `manual` 固定）
+- [x] preference_profiles からのプロンプト注入（Go worker が effective_weight 上位 20 件を取得し chat 理解 LLM の user message に注入。`preference_repository.go` / `executor.go::fetchPreferences` / `prompt.go::buildPreferencesBlock`。取得失敗時は注入なしで続行）
+  - 残課題: カテゴリ別グループ化・確信度ラベル表記（`preference-design.md` §6 注記参照）、codegen プロンプトへの注入
 - [ ] 会話での明示指示から嗜好抽出（source: chat）
 - [ ] 採用/却下ログからの学習（source: accept_reject）
 - [ ] weight（優先度）の動的更新
@@ -185,3 +188,92 @@ Phase 11 (運用)
 | MVP γ | 8 | AI 対話で編集可能 |
 | v1.0 | 9 | 嗜好学習 + 全機能統合 |
 | Production | 11 | 本番運用開始 |
+
+---
+
+## 動画編集機能強化 (2026-05-18 提案レポート由来)
+
+`docs/plans/2026-05-18-video-editing-features-proposal/2_plan.md` (Codex BLOCKER 反映版) で策定された 53 機能を、マイルストーン札 `M1 / M2 / M3 / Backlog` 別に追記する。**既存タスク (T-26, T-27 等) はそのまま残置 — 本セクションは追記のみ**。
+
+### マイルストーン札の対応 (本提案独自定義)
+
+| 札 | 対応既存マイルストーン | Phase | 期間目安 |
+|----|--------------------|------|--------|
+| M1 | MVP β (エクスポート可能) | 4 + 6 ✅ | 完了済 |
+| M2 | MVP γ (AI 対話で編集可能) | 7 + 8 | 1〜3 ヶ月 |
+| M3 | v1.0 (嗜好学習 + 全機能統合) | 9 | 3〜6 ヶ月 |
+| Backlog | Production 以降 | 10 + 11 | 6 ヶ月超 |
+
+### M2 / P0 (1〜1.5 ヶ月、半実装回収 + UI のみ Must)
+
+- [ ] F-A-02 — トラック単位ロック / ソロ / ミュート
+- [ ] F-B-03 — トランジション デュレーション GUI 編集
+- [ ] F-B-05 — 映像フェード描画 (TimelineClip.fadeIn/fadeOut の半実装回収)
+- [ ] F-C-01 — 既存型 ClipEffects 6 種の描画実装 (半実装回収)
+- [ ] F-D-03 — 字幕スタイルプリセット拡充 (20+ 種)
+- [ ] F-D-04 — 字幕の一括スタイル変更
+- [ ] F-F-04 — 自動シーン分割 (shots.json で `splitClip` 連打)
+- [ ] F-G-01 — 文字起こしパネル (transcript.json UI 接続)
+- [ ] F-G-03 — シーン Storyboard 復活 (`_initialStoryboard` FIXME 解消)
+- [ ] F-I-01 — エクスポート UI 整備 (frontend 側、backend は Phase 6 ✅)
+
+### M2 / P1 (1.5〜3 ヶ月、解析統合 Must + 構造再設計を伴う Must)
+
+- [ ] F-B-01 — 既存型トランジション 5 種の描画実装 (難易度 L、マルチトラック構造再設計あり)
+- [ ] F-D-01 — 自動字幕生成 (ASR から)
+- [ ] F-E-01 — オーディオダッキング (BGM 自動下げ)
+- [ ] F-E-02 — 音量ノーマライズ (LUFS、Render Worker FFmpeg)
+- [ ] F-F-01 — 無音圧縮 (silence trim)
+- [ ] F-F-02 — フィラーワード削除 (**条件付き Must** — Voxtral 出力スキーマ事前確認後)
+- [ ] F-F-03 — ハイライト自動切り出し
+- [ ] F-I-02 — SNS 縦/横 自動リフレーム (Composition 解像度可変化)
+- [ ] F-K-01 — LLM 提案 Before/After 表示
+- [ ] F-K-02 — 「やり直し」+ 暗黙却下学習 (嗜好更新は backend で)
+
+### M3 (3〜6 ヶ月、Should 全件)
+
+- [ ] F-A-01 — J / L カット
+- [ ] F-A-04 — マーカー / チャプター
+- [ ] F-B-02 — 追加トランジション集 (Slide / Push / Zoom / Iris)
+- [ ] F-C-02 — LUT / カラーグレードプリセット
+- [ ] F-C-04 — マスキング / クロップ
+- [ ] F-D-02 — カラオケ風単語ハイライト (**条件付き Should** — word-level timestamp 確認後)
+- [ ] F-D-05 — 字幕誤認識修正 UI
+- [ ] F-E-03 — ノイズリダクション (Worker FFmpeg)
+- [ ] F-E-05 — 音量エンベロープ
+- [ ] F-F-05 — ワンクリック自動編集
+- [ ] F-G-02 — 感情ヒートマップ
+- [ ] F-G-04 — 話者色分け
+- [ ] F-G-05 — イベントリスト (**条件付き Should** — events.json 中身確認後)
+- [ ] F-H-01 — プロキシ生成 (低解像度プレビュー)
+- [ ] F-H-03 — サムネイルストリップ
+- [ ] F-I-03 — マルチプリセット書き出し
+- [ ] F-K-03 — 機能候補サジェスト
+- [ ] F-K-04 — 操作プレビュー (実行前ドライラン)
+- [ ] F-L-01 — 嗜好順プリセット並び替え
+- [ ] F-L-02 — 「これ忘れて」嗜好 Forget
+- [ ] F-L-04 — 嗜好から自動ドラフト生成
+
+### Backlog (6 ヶ月超 / Could / Won't)
+
+#### Could (9 件)
+
+- [ ] F-A-03 — ネスト (入れ子シーケンス)
+- [ ] F-A-05 — タイムリマップ / 可変速度
+- [ ] F-B-04 — トランジション プリセット集 (LLM テンプレ)
+- [ ] F-C-05 — グリーンバック / クロマキー
+- [ ] F-E-04 — BGM 自動選定 (シーンの感情から)
+- [ ] F-H-02 — 部分プリレンダ
+- [ ] F-I-04 — GIF / WebM 書き出し
+- [ ] F-J-01 — プロジェクト スナップショット / リストア
+- [ ] F-L-03 — 嗜好インジケータ
+
+#### Won't (3 件、理由付き)
+
+- F-C-03 — カラーホイール (3 way): 個人非エンジニア対象には過剰、WebGL シェーダ統合が重い
+- F-J-02 — 共有リンク (Read-only): scope 外 (認証・ホスティング絡み)
+- F-J-03 — リアルタイムコラボ: 個人開発・1 ユーザー前提に反する
+
+### 全機能のマイルストーン対応確認
+
+提案レポート 53 機能はすべて M1 / M2 / M3 / Backlog のいずれかに紐付け済。マイルストーン未対応はゼロ。詳細・根拠は `docs/plans/2026-05-18-video-editing-features-proposal/2_plan.md` を参照。

@@ -42,6 +42,7 @@ function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWork
     hydrationState: "idle",
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
+    lastSavedManifestKey: "artifacts/proj-1/manifest.json",
     remoteSaveError: null,
     retryCount: 0,
     nextRetryAt: null,
@@ -406,7 +407,7 @@ describe("useEditorUiState", () => {
         result.current.handleAcceptChatMessage(assistant!);
       });
 
-      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"]);
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"], "artifacts/proj-1/manifest.json");
       expect(revertChatCodeChangesMock).not.toHaveBeenCalled();
       expect(result.current.chatMessages.at(-1)).toMatchObject({
         feedbackDecision: "accept",
@@ -443,7 +444,7 @@ describe("useEditorUiState", () => {
       expect(revertChatCodeChangesMock).toHaveBeenCalledTimes(1);
       expect(revertChatCodeChangesMock.mock.calls[0]![0]).toEqual(preApplyFiles);
       expect(params.onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(2);
-      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "reject", ["src/app.tsx"]);
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "reject", ["src/app.tsx"], "artifacts/proj-1/manifest.json");
       expect(result.current.chatMessages.at(-1)).toMatchObject({
         feedbackDecision: "reject",
         isUndoAvailable: false,
@@ -474,8 +475,8 @@ describe("useEditorUiState", () => {
 
       expect(revertChatCodeChangesMock).toHaveBeenCalledTimes(1);
       expect(params.onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(2);
-      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(1, "asst-feedback", "accept", ["src/app.tsx"]);
-      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(2, "asst-feedback", "implicit_reject", ["src/app.tsx"]);
+      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(1, "asst-feedback", "accept", ["src/app.tsx"], "artifacts/proj-1/manifest.json");
+      expect(sendChatFeedbackMock).toHaveBeenNthCalledWith(2, "asst-feedback", "implicit_reject", ["src/app.tsx"], "artifacts/proj-1/manifest.json");
       expect(result.current.chatMessages.at(-1)).toMatchObject({
         feedbackDecision: "implicit_reject",
         isUndoAvailable: false,
@@ -508,7 +509,7 @@ describe("useEditorUiState", () => {
 
       expect(revertChatCodeChangesMock).not.toHaveBeenCalled();
       expect(sendChatFeedbackMock).toHaveBeenCalledTimes(1);
-      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"]);
+      expect(sendChatFeedbackMock).toHaveBeenCalledWith("asst-feedback", "accept", ["src/app.tsx"], "artifacts/proj-1/manifest.json");
       expect(result.current.chatMessages.at(-1)).toMatchObject({
         feedbackDecision: "accept",
         isUndoAvailable: false,

@@ -188,6 +188,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       assistantMessageId,
       decision,
       appliedPathsRef.current.get(assistantMessageId),
+      useWorkspaceStore.getState().lastSavedManifestKey ?? undefined,
     ).catch((error: unknown) => {
       console.warn("チャット採否フィードバックの送信に失敗しました", error);
     });

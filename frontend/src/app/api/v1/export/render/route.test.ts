@@ -204,9 +204,11 @@ describe("POST /export/render", () => {
         codec: "h265",
       } }));
 
-      const [path, opts] = mocks.goFetch.mock.calls[0] as [string, { method: string, body: Record<string, unknown> }];
+      const [path, opts] = mocks.goFetch.mock.calls[0] as [string, { method: string, userId?: string, body: Record<string, unknown> }];
       expect(path).toBe("/jobs/render");
       expect(opts.method).toBe("POST");
+      expect(opts.userId).toBe(USER_ID);
+      expect(opts.body.user_id).toBeUndefined();
       const input = opts.body.input as Record<string, unknown>;
       expect(input.fps).toBe(60);
       expect(input.width).toBe(1280);

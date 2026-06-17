@@ -77,8 +77,8 @@ export async function POST(request: NextRequest) {
     // --- 5. Go backend にジョブ作成を依頼 ---
     const goResponse = await goFetch("/jobs/analyze", {
       method: "POST",
+      userId,
       body: {
-        user_id: userId,
         project_id: projectId,
         input: {
           file_key: fileKey,

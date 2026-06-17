@@ -59,6 +59,7 @@ export async function GET(
     // Go 側 /jobs/{id}/codegen は code 結果のみを返し、user_id を含まない。
     const ownerRes = await goFetch(`/jobs/${encodeURIComponent(jobId)}`, {
       method: "GET",
+      userId,
     });
 
     if (ownerRes.status === 404) {
@@ -91,7 +92,7 @@ export async function GET(
     // ここまで通れば本人の codegen ジョブなので結果取得を許可する。
     const goResponse = await goFetch(
       `/jobs/${encodeURIComponent(jobId)}/codegen`,
-      { method: "GET" },
+      { method: "GET", userId },
     );
 
     // ステータスコードを透過したいので AppResponse は使わず、Go の Body

@@ -55,13 +55,11 @@ export async function GET(
     }
 
     const upstreamPath
-      = `/chat/messages/${encodeURIComponent(messageId)}/stream`
-        + `?user_id=${encodeURIComponent(userId)}`;
+      = `/chat/messages/${encodeURIComponent(messageId)}/stream`;
 
     // クライアントが切断したら上流もキャンセルする。AbortSignal.timeout は
     // SSE では使わない（長期接続を切るため）。
-    // user_id は URL クエリで Go に渡しており、X-Vodai-User-Id は
-    // 二重認証として userId オプションで添付する。
+    // user_id は X-Vodai-User-Id ヘッダ (userId オプション) で Go に渡す。
     const upstream = await goFetch(upstreamPath, {
       method: "GET",
       userId,
@@ -80,6 +78,19 @@ export async function GET(
         ...ErrResp.parse({ code: 409, message: "assistant メッセージのみストリームできます" }),
         { requestId, userId },
       );
+    }
+    if (upstream.status === 429) {
+      // Go の SSE limiter が上限超過時に返す 429 をそのまま透過する。
+      // Retry-After があればクライアントの再試行制御のため転送する。
+      const [errBody, errInit] = ErrResp.parse({
+        code: 429,
+        message: "リクエストが多すぎます",
+      });
+      const retryAfter = upstream.headers.get("Retry-After");
+      const init: ResponseInit = retryAfter !== null
+        ? { ...errInit, headers: { "Retry-After": retryAfter } }
+        : errInit;
+      return AppResponse(errBody, init, { requestId, userId });
     }
     if (!upstream.ok || upstream.body === null) {
       logger.error("[chat-stream] upstream error", {

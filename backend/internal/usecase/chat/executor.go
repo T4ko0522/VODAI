@@ -23,6 +23,12 @@ const (
 	executorErrDBCode          = "ERR_CHAT_DB"
 	executorCodegenMaxAttempts = 3
 
+	// executorErrCodegenEnqueueCode は codegen ジョブの作成 (marshal / enqueue)
+	// に失敗したことを表す公開エラーコード。生の Go error 文字列を metadata /
+	// SSE に載せると内部実装が漏洩するため、詳細はログにのみ残し、wire へは
+	// このコードを渡す。
+	executorErrCodegenEnqueueCode = "ERR_CHAT_CODEGEN_ENQUEUE"
+
 	// jobPopTimeout bounds how long a single BRPOP blocks on the
 	// chat_understanding job queue before the loop checks ctx.Done().
 	jobPopTimeout = 5 * time.Second
@@ -32,6 +38,23 @@ const (
 // into the chat understanding prompt (decayed-weight desc) to keep the
 // prompt size predictable.
 const maxInjectedPreferences = 20
+
+// publicChatErrorMessage maps an internal chat error code to a generic,
+// user-safe message. Raw error details (LLM/DB/storage internals) are logged
+// at the call sites and at Debug in the failure sinks, but never placed on
+// the wire / chat_messages.metadata, to avoid leaking internal implementation.
+func publicChatErrorMessage(code string) string {
+	switch code {
+	case executorErrInputCode:
+		return "リクエストが不正です"
+	case executorErrLLMCode:
+		return "AI 応答の生成に失敗しました"
+	case executorErrPersistCode:
+		return "メッセージの保存に失敗しました"
+	default:
+		return "処理中にエラーが発生しました"
+	}
+}
 
 // MessageRepository is the chat_messages persistence seam used by Executor.
 type MessageRepository interface {
@@ -75,6 +98,7 @@ type executorMaxAttemptsGetter interface {
 
 // executorLogger is the logging seam for Executor.
 type executorLogger interface {
+	Debug(string, ...any)
 	Info(string, ...any)
 	Warn(string, ...any)
 	Error(string, ...any)
@@ -275,7 +299,7 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 		if marshalErr != nil {
 			e.log.Error("marshal codegen input failed",
 				"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", marshalErr)
-			completedMeta["codegen_error"] = marshalErr.Error()
+			completedMeta["codegen_error"] = executorErrCodegenEnqueueCode
 		} else {
 			created, createErr := e.enqueuer.CreateJob(ctx, postgres.CreateJobParams{
 				UserID:      input.UserID,
@@ -289,7 +313,7 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 			if createErr != nil {
 				e.log.Error("enqueue codegen from chat failed",
 					"job_id", msg.JobID, "message_id", input.AssistantMessageID, "error", createErr)
-				completedMeta["codegen_error"] = createErr.Error()
+				completedMeta["codegen_error"] = executorErrCodegenEnqueueCode
 			} else {
 				e.log.Info("codegen enqueued from chat",
 					"chat_job_id", msg.JobID,
@@ -437,9 +461,12 @@ func (e *Executor) resolveMaxAttempts(ctx context.Context, msg *infraredis.JobMe
 }
 
 func (e *Executor) failMessage(ctx context.Context, messageID string, expectedAttempt int, errCode, errMsg string) bool {
+	// 生エラーは公開しない。chat_messages.metadata には公開コード + 汎用文言のみ。
+	e.log.Debug("chat failure detail (not exposed on wire)",
+		"message_id", messageID, "error_code", errCode, "error", errMsg)
 	meta, _ := json.Marshal(map[string]any{
 		"error_code": errCode,
-		"error":      errMsg,
+		"error":      publicChatErrorMessage(errCode),
 	})
 	if _, err := e.msgRepo.MarkFailed(ctx, messageID, expectedAttempt, meta); err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
@@ -455,10 +482,13 @@ func (e *Executor) failMessage(ctx context.Context, messageID string, expectedAt
 }
 
 func (e *Executor) publishFailed(ctx context.Context, messageID, errCode, errMsg string) {
+	// SSE wire には公開コード + 汎用文言のみ。生エラーはログに留める。
+	e.log.Debug("chat failure detail (not exposed on wire)",
+		"message_id", messageID, "error_code", errCode, "error", errMsg)
 	if err := e.publisher.Publish(ctx, messageID, infraredis.ChatEvent{
 		Type:      infraredis.ChatEventFailed,
 		Status:    "failed",
-		Error:     errMsg,
+		Error:     publicChatErrorMessage(errCode),
 		ErrorCode: errCode,
 	}); err != nil {
 		e.log.Error("publish chat failed event failed",
@@ -467,11 +497,15 @@ func (e *Executor) publishFailed(ctx context.Context, messageID, errCode, errMsg
 }
 
 func (e *Executor) pushChatFailure(ctx context.Context, msg *infraredis.JobMessage, errCode, errMsg string) {
+	// 結果キュー経由で dispatcher → job.Error → SSE に流れ得るため、ここでも
+	// 公開コード + 汎用文言に統一する。生エラーはログに留める。
+	e.log.Debug("chat failure detail (not exposed on wire)",
+		"job_id", msg.JobID, "error_code", errCode, "error", errMsg)
 	if err := e.queue.PushResult(ctx, string(job.TypeChatUnderstanding), infraredis.ResultMessage{
 		JobID:     msg.JobID,
 		Attempt:   msg.Attempt,
 		Status:    "failed",
-		Error:     errMsg,
+		Error:     publicChatErrorMessage(errCode),
 		ErrorCode: errCode,
 	}); err != nil {
 		e.log.Error("push chat failed result failed",

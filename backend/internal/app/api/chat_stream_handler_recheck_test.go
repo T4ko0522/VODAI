@@ -165,7 +165,9 @@ func TestEmitCodegenFailed_SSEPayload(t *testing.T) {
 func TestEmitCodegenEnqueueFailed_SSEPayload(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
-	emitCodegenEnqueueFailed(rec, rec, "redis connection refused")
+	// 引数は executor が metadata に保存する公開エラーコード。生の内部エラーは
+	// wire に載せず、error_code と汎用メッセージのみを公開する。
+	emitCodegenEnqueueFailed(rec, rec, "ERR_CHAT_CODEGEN_ENQUEUE")
 
 	body := rec.Body.String()
 	if !strings.HasPrefix(body, "event: failed\n") {
@@ -179,9 +181,13 @@ func TestEmitCodegenEnqueueFailed_SSEPayload(t *testing.T) {
 	if ev.Type != infraredis.ChatEventFailed {
 		t.Errorf("event type: got %q, want %q", ev.Type, infraredis.ChatEventFailed)
 	}
+	if ev.ErrorCode != "ERR_CHAT_CODEGEN_ENQUEUE" {
+		t.Errorf("event.error_code: got %q, want ERR_CHAT_CODEGEN_ENQUEUE", ev.ErrorCode)
+	}
 	var meta struct {
-		Phase string `json:"phase"`
-		Error string `json:"error"`
+		Phase     string `json:"phase"`
+		Error     string `json:"error"`
+		ErrorCode string `json:"error_code"`
 	}
 	if err := json.Unmarshal(ev.Metadata, &meta); err != nil {
 		t.Fatalf("unmarshal metadata: %v", err)
@@ -189,8 +195,12 @@ func TestEmitCodegenEnqueueFailed_SSEPayload(t *testing.T) {
 	if meta.Phase != "codegen_enqueue_failed" {
 		t.Errorf("metadata.phase: got %q, want codegen_enqueue_failed", meta.Phase)
 	}
-	if meta.Error != "redis connection refused" {
-		t.Errorf("metadata.error: got %q, want %q", meta.Error, "redis connection refused")
+	if meta.ErrorCode != "ERR_CHAT_CODEGEN_ENQUEUE" {
+		t.Errorf("metadata.error_code: got %q, want ERR_CHAT_CODEGEN_ENQUEUE", meta.ErrorCode)
+	}
+	// 生の内部エラー文字列が wire に載らないことを保証する。
+	if strings.Contains(body, "redis connection refused") {
+		t.Errorf("raw internal error leaked into SSE payload: %q", body)
 	}
 }
 

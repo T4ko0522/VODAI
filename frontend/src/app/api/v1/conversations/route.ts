@@ -76,8 +76,8 @@ export async function POST(request: NextRequest) {
 
     const goResponse = await goFetch("/conversations", {
       method: "POST",
+      userId,
       body: {
-        user_id: userId,
         project_id: parsed.data.project_id,
         title: parsed.data.title,
       },
@@ -143,7 +143,6 @@ export async function GET(request: NextRequest) {
     const { project_id: projectId, limit } = queryParsed.data;
 
     const params = new URLSearchParams({
-      user_id: userId,
       project_id: projectId,
     });
     if (limit !== undefined) {
@@ -152,6 +151,7 @@ export async function GET(request: NextRequest) {
 
     const goResponse = await goFetch(`/conversations?${params.toString()}`, {
       method: "GET",
+      userId,
     });
 
     if (!goResponse.ok) {

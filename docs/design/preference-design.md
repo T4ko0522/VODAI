@@ -301,6 +301,8 @@ decay_factor = exp(-λ × days_since_last_update)
 | `PATCH` | `/api/v1/preferences/:id` | weight 更新 / 手動編集 |
 | `DELETE` | `/api/v1/preferences/:id` | 論理削除 |
 
+> **OpenAPI 反映 (T-19)**: 上記 4 エンドポイントは `openapi/public/v1`（`paths/api_v1_preferences.yaml` / `paths/api_v1_preferences_{id}.yaml`、`components/schemas/Preference.yaml`）に反映済み。正本は zod スキーマ（`frontend/src/app/api/v1/preferences/schema.ts`）で、`pnpm --dir frontend generate:openapi` で再生成する。
+
 > **実装仕様 (2026-05-25 確定)**
 >
 > - **GET レスポンス DTO**: flat `Preference[]`。カテゴリ別グループ化はクライアント側で `getCategoryFromKey(key)` を呼んで派生する。DTO に `category` フィールドは含まない。

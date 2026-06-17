@@ -43,16 +43,8 @@ post:
             properties:
               object_key:
                 type: string
-              put_url:
-                type: string
-              get_url:
-                type:
-                  - string
-                  - 'null'
             required:
               - object_key
-              - put_url
-              - get_url
     '400':
       description: バリデーションエラー
       content:

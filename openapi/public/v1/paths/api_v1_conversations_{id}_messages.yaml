@@ -2,20 +2,18 @@ get:
   tags:
     - Chat
   summary: 会話メッセージ一覧
-  description: |
-    指定会話に属するメッセージを時系列順で返す。完了済み (status=completed)
-    のメッセージは Storage に保存された body を埋めた状態で返るが、
-    pending / streaming のメッセージは content が空欄で返るため、
-    フロントは別途 SSE で待ち受ける。
+  description: >-
+    指定会話に属するメッセージを時系列順で返す。完了済み (status=completed) のメッセージは Storage に保存された body
+    を埋めた状態で返るが、pending / streaming のメッセージは content が空欄で返るため、フロントは別途 SSE で待ち受ける。
   security:
     - BearerAuth: []
   parameters:
-    - in: path
-      name: id
-      required: true
-      schema:
+    - schema:
         type: string
         format: uuid
+      required: true
+      name: id
+      in: path
   responses:
     '200':
       description: メッセージ一覧
@@ -27,7 +25,34 @@ get:
               messages:
                 type: array
                 items:
-                  $ref: '../components/schemas/ChatMessage.yaml'
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    role:
+                      type: string
+                      enum:
+                        - user
+                        - assistant
+                        - system
+                    status:
+                      type: string
+                      enum:
+                        - pending
+                        - streaming
+                        - completed
+                        - failed
+                    content:
+                      type: string
+                    metadata: {}
+                    created_at:
+                      type: string
+                  required:
+                    - id
+                    - role
+                    - status
+                    - created_at
             required:
               - messages
     '401':
@@ -35,10 +60,32 @@ get:
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '404':
       description: 会話が見つかりません
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

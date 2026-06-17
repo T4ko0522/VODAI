@@ -1,0 +1,302 @@
+get:
+  tags:
+    - Preferences
+  summary: 嗜好メモリ一覧取得
+  description: ログインユーザーの嗜好メモリ (preferences) を一覧取得する
+  security:
+    - BearerAuth: []
+  responses:
+    '200':
+      description: 嗜好メモリ一覧
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    user_id:
+                      type: string
+                      format: uuid
+                    scope:
+                      type: string
+                    project_id:
+                      type:
+                        - string
+                        - 'null'
+                      format: uuid
+                    title:
+                      type: string
+                    content:
+                      type: string
+                    tags:
+                      type: array
+                      items:
+                        type: string
+                    key:
+                      type:
+                        - string
+                        - 'null'
+                    value: {}
+                    weight:
+                      type: number
+                    source:
+                      type: string
+                      enum:
+                        - chat
+                        - accept_reject
+                        - manual
+                        - system
+                    evidence: {}
+                    is_deleted:
+                      type: boolean
+                    created_at:
+                      type: string
+                    updated_at:
+                      type: string
+                    deleted_at:
+                      type:
+                        - string
+                        - 'null'
+                    effective_weight:
+                      type: number
+                  required:
+                    - id
+                    - user_id
+                    - scope
+                    - project_id
+                    - title
+                    - content
+                    - tags
+                    - key
+                    - weight
+                    - source
+                    - is_deleted
+                    - created_at
+                    - updated_at
+                    - deleted_at
+                    - effective_weight
+            required:
+              - items
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+post:
+  tags:
+    - Preferences
+  summary: 嗜好メモリ作成
+  description: 新規の嗜好メモリを手動 (source=manual) で作成する
+  security:
+    - BearerAuth: []
+  requestBody:
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            title:
+              type: string
+              minLength: 1
+              maxLength: 500
+            content:
+              type: string
+              maxLength: 1000
+              default: ''
+            tags:
+              type: array
+              items:
+                type: string
+                minLength: 1
+                maxLength: 100
+              maxItems: 50
+              default: []
+            weight:
+              type: number
+              minimum: 0.1
+              maximum: 10
+              default: 1
+          required:
+            - title
+          additionalProperties: false
+  responses:
+    '201':
+      description: 作成成功
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              item:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  user_id:
+                    type: string
+                    format: uuid
+                  scope:
+                    type: string
+                  project_id:
+                    type:
+                      - string
+                      - 'null'
+                    format: uuid
+                  title:
+                    type: string
+                  content:
+                    type: string
+                  tags:
+                    type: array
+                    items:
+                      type: string
+                  key:
+                    type:
+                      - string
+                      - 'null'
+                  value: {}
+                  weight:
+                    type: number
+                  source:
+                    type: string
+                    enum:
+                      - chat
+                      - accept_reject
+                      - manual
+                      - system
+                  evidence: {}
+                  is_deleted:
+                    type: boolean
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  deleted_at:
+                    type:
+                      - string
+                      - 'null'
+                  effective_weight:
+                    type: number
+                required:
+                  - id
+                  - user_id
+                  - scope
+                  - project_id
+                  - title
+                  - content
+                  - tags
+                  - key
+                  - weight
+                  - source
+                  - is_deleted
+                  - created_at
+                  - updated_at
+                  - deleted_at
+                  - effective_weight
+            required:
+              - item
+    '400':
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '401':
+      description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '409':
+      description: 嗜好メモリ重複
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

@@ -12,16 +12,12 @@ post:
             email:
               type: string
               format: email
-            password:
-              type: string
-              minLength: 8
             username:
               type: string
               minLength: 3
               maxLength: 20
           required:
             - email
-            - password
             - username
   responses:
     '200':

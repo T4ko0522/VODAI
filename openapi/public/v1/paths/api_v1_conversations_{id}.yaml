@@ -5,12 +5,12 @@ get:
   security:
     - BearerAuth: []
   parameters:
-    - in: path
-      name: id
-      required: true
-      schema:
+    - schema:
         type: string
         format: uuid
+      required: true
+      name: id
+      in: path
   responses:
     '200':
       description: 会話メタデータ
@@ -20,7 +20,37 @@ get:
             type: object
             properties:
               conversation:
-                $ref: '../components/schemas/Conversation.yaml'
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  user_id:
+                    type: string
+                    format: uuid
+                  project_id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+                  message_count:
+                    type: integer
+                    minimum: 0
+                  last_message_at:
+                    type: string
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                required:
+                  - id
+                  - user_id
+                  - project_id
+                  - title
+                  - message_count
+                  - last_message_at
+                  - created_at
+                  - updated_at
             required:
               - conversation
     '401':
@@ -28,14 +58,35 @@ get:
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '404':
       description: 会話が見つかりません
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
-
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
 delete:
   tags:
     - Chat
@@ -44,12 +95,12 @@ delete:
   security:
     - BearerAuth: []
   parameters:
-    - in: path
-      name: id
-      required: true
-      schema:
+    - schema:
         type: string
         format: uuid
+      required: true
+      name: id
+      in: path
   responses:
     '204':
       description: 削除成功
@@ -58,10 +109,32 @@ delete:
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '404':
       description: 会話が見つかりません
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

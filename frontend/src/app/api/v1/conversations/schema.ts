@@ -11,7 +11,7 @@ export const CreateConversationRequestSchema = z.object({
 
 export type CreateConversationRequest = z.infer<typeof CreateConversationRequestSchema>;
 
-const ConversationSchema = z.object({
+export const ConversationSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   project_id: z.string().uuid(),
@@ -30,7 +30,7 @@ export const ListConversationsResponseSchema = z.object({
   conversations: z.array(ConversationSchema),
 });
 
-const MessageSchema = z.object({
+export const MessageSchema = z.object({
   id: z.string().uuid(),
   role: z.enum(["user", "assistant", "system"]),
   status: z.enum(["pending", "streaming", "completed", "failed"]),

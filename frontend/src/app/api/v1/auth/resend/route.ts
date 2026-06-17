@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const rl = checkAuthRateLimit(ip);
+  const rl = await checkAuthRateLimit(ip);
   if (!rl.success) {
     return AppResponse(...ErrResp.parse({ code: 429, message: "Too many requests" }));
   }

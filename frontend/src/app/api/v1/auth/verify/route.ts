@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
 
   // 6 桁 OTP の総当たり攻撃を抑止する rate-limit
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const rl = checkAuthRateLimit(ip);
+  const rl = await checkAuthRateLimit(ip);
   if (!rl.success) {
     return AppResponse(...ErrResp.parse({ code: 429, message: "Too many requests" }));
   }

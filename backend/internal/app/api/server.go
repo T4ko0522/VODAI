@@ -71,7 +71,6 @@ func (s *Server) Register(mux *http.ServeMux) {
 }
 
 type createJobRequest struct {
-	UserID      string          `json:"user_id"`
 	ProjectID   string          `json:"project_id"`
 	Priority    int             `json:"priority"`
 	MaxAttempts int             `json:"max_attempts"`
@@ -92,11 +91,10 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid json"})
 			return
 		}
-		req.UserID = strings.TrimSpace(req.UserID)
 		req.ProjectID = strings.TrimSpace(req.ProjectID)
-		userID, err := resolveUserID(r, req.UserID)
+		userID, err := resolveUserID(r)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 			return
 		}
 		if req.ProjectID == "" {
@@ -264,9 +262,14 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 
 // canAccessJob is for read paths where a single SELECT already returned
 // the owner; cancel/retry must use jobOwnerFilter to avoid TOCTOU.
+//
+// A request without a user context (service-token-only, no X-Vodai-User-Id)
+// is denied: otherwise a leaked service token could read any user's job.
+// The trusted Next.js proxy always forwards the end-user via X-Vodai-User-Id,
+// so legitimate reads always carry a user context.
 func canAccessJob(r *http.Request, ownerID string) bool {
 	userID, ok := auth.UserIDFromContext(r.Context())
-	return !ok || ownerID == userID
+	return ok && ownerID == userID
 }
 
 // jobOwnerFilter returns the user_id to fold into the cancel/retry UPDATE

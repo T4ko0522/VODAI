@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -149,6 +150,7 @@ func (c *stubLLMClientForExecutor) Stream(_ context.Context, _ llm.Role, _ []llm
 // discardWorkerLogger は workerLogger の test double。
 type discardWorkerLogger struct{}
 
+func (l *discardWorkerLogger) Debug(_ string, _ ...any) {}
 func (l *discardWorkerLogger) Info(_ string, _ ...any)  {}
 func (l *discardWorkerLogger) Warn(_ string, _ ...any)  {}
 func (l *discardWorkerLogger) Error(_ string, _ ...any) {}
@@ -601,8 +603,12 @@ func TestExecutor_Execute_CodeRequestMarshalFailurePublishesDoneWithCodegenError
 			if meta.Phase != "chat_done" {
 				t.Errorf("metadata.phase: got %q, want chat_done", meta.Phase)
 			}
-			if meta.CodegenError != "forced marshal failure" {
-				t.Errorf("codegen_error: got %q, want %q", meta.CodegenError, "forced marshal failure")
+			// 生の marshal エラーではなく公開エラーコードが載ることを保証する。
+			if meta.CodegenError != executorErrCodegenEnqueueCode {
+				t.Errorf("codegen_error: got %q, want %q", meta.CodegenError, executorErrCodegenEnqueueCode)
+			}
+			if strings.Contains(string(ev.Metadata), "forced marshal failure") {
+				t.Errorf("raw internal error leaked into done metadata: %s", ev.Metadata)
 			}
 		}
 	}

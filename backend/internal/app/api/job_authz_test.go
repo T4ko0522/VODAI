@@ -145,7 +145,10 @@ func TestGetJob_HidesOtherUsersJobForAuthenticatedUser(t *testing.T) {
 	}
 }
 
-func TestGetJob_AllowsServiceTokenRequestWithoutUserContext(t *testing.T) {
+func TestGetJob_RejectsServiceTokenRequestWithoutUserContext(t *testing.T) {
+	// IDOR 防止: user context が無い (service-token-only, X-Vodai-User-Id 無し)
+	// リクエストは job を読めてはならない。漏洩した service token で任意ユーザーの
+	// job を読まれるのを防ぐ。信頼済み Next proxy は常に X-Vodai-User-Id を付ける。
 	store := &fakeJobStore{
 		jobs: map[string]job.Job{
 			"job-1": {ID: "job-1", UserID: "owner-user", Status: job.StatusQueued},
@@ -158,8 +161,8 @@ func TestGetJob_AllowsServiceTokenRequestWithoutUserContext(t *testing.T) {
 
 	server.handleGetJob(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
 	}
 }
 

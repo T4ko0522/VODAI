@@ -31,10 +31,10 @@ const (
 // ConversationHandler exposes the per-project conversation CRUD plus the
 // message list endpoint that proxies bodies from Storage.
 //
-// Ownership: when the request is authenticated via Supabase JWT, the user_id
-// is taken from context. When authenticated via service token (Next.js
-// proxy), the caller must pass `user_id` in the body or as a query
-// parameter. The handler always filters DB queries by the resolved user_id.
+// Ownership: the user_id is always taken from the request context, populated
+// by WithAuth from either the Supabase JWT sub or the trusted X-Vodai-User-Id
+// header on the service-token (Next.js proxy) path. body/query `user_id` is
+// no longer honored. The handler always filters DB queries by that user_id.
 type ConversationHandler struct {
 	conversations *postgres.ConversationRepository
 	messages      *postgres.ChatMessageRepository
@@ -66,7 +66,6 @@ func (h *ConversationHandler) Register(mux *http.ServeMux, authMiddleware func(h
 }
 
 type createConversationRequest struct {
-	UserID    string `json:"user_id"`
 	ProjectID string `json:"project_id"`
 	Title     string `json:"title"`
 }
@@ -78,9 +77,9 @@ func (h *ConversationHandler) handleCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	userID, err := resolveUserID(r, req.UserID)
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
 	projectID := strings.TrimSpace(req.ProjectID)
@@ -104,9 +103,9 @@ func (h *ConversationHandler) handleCreate(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ConversationHandler) handleList(w http.ResponseWriter, r *http.Request) {
-	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
 	projectID := strings.TrimSpace(r.URL.Query().Get("project_id"))
@@ -136,9 +135,9 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id is required"})
 		return
 	}
-	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -211,9 +210,9 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id is required"})
 		return
 	}
-	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -291,26 +290,25 @@ func (h *ConversationHandler) fetchContent(ctx context.Context, messageID, key s
 	return payload.Content
 }
 
-// resolveUserID picks the authenticated user from JWT context first and
-// falls back to a body/query value when the request was authenticated via
-// service token (Next.js proxy). Returns an error if neither source
-// supplies a non-empty user_id.
+// resolveUserID returns the authenticated user_id from the request context
+// only. The context is populated by WithAuth from either a Supabase JWT
+// (sub claim) or the trusted X-Vodai-User-Id proxy header on the service
+// token path. Returns an error when neither is present.
 //
 // 信頼境界:
 //   - JWT 認証経路: Supabase が署名した sub 主張で確定するため信頼できる。
-//   - service token 経路: Next.js proxy が X-Vodai-User-Id を必ず付ける
-//     という前提でコンテキストに格納される。万一 proxy がヘッダを付けずに
-//     呼び出した場合は fallback の query/body 値が採用されるため、
-//     service token を持つ攻撃者が任意の user_id をセットできる懸念がある。
-//     現状の go-bridge.goFetch は userId が指定された場合に必ず
-//     X-Vodai-User-Id を付けて転送するため事実上問題ないが、新しい proxy
-//     経路を追加する際はヘッダ付与を必ず行うこと。
-func resolveUserID(r *http.Request, fallback string) (string, error) {
-	if uid, ok := auth.UserIDFromContext(r.Context()); ok {
-		return uid, nil
+//   - service token 経路: Next.js proxy が X-Vodai-User-Id を必ず付ける。
+//
+// 以前は body/query の user_id を fallback に採用していたが、service token を
+// 持つ呼び出し元がヘッダを付けずに任意の user_id を指定できる IDOR 経路に
+// なるため廃止した。新しい proxy 経路を追加する際は X-Vodai-User-Id の付与を
+// 必須とすること (付け忘れた場合は authorization エラーで安全側に倒れる)。
+func resolveUserID(r *http.Request) (string, error) {
+	uid, ok := auth.UserIDFromContext(r.Context())
+	if !ok {
+		return "", errors.New("user_id is required")
 	}
-	uid := strings.TrimSpace(fallback)
-	if uid == "" {
+	if uid = strings.TrimSpace(uid); uid == "" {
 		return "", errors.New("user_id is required")
 	}
 	return uid, nil

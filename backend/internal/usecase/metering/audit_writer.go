@@ -2,6 +2,7 @@ package metering
 
 import (
 	"context"
+	"sync"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/audit"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
@@ -19,11 +20,14 @@ type AuditLogRepository interface {
 }
 
 // AuditWriter is a best-effort async writer for audit_logs, mirroring
-// UsageWriter's drop-on-full / log-on-failure contract.
+// UsageWriter's drop-on-full / log-on-failure contract. mu guards the
+// Record/Stop race identically to UsageWriter.
 type AuditWriter struct {
-	repo  AuditLogRepository
-	queue chan audit.Log
-	done  chan struct{}
+	repo   AuditLogRepository
+	queue  chan audit.Log
+	done   chan struct{}
+	mu     sync.RWMutex
+	closed bool
 }
 
 // NewAuditWriter constructs a writer with the default buffer size.
@@ -44,15 +48,20 @@ func NewAuditWriterSize(repo AuditLogRepository, buffer int) *AuditWriter {
 	}
 }
 
-// Start launches the drain goroutine. See UsageWriter.Start for lifecycle.
+// Start launches the drain goroutine. See UsageWriter.Start for lifecycle:
+// ctx is the logger source only; inserts run on a fresh per-event context so
+// a cancelled lifecycle ctx never aborts the residual shutdown drain.
 func (w *AuditWriter) Start(ctx context.Context) {
 	go func() {
 		defer close(w.done)
+		log := logger.FromContext(ctx)
 		for entry := range w.queue {
-			if err := w.repo.Insert(ctx, entry); err != nil {
-				logger.FromContext(ctx).Warn("audit_logs insert failed",
+			insertCtx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+			if err := w.repo.Insert(insertCtx, entry); err != nil {
+				log.Warn("audit_logs insert failed",
 					"error", err, "action", entry.Action, "entity_table", entry.EntityTable)
 			}
+			cancel()
 		}
 	}()
 }
@@ -64,6 +73,13 @@ func (w *AuditWriter) Record(ctx context.Context, entry audit.Log) {
 	if entry.RequestID == "" {
 		entry.RequestID = requestIDFromContext(ctx)
 	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		logger.FromContext(ctx).Warn("audit_logs dropped: writer stopped",
+			"action", entry.Action, "entity_table", entry.EntityTable)
+		return
+	}
 	select {
 	case w.queue <- entry:
 	default:
@@ -72,8 +88,18 @@ func (w *AuditWriter) Record(ctx context.Context, entry audit.Log) {
 	}
 }
 
-// Stop closes the queue and blocks until buffered entries are drained.
+// Stop marks the writer closed, closes the queue, and blocks until buffered
+// entries are drained. Idempotent; see UsageWriter.Stop for the locking
+// rationale that makes a concurrent Record safe.
 func (w *AuditWriter) Stop() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		<-w.done
+		return
+	}
+	w.closed = true
 	close(w.queue)
+	w.mu.Unlock()
 	<-w.done
 }

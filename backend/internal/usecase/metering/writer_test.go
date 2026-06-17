@@ -130,6 +130,84 @@ func TestAuditWriter_KeepsExplicitRequestID(t *testing.T) {
 	w.Stop()
 }
 
+// ctxCapturingUsageRepo records whether the ctx passed to Insert was already
+// cancelled, so the test can prove the drain insert uses a fresh context
+// detached from the (cancelled) producer lifecycle ctx.
+type ctxCapturingUsageRepo struct {
+	done       chan struct{}
+	ctxErrSeen error
+}
+
+func (r *ctxCapturingUsageRepo) Insert(ctx context.Context, _ domainmetering.UsageEvent) error {
+	r.ctxErrSeen = ctx.Err()
+	r.done <- struct{}{}
+	return nil
+}
+
+func TestUsageWriter_DrainsAfterLifecycleCtxCancelled(t *testing.T) {
+	repo := &ctxCapturingUsageRepo{done: make(chan struct{}, 1)}
+	w := metering.NewUsageWriter(repo)
+
+	// Start with a cancellable lifecycle ctx, enqueue, then cancel before Stop —
+	// mirroring a worker shutdown where cancel() precedes Stop().
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	w.Record(context.Background(), domainmetering.UsageEvent{
+		UserID: "u", Type: domainmetering.TypeLLMTokens, Amount: 7,
+	})
+	cancel()
+	w.Stop()
+
+	if repo.ctxErrSeen != nil {
+		t.Errorf("drain insert ran with cancelled ctx (err=%v); want fresh ctx", repo.ctxErrSeen)
+	}
+}
+
+func TestUsageWriter_RecordAfterStopDrops(t *testing.T) {
+	repo := &recordingUsageRepo{done: make(chan domainmetering.UsageEvent, 1)}
+	w := metering.NewUsageWriter(repo)
+	w.Start(context.Background())
+	w.Stop()
+
+	var buf logBuffer
+	ctx := logger.WithLogger(context.Background(), buf.logger())
+	// Must not panic (send on closed channel) and must drop with a WARN.
+	w.Record(ctx, domainmetering.UsageEvent{UserID: "u", Type: domainmetering.TypeLLMTokens, Amount: 1})
+	if !buf.contains("writer stopped") {
+		t.Errorf("expected writer-stopped WARN, got: %s", buf.String())
+	}
+}
+
+// noopUsageRepo accepts events without blocking, for race-detector stress.
+type noopUsageRepo struct{}
+
+func (noopUsageRepo) Insert(context.Context, domainmetering.UsageEvent) error { return nil }
+
+func TestUsageWriter_ConcurrentRecordAndStopNoPanic(t *testing.T) {
+	// Run under `go test -race` to catch the Record/Stop data race + the
+	// send-on-closed-channel panic.
+	w := metering.NewUsageWriterSize(noopUsageRepo{}, 8)
+	w.Start(context.Background())
+
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 50 {
+				w.Record(context.Background(), domainmetering.UsageEvent{
+					UserID: "u", Type: domainmetering.TypeLLMTokens, Amount: 1,
+				})
+			}
+		}()
+	}
+
+	// Stop concurrently with in-flight Records.
+	go w.Stop()
+	wg.Wait()
+	w.Stop() // idempotent second call must not panic.
+}
+
 // --- helpers ---
 
 type recordingUsageRepo struct {

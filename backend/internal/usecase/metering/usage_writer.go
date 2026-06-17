@@ -7,6 +7,8 @@ package metering
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
@@ -17,6 +19,11 @@ import (
 // data is for billing/analytics, not correctness).
 const defaultUsageBuffer = 1024
 
+// drainTimeout caps how long Stop waits for the residual buffer to be inserted
+// on shutdown. It uses a fresh context detached from the producer lifecycle so
+// the drain insert is not cancelled by the same cancel() that triggers Stop.
+const drainTimeout = 10 * time.Second
+
 // UsageEventRepository is the persistence seam. *postgres.UsageEventRepository
 // satisfies it.
 type UsageEventRepository interface {
@@ -24,10 +31,16 @@ type UsageEventRepository interface {
 }
 
 // UsageWriter is a best-effort async writer for usage_events.
+//
+// mu guards the Record/Stop race: Record holds RLock while it observes closed
+// and sends, Stop takes the exclusive Lock to set closed and close the queue.
+// This makes "send on closed channel" impossible without leaning on recover.
 type UsageWriter struct {
-	repo  UsageEventRepository
-	queue chan metering.UsageEvent
-	done  chan struct{}
+	repo   UsageEventRepository
+	queue  chan metering.UsageEvent
+	done   chan struct{}
+	mu     sync.RWMutex
+	closed bool
 }
 
 // NewUsageWriter constructs a writer with the default buffer size.
@@ -48,28 +61,40 @@ func NewUsageWriterSize(repo UsageEventRepository, buffer int) *UsageWriter {
 	}
 }
 
-// Start launches the drain goroutine. The provided ctx is used for inserts;
-// Stop closes the queue and waits for the drain to finish, so call Start once
-// at wiring time.
+// Start launches the drain goroutine. ctx is the producer lifecycle context,
+// used only as the logger source (so WARN logs carry request scope); inserts
+// run on a fresh per-event context so a cancelled lifecycle ctx — which is what
+// triggers Stop on shutdown — never aborts the residual drain. Call once at
+// wiring time.
 func (w *UsageWriter) Start(ctx context.Context) {
 	go func() {
 		defer close(w.done)
+		log := logger.FromContext(ctx)
 		for ev := range w.queue {
-			if err := w.repo.Insert(ctx, ev); err != nil {
-				logger.FromContext(ctx).Warn("usage_events insert failed",
-					"error", err, "type", ev.Type)
+			insertCtx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+			if err := w.repo.Insert(insertCtx, ev); err != nil {
+				log.Warn("usage_events insert failed", "error", err, "type", ev.Type)
 			}
+			cancel()
 		}
 	}()
 }
 
 // Record enqueues an event without blocking. A negative amount is dropped (the
 // DB has a CHECK amount >= 0). A full buffer drops with a WARN so the caller's
-// primary work is never stalled.
+// primary work is never stalled. After Stop, Record drops with a WARN rather
+// than sending on the closed queue, so a late Record racing shutdown is safe.
 func (w *UsageWriter) Record(ctx context.Context, ev metering.UsageEvent) {
 	if ev.Amount < 0 {
 		logger.FromContext(ctx).Warn("usage_events dropped: negative amount",
 			"type", ev.Type, "amount", ev.Amount)
+		return
+	}
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		logger.FromContext(ctx).Warn("usage_events dropped: writer stopped",
+			"type", ev.Type)
 		return
 	}
 	select {
@@ -80,10 +105,19 @@ func (w *UsageWriter) Record(ctx context.Context, ev metering.UsageEvent) {
 	}
 }
 
-// Stop closes the queue and blocks until the buffered events are drained. Safe
-// to call once; further Record calls after Stop will panic (send on closed
-// channel), matching standard lifecycle expectations.
+// Stop marks the writer closed, closes the queue, and blocks until the buffered
+// events are drained. Idempotent. Holding the exclusive lock while flipping
+// closed and closing the queue ensures no Record (which holds RLock across its
+// send) can send on the closed channel; the residual buffer is still drained.
 func (w *UsageWriter) Stop() {
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		<-w.done
+		return
+	}
+	w.closed = true
 	close(w.queue)
+	w.mu.Unlock()
 	<-w.done
 }

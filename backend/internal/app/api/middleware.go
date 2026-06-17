@@ -88,6 +88,22 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// Flush forwards to the underlying writer's Flusher so SSE handlers
+// (chat_stream_handler) can stream incrementally. Without this, the
+// type assertion `w.(http.Flusher)` fails on the wrapped writer and the
+// stream would 500. No-op when the underlying writer is not a Flusher.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap exposes the wrapped writer for http.ResponseController and any
+// interface upgrades (e.g. Flusher/Hijacker) the standard library probes.
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // httpMetricsRecorder is the seam RequestLogging uses to emit Prometheus HTTP
 // metrics. *metrics.Metrics satisfies it; defining it locally keeps the
 // middleware testable and avoids importing the metrics package when metrics

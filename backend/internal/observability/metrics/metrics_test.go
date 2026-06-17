@@ -86,6 +86,17 @@ func TestMetricsHandler_TokenAuth(t *testing.T) {
 	if got := status(t, h, newReq("?token="+token)); got != http.StatusOK {
 		t.Errorf("query token: status = %d, want 200", got)
 	}
+	// Same-length wrong token → 401 (digest compare must still reject).
+	req = newReq("")
+	req.Header.Set("Authorization", "Bearer secret-tokeX")
+	if got := statusReq(t, h, req); got != http.StatusUnauthorized {
+		t.Errorf("same-length wrong token: status = %d, want 401", got)
+	}
+	// Longer wrong token → 401 (length difference must not be a side channel
+	// that short-circuits the compare to a different code path).
+	if got := status(t, h, newReq("?token="+token+"-extra")); got != http.StatusUnauthorized {
+		t.Errorf("longer wrong token: status = %d, want 401", got)
+	}
 }
 
 func TestMetricsHandler_TokenUnsetProductionDisabled(t *testing.T) {

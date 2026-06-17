@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -38,16 +39,26 @@ func (m *Metrics) Handler(token string, isProduction bool) http.Handler {
 
 func metricsTokenMatches(r *http.Request, token string) bool {
 	if presented := bearerFromHeader(r.Header.Get("Authorization")); presented != "" {
-		if subtle.ConstantTimeCompare([]byte(presented), []byte(token)) == 1 {
+		if constantTimeTokenEqual(presented, token) {
 			return true
 		}
 	}
 	if q := r.URL.Query().Get("token"); q != "" {
-		if subtle.ConstantTimeCompare([]byte(q), []byte(token)) == 1 {
+		if constantTimeTokenEqual(q, token) {
 			return true
 		}
 	}
 	return false
+}
+
+// constantTimeTokenEqual compares two tokens in constant time regardless of
+// length. subtle.ConstantTimeCompare short-circuits to 0 on a length mismatch,
+// which leaks the expected length through timing; hashing both to a fixed-width
+// digest first removes that side channel.
+func constantTimeTokenEqual(presented, expected string) bool {
+	ph := sha256.Sum256([]byte(presented))
+	eh := sha256.Sum256([]byte(expected))
+	return subtle.ConstantTimeCompare(ph[:], eh[:]) == 1
 }
 
 func bearerFromHeader(authorization string) string {

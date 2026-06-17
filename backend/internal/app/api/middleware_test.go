@@ -148,6 +148,50 @@ func TestRequestLogging_AccessLogCarriesUserIDAfterAuth(t *testing.T) {
 	}
 }
 
+// flushProbe is a ResponseWriter that records whether Flush was forwarded to
+// it, so the test can assert the statusWriter wrapper transparently exposes the
+// underlying Flusher (required for the SSE chat stream handler).
+type flushProbe struct {
+	http.ResponseWriter
+	flushed bool
+}
+
+func (p *flushProbe) Flush() { p.flushed = true }
+
+func TestRequestLogging_PassesThroughFlusher(t *testing.T) {
+	var buf bytes.Buffer
+	probe := &flushProbe{ResponseWriter: httptest.NewRecorder()}
+
+	var (
+		sawFlusher bool
+		unwrapped  http.ResponseWriter
+	)
+	h := appapi.RequestLogging(captureLogger(&buf), nil, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		f, ok := w.(http.Flusher)
+		sawFlusher = ok
+		if ok {
+			f.Flush()
+		}
+		if u, okU := w.(interface{ Unwrap() http.ResponseWriter }); okU {
+			unwrapped = u.Unwrap()
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/chat/messages/x/stream", nil)
+	h.ServeHTTP(probe, req)
+
+	if !sawFlusher {
+		t.Fatal("wrapped writer must satisfy http.Flusher so SSE handler can stream")
+	}
+	if !probe.flushed {
+		t.Error("Flush was not forwarded to the underlying ResponseWriter")
+	}
+	if unwrapped != probe {
+		t.Errorf("Unwrap = %v, want underlying probe %v", unwrapped, probe)
+	}
+}
+
 func TestFromContext_FallsBackToDefault(t *testing.T) {
 	// Sanity: a bare context yields a usable logger (no panic / nil).
 	if logger.FromContext(context.Background()) == nil {

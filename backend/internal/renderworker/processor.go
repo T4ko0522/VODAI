@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -230,9 +231,11 @@ func Process(
 			UserID:    job.UserID,
 			ProjectID: job.ProjectID,
 			Type:      metering.TypeRenderSeconds,
-			Amount:    int64(renderSeconds),
-			Meta:      meta,
-			Platform:  metering.PlatformWorker,
+			// Round up so a sub-second render bills at least 1 second instead
+			// of truncating to 0 (the usage contract is in whole seconds).
+			Amount:   int64(math.Ceil(renderSeconds)),
+			Meta:     meta,
+			Platform: metering.PlatformWorker,
 		})
 	}
 

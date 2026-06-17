@@ -16,7 +16,20 @@ import (
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	domain "github.com/T4ko0522/VODAI/backend/internal/domain/llm"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 )
+
+// llmMetrics is the seam used to count LLM requests as a Prometheus metric.
+// *metrics.Metrics satisfies it; nil disables the counter.
+type llmMetrics interface {
+	IncLLMRequest(model, result string)
+}
+
+// usageRecorder is the seam used to write llm_tokens usage_events. The worker
+// wires *metering.UsageWriter here; nil disables usage recording.
+type usageRecorder interface {
+	Record(ctx context.Context, ev metering.UsageEvent)
+}
 
 // OpenAIClient implements domain.Client using the OpenAI chat completions API format.
 type OpenAIClient struct {
@@ -27,6 +40,10 @@ type OpenAIClient struct {
 	apiKey           string // shared API key
 	chatModel        string
 	codeModel        string
+
+	metrics       llmMetrics
+	usage         usageRecorder
+	usagePlatform metering.Platform
 }
 
 // NewOpenAIClient creates a new OpenAI-compatible client from config.
@@ -53,7 +70,20 @@ func NewOpenAIClient(cfg config.LLMConfig, log *slog.Logger) (*OpenAIClient, err
 		apiKey:           cfg.APIKey,
 		chatModel:        cfg.ChatModel,
 		codeModel:        cfg.CodeModel,
+		usagePlatform:    metering.PlatformWorker,
 	}, nil
+}
+
+// WithObservability installs the LLM request counter and usage_events writer.
+// platform tags the recorded usage_events (worker vs api). A nil writer or
+// metrics recorder is tolerated (the corresponding recording is skipped).
+func (c *OpenAIClient) WithObservability(m llmMetrics, usage usageRecorder, platform metering.Platform) *OpenAIClient {
+	c.metrics = m
+	c.usage = usage
+	if platform != "" {
+		c.usagePlatform = platform
+	}
+	return c
 }
 
 // --- OpenAI API request/response types ---
@@ -66,6 +96,15 @@ type chatRequest struct {
 
 type chatResponse struct {
 	Choices []chatChoice `json:"choices"`
+	Usage   *chatUsage   `json:"usage"`
+}
+
+// chatUsage mirrors the OpenAI-compatible usage block. Gemini's
+// OpenAI-compatible endpoint returns the same shape.
+type chatUsage struct {
+	PromptTokens     int64 `json:"prompt_tokens"`
+	CompletionTokens int64 `json:"completion_tokens"`
+	TotalTokens      int64 `json:"total_tokens"`
 }
 
 type chatChoice struct {
@@ -115,12 +154,14 @@ func (c *OpenAIClient) Complete(ctx context.Context, role domain.Role, messages 
 	start := time.Now()
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		c.recordLLMResult(mc.model, "error")
 		return "", fmt.Errorf("send request to %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
+		c.recordLLMResult(mc.model, "error")
 		return "", fmt.Errorf("read response body: %w", err)
 	}
 
@@ -133,18 +174,66 @@ func (c *OpenAIClient) Complete(ctx context.Context, role domain.Role, messages 
 	)
 
 	if resp.StatusCode != http.StatusOK {
+		c.recordLLMResult(mc.model, "error")
 		return "", fmt.Errorf("llm returned status %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	var chatResp chatResponse
 	if err := json.Unmarshal(respBody, &chatResp); err != nil {
+		c.recordLLMResult(mc.model, "error")
 		return "", fmt.Errorf("parse response: %w", err)
 	}
 	if len(chatResp.Choices) == 0 {
+		c.recordLLMResult(mc.model, "error")
 		return "", fmt.Errorf("llm returned empty choices")
 	}
 
+	c.recordLLMResult(mc.model, "success")
+	c.recordLLMUsage(ctx, mc.model, role, chatResp.Usage)
 	return chatResp.Choices[0].Message.Content, nil
+}
+
+// purposeForRole maps an LLM role to the usage_events meta.purpose value.
+func purposeForRole(role domain.Role) string {
+	if role == domain.RoleCode {
+		return "codegen"
+	}
+	return "chat_understanding"
+}
+
+// recordLLMResult increments the request counter when metrics are wired.
+func (c *OpenAIClient) recordLLMResult(model, result string) {
+	if c.metrics != nil {
+		c.metrics.IncLLMRequest(model, result)
+	}
+}
+
+// recordLLMUsage writes an llm_tokens usage_event when a usage block is present
+// and a writer is wired. Failures are absorbed by the best-effort writer.
+func (c *OpenAIClient) recordLLMUsage(ctx context.Context, model string, role domain.Role, usage *chatUsage) {
+	if c.usage == nil || usage == nil || usage.TotalTokens <= 0 {
+		return
+	}
+	subject := metering.SubjectFromContext(ctx)
+	if subject.UserID == "" {
+		// usage_events.user_id is NOT NULL; without an attributable subject
+		// the row cannot be persisted, so skip rather than enqueue a drop.
+		return
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"model":         model,
+		"purpose":       purposeForRole(role),
+		"input_tokens":  usage.PromptTokens,
+		"output_tokens": usage.CompletionTokens,
+	})
+	c.usage.Record(ctx, metering.UsageEvent{
+		UserID:    subject.UserID,
+		ProjectID: subject.ProjectID,
+		Type:      metering.TypeLLMTokens,
+		Amount:    usage.TotalTokens,
+		Meta:      meta,
+		Platform:  c.usagePlatform,
+	})
 }
 
 // Stream sends a streaming chat completion request and returns a channel of events.

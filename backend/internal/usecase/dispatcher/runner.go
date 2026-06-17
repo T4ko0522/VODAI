@@ -11,6 +11,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 )
 
 // chatEventPublisher は codegen ライフサイクル (codegen_done / codegen_failed) を
@@ -256,6 +257,10 @@ func (r *Runner) dispatchJobs(ctx context.Context, jType job.Type) int {
 			break
 		}
 
+		// Bind job_id onto the context logger for all post-claim logs of this job.
+		jobCtx := logger.With(ctx, "job_id", claimed.ID)
+		jobLog := logger.FromContext(jobCtx)
+
 		msg := infraredis.JobMessage{
 			JobID:       claimed.ID,
 			UserID:      claimed.UserID,
@@ -266,17 +271,16 @@ func (r *Runner) dispatchJobs(ctx context.Context, jType job.Type) int {
 			MaxAttempts: claimed.MaxAttempts,
 			CreatedAt:   claimed.CreatedAt,
 		}
-		if err := r.queue.Push(ctx, msg); err != nil {
-			r.log.Error("redis push failed", "job_id", claimed.ID, "error", err)
+		if err := r.queue.Push(jobCtx, msg); err != nil {
+			jobLog.Error("redis push failed", "error", err)
 			// Compensate: revert the claim so the job is not stranded in
 			// running until the stale-lock reconciler eventually catches it.
-			released, releaseErr := r.repo.ReleaseClaim(ctx, claimed.ID, workerID, time.Now().UTC())
+			released, releaseErr := r.repo.ReleaseClaim(jobCtx, claimed.ID, workerID, time.Now().UTC())
 			if releaseErr != nil {
-				r.log.Error("release claim after push failure failed",
-					"job_id", claimed.ID, "error", releaseErr)
+				jobLog.Error("release claim after push failure failed",
+					"error", releaseErr)
 			} else {
-				r.log.Info("claim released after push failure",
-					"job_id", released.ID,
+				jobLog.Info("claim released after push failure",
 					"new_status", released.Status,
 					"attempt", released.Attempt,
 				)
@@ -310,6 +314,13 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 		return
 	}
 
+	// Bind job_id onto the context logger so every result-handling log for
+	// this job carries the correlation ID. duration_ms below measures the
+	// DB-transition + lifecycle-publish span for the result.
+	resultStart := time.Now()
+	ctx = logger.With(ctx, "job_id", msg.JobID)
+	log := logger.FromContext(ctx)
+
 	now := time.Now().UTC()
 	switch msg.Status {
 	case "done":
@@ -320,15 +331,16 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 				// job_id, and removing it would orphan its heartbeat.
 				// If no newer attempt exists, the next heartbeat tick will
 				// observe locked_by mismatch and DropMissing will clean up.
-				r.log.Warn("complete result discarded (no matching running attempt)",
-					"job_id", msg.JobID, "attempt", msg.Attempt)
+				log.Warn("complete result discarded (no matching running attempt)",
+					"attempt", msg.Attempt)
 				return
 			}
-			HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, r.log)
+			HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, log)
 			return
 		}
 		r.inflight.Remove(msg.JobID)
-		r.log.Info("job completed", "job_id", msg.JobID, "attempt", msg.Attempt, "result_path", msg.ResultPath)
+		log.Info("job completed", "attempt", msg.Attempt, "result_path", msg.ResultPath,
+			"duration_ms", time.Since(resultStart).Milliseconds())
 		// M1b BLOCKER-N1: codegen 完了の SSE publish は CompleteJob が成功した「後」だけ。
 		// done 受信 = DB 確定済みの invariant を確立し、fetchCodegenResult の 425 race を排除する。
 		if jType == string(job.TypeCodegen) {
@@ -339,8 +351,7 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 			retried, err := r.repo.RequeueRunningJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error)
 			if err == nil {
 				r.inflight.Remove(msg.JobID)
-				r.log.Warn("chat job retry scheduled",
-					"job_id", msg.JobID,
+				log.Warn("chat job retry scheduled",
 					"attempt", msg.Attempt,
 					"next_run_at", retried.NextRunAt,
 					"error_code", msg.ErrorCode,
@@ -349,21 +360,22 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 				return
 			}
 			if !errors.Is(err, postgres.ErrNotFound) {
-				HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, r.log)
+				HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, log)
 				return
 			}
 		}
 		if _, err := r.repo.FailJob(ctx, msg.JobID, msg.Attempt, now, msg.ErrorCode, msg.Error); err != nil {
 			if errors.Is(err, postgres.ErrNotFound) {
-				r.log.Warn("fail result discarded (no matching running attempt)",
-					"job_id", msg.JobID, "attempt", msg.Attempt)
+				log.Warn("fail result discarded (no matching running attempt)",
+					"attempt", msg.Attempt)
 				return
 			}
-			HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, r.log)
+			HandleResultPersistFailure(ctx, r.queue, r.inflight, jType, msg, err, log)
 			return
 		}
 		r.inflight.Remove(msg.JobID)
-		r.log.Warn("job failed", "job_id", msg.JobID, "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error)
+		log.Warn("job failed", "attempt", msg.Attempt, "error_code", msg.ErrorCode, "error", msg.Error,
+			"duration_ms", time.Since(resultStart).Milliseconds())
 		// M1b BLOCKER-N1: codegen 失敗の SSE publish も FailJob 成功後だけ。
 		if jType == string(job.TypeCodegen) {
 			r.publishCodegenLifecycleToChat(ctx, msg, "codegen_failed", msg.ErrorCode, msg.Error)
@@ -372,8 +384,8 @@ func (r *Runner) consumeResult(ctx context.Context, jType string) {
 		// Unknown status indicates a producer bug; we cannot replay safely.
 		// Release the lease so the stale-lock reconciler can recover the
 		// job — without this, heartbeat would refresh locked_at forever.
-		r.log.Error("unknown result status; releasing lease for stale-lock recovery",
-			"job_id", msg.JobID, "status", msg.Status)
+		log.Error("unknown result status; releasing lease for stale-lock recovery",
+			"status", msg.Status)
 		r.inflight.Remove(msg.JobID)
 	}
 }
@@ -388,5 +400,5 @@ func (r *Runner) publishCodegenLifecycleToChat(
 	if r.chatPubSub == nil {
 		return
 	}
-	publishCodegenLifecycle(ctx, r.repo, r.chatPubSub, r.log, msg, phase, errCode, errMsg)
+	publishCodegenLifecycle(ctx, r.repo, r.chatPubSub, logger.FromContext(ctx), msg, phase, errCode, errMsg)
 }

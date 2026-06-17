@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/audit"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 )
 
@@ -19,6 +20,7 @@ import (
 type StorageHandler struct {
 	manifests workspaceManifestStore
 	log       *slog.Logger
+	audit     auditRecorder
 }
 
 type workspaceManifestStore interface {
@@ -28,6 +30,12 @@ type workspaceManifestStore interface {
 // NewStorageHandler は handler を構築する。
 func NewStorageHandler(manifests *miniostore.WorkspaceManifestStorage, log *slog.Logger) *StorageHandler {
 	return &StorageHandler{manifests: manifests, log: log}
+}
+
+// WithAudit は best-effort audit_logs writer を注入する。
+func (h *StorageHandler) WithAudit(rec auditRecorder) *StorageHandler {
+	h.audit = rec
+	return h
 }
 
 // Register は HTTP ルートを mux に登録する。
@@ -73,13 +81,27 @@ func (h *StorageHandler) handleUpsertManifest(w http.ResponseWriter, r *http.Req
 	}
 
 	if err := h.manifests.UpsertEntry(r.Context(), req.ManifestKey, req.ArtifactID, req.Entry); err != nil {
-		h.log.Error("upsert manifest failed",
+		reqLogger(r.Context(), h.log).Error("upsert manifest failed",
 			"error", err,
 			"manifest_key", req.ManifestKey,
 			"artifact_id", req.ArtifactID,
 		)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to upsert manifest"})
 		return
+	}
+	if h.audit != nil {
+		raw, _ := json.Marshal(map[string]any{
+			"path":         req.Entry.Path,
+			"manifest_key": req.ManifestKey,
+		})
+		h.audit.Record(r.Context(), audit.Log{
+			UserID:      userID,
+			Actor:       audit.ActorUser,
+			Action:      "storage.manifest_upsert",
+			EntityTable: "code_artifacts",
+			EntityID:    req.ArtifactID,
+			Diff:        raw,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

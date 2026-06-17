@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 )
 
@@ -70,6 +71,12 @@ func (e *Executor) executeJob(ctx context.Context, msg *infraredis.JobMessage) {
 		e.pushFailure(ctx, msg, "ERR_CODEGEN_INPUT", err.Error())
 		return
 	}
+
+	// Attribute downstream LLM usage_events to this job's user/project.
+	ctx = metering.WithSubject(ctx, metering.Subject{
+		UserID:    input.UserID,
+		ProjectID: input.ProjectID,
+	})
 
 	out, err := e.svc.Run(ctx, input)
 	if err != nil {

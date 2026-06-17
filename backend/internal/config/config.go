@@ -31,6 +31,18 @@ type Config struct {
 	// means JWT verification is disabled (service-token-only mode).
 	SupabaseJWTSecret string
 
+	// MetricsToken guards the Prometheus /metrics endpoint. It is matched
+	// against an Authorization: Bearer header or a ?token= query parameter.
+	// When empty in a non-production env the endpoint is open (dev pull); in
+	// production an empty token disables the endpoint (503) so internal
+	// metrics are never exposed unauthenticated. See 20-observability §3.5.
+	MetricsToken string
+
+	// MetricsPort, when set, makes the worker binary serve its Prometheus
+	// /metrics endpoint on that port (the API binary always serves /metrics
+	// on API_PORT). Empty disables the worker metrics listener.
+	MetricsPort string
+
 	LLM LLMConfig
 
 	CORSAllowedOrigins []string
@@ -83,6 +95,8 @@ func Load() (Config, error) {
 	}
 	cfg.GoServiceTokens = splitCSV(tokens)
 	cfg.SupabaseJWTSecret = strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
+	cfg.MetricsToken = strings.TrimSpace(os.Getenv("METRICS_TOKEN"))
+	cfg.MetricsPort = strings.TrimSpace(os.Getenv("METRICS_PORT"))
 	cfg.CORSAllowedOrigins = splitCSV(strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")))
 	cfg.Concurrency = getenvInt("CONCURRENCY", 2)
 	cfg.ShutdownTimeoutSeconds = getenvInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
@@ -202,6 +216,7 @@ func (c Config) LogSafe() []any {
 		"redis_db", c.Redis.DB,
 		"go_service_tokens_count", len(c.GoServiceTokens),
 		"supabase_jwt_secret_set", c.SupabaseJWTSecret != "",
+		"metrics_token_set", c.MetricsToken != "",
 		"env", c.Env,
 		"log_level", c.LogLevel,
 		"api_port", c.APIPort,

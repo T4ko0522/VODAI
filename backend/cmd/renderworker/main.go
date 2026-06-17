@@ -6,9 +6,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,7 +21,9 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/config"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	logpkg "github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/metrics"
 	"github.com/T4ko0522/VODAI/backend/internal/renderworker"
+	meteringuc "github.com/T4ko0522/VODAI/backend/internal/usecase/metering"
 )
 
 func main() {
@@ -79,6 +84,34 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Observability: metrics + best-effort usage_events writer for render.
+	mtr := metrics.New()
+	usageWriter := meteringuc.NewUsageWriter(postgres.NewUsageEventRepository(db))
+	usageWriter.Start(logpkg.WithLogger(ctx, log))
+	defer usageWriter.Stop()
+	obs := renderworker.Observability{Metrics: mtr, Usage: usageWriter}
+
+	if cfg.MetricsPort != "" {
+		mmux := http.NewServeMux()
+		mmux.Handle("GET /metrics", mtr.Handler(cfg.MetricsToken, strings.EqualFold(cfg.Env, "production")))
+		metricsSrv := &http.Server{
+			Addr:              ":" + cfg.MetricsPort,
+			Handler:           mmux,
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		go func() {
+			log.Info("renderworker metrics server started", "port", cfg.MetricsPort)
+			if serveErr := metricsSrv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				log.Error("renderworker metrics server crashed", "error", serveErr)
+			}
+		}()
+		defer func() {
+			shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancelShutdown()
+			_ = metricsSrv.Shutdown(shutdownCtx)
+		}()
+	}
+
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 
@@ -102,7 +135,7 @@ func main() {
 		default:
 		}
 
-		processed, err := renderworker.Process(ctx, log, cfg, repo, mc, mcSandbox, policy)
+		processed, err := renderworker.Process(ctx, log, cfg, repo, mc, mcSandbox, policy, obs)
 		if err != nil {
 			log.Error("process job error", "error", err)
 		}

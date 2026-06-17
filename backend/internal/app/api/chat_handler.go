@@ -155,7 +155,7 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		h.log.Error("get conversation for chat failed", "error", err, "conversation_id", conversationID)
+		reqLogger(r.Context(), h.log).Error("get conversation for chat failed", "error", err, "conversation_id", conversationID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to send chat"})
 		return
 	}
@@ -171,13 +171,13 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 	// Persist the user message body before any DB writes so a Storage
 	// failure does not leave a row with NULL content_storage_key.
 	if err := h.storage.Save(r.Context(), userKey, miniostore.ChatPayload{Content: userMessage}); err != nil {
-		h.log.Error("save user message body failed", "error", err, "conversation_id", conversationID)
+		reqLogger(r.Context(), h.log).Error("save user message body failed", "error", err, "conversation_id", conversationID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to persist message"})
 		return
 	}
 
 	if _, err := h.messages.InsertUserMessage(r.Context(), userMessageID, userID, conversationID, userKey); err != nil {
-		h.log.Error("insert user message failed", "error", err, "conversation_id", conversationID)
+		reqLogger(r.Context(), h.log).Error("insert user message failed", "error", err, "conversation_id", conversationID)
 		// Best-effort cleanup of the orphan Storage object.
 		_ = h.storage.Delete(r.Context(), userKey)
 		if errors.Is(err, postgres.ErrNotFound) {
@@ -192,7 +192,7 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		// The user message is already committed; surface the error and
 		// let the frontend retry. The dangling user message is fine —
 		// it will appear on the next history fetch.
-		h.log.Error("insert pending assistant message failed", "error", err, "conversation_id", conversationID)
+		reqLogger(r.Context(), h.log).Error("insert pending assistant message failed", "error", err, "conversation_id", conversationID)
 		if errors.Is(err, postgres.ErrNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
@@ -211,7 +211,7 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 	}
 	inputJSON, err := json.Marshal(jobInput)
 	if err != nil {
-		h.log.Error("marshal chat job input failed", "error", err)
+		reqLogger(r.Context(), h.log).Error("marshal chat job input failed", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
 		return
 	}
@@ -226,7 +226,7 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		Input:       inputJSON,
 	})
 	if err != nil {
-		h.log.Error("enqueue chat_understanding job failed", "error", err, "conversation_id", conversationID)
+		reqLogger(r.Context(), h.log).Error("enqueue chat_understanding job failed", "error", err, "conversation_id", conversationID)
 		// Mark the assistant message failed so the frontend's polling/SSE
 		// surfaces the failure instead of waiting indefinitely.
 		failMeta, _ := json.Marshal(map[string]any{"error_code": "ERR_ENQUEUE_CHAT", "error": err.Error()})
@@ -234,13 +234,13 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		// scope the failure to that exact generation so a parallel retry that
 		// somehow advances the row is not overwritten.
 		if _, markErr := h.messages.MarkFailed(r.Context(), assistantMessageID, 0, failMeta); markErr != nil {
-			h.log.Error("mark assistant failed after enqueue error failed", "error", markErr, "assistant_message_id", assistantMessageID)
+			reqLogger(r.Context(), h.log).Error("mark assistant failed after enqueue error failed", "error", markErr, "assistant_message_id", assistantMessageID)
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to schedule reply"})
 		return
 	}
 
-	h.log.Info("chat enqueued",
+	reqLogger(r.Context(), h.log).Info("chat enqueued",
 		"conversation_id", conversationID,
 		"user_message_id", userMessageID,
 		"assistant_message_id", assistantMessageID,
@@ -287,7 +287,7 @@ func (h *ChatHandler) handleGetCodegenResult(w http.ResponseWriter, r *http.Requ
 			})
 			return
 		}
-		h.log.Error("get codegen job failed", "error", err, "job_id", jobID)
+		reqLogger(r.Context(), h.log).Error("get codegen job failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get job"})
 		return
 	}
@@ -335,7 +335,7 @@ func (h *ChatHandler) handleGetCodegenResult(w http.ResponseWriter, r *http.Requ
 			})
 			return
 		}
-		h.log.Error("get codegen result failed", "error", err, "job_id", jobID)
+		reqLogger(r.Context(), h.log).Error("get codegen result failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get result"})
 		return
 	}

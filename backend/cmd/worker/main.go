@@ -6,20 +6,33 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	infrallm "github.com/T4ko0522/VODAI/backend/internal/infra/llm"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/metrics"
 	usecasechat "github.com/T4ko0522/VODAI/backend/internal/usecase/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/codegen"
 	"github.com/T4ko0522/VODAI/backend/internal/usecase/dispatcher"
+	meteringuc "github.com/T4ko0522/VODAI/backend/internal/usecase/metering"
 )
+
+// queueDepthInterval is how often the worker refreshes the queue-depth gauge.
+const queueDepthInterval = 15 * time.Second
+
+// meteredQueues are the job queues whose depth the worker publishes.
+var meteredQueues = []string{"chat_understanding", "codegen", "analyze", "render", "plan"}
 
 func main() {
 	cfg, err := config.Load()
@@ -56,11 +69,63 @@ func main() {
 	codegenStore := infraredis.NewCodegenStore(rdb)
 	chatPubSub := infraredis.NewChatPubSub(rdb)
 
+	// Observability: metrics + best-effort usage_events writer. The worker is
+	// where LLM/render usage and counters originate.
+	mtr := metrics.New()
+	baseCtx := logger.WithLogger(ctx, log)
+	usageWriter := meteringuc.NewUsageWriter(postgres.NewUsageEventRepository(db))
+	usageWriter.Start(baseCtx)
+	defer usageWriter.Stop()
+
 	// LLM client is required by both codegen and chat_understanding executors.
 	llmClient, err := infrallm.NewOpenAIClient(cfg.LLM, log)
 	if err != nil {
 		log.Error("failed to create llm client", "error", err)
 		os.Exit(1)
+	}
+	llmClient.WithObservability(mtr, usageWriter, metering.PlatformWorker)
+
+	// Queue-depth gauge: periodic Redis LLEN per job queue.
+	go func() {
+		ticker := time.NewTicker(queueDepthInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				for _, q := range meteredQueues {
+					n, lenErr := queue.Len(ctx, q)
+					if lenErr != nil {
+						logger.FromContext(baseCtx).Warn("queue depth read failed", "queue", q, "error", lenErr)
+						continue
+					}
+					mtr.SetQueueDepth(q, float64(n))
+				}
+			}
+		}
+	}()
+
+	// /metrics listener (opt-in via METRICS_PORT). Guarded by METRICS_TOKEN.
+	if cfg.MetricsPort != "" {
+		mmux := http.NewServeMux()
+		mmux.Handle("GET /metrics", mtr.Handler(cfg.MetricsToken, strings.EqualFold(cfg.Env, "production")))
+		metricsSrv := &http.Server{
+			Addr:              ":" + cfg.MetricsPort,
+			Handler:           mmux,
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		go func() {
+			log.Info("worker metrics server started", "port", cfg.MetricsPort)
+			if serveErr := metricsSrv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+				log.Error("worker metrics server crashed", "error", serveErr)
+			}
+		}()
+		defer func() {
+			shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancelShutdown()
+			_ = metricsSrv.Shutdown(shutdownCtx)
+		}()
 	}
 	codegenSvc := codegen.NewService(llmClient, log)
 	chatSvc := usecasechat.NewService(llmClient, log)

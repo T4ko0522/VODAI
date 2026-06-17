@@ -63,7 +63,7 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "message not found"})
 			return
 		}
-		h.log.Error("get chat message for stream failed", "error", err, "message_id", messageID)
+		reqLogger(r.Context(), h.log).Error("get chat message for stream failed", "error", err, "message_id", messageID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to open stream"})
 		return
 	}
@@ -85,7 +85,7 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 
 	// Terminal-fast path: chat failed は subscribe 前に DB のみで応答完結させる。
 	if msg.Status == chat.StatusFailed {
-		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
+		emitTerminalFailed(w, flusher, msg.Metadata, reqLogger(r.Context(), h.log))
 		return
 	}
 
@@ -107,7 +107,7 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 
 	sub, err := h.pubsub.Subscribe(streamCtx, messageID)
 	if err != nil {
-		h.log.Error("subscribe chat stream failed", "error", err, "message_id", messageID)
+		reqLogger(r.Context(), h.log).Error("subscribe chat stream failed", "error", err, "message_id", messageID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to subscribe"})
 		return
 	}
@@ -118,13 +118,13 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 	recheck, recheckErr := h.messages.GetByID(streamCtx, messageID, userID)
 	if recheckErr != nil {
 		// 致命ではない（pubsub に切り替えるだけ）が、原因解析のためログは残す。
-		h.log.Warn("chat stream recheck failed",
+		reqLogger(r.Context(), h.log).Warn("chat stream recheck failed",
 			"error", recheckErr, "message_id", messageID, "user_id", userID)
 	} else {
 		switch recheck.Status {
 		case chat.StatusFailed:
 			// ケース 6: chat phase failed
-			emitTerminalFailed(w, flusher, recheck.Metadata, h.log)
+			emitTerminalFailed(w, flusher, recheck.Metadata, reqLogger(r.Context(), h.log))
 			return
 		case chat.StatusCompleted:
 			// ケース 2 / 4 / 5 / 7 / 8: emitTerminalIfCompleted が emit して true を返した場合は終了。
@@ -202,13 +202,13 @@ func (h *ChatHandler) emitTerminalIfCompleted(
 	codegenJob, getErr := h.jobs.GetJob(ctx, codegenJobID)
 	if getErr != nil {
 		// Pub/Sub event で復帰を待つため subscribe path へ fall-through。
-		h.log.Warn("completed terminal probe: GetJob failed; falling through to subscribe",
+		reqLogger(ctx, h.log).Warn("completed terminal probe: GetJob failed; falling through to subscribe",
 			"codegen_job_id", codegenJobID, "error", getErr)
 		return false
 	}
 	if codegenJob.Type != job.TypeCodegen {
 		// MUST-4: type=codegen 以外は subscribe 継続。
-		h.log.Warn("completed terminal probe: non-codegen job; falling through to subscribe",
+		reqLogger(ctx, h.log).Warn("completed terminal probe: non-codegen job; falling through to subscribe",
 			"codegen_job_id", codegenJobID, "type", codegenJob.Type)
 		return false
 	}
@@ -241,7 +241,7 @@ func (h *ChatHandler) emitTerminalCompleted(
 	if msg.ContentStorageKey != nil {
 		payload, err := h.storage.Get(ctx, *msg.ContentStorageKey)
 		if err != nil {
-			h.log.Warn("fetch chat content for stream failed", "error", err, "message_id", msg.ID)
+			reqLogger(ctx, h.log).Warn("fetch chat content for stream failed", "error", err, "message_id", msg.ID)
 		} else {
 			content = payload.Content
 			contentFound = true
@@ -252,7 +252,7 @@ func (h *ChatHandler) emitTerminalCompleted(
 		contentFound = true
 	}
 	if !contentFound {
-		emitTerminalFailed(w, flusher, msg.Metadata, h.log)
+		emitTerminalFailed(w, flusher, msg.Metadata, reqLogger(ctx, h.log))
 		return
 	}
 	event := infraredis.ChatEvent{

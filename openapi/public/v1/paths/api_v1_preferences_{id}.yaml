@@ -13,6 +13,7 @@ patch:
       name: id
       in: path
   requestBody:
+    required: true
     content:
       application/json:
         schema:
@@ -37,6 +38,7 @@ patch:
                 maxLength: 100
               maxItems: 50
           additionalProperties: false
+          minProperties: 1
   responses:
     '200':
       description: 更新成功

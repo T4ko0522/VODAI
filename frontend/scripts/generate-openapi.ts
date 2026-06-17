@@ -1078,8 +1078,11 @@ registry.registerPath({
   security: [{ [bearerAuth.name]: [] }],
   request: {
     query: z.object({
-      project_id: z.string().uuid().optional().openapi({
-        description: "プロジェクト単位で絞り込む場合に指定",
+      project_id: z.string().uuid().openapi({
+        description: "対象プロジェクト (必須)",
+      }),
+      limit: z.coerce.number().int().min(1).max(100).optional().openapi({
+        description: "取得件数上限 (1..100、既定 50)",
       }),
     }),
   },
@@ -1092,7 +1095,10 @@ registry.registerPath({
         },
       },
     },
+    400: errorResponse("クエリ不正"),
     401: errorResponse("未認証"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
   },
 });
 
@@ -1125,32 +1131,8 @@ registry.registerPath({
     },
     400: errorResponse("バリデーションエラー"),
     401: errorResponse("未認証"),
-  },
-});
-
-// Conversations: Get
-registry.registerPath({
-  method: "get",
-  path: "/api/v1/conversations/{id}",
-  tags: ["Chat"],
-  summary: "会話詳細取得",
-  security: [{ [bearerAuth.name]: [] }],
-  request: {
-    params: z.object({
-      id: z.string().uuid(),
-    }),
-  },
-  responses: {
-    200: {
-      description: "会話メタデータ",
-      content: {
-        "application/json": {
-          schema: CreateConversationResponseSchema,
-        },
-      },
-    },
-    401: errorResponse("未認証"),
-    404: errorResponse("会話が見つかりません"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
   },
 });
 
@@ -1171,8 +1153,11 @@ registry.registerPath({
     204: {
       description: "削除成功",
     },
+    400: errorResponse("パラメータ不正"),
     401: errorResponse("未認証"),
     404: errorResponse("会話が見つかりません"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
   },
 });
 
@@ -1198,8 +1183,11 @@ registry.registerPath({
         },
       },
     },
+    400: errorResponse("パラメータ不正"),
     401: errorResponse("未認証"),
     404: errorResponse("会話が見つかりません"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
   },
 });
 
@@ -1235,6 +1223,7 @@ registry.registerPath({
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
+      required: true,
       content: {
         "application/json": {
           schema: CreatePreferenceRequestSchema,
@@ -1253,7 +1242,7 @@ registry.registerPath({
     },
     400: errorResponse("バリデーションエラー"),
     401: errorResponse("未認証"),
-    409: errorResponse("嗜好メモリ重複"),
+    409: errorResponse("嗜好メモリが上限件数に達している"),
     500: errorResponse("サーバーエラー"),
   },
 });
@@ -1271,9 +1260,11 @@ registry.registerPath({
       id: z.string().uuid(),
     }),
     body: {
+      required: true,
       content: {
         "application/json": {
-          schema: PatchPreferenceRequestSchema,
+          // 空オブジェクトは実装が 400 (更新項目なし) で弾くため契約にも明示する。
+          schema: PatchPreferenceRequestSchema.openapi({ minProperties: 1 }),
         },
       },
     },

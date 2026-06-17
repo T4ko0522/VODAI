@@ -55,6 +55,23 @@ get:
                     - created_at
             required:
               - messages
+    '400':
+      description: パラメータ不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '401':
       description: 未認証
       content:
@@ -74,6 +91,40 @@ get:
               - message
     '404':
       description: 会話が見つかりません
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
       content:
         application/json:
           schema:

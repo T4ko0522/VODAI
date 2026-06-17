@@ -126,6 +126,7 @@ post:
   security:
     - BearerAuth: []
   requestBody:
+    required: true
     content:
       application/json:
         schema:
@@ -267,7 +268,7 @@ post:
               - status
               - message
     '409':
-      description: 嗜好メモリ重複
+      description: 嗜好メモリが上限件数に達している
       content:
         application/json:
           schema:

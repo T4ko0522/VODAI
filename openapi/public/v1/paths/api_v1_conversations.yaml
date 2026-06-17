@@ -9,10 +9,19 @@ get:
     - schema:
         type: string
         format: uuid
-        description: プロジェクト単位で絞り込む場合に指定
-      required: false
-      description: プロジェクト単位で絞り込む場合に指定
+        description: 対象プロジェクト (必須)
+      required: true
+      description: 対象プロジェクト (必須)
       name: project_id
+      in: query
+    - schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        description: 取得件数上限 (1..100、既定 50)
+      required: false
+      description: 取得件数上限 (1..100、既定 50)
+      name: limit
       in: query
   responses:
     '200':
@@ -58,8 +67,59 @@ get:
                     - updated_at
             required:
               - conversations
+    '400':
+      description: クエリ不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '401':
       description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
       content:
         application/json:
           schema:
@@ -159,6 +219,40 @@ post:
               - message
     '401':
       description: 未認証
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
       content:
         application/json:
           schema:

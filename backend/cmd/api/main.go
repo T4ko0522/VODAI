@@ -29,6 +29,15 @@ func main() {
 
 	log := logger.New(cfg.Env, cfg.LogLevel, "go-api")
 	log.Info("config loaded", cfg.LogSafe()...)
+
+	// CORS fail-fast: 本番で CORS_ALLOWED_ORIGINS が空だと CORSMiddleware は
+	// allowAll モード (任意 Origin を echo + Allow-Credentials: true) で起動し、
+	// 実質 "*" 同等で CSRF の入り口になる。production では明示を必須とする。
+	if cfg.Env == "production" && len(cfg.CORSAllowedOrigins) == 0 {
+		log.Error("CORS_ALLOWED_ORIGINS must be set when ENV=production")
+		os.Exit(1)
+	}
+
 	db, err := postgres.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		log.Error("failed to open database", "error", err)

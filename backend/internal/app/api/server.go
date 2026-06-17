@@ -106,6 +106,22 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 		if len(req.Input) == 0 {
 			req.Input = json.RawMessage(`{}`)
 		}
+		if err := validateJobInput(jobType, req.Input); err != nil {
+			var inputErr *jobInputError
+			if errors.As(err, &inputErr) {
+				s.log.Warn("invalid job input", "error", err, "type", jobType, "user_id", userID)
+				writeJSON(w, http.StatusBadRequest, map[string]any{
+					"error":      inputErr.Message,
+					"error_code": inputErr.Code,
+				})
+				return
+			}
+			// Defensive: validateJobInput only returns *jobInputError, but
+			// guard against future changes leaking an unexpected error type.
+			s.log.Error("job input validation error", "error", err, "type", jobType)
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid input"})
+			return
+		}
 		if req.MaxAttempts <= 0 {
 			req.MaxAttempts = 3
 		}

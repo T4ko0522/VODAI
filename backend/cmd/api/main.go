@@ -103,6 +103,11 @@ func main() {
 	storageHandler := appapi.NewStorageHandler(manifestStorage, log)
 	storageHandler.Register(mux, apiServer.WithAuth)
 
+	// Rate limit: Next.js 認証 EP が委譲する Redis ベースの sliding-window 判定。
+	rateLimiter := infraredis.NewRateLimiter(rdb)
+	rateLimitHandler := appapi.NewRateLimitHandler(rateLimiter, log)
+	rateLimitHandler.Register(mux, apiServer.WithAuth)
+
 	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
 
 	server := &http.Server{

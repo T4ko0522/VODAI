@@ -109,7 +109,7 @@ func TestCreateJob_UsesAuthenticatedUserID(t *testing.T) {
 	req := httptest.NewRequest(
 		http.MethodPost,
 		"/jobs/render",
-		strings.NewReader(`{"user_id":"other-user","project_id":"proj-1","input":{"k":"v"}}`),
+		strings.NewReader(`{"user_id":"other-user","project_id":"proj-1","input":{"artifact_manifest_key":"manifests/a.json","composition_id":"Main"}}`),
 	)
 	req = req.WithContext(auth.WithUserID(req.Context(), "auth-user"))
 	rec := httptest.NewRecorder()

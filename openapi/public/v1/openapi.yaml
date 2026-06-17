@@ -27,6 +27,8 @@ tags:
     description: ワークスペースファイル管理
   - name: Export
     description: 動画エクスポート・レンダリング
+  - name: Preferences
+    description: 嗜好メモリ CRUD
 components:
   securitySchemes:
     BearerAuth:
@@ -73,12 +75,6 @@ paths:
     $ref: paths/api_v1_storage_signed-url.yaml
   /api/v1/chat/messages:
     $ref: paths/api_v1_chat_messages.yaml
-  /api/v1/conversations:
-    $ref: paths/api_v1_conversations.yaml
-  /api/v1/conversations/{id}:
-    $ref: paths/api_v1_conversations_{id}.yaml
-  /api/v1/conversations/{id}/messages:
-    $ref: paths/api_v1_conversations_{id}_messages.yaml
   /api/v1/projects/{projectId}/workspace/load:
     $ref: paths/api_v1_projects_{projectId}_workspace_load.yaml
   /api/v1/projects/{projectId}/workspace/save:
@@ -95,4 +91,14 @@ paths:
     $ref: paths/api_v1_export_{jobId}_download.yaml
   /api/v1/export/{jobId}/retry:
     $ref: paths/api_v1_export_{jobId}_retry.yaml
+  /api/v1/conversations:
+    $ref: paths/api_v1_conversations.yaml
+  /api/v1/conversations/{id}:
+    $ref: paths/api_v1_conversations_{id}.yaml
+  /api/v1/conversations/{id}/messages:
+    $ref: paths/api_v1_conversations_{id}_messages.yaml
+  /api/v1/preferences:
+    $ref: paths/api_v1_preferences.yaml
+  /api/v1/preferences/{id}:
+    $ref: paths/api_v1_preferences_{id}.yaml
 webhooks: {}

@@ -5,6 +5,15 @@
  * 実行: pnpm generate:openapi (tsx scripts/generate-openapi.ts)
  */
 
+// Zod v4 はファクトリパターンで各スキーマにメソッドをコピーするため、
+// extendZodWithOpenApi (.openapi() 付与) はスキーマ生成前に実行する必要がある。
+// この副作用 import は **必ず全 schema import より前** に評価させること。
+// 後ろに並べ替えられると register 時に「.openapi is not a function」で失敗する。
+// perfectionist/sort-imports は side-effect import を末尾グループへ寄せるため、
+// import 区間全体で無効化して extend-zod を先頭に固定する。
+/* eslint-disable perfectionist/sort-imports */
+import "./extend-zod";
+
 import { execSync } from "node:child_process";
 
 import fs from "node:fs";
@@ -27,7 +36,22 @@ import { SignoutResponseSchema } from "../src/app/api/v1/auth/signout/schema";
 import { SignupRequestSchema, SignupResponseSchema } from "../src/app/api/v1/auth/signup/schema";
 import { VerifyRequestSchema, VerifyResponseSchema } from "../src/app/api/v1/auth/verify/schema";
 import { ChatMessageRequestSchema, ChatMessageResponseSchema } from "../src/app/api/v1/chat/messages/schema";
+import {
+  ConversationSchema,
+  CreateConversationRequestSchema,
+  CreateConversationResponseSchema,
+  ListConversationsResponseSchema,
+  ListMessagesResponseSchema,
+  MessageSchema,
+} from "../src/app/api/v1/conversations/schema";
 import { ExportRenderRequestSchema } from "../src/app/api/v1/export/schema";
+import {
+  CreatePreferenceRequestSchema,
+  PatchPreferenceRequestSchema,
+  PreferenceResponseSchema,
+  PreferenceSchema,
+  PreferencesListResponseSchema,
+} from "../src/app/api/v1/preferences/schema";
 import {
   PatchProfileRequestSchema,
   ProfileResponseSchema,
@@ -46,10 +70,7 @@ import {
   SignedUrlResponseSchema,
   UploadInitRequestSchema,
 } from "../src/app/api/v1/storage/schema";
-// Zod v4 はファクトリパターンで各スキーマにメソッドをコピーするため、
-// extendZodWithOpenApi はスキーマ生成前に実行する必要がある。
-// 副作用 import を最初に配置して、他の schema import より先に評価させる。
-import "./extend-zod";
+/* eslint-enable perfectionist/sort-imports */
 
 // --- ErrorResponse (手動定義: z.custom() + .transform() は自動変換不可) ---
 const ErrorResponseSchema = z.object({
@@ -149,6 +170,9 @@ registry.register("ExportRenderRequest", ExportRenderRequestSchema);
 registry.register("ExportRenderResponse", ExportRenderResponseSchema);
 registry.register("ExportStatusResponse", ExportStatusResponseSchema);
 registry.register("ExportDownloadResponse", ExportDownloadResponseSchema);
+registry.register("Conversation", ConversationSchema);
+registry.register("ChatMessage", MessageSchema);
+registry.register("Preference", PreferenceSchema);
 
 // --- ヘルパー ---
 function errorResponse(description: string) {
@@ -1044,6 +1068,247 @@ registry.registerPath({
   },
 });
 
+// Conversations: List
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/conversations",
+  tags: ["Chat"],
+  summary: "会話一覧取得",
+  description: "ログインユーザーが所有する会話 (conversations) を最新順で返す",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    query: z.object({
+      project_id: z.string().uuid().openapi({
+        description: "対象プロジェクト (必須)",
+      }),
+      limit: z.coerce.number().int().min(1).max(100).optional().openapi({
+        description: "取得件数上限 (1..100、既定 50)",
+      }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "会話一覧",
+      content: {
+        "application/json": {
+          schema: ListConversationsResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("クエリ不正"),
+    401: errorResponse("未認証"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Conversations: Create
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/conversations",
+  tags: ["Chat"],
+  summary: "会話を新規作成",
+  description: "指定したプロジェクト配下に新しい会話を作成する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: CreateConversationRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "作成された会話",
+      content: {
+        "application/json": {
+          schema: CreateConversationResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Conversations: Delete
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/conversations/{id}",
+  tags: ["Chat"],
+  summary: "会話を削除（論理削除）",
+  description: "会話と紐付くメッセージは Storage / DB から後段の reaper が物理削除する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid(),
+    }),
+  },
+  responses: {
+    204: {
+      description: "削除成功",
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("会話が見つかりません"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Conversations: Messages
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/conversations/{id}/messages",
+  tags: ["Chat"],
+  summary: "会話メッセージ一覧",
+  description: "指定会話に属するメッセージを時系列順で返す。完了済み (status=completed) のメッセージは Storage に保存された body を埋めた状態で返るが、pending / streaming のメッセージは content が空欄で返るため、フロントは別途 SSE で待ち受ける。",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "メッセージ一覧",
+      content: {
+        "application/json": {
+          schema: ListMessagesResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("会話が見つかりません"),
+    502: errorResponse("バックエンドエラー"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Preferences: List
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/preferences",
+  tags: ["Preferences"],
+  summary: "嗜好メモリ一覧取得",
+  description: "ログインユーザーの嗜好メモリ (preferences) を一覧取得する",
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: "嗜好メモリ一覧",
+      content: {
+        "application/json": {
+          schema: PreferencesListResponseSchema,
+        },
+      },
+    },
+    401: errorResponse("未認証"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Preferences: Create
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/preferences",
+  tags: ["Preferences"],
+  summary: "嗜好メモリ作成",
+  description: "新規の嗜好メモリを手動 (source=manual) で作成する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: CreatePreferenceRequestSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "作成成功",
+      content: {
+        "application/json": {
+          schema: PreferenceResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    409: errorResponse("嗜好メモリが上限件数に達している"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Preferences: Update
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/preferences/{id}",
+  tags: ["Preferences"],
+  summary: "嗜好メモリ更新",
+  description: "嗜好メモリを部分更新する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid(),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          // 空オブジェクトは実装が 400 (更新項目なし) で弾くため契約にも明示する。
+          schema: PatchPreferenceRequestSchema.openapi({ minProperties: 1 }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "更新成功",
+      content: {
+        "application/json": {
+          schema: PreferenceResponseSchema,
+        },
+      },
+    },
+    400: errorResponse("バリデーションエラー"),
+    401: errorResponse("未認証"),
+    404: errorResponse("嗜好メモリ未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
+// Preferences: Delete
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/preferences/{id}",
+  tags: ["Preferences"],
+  summary: "嗜好メモリ削除",
+  description: "嗜好メモリを削除する",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid(),
+    }),
+  },
+  responses: {
+    204: {
+      description: "削除成功",
+    },
+    400: errorResponse("パラメータ不正"),
+    401: errorResponse("未認証"),
+    404: errorResponse("嗜好メモリ未検出"),
+    500: errorResponse("サーバーエラー"),
+  },
+});
+
 // --- ドキュメント生成 ---
 const generator = new OpenApiGeneratorV31(registry.definitions);
 const document = generator.generateDocument({
@@ -1074,6 +1339,7 @@ const document = generator.generateDocument({
     { name: "Chat", description: "チャット・LLM 対話" },
     { name: "Workspace", description: "ワークスペースファイル管理" },
     { name: "Export", description: "動画エクスポート・レンダリング" },
+    { name: "Preferences", description: "嗜好メモリ CRUD" },
   ],
 });
 

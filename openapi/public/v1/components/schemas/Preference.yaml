@@ -1,0 +1,66 @@
+type: object
+properties:
+  id:
+    type: string
+    format: uuid
+  user_id:
+    type: string
+    format: uuid
+  scope:
+    type: string
+  project_id:
+    type:
+      - string
+      - 'null'
+    format: uuid
+  title:
+    type: string
+  content:
+    type: string
+  tags:
+    type: array
+    items:
+      type: string
+  key:
+    type:
+      - string
+      - 'null'
+  value: {}
+  weight:
+    type: number
+  source:
+    type: string
+    enum:
+      - chat
+      - accept_reject
+      - manual
+      - system
+  evidence: {}
+  is_deleted:
+    type: boolean
+  created_at:
+    type: string
+  updated_at:
+    type: string
+  deleted_at:
+    type:
+      - string
+      - 'null'
+  effective_weight:
+    type: number
+required:
+  - id
+  - user_id
+  - scope
+  - project_id
+  - title
+  - content
+  - tags
+  - key
+  - weight
+  - source
+  - is_deleted
+  - created_at
+  - updated_at
+  - deleted_at
+  - effective_weight

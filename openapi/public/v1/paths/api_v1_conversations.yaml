@@ -6,13 +6,23 @@ get:
   security:
     - BearerAuth: []
   parameters:
-    - in: query
-      name: project_id
-      schema:
+    - schema:
         type: string
         format: uuid
+        description: 対象プロジェクト (必須)
+      required: true
+      description: 対象プロジェクト (必須)
+      name: project_id
+      in: query
+    - schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        description: 取得件数上限 (1..100、既定 50)
       required: false
-      description: プロジェクト単位で絞り込む場合に指定
+      description: 取得件数上限 (1..100、既定 50)
+      name: limit
+      in: query
   responses:
     '200':
       description: 会話一覧
@@ -24,16 +34,107 @@ get:
               conversations:
                 type: array
                 items:
-                  $ref: '../components/schemas/Conversation.yaml'
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    user_id:
+                      type: string
+                      format: uuid
+                    project_id:
+                      type: string
+                      format: uuid
+                    title:
+                      type: string
+                    message_count:
+                      type: integer
+                      minimum: 0
+                    last_message_at:
+                      type: string
+                    created_at:
+                      type: string
+                    updated_at:
+                      type: string
+                  required:
+                    - id
+                    - user_id
+                    - project_id
+                    - title
+                    - message_count
+                    - last_message_at
+                    - created_at
+                    - updated_at
             required:
               - conversations
+    '400':
+      description: クエリ不正
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '401':
       description: 未認証
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
-
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
 post:
   tags:
     - Chat
@@ -47,8 +148,6 @@ post:
       application/json:
         schema:
           type: object
-          required:
-            - project_id
           properties:
             project_id:
               type: string
@@ -57,6 +156,8 @@ post:
               type: string
               maxLength: 200
               default: ''
+          required:
+            - project_id
   responses:
     '201':
       description: 作成された会話
@@ -66,7 +167,37 @@ post:
             type: object
             properties:
               conversation:
-                $ref: '../components/schemas/Conversation.yaml'
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  user_id:
+                    type: string
+                    format: uuid
+                  project_id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+                  message_count:
+                    type: integer
+                    minimum: 0
+                  last_message_at:
+                    type: string
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                required:
+                  - id
+                  - user_id
+                  - project_id
+                  - title
+                  - message_count
+                  - last_message_at
+                  - created_at
+                  - updated_at
             required:
               - conversation
     '400':
@@ -74,10 +205,66 @@ post:
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
     '401':
       description: 未認証
       content:
         application/json:
           schema:
-            $ref: '../components/schemas/ErrorResponse.yaml'
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '500':
+      description: サーバーエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message
+    '502':
+      description: バックエンドエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code:
+                type: integer
+              status:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - status
+              - message

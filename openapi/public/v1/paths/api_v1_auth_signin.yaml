@@ -26,20 +26,82 @@ post:
           schema:
             type: object
             properties:
+              token:
+                type: string
               user:
                 type: object
-                additionalProperties: {}
-              session:
-                type: object
-                additionalProperties: {}
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  email:
+                    type:
+                      - string
+                      - 'null'
+                    format: email
+                  email_confirmed_at:
+                    type:
+                      - string
+                      - 'null'
+                  user_metadata:
+                    type: object
+                    properties:
+                      user_name:
+                        type: string
+                      username:
+                        type: string
+                      name:
+                        type: string
+                      display_name:
+                        type: string
+                      avatar_url:
+                        type: string
+                    additionalProperties: {}
+                required:
+                  - id
+                  - email
+                  - email_confirmed_at
+                  - user_metadata
               profile:
                 type:
                   - object
                   - 'null'
-                additionalProperties: {}
+                properties:
+                  user_name:
+                    type:
+                      - string
+                      - 'null'
+                  display_name:
+                    type:
+                      - string
+                      - 'null'
+                  avatar_url:
+                    type:
+                      - string
+                      - 'null'
+                  plan:
+                    type:
+                      - string
+                      - 'null'
+                    enum:
+                      - Free
+                      - Pro
+                      - Enterprise
+                      - null
+                  updated_at:
+                    type:
+                      - string
+                      - 'null'
+                required:
+                  - user_name
+                  - display_name
+                  - avatar_url
+                  - plan
+                  - updated_at
             required:
+              - token
               - user
-              - session
+              - profile
     '400':
       description: バリデーションエラー
       content:

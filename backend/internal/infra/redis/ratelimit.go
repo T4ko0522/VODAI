@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -16,14 +17,18 @@ import (
 // (replacing the previous per-process in-memory limiter).
 type RateLimiter struct {
 	client *redis.Client
-	// seq disambiguates sorted-set members created within the same
-	// millisecond so concurrent hits are not collapsed onto one entry.
+	// instanceID makes sorted-set members unique across replicas. seq alone
+	// is only process-local, so two replicas hitting the same key in the same
+	// millisecond with the same seq would collide on ZADD and undercount.
+	instanceID string
+	// seq disambiguates members created within the same millisecond on this
+	// instance so concurrent hits are not collapsed onto one entry.
 	seq atomic.Uint64
 }
 
 // NewRateLimiter constructs a RateLimiter over the given Redis client.
 func NewRateLimiter(client *redis.Client) *RateLimiter {
-	return &RateLimiter{client: client}
+	return &RateLimiter{client: client, instanceID: uuid.NewString()}
 }
 
 // RateLimitDecision is the outcome of a single Allow check.
@@ -65,7 +70,8 @@ return {1, limit - count - 1, window}
 func (r *RateLimiter) Allow(ctx context.Context, key string, limit int, window time.Duration) (RateLimitDecision, error) {
 	nowMs := time.Now().UnixMilli()
 	windowMs := window.Milliseconds()
-	member := strconv.FormatInt(nowMs, 10) + "-" + strconv.FormatUint(r.seq.Add(1), 10)
+	// ts + per-replica instanceID + per-instance seq → globally unique member.
+	member := strconv.FormatInt(nowMs, 10) + "-" + r.instanceID + "-" + strconv.FormatUint(r.seq.Add(1), 10)
 
 	res, err := slidingWindowScript.Run(ctx, r.client,
 		[]string{key}, nowMs, windowMs, limit, member).Int64Slice()

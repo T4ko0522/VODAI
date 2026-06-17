@@ -72,6 +72,9 @@ func TestRateLimitCheck_ValidationErrors(t *testing.T) {
 		{"limit too large", `{"key":"auth:x","limit":2000000,"window_ms":60000}`},
 		{"zero window", `{"key":"auth:x","limit":10,"window_ms":0}`},
 		{"window too large", `{"key":"auth:x","limit":10,"window_ms":99999999999}`},
+		{"key bad charset", `{"key":"auth:<script>","limit":10,"window_ms":60000}`},
+		{"key with whitespace", `{"key":"auth: 1.2.3.4 evil","limit":10,"window_ms":60000}`},
+		{"key too long", `{"key":"auth:` + strings.Repeat("a", 300) + `","limit":10,"window_ms":60000}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

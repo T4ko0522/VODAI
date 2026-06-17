@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/renderworker"
@@ -107,6 +108,17 @@ func validateCodegenInput(raw json.RawMessage) error {
 	if err := decodeStrict(raw, &input); err != nil {
 		return malformedInputError()
 	}
+	// Internal-linkage fields must never come from the public route: the chat
+	// executor sets them on its internal enqueue. assistant_message_id in
+	// particular selects the SSE publish channel, so accepting it here would
+	// let a caller target another conversation's stream. user_id / project_id
+	// are authoritative from the auth context, not the body.
+	if input.AssistantMessageID != "" || input.UserID != "" || input.ProjectID != "" {
+		return &jobInputError{
+			Code:    errCodeInputInvalidValue,
+			Message: "user_id, project_id, and assistant_message_id must not be set on input",
+		}
+	}
 	if input.Requirements.Summary == "" {
 		return missingFieldError("requirements.summary")
 	}
@@ -121,7 +133,9 @@ func decodeStrict(raw json.RawMessage, v any) error {
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
-	if dec.More() {
+	// A second decode must hit EOF; anything else means trailing tokens
+	// (e.g. `{...} {...}`) which we reject as malformed input.
+	if err := dec.Decode(&json.RawMessage{}); !errors.Is(err, io.EOF) {
 		return errors.New("unexpected trailing content")
 	}
 	return nil

@@ -43,7 +43,36 @@ const (
 	maxRateLimitWindowMs = 24 * 60 * 60 * 1000
 	// maxRateLimitLimit caps the requested limit defensively.
 	maxRateLimitLimit = 1_000_000
+	// maxRateLimitKeyLen bounds the key so a caller cannot push arbitrarily
+	// long values (derived from client-controlled headers) into Redis / logs.
+	maxRateLimitKeyLen = 256
 )
+
+// validRateLimitKey reports whether key is a safe, bounded identifier.
+// Allowed: 1..maxRateLimitKeyLen chars of [A-Za-z0-9] plus ':' '.' '-' '_'
+// (covers the "auth:<ipv4|ipv6|unknown>" keys the auth endpoints send).
+func validRateLimitKey(key string) bool {
+	if key == "" || len(key) > maxRateLimitKeyLen {
+		return false
+	}
+	for _, c := range key {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == ':' || c == '.' || c == '-' || c == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// truncateForLog bounds a possibly-attacker-influenced string for log output.
+func truncateForLog(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "…"
+}
 
 type rateLimitCheckRequest struct {
 	Key      string `json:"key"`
@@ -71,8 +100,8 @@ func (h *RateLimitHandler) handleCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimSpace(req.Key)
-	if key == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "key is required"})
+	if !validRateLimitKey(key) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "key is missing or malformed"})
 		return
 	}
 	if req.Limit <= 0 || req.Limit > maxRateLimitLimit {
@@ -87,7 +116,8 @@ func (h *RateLimitHandler) handleCheck(w http.ResponseWriter, r *http.Request) {
 	decision, err := h.limiter.Allow(r.Context(), "rl:"+key, req.Limit, time.Duration(req.WindowMs)*time.Millisecond)
 	if err != nil {
 		// Surface the failure; the caller (Next proxy) decides fail-open.
-		h.log.Error("rate limit check failed", "error", err, "key", key)
+		// Key is bounded by validRateLimitKey but still truncated for logs.
+		h.log.Error("rate limit check failed", "error", err, "key", truncateForLog(key, 64))
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "rate limit backend unavailable"})
 		return
 	}

@@ -111,6 +111,21 @@ func TestValidateJobInput_Codegen(t *testing.T) {
 			input:    `"just a string"`,
 			wantCode: errCodeInputNotObject,
 		},
+		{
+			name:     "rejects injected assistant_message_id",
+			input:    `{"requirements":{"summary":"x"},"assistant_message_id":"00000000-0000-0000-0000-000000000000"}`,
+			wantCode: errCodeInputInvalidValue,
+		},
+		{
+			name:     "rejects injected user_id",
+			input:    `{"requirements":{"summary":"x"},"user_id":"attacker"}`,
+			wantCode: errCodeInputInvalidValue,
+		},
+		{
+			name:     "rejects injected project_id",
+			input:    `{"requirements":{"summary":"x"},"project_id":"other-project"}`,
+			wantCode: errCodeInputInvalidValue,
+		},
 	}
 
 	for _, tt := range tests {

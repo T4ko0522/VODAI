@@ -146,3 +146,4 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/down/00027_chat_m
 - down の冪等性: `DROP ... IF EXISTS` / `CREATE OR REPLACE` / cron `IF EXISTS` ガードにより、再実行しても安全（重複適用でエラーにならない）。
 - pg_cron 拡張（00031）は他ジョブが使う可能性があるため down では DROP しない。
 - 00026 以前の構造を戻す場合はデータ消失リスクがあり、PITR / バックアップ（T-28, M3）前提となる。
+- **UP 側の改善要望（未対応 / 別途）**: `00028` の UP は複数の `DROP CONSTRAINT` / `ADD CONSTRAINT` を単一トランザクションで囲んでいない。途中失敗で FK なし・NULL 許容の部分適用状態が残り得るため、本番適用前に UP 全体を `BEGIN; ... COMMIT;` で囲むことを推奨する（既適用済みマイグレーションの改変はハッシュ整合に影響するため、デプロイ前の対応に限る）。

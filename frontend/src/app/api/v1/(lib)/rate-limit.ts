@@ -26,8 +26,15 @@ type RateLimitWire = {
 };
 
 function failOpen(limit: number, windowMs: number, reason: string): RateLimitResult {
+  // 一時障害 (network / 5xx) 限定。可用性を優先しユーザーをロックアウトしない。
   logger.warn(`[rate-limit] failing open: ${reason}`);
   return { success: true, remaining: limit, resetMs: windowMs };
+}
+
+function failClosed(windowMs: number, reason: string): RateLimitResult {
+  // 設定/契約エラー (4xx: service token 不一致など) は保護を黙って無効化せず拒否する。
+  logger.error(`[rate-limit] failing closed: ${reason}`);
+  return { success: false, remaining: 0, resetMs: windowMs };
 }
 
 /**
@@ -48,7 +55,13 @@ export async function checkRateLimit(key: string, limit: number, windowMs: numbe
   }
 
   if (!res.ok) {
-    return failOpen(limit, windowMs, `backend status ${res.status}`);
+    // 5xx は backend / Redis の一時障害とみなし fail-open。
+    // 4xx (401/403 = service token 設定ミス, 400 = 契約不一致) は恒久的な
+    // 設定エラーなので、レート制限を黙って無効化せず fail-closed にする。
+    if (res.status >= 500) {
+      return failOpen(limit, windowMs, `backend status ${res.status}`);
+    }
+    return failClosed(windowMs, `backend rejected request: ${res.status}`);
   }
 
   let data: Partial<RateLimitWire>;

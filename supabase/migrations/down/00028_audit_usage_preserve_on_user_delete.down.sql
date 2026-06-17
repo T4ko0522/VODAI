@@ -13,6 +13,11 @@
 
 BEGIN;
 
+-- ライブ書き込みとの競合を防ぐ: 孤児チェック後・NOT NULL 復元前に新たな
+-- user_id = NULL 行が挿入されると復元が失敗するため、対象テーブルを
+-- ACCESS EXCLUSIVE でロックしてから検査・変更する。
+LOCK TABLE usage_events, audit_logs IN ACCESS EXCLUSIVE MODE;
+
 -- 0. 前提チェック: NULL の user_id が残っていると NOT NULL 復元に失敗する。
 --    ここで明示的に検出して中断する（暗黙の失敗を避ける）。
 DO $$

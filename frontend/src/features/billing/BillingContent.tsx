@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { PlanComparison } from "@/features/billing/PlanComparison";
+import { UsageSummary } from "@/features/billing/UsageSummary";
 import { useAppSelector } from "@/store/hooks";
 
 /**
@@ -36,12 +37,11 @@ export function BillingContent() {
         </CardHeader>
       </Card>
 
+      <UsageSummary />
+
       <Card>
         <CardHeader>
           <CardTitle>プラン比較</CardTitle>
-          {/* FIXME: これは開発用のとりあえずのui。必ず修正すること。 */}
-          <p>これは開発用のとりあえずのui。必ず修正すること。</p>
-
         </CardHeader>
         <CardContent>
           <PlanComparison />

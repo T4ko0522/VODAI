@@ -83,8 +83,8 @@ export async function POST(request: NextRequest) {
     const { width, height } = RESOLUTION_MAP[resolution];
     const goResponse = await goFetch("/jobs/render", {
       method: "POST",
+      userId,
       body: {
-        user_id: userId,
         project_id: projectId,
         input: {
           artifact_id: artifact.id,

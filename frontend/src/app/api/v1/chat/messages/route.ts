@@ -63,8 +63,8 @@ export async function POST(request: NextRequest) {
 
     const goResponse = await goFetch("/chat/messages", {
       method: "POST",
+      userId,
       body: {
-        user_id: userId,
         project_id: parsed.data.project_id,
         conversation_id: parsed.data.conversation_id,
         user_message: parsed.data.user_message,

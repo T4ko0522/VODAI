@@ -51,8 +51,8 @@ export async function DELETE(
     }
 
     const goResponse = await goFetch(
-      `/conversations/${encodeURIComponent(id)}?user_id=${encodeURIComponent(userId)}`,
-      { method: "DELETE" },
+      `/conversations/${encodeURIComponent(id)}`,
+      { method: "DELETE", userId },
     );
 
     if (goResponse.status === 404) {

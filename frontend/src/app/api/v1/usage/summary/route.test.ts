@@ -37,7 +37,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const USER = { id: "user-1", email: "test@example.com" };
 
-type Row = { type: string, amount: number | string };
+type Row = { type: string, total: number | string };
 
 function makeReq(
   options: { token?: string | null, days?: string } = {},
@@ -57,24 +57,16 @@ function makeReq(
   } as unknown as NextRequest;
 }
 
-/** usage_events.select(...).gte(...) を解決する supabase client を組む。 */
+/** RPC usage_summary(p_days) を解決する supabase client を組む。 */
 function mockUsageRows(rows: Row[]) {
   mocks.supabaseUser.mockReturnValue({
-    from: () => ({
-      select: () => ({
-        gte: () => Promise.resolve({ data: rows, error: null }),
-      }),
-    }),
+    rpc: () => Promise.resolve({ data: rows, error: null }),
   });
 }
 
 function mockUsageError(message: string) {
   mocks.supabaseUser.mockReturnValue({
-    from: () => ({
-      select: () => ({
-        gte: () => Promise.resolve({ data: null, error: { message } }),
-      }),
-    }),
+    rpc: () => Promise.resolve({ data: null, error: { message } }),
   });
 }
 
@@ -106,32 +98,43 @@ describe("GET /api/v1/usage/summary", () => {
     expect(res.status).toBe(400);
   });
 
-  it("type 別に amount を合計して返す", async () => {
+  it("RPC 集計済みの type 別合計を文字列でマッピングして返す", async () => {
     mocks.verifyBearer.mockResolvedValue({ user: USER });
+    // RPC は GROUP BY 済みなので type ごとに 1 行 (total は text)。
     mockUsageRows([
-      { type: "llm_tokens", amount: 100 },
-      { type: "llm_tokens", amount: 50 },
-      { type: "render_seconds", amount: 30 },
-      { type: "storage_bytes", amount: "1024" },
-      { type: "egress_bytes", amount: 2048 },
+      { type: "llm_tokens", total: "150" },
+      { type: "render_seconds", total: 30 },
+      { type: "storage_bytes", total: "1024" },
+      { type: "egress_bytes", total: "2048" },
     ]);
 
     const res = await GET(makeReq({ days: "30" }));
     expect(res.status).toBe(200);
     const body = await res.json() as {
       window_days: number
-      totals: Record<string, number>
+      totals: Record<string, string>
       generated_at: string
     };
     expect(body.window_days).toBe(30);
-    expect(body.totals.llm_tokens).toBe(150);
-    expect(body.totals.render_seconds).toBe(30);
-    expect(body.totals.storage_bytes).toBe(1024);
-    expect(body.totals.egress_bytes).toBe(2048);
+    expect(body.totals.llm_tokens).toBe("150");
+    expect(body.totals.render_seconds).toBe("30");
+    expect(body.totals.storage_bytes).toBe("1024");
+    expect(body.totals.egress_bytes).toBe("2048");
     expect(typeof body.generated_at).toBe("string");
   });
 
-  it("0 件でも全 type 0 の DTO を返す (既定 30 日)", async () => {
+  it("bigint 級の合計を number 化せず文字列で保つ", async () => {
+    mocks.verifyBearer.mockResolvedValue({ user: USER });
+    const huge = "9007199254740993"; // Number.MAX_SAFE_INTEGER + 2
+    mockUsageRows([{ type: "storage_bytes", total: huge }]);
+
+    const res = await GET(makeReq());
+    expect(res.status).toBe(200);
+    const body = await res.json() as { totals: Record<string, string> };
+    expect(body.totals.storage_bytes).toBe(huge);
+  });
+
+  it("0 件でも全 type \"0\" の DTO を返す (既定 30 日)", async () => {
     mocks.verifyBearer.mockResolvedValue({ user: USER });
     mockUsageRows([]);
 
@@ -139,14 +142,14 @@ describe("GET /api/v1/usage/summary", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       window_days: number
-      totals: Record<string, number>
+      totals: Record<string, string>
     };
     expect(body.window_days).toBe(30);
     expect(body.totals).toEqual({
-      llm_tokens: 0,
-      render_seconds: 0,
-      storage_bytes: 0,
-      egress_bytes: 0,
+      llm_tokens: "0",
+      render_seconds: "0",
+      storage_bytes: "0",
+      egress_bytes: "0",
     });
   });
 

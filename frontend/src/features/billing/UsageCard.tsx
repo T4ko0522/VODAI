@@ -28,7 +28,10 @@ export function UsageCard({
           {" "}
           {windowDays}
           {" "}
-          日間の使用量
+          日間 (過去
+          {" "}
+          {windowDays}
+          ×24 時間) の使用量
         </CardDescription>
       </CardHeader>
       <CardContent>

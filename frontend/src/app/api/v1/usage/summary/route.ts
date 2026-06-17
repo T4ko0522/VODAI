@@ -7,9 +7,9 @@ import { z } from "zod";
 import { supabaseUser } from "@/lib/supabase/server";
 import {
   aggregateTotals,
-  UsageEventRowSchema,
   UsageSummaryQuerySchema,
   UsageSummaryResponseSchema,
+  UsageSummaryRowSchema,
 } from "../schema";
 
 import "server-only";
@@ -17,11 +17,15 @@ import "server-only";
 export const runtime = "nodejs";
 
 /**
- * 直近 N 日の usage_events を type 別 amount 合計で返す read 専用エンドポイント。
+ * 直近 N 日 (過去 N×24 時間) の usage_events を type 別 amount 合計で返す
+ * read 専用エンドポイント。
  *
- * Supabase をユーザートークン経由で叩くため RLS (`user_id = auth.uid()`) が効き、
- * 本人の行のみが対象になる。状態遷移やジョブ制御は持たず CRUD/read のみ
- * (.claude/rules/nextjs_backend.md)。0 件でも全 type 0 の DTO を返す。
+ * 集計は migration 00032 の RPC `usage_summary(p_days)` が DB 側で行う
+ * (SUM を text で返すため bigint オーバーフローせず、生行を全件 fetch しない)。
+ * Supabase をユーザートークン経由で叩き、RPC は SECURITY INVOKER なので RLS
+ * (`user_id = auth.uid()`) がそのまま効き本人の行のみが対象になる。状態遷移や
+ * ジョブ制御は持たず CRUD/read のみ (.claude/rules/nextjs_backend.md)。
+ * 期間境界は実行時刻基準。0 件でも全 type "0" の DTO を返す。
  */
 export async function GET(request: NextRequest) {
   const { AppResponse } = apiLogger(request);
@@ -60,16 +64,11 @@ export async function GET(request: NextRequest) {
     }
     const { days } = queryParsed.data;
 
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-
     const supabase = supabaseUser(token);
-    const { data, error } = await supabase
-      .from("usage_events")
-      .select("type, amount")
-      .gte("created_at", since);
+    const { data, error } = await supabase.rpc("usage_summary", { p_days: days });
 
     if (error) {
-      logger.error("[usage/summary] select failed", {
+      logger.error("[usage/summary] rpc failed", {
         message: error.message,
         requestId,
         userId,
@@ -80,7 +79,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const rowsParsed = z.array(UsageEventRowSchema).safeParse(data ?? []);
+    const rowsParsed = z.array(UsageSummaryRowSchema).safeParse(data ?? []);
     if (!rowsParsed.success) {
       return AppResponse(
         ...ErrResp.parse({ code: 502, message: "利用状況データの形式が不正です" }),

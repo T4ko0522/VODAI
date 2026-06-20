@@ -72,6 +72,7 @@ export async function GET(
     // --- Go backend から job 取得して所有権を検証 ---
     const goResponse = await goFetch(`/jobs/${encodeURIComponent(jobId)}`, {
       method: "GET",
+      userId,
     });
     if (goResponse.status === 404) {
       return AppResponse(

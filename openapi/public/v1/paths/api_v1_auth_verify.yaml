@@ -27,19 +27,17 @@ post:
           schema:
             type: object
             properties:
-              user:
-                type: object
-                additionalProperties: {}
-              session:
-                type:
-                  - object
-                  - 'null'
-                additionalProperties: {}
-              message:
+              email:
+                type: string
+                format: email
+              completion_token:
+                type: string
+              expires_at:
                 type: string
             required:
-              - user
-              - session
+              - email
+              - completion_token
+              - expires_at
     '400':
       description: バリデーションエラー
       content:

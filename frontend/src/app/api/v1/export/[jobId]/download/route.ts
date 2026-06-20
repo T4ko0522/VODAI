@@ -42,7 +42,7 @@ export async function GET(
     }
 
     // --- ジョブの所有者確認 ---
-    const goResponse = await goFetch(`/jobs/${jobId}`, { method: "GET" });
+    const goResponse = await goFetch(`/jobs/${jobId}`, { method: "GET", userId });
     if (!goResponse.ok) {
       // 404 は本当に存在しないか所有者ミスマッチ。500/503 は上流障害。
       // どちらもクライアントには 404 を返すが、上流障害の場合は監視できるよう

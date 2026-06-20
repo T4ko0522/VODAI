@@ -58,8 +58,8 @@ export async function GET(
     // (数秒〜数十秒) を許容できる長めのタイムアウトを設定する。go-bridge のデフォルト
     // 30s と同値だが、明示してデフォルト変更時に意図が消えないようにする。
     const goResponse = await goFetch(
-      `/conversations/${encodeURIComponent(id)}/messages?user_id=${encodeURIComponent(userId)}`,
-      { method: "GET", timeoutMs: 30_000 },
+      `/conversations/${encodeURIComponent(id)}/messages`,
+      { method: "GET", userId, timeoutMs: 30_000 },
     );
 
     if (goResponse.status === 404) {

@@ -64,6 +64,7 @@ export async function GET(
 
     const goResponse = await goFetch(`/jobs/${encodeURIComponent(jobId)}`, {
       method: "GET",
+      userId,
     });
 
     if (goResponse.status === 404) {

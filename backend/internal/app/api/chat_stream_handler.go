@@ -51,11 +51,21 @@ func (h *ChatHandler) handleChatMessageStream(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "messageId is required"})
 		return
 	}
-	userID, err := resolveUserID(r, r.URL.Query().Get("user_id"))
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
+
+	// SSE 接続上限: 長寿命ストリーム (最大 sseInitialFlushTimeout) を user_id
+	// 単位 + プロセス全体で制限し、接続枯渇 (DoS) を防ぐ。上限到達時は 429。
+	if !h.streamLimiter.acquire(userID) {
+		h.log.Warn("sse connection rejected: limit reached", "user_id", userID, "message_id", messageID)
+		w.Header().Set("Retry-After", "30")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many concurrent streams"})
+		return
+	}
+	defer h.streamLimiter.release(userID)
 
 	msg, err := h.messages.GetByID(r.Context(), messageID, userID)
 	if err != nil {
@@ -376,16 +386,21 @@ func emitCodegenFailed(w http.ResponseWriter, flusher http.Flusher, codegenJobID
 // emitCodegenEnqueueFailed は SSE "failed" イベントを emit する (recheck ケース 8 / v4 新規 / BLOCKER-N2)。
 // phase: "codegen_enqueue_failed"
 // codegen_job_id が無く codegen_error がある場合に使用。
-func emitCodegenEnqueueFailed(w http.ResponseWriter, flusher http.Flusher, codegenErr string) {
+//
+// codegenErrCode は executor が metadata に保存した公開エラーコード
+// (例: ERR_CHAT_CODEGEN_ENQUEUE)。生の内部エラーは load しないため、
+// wire には error_code と汎用の公開メッセージのみを載せる。
+func emitCodegenEnqueueFailed(w http.ResponseWriter, flusher http.Flusher, codegenErrCode string) {
 	metaPayload, _ := json.Marshal(map[string]any{
-		"phase": "codegen_enqueue_failed",
-		"error": codegenErr,
+		"phase":      "codegen_enqueue_failed",
+		"error_code": codegenErrCode,
 	})
 	event := infraredis.ChatEvent{
-		Type:     infraredis.ChatEventFailed,
-		Status:   "failed",
-		Error:    codegenErr,
-		Metadata: metaPayload,
+		Type:      infraredis.ChatEventFailed,
+		Status:    "failed",
+		Error:     "コード生成ジョブの作成に失敗しました",
+		ErrorCode: codegenErrCode,
+		Metadata:  metaPayload,
 	}
 	_ = writeSSEEvent(w, string(event.Type), event)
 	flusher.Flush()

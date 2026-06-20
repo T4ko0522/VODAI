@@ -41,10 +41,14 @@ post:
             project_id:
               type: string
               format: uuid
+            conversation_id:
+              type: string
+              format: uuid
           required:
             - user_message
             - workspace
             - project_id
+            - conversation_id
   responses:
     '200':
       description: チャット応答
@@ -53,64 +57,23 @@ post:
           schema:
             type: object
             properties:
-              response_type:
+              conversation_id:
                 type: string
-                enum:
-                  - chat_reply
-                  - needs_clarification
-                  - code_request
-              content:
+                format: uuid
+              user_message_id:
                 type: string
-                default: ''
-              requirements:
-                type: object
-                properties:
-                  summary:
-                    type: string
-                  actions:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        type:
-                          type: string
-                        description:
-                          type: string
-                      required:
-                        - type
-                        - description
-                required:
-                  - summary
-                  - actions
-              code:
-                type: object
-                properties:
-                  files:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        path:
-                          type: string
-                        content:
-                          type: string
-                          default: ''
-                        action:
-                          type: string
-                          enum:
-                            - create
-                            - update
-                            - delete
-                      required:
-                        - path
-                        - action
-                  explanation:
-                    type: string
-                required:
-                  - files
-                  - explanation
+                format: uuid
+              assistant_message_id:
+                type: string
+                format: uuid
+              job_id:
+                type: string
+                format: uuid
             required:
-              - response_type
+              - conversation_id
+              - user_message_id
+              - assistant_message_id
+              - job_id
     '400':
       description: バリデーションエラー
       content:

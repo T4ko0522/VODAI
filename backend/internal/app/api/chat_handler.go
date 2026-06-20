@@ -71,6 +71,7 @@ type ChatHandler struct {
 	storage       chatContentReader                // SSE content fetch で使用
 	codegenStore  *infraredis.CodegenStore         // GET /jobs/{jobId}/codegen で使用 (残置)
 	pubsub        chatStreamSubscriber             // SSE subscribe で使用
+	streamLimiter *sseConnLimiter                  // SSE 同時接続の per-user / 全体上限
 	log           *slog.Logger
 }
 
@@ -90,6 +91,7 @@ func NewChatHandler(
 		storage:       storage,
 		codegenStore:  codegenStore,
 		pubsub:        pubsub,
+		streamLimiter: newSSEConnLimiter(maxSSEConnectionsPerUser, maxSSEConnectionsTotal),
 		log:           log,
 	}
 }
@@ -102,7 +104,6 @@ func (h *ChatHandler) Register(mux *http.ServeMux, authMiddleware func(http.Hand
 }
 
 type chatMessageRequest struct {
-	UserID         string          `json:"user_id"`
 	ProjectID      string          `json:"project_id"`
 	ConversationID string          `json:"conversation_id"`
 	UserMessage    string          `json:"user_message"`
@@ -123,9 +124,9 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	userID, err := resolveUserID(r, req.UserID)
+	userID, err := resolveUserID(r)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 		return
 	}
 	projectID := strings.TrimSpace(req.ProjectID)
@@ -228,8 +229,10 @@ func (h *ChatHandler) handleChatMessage(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		reqLogger(r.Context(), h.log).Error("enqueue chat_understanding job failed", "error", err, "conversation_id", conversationID)
 		// Mark the assistant message failed so the frontend's polling/SSE
-		// surfaces the failure instead of waiting indefinitely.
-		failMeta, _ := json.Marshal(map[string]any{"error_code": "ERR_ENQUEUE_CHAT", "error": err.Error()})
+		// surfaces the failure instead of waiting indefinitely. 生の enqueue
+		// エラーは上の Error ログにのみ残し、metadata/SSE には公開コードと
+		// 汎用メッセージだけを載せて内部実装の漏洩を防ぐ。
+		failMeta, _ := json.Marshal(map[string]any{"error_code": "ERR_ENQUEUE_CHAT", "error": "チャットの送信に失敗しました"})
 		// The assistant row was just inserted with attempt=0 and status=pending;
 		// scope the failure to that exact generation so a parallel retry that
 		// somehow advances the row is not overwritten.

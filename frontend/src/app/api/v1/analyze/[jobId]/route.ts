@@ -72,6 +72,7 @@ export async function GET(
     // --- Go backend から job 取得 ---
     const goResponse = await goFetch(`/jobs/${encodeURIComponent(jobId)}`, {
       method: "GET",
+      userId,
     });
 
     if (goResponse.status === 404) {

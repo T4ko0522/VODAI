@@ -3,6 +3,7 @@ import type {
   ChatCodeResponse,
   ChatMessageResponse,
 } from "@/app/api/v1/chat/messages/schema";
+import { z } from "zod";
 import {
   ChatCodeResponseSchema,
   ChatMessageResponseSchema,
@@ -40,41 +41,57 @@ export type ChatFailedPayload = {
 };
 
 // ---------------------------------------------------------------------------
-// SSE wire envelope 型 (バックエンドの ChatEvent 構造に対応)
+// SSE wire envelope スキーマ (バックエンドの ChatEvent 構造に対応)
 // ---------------------------------------------------------------------------
 
 /**
  * バックエンドが SSE data: フィールドに送る JSON 形式。
  * phase / codegen_job_id 等は metadata オブジェクトの中に入っている。
+ * wire は信頼できない入力として扱い、型 cast ではなく zod で検証する。
+ * metadata は将来フィールド追加に備え passthrough で未知キーを許容する。
  */
-type SseWireEnvelopeMetadata = {
-  phase?: string
-  response_type?: string
-  codegen_job_id?: string
-  codegen_error?: string
-  [key: string]: unknown
-};
+const SseWireMetadataSchema = z
+  .object({
+    phase: z.string().optional(),
+    response_type: z.string().optional(),
+    codegen_job_id: z.string().optional(),
+    codegen_error: z.string().optional(),
+  })
+  .passthrough();
 
-type SseDoneWire = {
-  type: "done"
-  status?: string
-  content?: string
-  metadata?: SseWireEnvelopeMetadata
-};
+const SseMetaWireSchema = z.object({
+  type: z.literal("meta"),
+  status: z.string().optional(),
+  metadata: SseWireMetadataSchema.optional(),
+});
 
-type SseMetaWire = {
-  type: "meta"
-  status?: string
-  metadata?: SseWireEnvelopeMetadata
-};
+const SseDoneWireSchema = z.object({
+  type: z.literal("done"),
+  status: z.string().optional(),
+  content: z.string().optional(),
+  metadata: SseWireMetadataSchema.optional(),
+});
 
-type SseFailedWire = {
-  type: "failed"
-  status?: string
-  error?: string
-  error_code?: string
-  metadata?: SseWireEnvelopeMetadata
-};
+const SseFailedWireSchema = z.object({
+  type: z.literal("failed"),
+  status: z.string().optional(),
+  error: z.string().optional(),
+  error_code: z.string().optional(),
+  metadata: SseWireMetadataSchema.optional(),
+});
+
+/** SSE data: フィールドを JSON.parse → zod 検証する。失敗時は null。 */
+function parseSseWire<T extends z.ZodTypeAny>(raw: string, schema: T): z.infer<T> | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  }
+  catch {
+    return null;
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success ? parsed.data : null;
+}
 
 type StreamChatMessageCallbacks = {
   onMeta?: (payload: ChatMetaPayload) => void
@@ -230,80 +247,75 @@ export function streamChatMessage(
   }
 
   es.addEventListener("meta", (e: MessageEvent) => {
-    try {
-      const wire = JSON.parse(String(e.data)) as SseMetaWire;
-      const md = wire.metadata ?? {};
-      const payload: ChatMetaPayload = {
-        phase: (md.phase as ChatMetaPayload["phase"]) ?? "chat_understanding_done",
-        response_type: md.response_type,
-        codegen_job_id: md.codegen_job_id,
-      };
-      callbacks.onMeta?.(payload);
+    const wire = parseSseWire(String(e.data), SseMetaWireSchema);
+    if (!wire) {
+      // 不正な wire は無視してストリームを継続する (meta は非終端イベント)。
+      return;
     }
-    catch {
-      // parse 失敗はスキップ
-    }
+    const md = wire.metadata ?? {};
+    const payload: ChatMetaPayload = {
+      phase: (md.phase as ChatMetaPayload["phase"]) ?? "chat_understanding_done",
+      response_type: md.response_type,
+      codegen_job_id: md.codegen_job_id,
+    };
+    callbacks.onMeta?.(payload);
   });
 
   es.addEventListener("done", (e: MessageEvent) => {
-    try {
-      const wire = JSON.parse(String(e.data)) as SseDoneWire;
-      const md = wire.metadata ?? {};
-      const payload: ChatDonePayload = {
-        phase: (md.phase as ChatDonePayload["phase"]) ?? "chat_done",
-        response_type: md.response_type,
-        codegen_job_id: md.codegen_job_id,
-        content: wire.content,
-        codegen_error: md.codegen_error,
-      };
-      // onDone は常に同期的に呼ぶ (EventSource 経由の "done" は終端イベント)
-      callbacks.onDone?.(payload);
+    const wire = parseSseWire(String(e.data), SseDoneWireSchema);
+    if (!wire) {
+      // 終端イベントが不正な場合、UI が無限待機しないよう失敗として扱う。
+      callbacks.onFailed?.({ phase: "chat_failed", error: "不正な完了イベントを受信しました" });
       close();
-      // codegen_done + codegen_job_id がある場合のみ result を fetch する
-      // codegen_error がある場合は fetch しない (BLOCKER-N2)
-      if (payload.phase === "codegen_done" && payload.codegen_job_id && !payload.codegen_error) {
-        const jobId = payload.codegen_job_id;
-        const signal = abortCtrl.signal;
-        fetchCodegenResult(jobId, signal)
-          .then((code) => {
-            callbacks.onCode?.(code);
-          })
-          .catch((err: unknown) => {
-            // 利用者の明示的な abort は通知不要 (パネル離脱・新規送信などの正常系)。
-            if (signal.aborted)
-              return;
-            // それ以外の API / 認証 / ネットワーク失敗は UI が
-            // 「結果も来ず、エラーも出ない」状態にならないよう onFailed に伝播する
-            // (chatgpt-codex-connector P2)。
-            const message = err instanceof Error
-              ? err.message
-              : "コード生成結果の取得に失敗しました";
-            callbacks.onFailed?.({
-              phase: "codegen_failed",
-              error: message,
-            });
-          });
-      }
+      return;
     }
-    catch {
-      close();
+    const md = wire.metadata ?? {};
+    const payload: ChatDonePayload = {
+      phase: (md.phase as ChatDonePayload["phase"]) ?? "chat_done",
+      response_type: md.response_type,
+      codegen_job_id: md.codegen_job_id,
+      content: wire.content,
+      codegen_error: md.codegen_error,
+    };
+    // onDone は常に同期的に呼ぶ (EventSource 経由の "done" は終端イベント)
+    callbacks.onDone?.(payload);
+    close();
+    // codegen_done + codegen_job_id がある場合のみ result を fetch する
+    // codegen_error がある場合は fetch しない (BLOCKER-N2)
+    if (payload.phase === "codegen_done" && payload.codegen_job_id && !payload.codegen_error) {
+      const jobId = payload.codegen_job_id;
+      const signal = abortCtrl.signal;
+      fetchCodegenResult(jobId, signal)
+        .then((code) => {
+          callbacks.onCode?.(code);
+        })
+        .catch((err: unknown) => {
+          // 利用者の明示的な abort は通知不要 (パネル離脱・新規送信などの正常系)。
+          if (signal.aborted)
+            return;
+          // それ以外の API / 認証 / ネットワーク失敗は UI が
+          // 「結果も来ず、エラーも出ない」状態にならないよう onFailed に伝播する
+          // (chatgpt-codex-connector P2)。
+          const message = err instanceof Error
+            ? err.message
+            : "コード生成結果の取得に失敗しました";
+          callbacks.onFailed?.({
+            phase: "codegen_failed",
+            error: message,
+          });
+        });
     }
   });
 
   es.addEventListener("failed", (e: MessageEvent) => {
-    try {
-      const wire = JSON.parse(String(e.data)) as SseFailedWire;
-      const md = wire.metadata ?? {};
-      const payload: ChatFailedPayload = {
-        phase: (md.phase as ChatFailedPayload["phase"]) ?? "chat_failed",
-        error: wire.error,
-        error_code: wire.error_code,
-      };
-      callbacks.onFailed?.(payload);
-    }
-    catch {
-      // parse 失敗はスキップ
-    }
+    const wire = parseSseWire(String(e.data), SseFailedWireSchema);
+    const md = wire?.metadata ?? {};
+    const payload: ChatFailedPayload = {
+      phase: (md.phase as ChatFailedPayload["phase"]) ?? "chat_failed",
+      error: wire?.error ?? "処理に失敗しました",
+      error_code: wire?.error_code,
+    };
+    callbacks.onFailed?.(payload);
     close();
   });
 

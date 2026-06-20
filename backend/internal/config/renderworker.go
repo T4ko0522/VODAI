@@ -29,6 +29,12 @@ type RenderWorkerConfig struct {
 	Env      string
 	LogLevel string
 
+	// MetricsToken / MetricsPort guard and expose the Prometheus /metrics
+	// endpoint, mirroring the API binary. Empty MetricsPort disables the
+	// listener. See 20-observability §3.5.
+	MetricsToken string
+	MetricsPort  string
+
 	WorkerID       string
 	PollIntervalMs int
 
@@ -53,6 +59,8 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		MinIORegion:          getenvOrDefault("MINIO_REGION", "us-east-1"),
 		Env:                  getenvOrDefault("ENV", "development"),
 		LogLevel:             getenvOrDefault("LOG_LEVEL", "info"),
+		MetricsToken:         strings.TrimSpace(os.Getenv("METRICS_TOKEN")),
+		MetricsPort:          strings.TrimSpace(os.Getenv("METRICS_PORT")),
 
 		WorkerID:       getenvOrDefault("WORKER_ID", fmt.Sprintf("renderworker-%d", os.Getpid())),
 		PollIntervalMs: getenvInt("POLL_INTERVAL_MS", 5000),

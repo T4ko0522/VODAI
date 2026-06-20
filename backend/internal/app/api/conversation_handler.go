@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/audit"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
@@ -40,6 +41,7 @@ type ConversationHandler struct {
 	messages      *postgres.ChatMessageRepository
 	storage       *miniostore.ChatStorage
 	log           *slog.Logger
+	audit         auditRecorder
 }
 
 func NewConversationHandler(
@@ -56,6 +58,13 @@ func NewConversationHandler(
 	}
 }
 
+// WithAudit installs the best-effort audit_logs writer. Returns the handler
+// for chaining at wiring time.
+func (h *ConversationHandler) WithAudit(rec auditRecorder) *ConversationHandler {
+	h.audit = rec
+	return h
+}
+
 // Register binds the conversation routes onto mux through the given auth
 // wrapper.
 func (h *ConversationHandler) Register(mux *http.ServeMux, authMiddleware func(http.HandlerFunc) http.HandlerFunc) {
@@ -68,6 +77,23 @@ func (h *ConversationHandler) Register(mux *http.ServeMux, authMiddleware func(h
 type createConversationRequest struct {
 	ProjectID string `json:"project_id"`
 	Title     string `json:"title"`
+}
+
+// recordAudit emits a best-effort user-actor audit_logs entry for a
+// conversation mutation. No-op when no audit writer is wired.
+func (h *ConversationHandler) recordAudit(ctx context.Context, userID, action, conversationID string, diff map[string]any) {
+	if h.audit == nil {
+		return
+	}
+	raw, _ := json.Marshal(diff)
+	h.audit.Record(ctx, audit.Log{
+		UserID:      userID,
+		Actor:       audit.ActorUser,
+		Action:      action,
+		EntityTable: "conversations",
+		EntityID:    conversationID,
+		Diff:        raw,
+	})
 }
 
 func (h *ConversationHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
@@ -94,11 +120,14 @@ func (h *ConversationHandler) handleCreate(w http.ResponseWriter, r *http.Reques
 
 	created, err := h.conversations.Create(r.Context(), userID, projectID, title)
 	if err != nil {
-		h.log.Error("create conversation failed", "error", err, "user_id", userID, "project_id", projectID)
+		reqLogger(r.Context(), h.log).Error("create conversation failed", "error", err, "user_id", userID, "project_id", projectID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to create conversation"})
 		return
 	}
-	h.log.Info("conversation created", "conversation_id", created.ID, "user_id", userID, "project_id", projectID)
+	reqLogger(r.Context(), h.log).Info("conversation created", "conversation_id", created.ID, "user_id", userID, "project_id", projectID)
+	h.recordAudit(r.Context(), userID, "conversation.create", created.ID, map[string]any{
+		"project_id": projectID,
+	})
 	writeJSON(w, http.StatusCreated, map[string]any{"conversation": created})
 }
 
@@ -122,7 +151,7 @@ func (h *ConversationHandler) handleList(w http.ResponseWriter, r *http.Request)
 
 	out, err := h.conversations.ListByProject(r.Context(), userID, projectID, limit)
 	if err != nil {
-		h.log.Error("list conversations failed", "error", err, "user_id", userID, "project_id", projectID)
+		reqLogger(r.Context(), h.log).Error("list conversations failed", "error", err, "user_id", userID, "project_id", projectID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to list conversations"})
 		return
 	}
@@ -147,7 +176,7 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		h.log.Error("get conversation for delete failed", "error", err, "id", id)
+		reqLogger(r.Context(), h.log).Error("get conversation for delete failed", "error", err, "id", id)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
 		return
 	}
@@ -160,10 +189,13 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		h.log.Error("tombstone conversation failed", "error", err, "id", id)
+		reqLogger(r.Context(), h.log).Error("tombstone conversation failed", "error", err, "id", id)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to delete"})
 		return
 	}
+	// Tombstone is the durable delete point; audit here so the entry is
+	// recorded even if the best-effort Storage purge below is deferred.
+	h.recordAudit(r.Context(), userID, "conversation.delete", id, map[string]any{})
 
 	// 以降の Storage purge と HardDelete はベストエフォート。
 	// Tombstone は既にコミット済みなので、ここで失敗してもユーザーには
@@ -171,13 +203,13 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 	// 残骸は TTL reaper が後追いで掃除する。よってクライアントには 204 を返す。
 	keys, err := h.messages.StorageKeysByConversation(r.Context(), id)
 	if err != nil {
-		h.log.Warn("collect storage keys after tombstone failed; purge deferred", "error", err, "id", id)
+		reqLogger(r.Context(), h.log).Warn("collect storage keys after tombstone failed; purge deferred", "error", err, "id", id)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	for _, key := range keys {
 		if err := h.storage.Delete(r.Context(), key); err != nil {
-			h.log.Warn("delete storage object failed; purge deferred", "error", err, "id", id, "key", key)
+			reqLogger(r.Context(), h.log).Warn("delete storage object failed; purge deferred", "error", err, "id", id, "key", key)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -185,13 +217,13 @@ func (h *ConversationHandler) handleDelete(w http.ResponseWriter, r *http.Reques
 
 	if err := h.conversations.HardDelete(r.Context(), id, userID); err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
-			h.log.Info("conversation already hard deleted", "conversation_id", id, "user_id", userID)
+			reqLogger(r.Context(), h.log).Info("conversation already hard deleted", "conversation_id", id, "user_id", userID)
 		} else {
 			// Tombstone 後の HardDelete 失敗もベストエフォート扱い: reaper が後追い
-			h.log.Warn("hard delete conversation failed; purge deferred", "error", err, "id", id)
+			reqLogger(r.Context(), h.log).Warn("hard delete conversation failed; purge deferred", "error", err, "id", id)
 		}
 	}
-	h.log.Info("conversation deleted", "conversation_id", id, "user_id", userID, "purged_objects", len(keys))
+	reqLogger(r.Context(), h.log).Info("conversation deleted", "conversation_id", id, "user_id", userID, "purged_objects", len(keys))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -221,14 +253,14 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "conversation not found"})
 			return
 		}
-		h.log.Error("get conversation for messages failed", "error", err, "id", id)
+		reqLogger(r.Context(), h.log).Error("get conversation for messages failed", "error", err, "id", id)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to fetch"})
 		return
 	}
 
 	rows, err := h.messages.ListByConversation(r.Context(), id, userID)
 	if err != nil {
-		h.log.Error("list messages failed", "error", err, "id", id)
+		reqLogger(r.Context(), h.log).Error("list messages failed", "error", err, "id", id)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to fetch"})
 		return
 	}
@@ -284,7 +316,7 @@ func (h *ConversationHandler) handleListMessages(w http.ResponseWriter, r *http.
 func (h *ConversationHandler) fetchContent(ctx context.Context, messageID, key string) string {
 	payload, err := h.storage.Get(ctx, key)
 	if err != nil {
-		h.log.Warn("fetch chat content failed", "error", err, "message_id", messageID, "key", key)
+		reqLogger(ctx, h.log).Warn("fetch chat content failed", "error", err, "message_id", messageID, "key", key)
 		return ""
 	}
 	return payload.Content

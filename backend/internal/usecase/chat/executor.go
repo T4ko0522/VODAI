@@ -10,6 +10,7 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/domain/chat"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/llm"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
@@ -206,6 +207,13 @@ func (e *Executor) Execute(ctx context.Context, msg *infraredis.JobMessage) {
 		e.pushChatFailure(ctx, msg, executorErrInputCode, err.Error())
 		return
 	}
+
+	// Attribute downstream LLM usage_events to this job's user/project. The
+	// LLM client reads this subject when it records llm_tokens.
+	ctx = metering.WithSubject(ctx, metering.Subject{
+		UserID:    input.UserID,
+		ProjectID: input.ProjectID,
+	})
 
 	streamingMsg, err := e.msgRepo.MarkStreaming(ctx, input.AssistantMessageID)
 	if err != nil {

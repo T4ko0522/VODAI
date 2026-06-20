@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -13,7 +14,27 @@ import (
 	"github.com/minio/minio-go/v7"
 
 	"github.com/T4ko0522/VODAI/backend/internal/config"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/metering"
 )
+
+// RenderMetrics is the seam used to record the render-duration histogram.
+// *metrics.Metrics satisfies it; nil disables the recording.
+type RenderMetrics interface {
+	ObserveRender(format string, seconds float64)
+}
+
+// UsageRecorder is the seam used to write render_seconds usage_events.
+// *metering.UsageWriter satisfies it; nil disables the recording.
+type UsageRecorder interface {
+	Record(ctx context.Context, ev metering.UsageEvent)
+}
+
+// Observability bundles the optional recorders threaded into Process. A zero
+// value (both nil) is valid and disables all recording.
+type Observability struct {
+	Metrics RenderMetrics
+	Usage   UsageRecorder
+}
 
 // Process は queued の render job を 1 件取り出し、ワークスペース再構成→
 // Remotion SSR (sandbox)→MinIO 出力アップロードまでを実行する。
@@ -29,6 +50,7 @@ func Process(
 	mc *minio.Client,
 	mcSandbox *minio.Client,
 	policy SandboxPolicy,
+	obs Observability,
 ) (bool, error) {
 	job, found, err := repo.PickRenderJob(ctx, cfg.WorkerID)
 	if err != nil {
@@ -38,6 +60,7 @@ func Process(
 		return false, nil
 	}
 
+	jobStart := time.Now()
 	jobLog := log.With("job_id", job.ID, "project_id", job.ProjectID, "user_id", job.UserID)
 	jobLog.Info("processing job")
 
@@ -186,6 +209,34 @@ func Process(
 	// 9. Mark done
 	if err := repo.MarkDone(ctx, job.ID); err != nil {
 		return true, fmt.Errorf("mark done: %w", err)
+	}
+
+	// Observability: record render duration + usage_events (best-effort).
+	// Recording happens after the job is durably "done" so a metric/usage
+	// write never affects the job outcome.
+	const renderFormat = "mp4"
+	renderSeconds := time.Since(jobStart).Seconds()
+	if obs.Metrics != nil {
+		obs.Metrics.ObserveRender(renderFormat, renderSeconds)
+	}
+	if obs.Usage != nil {
+		meta, _ := json.Marshal(map[string]any{
+			"format":            renderFormat,
+			"width":             input.Width,
+			"height":            input.Height,
+			"fps":               input.FPS,
+			"output_size_bytes": inspection.Bytes,
+		})
+		obs.Usage.Record(ctx, metering.UsageEvent{
+			UserID:    job.UserID,
+			ProjectID: job.ProjectID,
+			Type:      metering.TypeRenderSeconds,
+			// Round up so a sub-second render bills at least 1 second instead
+			// of truncating to 0 (the usage contract is in whole seconds).
+			Amount:   int64(math.Ceil(renderSeconds)),
+			Meta:     meta,
+			Platform: metering.PlatformWorker,
+		})
 	}
 
 	jobLog.Info("job completed successfully")

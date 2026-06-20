@@ -12,15 +12,33 @@ import (
 	"time"
 
 	"github.com/T4ko0522/VODAI/backend/internal/auth"
+	"github.com/T4ko0522/VODAI/backend/internal/domain/audit"
 	"github.com/T4ko0522/VODAI/backend/internal/domain/job"
 	"github.com/T4ko0522/VODAI/backend/internal/infra/db/postgres"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
 )
+
+// authFailureRecorder is the seam used to count authentication failures as a
+// Prometheus metric. *metrics.Metrics satisfies it; a nil recorder disables
+// the counter (e.g. in unit tests not exercising metrics).
+type authFailureRecorder interface {
+	IncAuthFailure(reason string)
+}
+
+// auditRecorder is the seam WithAuth-protected mutating handlers use to emit
+// audit_logs entries (best-effort). *metering.AuditWriter satisfies it; nil
+// disables auditing.
+type auditRecorder interface {
+	Record(ctx context.Context, entry audit.Log)
+}
 
 type Server struct {
 	log           *slog.Logger
 	jobs          jobStore
 	allowedTokens map[string]struct{}
 	jwtVerifier   *auth.SupabaseVerifier
+	metrics       authFailureRecorder
+	audit         auditRecorder
 }
 
 type jobStore interface {
@@ -58,6 +76,44 @@ func NewServer(
 		allowedTokens: allowedTokens,
 		jwtVerifier:   jwtVerifier,
 	}
+}
+
+// WithMetrics installs the auth-failure metric recorder. Returns the server
+// for chaining at wiring time.
+func (s *Server) WithMetrics(rec authFailureRecorder) *Server {
+	s.metrics = rec
+	return s
+}
+
+// WithAudit installs the audit-log writer used by mutating job endpoints
+// (cancel / retry). Returns the server for chaining at wiring time.
+func (s *Server) WithAudit(rec auditRecorder) *Server {
+	s.audit = rec
+	return s
+}
+
+func (s *Server) recordAuthFailure(reason string) {
+	if s.metrics != nil {
+		s.metrics.IncAuthFailure(reason)
+	}
+}
+
+// recordAudit emits a best-effort user-actor audit_logs entry for a job
+// mutation. No-op when no audit writer is wired. The diff carries only
+// non-sensitive identifiers.
+func (s *Server) recordAudit(ctx context.Context, userID, action, jobID string, diff map[string]any) {
+	if s.audit == nil {
+		return
+	}
+	raw, _ := json.Marshal(diff)
+	s.audit.Record(ctx, audit.Log{
+		UserID:      userID,
+		Actor:       audit.ActorUser,
+		Action:      action,
+		EntityTable: "render_jobs",
+		EntityID:    jobID,
+		Diff:        raw,
+	})
 }
 
 func (s *Server) Register(mux *http.ServeMux) {
@@ -134,7 +190,7 @@ func (s *Server) handleCreateJob(jobType job.Type) http.HandlerFunc {
 			Input:       req.Input,
 		})
 		if err != nil {
-			s.log.Error("create job failed", "error", err, "type", jobType)
+			logger.FromContext(r.Context()).Error("create job failed", "error", err, "type", jobType)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to create job"})
 			return
 		}
@@ -155,7 +211,7 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "job not found"})
 			return
 		}
-		s.log.Error("get job failed", "error", err, "job_id", jobID)
+		logger.FromContext(r.Context()).Error("get job failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to get job"})
 		return
 	}
@@ -177,7 +233,7 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		// Mutating endpoint reached without an end-user context (service
 		// token only). Logged so misconfigured clients are observable.
-		s.log.Warn("cancel rejected: missing user context", "job_id", jobID)
+		logger.FromContext(r.Context()).Warn("cancel rejected: missing user context", "job_id", jobID)
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 		return
 	}
@@ -188,14 +244,17 @@ func (s *Server) handleCancelJob(w http.ResponseWriter, r *http.Request) {
 			// row missing, owner mismatch, or status not in queued|running.
 			// Logged at Warn for audit; the response stays 404 so the
 			// caller cannot distinguish which case applied.
-			s.log.Warn("cancel target not found or not cancellable", "job_id", jobID, "user_id", *ownerID)
+			logger.FromContext(r.Context()).Warn("cancel target not found or not cancellable", "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "cancel target not found or not cancellable"})
 			return
 		}
-		s.log.Error("cancel job failed", "error", err, "job_id", jobID)
+		logger.FromContext(r.Context()).Error("cancel job failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to cancel job"})
 		return
 	}
+	s.recordAudit(r.Context(), *ownerID, "job.cancel", jobID, map[string]any{
+		"status": string(cancelled.Status),
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"job": cancelled})
 }
 
@@ -229,7 +288,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		// Mutating endpoint reached without an end-user context (service
 		// token only). Logged so misconfigured clients are observable.
-		s.log.Warn("retry rejected: missing user context", "job_id", jobID)
+		logger.FromContext(r.Context()).Warn("retry rejected: missing user context", "job_id", jobID)
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 		return
 	}
@@ -246,7 +305,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 			// Three cases collapse here: row missing, owner mismatch, or
 			// the row was concurrently updated. Logged for audit; status
 			// stays 404 so the caller cannot distinguish which case applied.
-			s.log.Warn("retry target not found", "job_id", jobID, "user_id", *ownerID)
+			logger.FromContext(r.Context()).Warn("retry target not found", "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "retry target not found"})
 			return
 		}
@@ -254,7 +313,7 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 		// internal status/attempt detail wrapped via fmt.Errorf is logged
 		// only — never leaked to the HTTP response.
 		if errors.Is(err, postgres.ErrJobNotRetryable) {
-			s.log.Warn("retry not allowed in current status", "error", err, "job_id", jobID, "user_id", *ownerID)
+			logger.FromContext(r.Context()).Warn("retry not allowed in current status", "error", err, "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error":      "retry not allowed in current status",
 				"error_code": "ERR_JOB_RETRY_NOT_ALLOWED",
@@ -262,17 +321,21 @@ func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, postgres.ErrRetryLimitExceeded) {
-			s.log.Warn("retry limit exceeded", "error", err, "job_id", jobID, "user_id", *ownerID)
+			logger.FromContext(r.Context()).Warn("retry limit exceeded", "error", err, "job_id", jobID, "user_id", *ownerID)
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error":      "retry limit exceeded",
 				"error_code": "ERR_JOB_RETRY_LIMIT_EXCEEDED",
 			})
 			return
 		}
-		s.log.Error("retry job failed", "error", err, "job_id", jobID)
+		logger.FromContext(r.Context()).Error("retry job failed", "error", err, "job_id", jobID)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to retry job"})
 		return
 	}
+	s.recordAudit(r.Context(), *ownerID, "job.retry", jobID, map[string]any{
+		"status":      string(retried.Job.Status),
+		"next_run_at": retried.NextRunAt,
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"job": retried.Job, "next_run_at": retried.NextRunAt})
 }
 
@@ -320,6 +383,7 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearerToken(r.Header.Get("Authorization"))
 		if token == "" {
+			s.recordAuthFailure("missing_token")
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "missing bearer token"})
 			return
 		}
@@ -327,6 +391,7 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 			ctx := auth.WithServiceToken(r.Context())
 			if userID := strings.TrimSpace(r.Header.Get(proxiedUserIDHeader)); userID != "" {
 				ctx = auth.WithUserID(ctx, userID)
+				ctx = bindUserLogging(ctx, userID)
 			}
 			r = r.WithContext(ctx)
 			next(w, r)
@@ -336,12 +401,17 @@ func (s *Server) WithAuth(next http.HandlerFunc) http.HandlerFunc {
 			claims, err := s.jwtVerifier.Verify(r.Context(), token)
 			if err == nil {
 				ctx := auth.WithUserID(r.Context(), claims.Subject)
+				ctx = bindUserLogging(ctx, claims.Subject)
 				next(w, r.WithContext(ctx))
 				return
 			}
-			s.log.Warn("supabase jwt verify failed", "path", r.URL.Path, "error", err)
+			s.recordAuthFailure("invalid_token")
+			logger.FromContext(r.Context()).Warn("supabase jwt verify failed", "path", r.URL.Path, "error", err)
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid token"})
+			return
 		}
-		s.log.Warn("auth failed", "path", r.URL.Path)
+		s.recordAuthFailure("invalid_token")
+		logger.FromContext(r.Context()).Warn("auth failed", "path", r.URL.Path)
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid token"})
 	}
 }

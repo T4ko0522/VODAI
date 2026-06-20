@@ -31,6 +31,33 @@ export function supabaseServer() {
   });
 }
 
+/**
+ * ユーザーの access token を載せた Supabase クライアント。
+ *
+ * anon key + `Authorization: Bearer <token>` で接続するため、Postgres 側の
+ * RLS が `auth.uid()` を認識し、ユーザー本人の行のみにアクセスが絞られる。
+ * service role を使わず RLS を効かせたい read 用途 (usage_events 集計等) で使う。
+ */
+export function supabaseUser(accessToken: string) {
+  const url
+    = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey
+    = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    throw new Error(
+      "Missing SUPABASE_URL/SUPABASE_ANON_KEY or NEXT_PUBLIC_SUPABASE_URL/NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    );
+  }
+
+  return createClient(url, anonKey, {
+    auth: { persistSession: false },
+    global: {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  });
+}
+
 export function supabaseAdmin() {
   const url
     = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;

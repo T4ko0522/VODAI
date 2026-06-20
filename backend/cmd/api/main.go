@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -17,7 +18,18 @@ import (
 	"github.com/T4ko0522/VODAI/backend/internal/infra/miniostore"
 	infraredis "github.com/T4ko0522/VODAI/backend/internal/infra/redis"
 	"github.com/T4ko0522/VODAI/backend/internal/observability/logger"
+	"github.com/T4ko0522/VODAI/backend/internal/observability/metrics"
+	"github.com/T4ko0522/VODAI/backend/internal/usecase/metering"
 )
+
+// queueDepthInterval is how often the queue-depth gauge is refreshed from
+// Redis LLEN. Cheap O(1) calls, so a tight-ish interval keeps the gauge fresh
+// without load.
+const queueDepthInterval = 15 * time.Second
+
+// meteredQueues are the job queues whose depth is published as the
+// vodai_queue_depth gauge.
+var meteredQueues = []string{"chat_understanding", "codegen", "analyze", "render", "plan"}
 
 func main() {
 	cfg, err := config.Load()
@@ -45,8 +57,26 @@ func main() {
 	}
 	defer db.Close()
 
+	// Observability: Prometheus collectors + best-effort metering writers.
+	// rootCtx scopes the writer drain goroutines and the queue-depth ticker;
+	// it is cancelled on shutdown so they exit cleanly before drain.
+	rootCtx, rootCancel := context.WithCancel(context.Background())
+	defer rootCancel()
+
+	mtr := metrics.New()
+	appapi.SetRouteNormalizer(metrics.NormalizeRoute)
+
+	usageWriter := metering.NewUsageWriter(postgres.NewUsageEventRepository(db))
+	usageWriter.Start(logger.WithLogger(rootCtx, log))
+	defer usageWriter.Stop()
+	auditWriter := metering.NewAuditWriter(postgres.NewAuditLogRepository(db))
+	auditWriter.Start(logger.WithLogger(rootCtx, log))
+	defer auditWriter.Stop()
+
 	mux := http.NewServeMux()
 	var shuttingDown atomic.Bool
+
+	mux.Handle("GET /metrics", mtr.Handler(cfg.MetricsToken, strings.EqualFold(cfg.Env, "production")))
 
 	mux.HandleFunc("/health/live", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -68,7 +98,9 @@ func main() {
 		log.Info("supabase jwt verifier disabled (SUPABASE_JWT_SECRET not set)")
 	}
 
-	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens, jwtVerifier)
+	apiServer := appapi.NewServer(log, jobs, cfg.GoServiceTokens, jwtVerifier).
+		WithMetrics(mtr).
+		WithAudit(auditWriter)
 	apiServer.Register(mux)
 
 	// Redis is required so the codegen result endpoint can read the
@@ -82,6 +114,31 @@ func main() {
 	codegenStore := infraredis.NewCodegenStore(rdb)
 	chatPubSub := infraredis.NewChatPubSub(rdb)
 
+	// Queue-depth gauge: periodically publish Redis LLEN for each job queue.
+	// Cheap O(1) LLEN calls; failures are logged and the loop continues so a
+	// transient Redis blip never stalls the API.
+	queue := infraredis.NewQueue(rdb)
+	go func() {
+		ticker := time.NewTicker(queueDepthInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-rootCtx.Done():
+				return
+			case <-ticker.C:
+				for _, q := range meteredQueues {
+					n, lenErr := queue.Len(rootCtx, q)
+					if lenErr != nil {
+						logger.FromContext(logger.WithLogger(rootCtx, log)).
+							Warn("queue depth read failed", "queue", q, "error", lenErr)
+						continue
+					}
+					mtr.SetQueueDepth(q, float64(n))
+				}
+			}
+		}
+	}()
+
 	// Conversations / chat history endpoints (Storage-backed message bodies).
 	minioClient, err := miniostore.NewClient(cfg)
 	if err != nil {
@@ -92,7 +149,8 @@ func main() {
 	manifestStorage := miniostore.NewWorkspaceManifestStorage(minioClient, cfg.MinIOBucket)
 	conversations := postgres.NewConversationRepository(db)
 	chatMessages := postgres.NewChatMessageRepository(db)
-	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log)
+	conversationHandler := appapi.NewConversationHandler(conversations, chatMessages, chatStorage, log).
+		WithAudit(auditWriter)
 	conversationHandler.Register(mux, apiServer.WithAuth)
 
 	// Chat: enqueues chat_understanding jobs; the worker drives the LLM.
@@ -100,7 +158,8 @@ func main() {
 	chatHandler.Register(mux, apiServer.WithAuth)
 
 	// Storage: workspace manifest など、Frontend に持たせたくない複合操作を担う。
-	storageHandler := appapi.NewStorageHandler(manifestStorage, log)
+	storageHandler := appapi.NewStorageHandler(manifestStorage, log).
+		WithAudit(auditWriter)
 	storageHandler.Register(mux, apiServer.WithAuth)
 
 	// Rate limit: Next.js 認証 EP が委譲する Redis ベースの sliding-window 判定。
@@ -108,7 +167,11 @@ func main() {
 	rateLimitHandler := appapi.NewRateLimitHandler(rateLimiter, log)
 	rateLimitHandler.Register(mux, apiServer.WithAuth)
 
-	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, mux)
+	// Middleware chain (outermost first): CORS → request logging → mux.
+	// CORS must wrap everything so preflight short-circuits before any
+	// per-request logging; RequestLogging assigns/echoes X-Request-ID and
+	// binds a request-scoped logger before handlers (incl. WithAuth) run.
+	handler := appapi.CORSMiddleware(cfg.CORSAllowedOrigins, appapi.RequestLogging(log, mtr, mux))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.APIPort,

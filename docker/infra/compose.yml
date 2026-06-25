@@ -41,12 +41,14 @@ networks:
   vodai-internal:
     name: vodai-internal
     driver: bridge
-  # 外部作成前提の sandbox 専用ネットワーク（renderworker が使い捨て
-  # sandbox コンテナをこの network に繋ぐ）。MinIO はこの network にも
-  # 所属することで sandbox から到達可能になる。
+  # sandbox 専用ネットワーク（renderworker が使い捨て sandbox コンテナを
+  # この network に繋ぐ）。MinIO はこの network にも所属することで
+  # sandbox から到達可能になる。internal にして sandbox から外部ネットワーク
+  # へ出られないようにする。
   vodai-sandbox:
     name: vodai-sandbox
-    external: true
+    driver: bridge
+    internal: true
 
 volumes:
   redis-data:

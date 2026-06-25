@@ -51,3 +51,48 @@ just backend-test
 just worker-lint
 just worker-test
 ```
+
+## Production Docker Deploy
+
+Frontend は Vercel にデプロイする前提のため、Docker production 構成には含めていません。
+Docker で起動する対象は Redis / MinIO / Go API / Go Worker / Python Worker / Render Worker / Render Sandbox image です。
+
+### 初回
+
+```bash
+cp docker/infra/.env.production.example docker/infra/.env.production
+# docker/infra/.env.production の secret と Vercel の URL を設定する
+just docker-prod-up
+```
+
+`justfile` は PowerShell 前提です。Linux サーバーで直接実行する場合は次のコマンドを使います。
+
+```bash
+docker compose --env-file docker/infra/.env.production \
+  -f docker/infra/compose.yml \
+  -f docker/infra/compose.prod.yml \
+  --profile build-only \
+  build api python-worker render-sandbox
+
+docker compose --env-file docker/infra/.env.production \
+  -f docker/infra/compose.yml \
+  -f docker/infra/compose.prod.yml \
+  up -d redis minio minio-init api go-worker python-worker renderworker
+```
+
+Go API はデフォルトで `127.0.0.1:8081` に bind されます。TLS 終端や公開は nginx / Caddy / Cloudflare Tunnel などのリバースプロキシで行い、Vercel 側の `GO_BACKEND_URL` に公開 URL を設定してください。Vercel 側の `GO_SERVICE_TOKEN` は `docker/infra/.env.production` の `GO_SERVICE_TOKEN` と同じ値にします。
+
+MinIO もデフォルトでは `127.0.0.1:9000` / `127.0.0.1:9001` に bind します。外部公開が必要な場合だけ `MINIO_API_BIND` / `MINIO_CONSOLE_BIND` を変更してください。
+
+### 運用コマンド
+
+```bash
+just docker-prod-build
+just docker-prod-up
+just docker-prod-logs
+just docker-prod-down
+```
+
+`renderworker` は Docker socket を使って `SANDBOX_IMAGE` の使い捨てコンテナを起動します。`RENDERWORKER_TMP_DIR` はホストと `renderworker` コンテナで共有される bind mount なので、Docker を rootless やリモート daemon で動かす場合は、その daemon から見えるホストパスを指定してください。
+
+Python worker は production image に `worker/models/` を同梱しません。デフォルトの `EMOTION_MODEL` は HuggingFace Hub の base model にしているため、ローカル fine-tuned model を使う場合は model 配布方法を決めたうえで `EMOTION_MODEL` と volume mount を追加してください。

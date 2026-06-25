@@ -13,6 +13,9 @@ infra_dir    := "docker/infra"
 
 # --- Docker Compose (開発用) ---
 compose := "docker compose --env-file " + infra_dir + "/.env.dev -f " + infra_dir + "/compose.yml -f " + infra_dir + "/compose.dev.yml"
+prod_env := infra_dir + "/.env.production"
+prod_compose := "docker compose --env-file " + prod_env + " -f " + infra_dir + "/compose.yml -f " + infra_dir + "/compose.prod.yml"
+prod_compose_build := prod_compose + " --profile build-only"
 
 # `@` プレフィックスはコマンド本体の表示を抑止する。just のデフォルト挙動は
 # レシピのコマンドを stdout に再表示するため、Write-Host や `just --list` のように
@@ -33,6 +36,9 @@ alias dr-up      := docker-up
 alias dr-down    := docker-down
 alias dr-restart := docker-restart
 alias dr-build   := docker-build
+alias dr-prod-build := docker-prod-build
+alias dr-prod-up    := docker-prod-up
+alias dr-prod-down  := docker-prod-down
 alias wk-dev     := worker-dev
 alias wk-lint    := worker-lint
 alias wk-test    := worker-test
@@ -114,3 +120,21 @@ docker-restart: docker-down docker-up
 
 docker-build:
     {{compose}} build
+
+# ==========================================================================
+# Docker Prod (Frontend は Vercel で別デプロイ)
+# ==========================================================================
+
+# backend / worker / render sandbox の production image をビルド
+docker-prod-build:
+    {{prod_compose_build}} build api python-worker render-sandbox
+
+# Redis / MinIO / Go API / Go Worker / Python Worker / Render Worker を起動
+docker-prod-up: docker-prod-build
+    {{prod_compose}} up -d redis minio minio-init api go-worker python-worker renderworker
+
+docker-prod-down:
+    {{prod_compose}} down
+
+docker-prod-logs *args:
+    {{prod_compose}} logs -f {{args}}

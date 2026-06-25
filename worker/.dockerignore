@@ -1,0 +1,34 @@
+# Local virtualenv / caches
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Local data / generated outputs
+runs/
+tmp/
+data/
+models/
+*.mp4
+
+# Development-only files
+tests/
+training/
+notebooks/
+scripts/
+
+# Local env / secrets
+.env
+.env.*
+gcp_service-account.json
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+.gitattributes

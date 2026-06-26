@@ -1,11 +1,9 @@
 "use client";
 
-import type { AnimationConfig, TextOverlayStyle } from "../../../types";
+import type { TextOverlayStyle } from "../../../types";
 import { memo, useCallback } from "react";
 import { PlusIcon } from "../../../shared/components/icons";
-
-const A = (enter: AnimationConfig["enter"], exit: AnimationConfig["exit"] = "none", d = 0.5): AnimationConfig =>
-  ({ enter, enterDuration: d, exit, exitDuration: d });
+import { DEFAULT_PRESETS } from "./text-presets";
 
 export type TextPreset = {
   id: string
@@ -17,118 +15,6 @@ type PanelPresetsProps = {
   presets?: TextPreset[]
   onAddToTimeline: (preset: TextPreset) => void
 };
-
-const DEFAULT_PRESETS: TextPreset[] = [
-  {
-    id: "title",
-    label: "タイトル",
-    overlay: {
-      text: "タイトル",
-      fontSize: 72,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "bold",
-      color: "#ffffff",
-      textAlign: "center",
-      position: { x: 50, y: 50 },
-      animation: A("fade-in"),
-    },
-  },
-  {
-    id: "caption",
-    label: "キャプション",
-    overlay: {
-      text: "キャプション",
-      fontSize: 36,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "normal",
-      color: "#ffffff",
-      backgroundColor: "#000000",
-      backgroundOpacity: 60,
-      textAlign: "center",
-      position: { x: 50, y: 85 },
-      animation: A("slide-up"),
-    },
-  },
-  {
-    id: "subtitle",
-    label: "字幕",
-    overlay: {
-      text: "字幕テキスト",
-      fontSize: 28,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "normal",
-      color: "#ffffff",
-      backgroundColor: "#000000",
-      backgroundOpacity: 70,
-      textAlign: "center",
-      position: { x: 50, y: 90 },
-      animation: A("fade-in", "fade-out"),
-    },
-  },
-  {
-    id: "credit",
-    label: "クレジット",
-    overlay: {
-      text: "Credit",
-      fontSize: 24,
-      fontFamily: "Georgia, serif",
-      fontWeight: "normal",
-      color: "#cccccc",
-      textAlign: "center",
-      position: { x: 50, y: 95 },
-      animation: A("fade-in", "fade-out"),
-    },
-  },
-  {
-    id: "outlined",
-    label: "白文字 + 黒フチ",
-    overlay: {
-      text: "テロップ",
-      fontSize: 48,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "bold",
-      color: "#ffffff",
-      textAlign: "center",
-      position: { x: 50, y: 80 },
-      animation: A("none"),
-      strokes: [{ color: "#000000", width: 4 }],
-    },
-  },
-  {
-    id: "outlined-shadow",
-    label: "赤文字 + 白フチ + 黒シャドウ",
-    overlay: {
-      text: "テロップ",
-      fontSize: 48,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "bold",
-      color: "#ff3333",
-      textAlign: "center",
-      position: { x: 50, y: 80 },
-      animation: A("none"),
-      strokes: [{ color: "#ffffff", width: 4 }],
-      dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
-    },
-  },
-  {
-    id: "multi-stroke",
-    label: "多重フチ",
-    overlay: {
-      text: "テロップ",
-      fontSize: 48,
-      fontFamily: "Inter, sans-serif",
-      fontWeight: "bold",
-      color: "#ffffff",
-      textAlign: "center",
-      position: { x: 50, y: 80 },
-      animation: A("none"),
-      strokes: [
-        { color: "#000000", width: 8 },
-        { color: "#ff6600", width: 4 },
-      ],
-    },
-  },
-];
 
 export const PanelPresets = memo(({
   presets = DEFAULT_PRESETS,

@@ -6,7 +6,7 @@ import z from "zod";
 
 export const ExportRenderRequestSchema = z.object({
   project_id: z.string().uuid(),
-  resolution: z.enum(["720p", "1080p"]),
+  resolution: z.enum(["720p", "1080p", "4k"]),
   fps: z.union([z.literal(24), z.literal(30), z.literal(60)]),
   codec: z.enum(["h264", "h265"]),
 });
@@ -20,6 +20,7 @@ export type ExportRenderRequest = z.infer<typeof ExportRenderRequestSchema>;
 export const RESOLUTION_MAP = {
   "720p": { width: 1280, height: 720 },
   "1080p": { width: 1920, height: 1080 },
+  "4k": { width: 3840, height: 2160 },
 } as const;
 
 // ---------------------------------------------------------------------------

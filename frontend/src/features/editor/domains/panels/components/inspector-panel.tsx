@@ -14,6 +14,8 @@ import {
   PanelDivider,
   PanelSection,
 } from "../primitives/panel-primitives";
+import { BulkStyleConfirmDialog, isCustomized } from "./bulk-style-confirm";
+import { DEFAULT_PRESETS } from "./text-presets";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -801,6 +803,7 @@ function ScaleSection({ clip, onUpdateClip }: ScaleSectionProps) {
 
 type InspectorPanelProps = {
   selectedClipId: string | null
+  selectedClipIds?: string[]
   clips: TimelineClip[]
   mediaMap: Record<string, MediaItem>
   tracks: Track[]
@@ -809,10 +812,12 @@ type InspectorPanelProps = {
   onDuplicateClip?: (id: string) => void
   onSplitClip?: (id: string, time: number) => void
   currentTime?: number
+  onBulkUpdateClips?: (clipIds: string[], changes: Partial<TimelineClip>) => void
 };
 
 export const InspectorPanel = memo(({
   selectedClipId,
+  selectedClipIds,
   clips,
   mediaMap,
   tracks,
@@ -821,17 +826,57 @@ export const InspectorPanel = memo(({
   onDuplicateClip,
   onSplitClip,
   currentTime,
+  onBulkUpdateClips,
 }: InspectorPanelProps) => {
   const clip = clips.find(c => c.id === selectedClipId);
   const media = clip ? mediaMap[clip.mediaId] : null;
   const track = clip ? tracks.find(t => t.id === clip.trackId) : null;
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
 
+  // 一括スタイル適用
+  const selectedTextClips = useMemo(() => {
+    const ids = selectedClipIds ?? (selectedClipId ? [selectedClipId] : []);
+    return ids.map(id => clips.find(c => c.id === id)).filter((c): c is TimelineClip => !!c?.textOverlay);
+  }, [selectedClipIds, selectedClipId, clips]);
+  const isMultiTextSelect = selectedTextClips.length > 1;
+  const [bulkPresetId, setBulkPresetId] = useState<string>(DEFAULT_PRESETS[0]?.id ?? "");
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkPendingPreset, setBulkPendingPreset] = useState<string | null>(null);
+
+  const handleBulkApply = useCallback(() => {
+    const preset = DEFAULT_PRESETS.find(p => p.id === bulkPresetId);
+    if (!preset || !onBulkUpdateClips)
+      return;
+    const customizedCount = selectedTextClips.filter(c => isCustomized(c.textOverlay!, DEFAULT_PRESETS)).length;
+    if (customizedCount > 0) {
+      setBulkPendingPreset(preset.id);
+      setBulkConfirmOpen(true);
+    }
+    else {
+      onBulkUpdateClips(selectedTextClips.map(c => c.id), { textOverlay: preset.overlay as TextOverlayStyle });
+    }
+  }, [bulkPresetId, onBulkUpdateClips, selectedTextClips]);
+
+  const handleBulkConfirm = useCallback(() => {
+    const presetId = bulkPendingPreset ?? bulkPresetId;
+    const preset = DEFAULT_PRESETS.find(p => p.id === presetId);
+    setBulkConfirmOpen(false);
+    setBulkPendingPreset(null);
+    if (!preset || !onBulkUpdateClips)
+      return;
+    onBulkUpdateClips(selectedTextClips.map(c => c.id), { textOverlay: preset.overlay as TextOverlayStyle });
+  }, [bulkPendingPreset, bulkPresetId, onBulkUpdateClips, selectedTextClips]);
+
+  const handleBulkCancel = useCallback(() => {
+    setBulkConfirmOpen(false);
+    setBulkPendingPreset(null);
+  }, []);
+
   const startInputId = useId();
   const durationInputId = useId();
 
   const isTextClip = !!clip?.textOverlay;
-  const isLocked = !!clip?.isLocked;
+  const isLocked = !!clip?.isLocked || !!track?.isLocked;
 
   const handleSpeedChange = useCallback(
     (speed: number) => {
@@ -851,208 +896,92 @@ export const InspectorPanel = memo(({
     [clip, onUpdateClip],
   );
 
+  const bulkCustomizedCount = selectedTextClips.filter(c => isCustomized(c.textOverlay!, DEFAULT_PRESETS)).length;
+
   return (
     <PanelContainer>
+      <BulkStyleConfirmDialog
+        open={bulkConfirmOpen}
+        customizedCount={bulkCustomizedCount}
+        totalCount={selectedTextClips.length}
+        onConfirm={handleBulkConfirm}
+        onCancel={handleBulkCancel}
+      />
       <PanelContent>
-        {!clip
+        {isMultiTextSelect
           ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
-                <InfoIcon className="size-8 text-(--text-muted)" />
-                <p className="text-xs text-(--text-tertiary)">クリップを選択してプロパティを表示</p>
-              </div>
-            )
-          : isTextClip
-            ? (
-                <>
-                  {/* テキストクリップ ヘッダー */}
-                  <div className="flex items-center gap-3 border-b border-(--border-default) pb-3">
-                    <div className="flex size-10 items-center justify-center rounded-lg bg-(--tertiary-muted)">
-                      <TypeIcon className="size-5 text-(--tertiary)" />
-                    </div>
-                    <div className="flex min-w-0 flex-col">
-                      <h3 className="truncate text-sm font-semibold text-(--text-primary)">
-                        {clip.textOverlay?.text || "テキスト"}
-                      </h3>
-                      <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
-                    </div>
+              <>
+                <div className="flex items-center gap-3 border-b border-(--border-default) pb-3">
+                  <div className="flex size-10 items-center justify-center rounded-lg bg-(--tertiary-muted)">
+                    <TypeIcon className="size-5 text-(--tertiary)" />
                   </div>
-
-                  {/* アクション */}
-                  <PanelDivider />
-                  <PanelSection title="アクション">
-                    <div className="grid grid-cols-3 gap-2">
-                      <ActionButton
-                        icon={<Copy className="size-4" />}
-                        label="複製"
-                        onClick={() => onDuplicateClip?.(clip.id)}
-                        disabled={!onDuplicateClip}
-                      />
-                      <ActionButton
-                        icon={<RotateCcw className="size-4" />}
-                        label="リセット"
-                        onClick={() =>
-                          onUpdateClip(clip.id, {
-                            textOverlay: {
-                              ...clip.textOverlay!,
-                              fontSize: 48,
-                              fontWeight: 600,
-                              color: "#ffffff",
-                              backgroundColor: "#000000",
-                              backgroundOpacity: 0,
-                              position: { x: 50, y: 50 },
-                              animation: DEFAULT_ANIMATION,
-                              textShadow: undefined,
-                            },
-                          })}
-                      />
-                      <ActionButton
-                        icon={<Trash2 className="size-4" />}
-                        label="削除"
-                        onClick={() => onDeleteClip?.(clip.id)}
-                        variant="danger"
-                        disabled={!onDeleteClip}
-                      />
-                    </div>
-                  </PanelSection>
-
-                  {/* タイミング */}
-                  <PanelDivider />
-                  <PanelSection title="タイミング">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="flex flex-col gap-1">
-                        <label htmlFor={startInputId} className="text-[9px] text-(--text-muted) uppercase">開始</label>
-                        <div className="relative">
-                          <input
-                            id={startInputId}
-                            type="number"
-                            value={clip.start.toFixed(2)}
-                            onChange={e => onUpdateClip(clip.id, { start: Number(e.target.value) })}
-                            min={0}
-                            step={0.01}
-                            className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
-                          />
-                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <label htmlFor={durationInputId} className="text-[9px] text-(--text-muted) uppercase">長さ</label>
-                        <div className="relative">
-                          <input
-                            id={durationInputId}
-                            type="number"
-                            value={clip.duration.toFixed(2)}
-                            onChange={e => onUpdateClip(clip.id, { duration: Number(e.target.value) })}
-                            min={0.1}
-                            step={0.01}
-                            className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
-                          />
-                          <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
-                        </div>
-                      </div>
-                    </div>
-                  </PanelSection>
-
-                  {/* フォントサイズ */}
-                  <PanelDivider />
-                  <FontSizeSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* テキスト色 */}
-                  <PanelDivider />
-                  <TextColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* 背景色 */}
-                  <PanelDivider />
-                  <BackgroundColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* フォント太さ */}
-                  <PanelDivider />
-                  <FontWeightSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* テキストシャドウ */}
-                  <PanelDivider />
-                  <TextShadowSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* 位置 */}
-                  <PanelDivider />
-                  <PositionSection clip={clip} onUpdateClip={onUpdateClip} />
-
-                  {/* アウトライン（フチ） */}
-                  <PanelDivider />
-                  <StrokesSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* ドロップシャドウ */}
-                  <PanelDivider />
-                  <DropShadowsSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-
-                  {/* アニメーション */}
-                  <PanelDivider />
-                  <AnimationSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
-                </>
-              )
-            : !media
+                  <div className="flex min-w-0 flex-col">
+                    <h3 className="truncate text-sm font-semibold text-(--text-primary)">
+                      字幕クリップ
+                      {" "}
+                      {selectedTextClips.length}
+                      {" "}
+                      件選択中
+                    </h3>
+                    <span className="text-[10px] text-(--text-tertiary)">一括スタイル適用</span>
+                  </div>
+                </div>
+                <PanelDivider />
+                <PanelSection title="一括スタイル適用">
+                  <div className="flex flex-col gap-3">
+                    <select
+                      value={bulkPresetId}
+                      onChange={e => setBulkPresetId(e.target.value)}
+                      className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-2 py-1.5 text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                      aria-label="プリセットを選択"
+                    >
+                      {DEFAULT_PRESETS.map(p => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleBulkApply}
+                      disabled={!onBulkUpdateClips}
+                      className="flex items-center justify-center gap-1.5 rounded-md bg-(--accent) px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-(--accent-hover) disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      選択した
+                      {" "}
+                      {selectedTextClips.length}
+                      {" "}
+                      件にスタイルを適用
+                    </button>
+                  </div>
+                </PanelSection>
+              </>
+            )
+          : !clip
+              ? (
+                  <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
+                    <InfoIcon className="size-8 text-(--text-muted)" />
+                    <p className="text-xs text-(--text-tertiary)">クリップを選択してプロパティを表示</p>
+                  </div>
+                )
+              : isTextClip
                 ? (
-                    <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
-                      <InfoIcon className="size-8 text-(--text-muted)" />
-                      <p className="text-xs text-(--text-tertiary)">メディアが見つかりません</p>
-                    </div>
-                  )
-                : (
                     <>
-                      {/* メディア プレビュー */}
-                      <div className="flex flex-col gap-3">
-                        <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
-                          {media.type === "video"
-                            ? (
-                                <>
-                                  <video
-                                    src={media.url}
-                                    className="size-full object-contain"
-                                    loop
-                                    muted
-                                    playsInline
-                                    ref={(el) => {
-                                      if (el) {
-                                        if (isPreviewPlaying)
-                                          el.play();
-                                        else el.pause();
-                                      }
-                                    }}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => setIsPreviewPlaying(!isPreviewPlaying)}
-                                    aria-label={isPreviewPlaying ? "プレビューを一時停止" : "プレビューを再生"}
-                                    className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
-                                  >
-                                    {isPreviewPlaying
-                                      ? <PauseIcon className="size-10 text-white/80" />
-                                      : <PlayIcon className="size-10 text-white/80" />}
-                                  </button>
-                                </>
-                              )
-                            : (
-                                <div className="flex size-full items-center justify-center">
-                                  <MusicIcon className="size-12 text-(--text-muted)" />
-                                </div>
-                              )}
+                      {/* テキストクリップ ヘッダー */}
+                      <div className="flex items-center gap-3 border-b border-(--border-default) pb-3">
+                        <div className="flex size-10 items-center justify-center rounded-lg bg-(--tertiary-muted)">
+                          <TypeIcon className="size-5 text-(--tertiary)" />
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
-                            {media.prompt || "無題のクリップ"}
+                        <div className="flex min-w-0 flex-col">
+                          <h3 className="truncate text-sm font-semibold text-(--text-primary)">
+                            {clip.textOverlay?.text || "テキスト"}
                           </h3>
                           <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
                         </div>
                       </div>
 
                       {/* アクション */}
+                      <PanelDivider />
                       <PanelSection title="アクション">
-                        <div className="grid grid-cols-5 gap-2">
-                          <ActionButton
-                            icon={<Scissors className="size-4" />}
-                            label="カット"
-                            onClick={() => onSplitClip?.(clip.id, clip.start + clip.duration / 2)}
-                            disabled={!onSplitClip || isLocked}
-                          />
+                        <div className="grid grid-cols-3 gap-2">
                           <ActionButton
                             icon={<Copy className="size-4" />}
                             label="複製"
@@ -1060,338 +989,560 @@ export const InspectorPanel = memo(({
                             disabled={!onDuplicateClip}
                           />
                           <ActionButton
-                            icon={isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
-                            label={isLocked ? "解除" : "ロック"}
-                            onClick={() => onUpdateClip(clip.id, { isLocked: !clip.isLocked })}
-                          />
-                          <ActionButton
                             icon={<RotateCcw className="size-4" />}
                             label="リセット"
                             onClick={() =>
                               onUpdateClip(clip.id, {
-                                volume: 1,
-                                speed: 1,
-                                offset: 0,
-                                scale: 100,
-                                effects: undefined,
-                                fadeIn: 0,
-                                fadeOut: 0,
-                                freezeAt: undefined,
+                                textOverlay: {
+                                  ...clip.textOverlay!,
+                                  fontSize: 48,
+                                  fontWeight: 600,
+                                  color: "#ffffff",
+                                  backgroundColor: "#000000",
+                                  backgroundOpacity: 0,
+                                  position: { x: 50, y: 50 },
+                                  animation: DEFAULT_ANIMATION,
+                                  textShadow: undefined,
+                                },
                               })}
-                            disabled={isLocked}
                           />
                           <ActionButton
                             icon={<Trash2 className="size-4" />}
                             label="削除"
                             onClick={() => onDeleteClip?.(clip.id)}
                             variant="danger"
-                            disabled={!onDeleteClip || isLocked}
+                            disabled={!onDeleteClip}
                           />
                         </div>
                       </PanelSection>
 
+                      {/* タイミング */}
                       <PanelDivider />
-
-                      {/* 速度 */}
-                      <PanelSection
-                        title="速度"
-                        badge={
-                          clip.speed !== 1
-                            ? (
-                                <span className="rounded-sm bg-(--tertiary-muted) px-1.5 py-0.5 text-[9px] font-bold text-(--tertiary)">
-                                  {clip.speed}
-                                  x
-                                </span>
-                              )
-                            : null
-                        }
-                      >
-                        <div className="flex flex-wrap gap-1.5">
-                          {SPEED_PRESETS.map(speed => (
-                            <button
-                              key={speed}
-                              type="button"
-                              onClick={() => handleSpeedChange(speed)}
-                              disabled={isLocked}
-                              className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
-                                (clip.speed ?? 1) === speed
-                                  ? "bg-(--tertiary) text-white"
-                                  : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                              } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
-                            >
-                              {speed}
-                              x
-                            </button>
-                          ))}
-                        </div>
-                        <div className="mt-2 flex items-center gap-2">
-                          <Zap className="size-3.5 text-(--text-tertiary)" />
-                          <input
-                            type="range"
-                            min="0.1"
-                            max="4"
-                            step="0.1"
-                            value={clip.speed ?? 1}
-                            onChange={e => handleSpeedChange(Number.parseFloat(e.target.value))}
-                            disabled={isLocked}
-                            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
-                          />
-                          <span className="w-10 text-right font-mono text-xs text-(--text-secondary)">
-                            {(clip.speed ?? 1).toFixed(1)}
-                            x
-                          </span>
+                      <PanelSection title="タイミング">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="flex flex-col gap-1">
+                            <label htmlFor={startInputId} className="text-[9px] text-(--text-muted) uppercase">開始</label>
+                            <div className="relative">
+                              <input
+                                id={startInputId}
+                                type="number"
+                                value={clip.start.toFixed(2)}
+                                onChange={e => onUpdateClip(clip.id, { start: Number(e.target.value) })}
+                                min={0}
+                                step={0.01}
+                                className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                              />
+                              <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <label htmlFor={durationInputId} className="text-[9px] text-(--text-muted) uppercase">長さ</label>
+                            <div className="relative">
+                              <input
+                                id={durationInputId}
+                                type="number"
+                                value={clip.duration.toFixed(2)}
+                                onChange={e => onUpdateClip(clip.id, { duration: Number(e.target.value) })}
+                                min={0.1}
+                                step={0.01}
+                                className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) p-2 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
+                              />
+                              <span className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-(--text-muted)">秒</span>
+                            </div>
+                          </div>
                         </div>
                       </PanelSection>
 
-                      {/* スケール (動画・画像のみ) */}
-                      {(media.type === "video" || media.type === "image") && (
-                        <>
-                          <PanelDivider />
-                          <ScaleSection clip={clip} onUpdateClip={onUpdateClip} />
-                        </>
-                      )}
+                      {/* フォントサイズ */}
+                      <PanelDivider />
+                      <FontSizeSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
 
-                      {/* フリーズフレーム (動画のみ) */}
-                      {media.type === "video" && (
+                      {/* テキスト色 */}
+                      <PanelDivider />
+                      <TextColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* 背景色 */}
+                      <PanelDivider />
+                      <BackgroundColorSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* フォント太さ */}
+                      <PanelDivider />
+                      <FontWeightSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* テキストシャドウ */}
+                      <PanelDivider />
+                      <TextShadowSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* 位置 */}
+                      <PanelDivider />
+                      <PositionSection clip={clip} onUpdateClip={onUpdateClip} />
+
+                      {/* アウトライン（フチ） */}
+                      <PanelDivider />
+                      <StrokesSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* ドロップシャドウ */}
+                      <PanelDivider />
+                      <DropShadowsSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+
+                      {/* アニメーション */}
+                      <PanelDivider />
+                      <AnimationSection textOverlay={clip.textOverlay!} onUpdate={handleTextOverlayUpdate} />
+                    </>
+                  )
+                : !media
+                    ? (
+                        <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
+                          <InfoIcon className="size-8 text-(--text-muted)" />
+                          <p className="text-xs text-(--text-tertiary)">メディアが見つかりません</p>
+                        </div>
+                      )
+                    : (
                         <>
-                          <PanelDivider />
-                          <PanelSection
-                            title="フリーズフレーム"
-                            badge={
-                              clip.freezeAt != null
+                          {/* メディア プレビュー */}
+                          <div className="flex flex-col gap-3">
+                            <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
+                              {media.type === "video"
                                 ? (
-                                    <span className="rounded-sm bg-blue-500/20 px-1.5 py-0.5 text-[9px] font-bold text-blue-400">
-                                      <Snowflake className="mr-0.5 inline size-2.5" />
-                                      {clip.freezeAt.toFixed(2)}
-                                      秒
+                                    <>
+                                      <video
+                                        src={media.url}
+                                        className="size-full object-contain"
+                                        loop
+                                        muted
+                                        playsInline
+                                        ref={(el) => {
+                                          if (el) {
+                                            if (isPreviewPlaying)
+                                              el.play();
+                                            else el.pause();
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsPreviewPlaying(!isPreviewPlaying)}
+                                        aria-label={isPreviewPlaying ? "プレビューを一時停止" : "プレビューを再生"}
+                                        className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
+                                      >
+                                        {isPreviewPlaying
+                                          ? <PauseIcon className="size-10 text-white/80" />
+                                          : <PlayIcon className="size-10 text-white/80" />}
+                                      </button>
+                                    </>
+                                  )
+                                : (
+                                    <div className="flex size-full items-center justify-center">
+                                      <MusicIcon className="size-12 text-(--text-muted)" />
+                                    </div>
+                                  )}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
+                                {media.prompt || "無題のクリップ"}
+                              </h3>
+                              <span className="font-mono text-[10px] text-(--text-tertiary)">{clip.id}</span>
+                            </div>
+                          </div>
+
+                          {/* アクション */}
+                          <PanelSection title="アクション">
+                            <div className="grid grid-cols-5 gap-2">
+                              <ActionButton
+                                icon={<Scissors className="size-4" />}
+                                label="カット"
+                                onClick={() => onSplitClip?.(clip.id, clip.start + clip.duration / 2)}
+                                disabled={!onSplitClip || isLocked}
+                              />
+                              <ActionButton
+                                icon={<Copy className="size-4" />}
+                                label="複製"
+                                onClick={() => onDuplicateClip?.(clip.id)}
+                                disabled={!onDuplicateClip}
+                              />
+                              <ActionButton
+                                icon={isLocked ? <UnlockIcon className="size-4" /> : <LockIcon className="size-4" />}
+                                label={isLocked ? "解除" : "ロック"}
+                                onClick={() => onUpdateClip(clip.id, { isLocked: !clip.isLocked })}
+                              />
+                              <ActionButton
+                                icon={<RotateCcw className="size-4" />}
+                                label="リセット"
+                                onClick={() =>
+                                  onUpdateClip(clip.id, {
+                                    volume: 1,
+                                    speed: 1,
+                                    offset: 0,
+                                    scale: 100,
+                                    effects: undefined,
+                                    fadeIn: 0,
+                                    fadeOut: 0,
+                                    freezeAt: undefined,
+                                  })}
+                                disabled={isLocked}
+                              />
+                              <ActionButton
+                                icon={<Trash2 className="size-4" />}
+                                label="削除"
+                                onClick={() => onDeleteClip?.(clip.id)}
+                                variant="danger"
+                                disabled={!onDeleteClip || isLocked}
+                              />
+                            </div>
+                          </PanelSection>
+
+                          <PanelDivider />
+
+                          {/* 速度 */}
+                          <PanelSection
+                            title="速度"
+                            badge={
+                              clip.speed !== 1
+                                ? (
+                                    <span className="rounded-sm bg-(--tertiary-muted) px-1.5 py-0.5 text-[9px] font-bold text-(--tertiary)">
+                                      {clip.speed}
+                                      x
                                     </span>
                                   )
                                 : null
                             }
                           >
-                            <InfoCard className="flex flex-col gap-3">
-                              <div className="flex items-center justify-between text-xs">
-                                <div className="flex items-center gap-2 text-(--text-secondary)">
-                                  <Snowflake className="size-3.5 text-(--text-tertiary)" />
-                                  <span>有効化</span>
-                                </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {SPEED_PRESETS.map(speed => (
                                 <button
+                                  key={speed}
                                   type="button"
-                                  onClick={() =>
-                                    onUpdateClip(clip.id, {
-                                      freezeAt: clip.freezeAt != null ? undefined : clip.offset,
-                                    })}
-                                  className={`relative h-5 w-9 rounded-full transition-colors ${
-                                    clip.freezeAt != null
-                                      ? "bg-blue-500"
-                                      : "bg-(--surface-4)"
-                                  }`}
-                                  aria-label="Toggle freeze frame"
-                                >
-                                  <span
-                                    className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform ${
-                                      clip.freezeAt != null ? "translate-x-4" : "translate-x-0"
-                                    }`}
-                                  />
-                                </button>
-                              </div>
-                              {clip.freezeAt != null && (
-                                <>
-                                  <div className="flex items-center gap-2">
-                                    <Snowflake className="size-3.5 text-(--text-tertiary)" />
-                                    <input
-                                      type="range"
-                                      min={0}
-                                      max={media.duration}
-                                      step={0.01}
-                                      value={clip.freezeAt}
-                                      onChange={e => onUpdateClip(clip.id, { freezeAt: Number.parseFloat(e.target.value) })}
-                                      className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-400 [&::-webkit-slider-thumb]:shadow-lg"
-                                    />
-                                    <span className="w-12 text-right font-mono text-xs text-(--text-secondary)">
-                                      {clip.freezeAt.toFixed(2)}
-                                      秒
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (currentTime == null)
-                                        return;
-                                      const freezeAt = Math.max(0, Math.min(
-                                        currentTime - clip.start + clip.offset,
-                                        media.duration,
-                                      ));
-                                      onUpdateClip(clip.id, { freezeAt });
-                                    }}
-                                    className="flex items-center justify-center gap-1.5 rounded-sm bg-(--hover-overlay) px-3 py-1.5 text-xs font-medium text-(--text-tertiary) transition-all hover:bg-(--active-overlay) hover:text-white"
-                                  >
-                                    <Camera className="size-3.5" />
-                                    再生位置でフリーズ
-                                  </button>
-                                </>
-                              )}
-                            </InfoCard>
-                          </PanelSection>
-                        </>
-                      )}
-
-                      <PanelDivider />
-
-                      {/* 音声 */}
-                      <PanelSection title="音声">
-                        <InfoCard className="flex flex-col gap-3">
-                          <div className="flex items-center justify-between text-xs">
-                            <div className="flex items-center gap-2 text-(--text-secondary)">
-                              <VolumeIcon className="size-3.5 text-(--text-tertiary)" />
-                              <span>音量</span>
-                            </div>
-                            <span className="font-mono text-(--text-secondary)">
-                              {Math.round((clip.volume ?? 1) * 100)}
-                              %
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="1"
-                            step="0.01"
-                            value={clip.volume ?? 1}
-                            onChange={e => onUpdateClip(clip.id, { volume: Number.parseFloat(e.target.value) })}
-                            disabled={isLocked}
-                            className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                          />
-                          <div className="flex gap-1.5">
-                            {[0, 0.25, 0.5, 0.75, 1].map(vol => (
-                              <button
-                                key={vol}
-                                type="button"
-                                onClick={() => onUpdateClip(clip.id, { volume: vol })}
-                                disabled={isLocked}
-                                className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
-                                  (clip.volume ?? 1) === vol
-                                    ? "bg-white text-black"
-                                    : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
-                                } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
-                              >
-                                {vol === 0 ? "ミュート" : `${Math.round(vol * 100)}%`}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* フェード */}
-                          <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-(--text-tertiary)">フェードイン</span>
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="range"
-                                  min="0"
-                                  max={Math.min(clip.duration / 2, 3)}
-                                  step="0.1"
-                                  value={clip.fadeIn ?? 0}
-                                  onChange={e => onUpdateClip(clip.id, { fadeIn: Number.parseFloat(e.target.value) })}
+                                  onClick={() => handleSpeedChange(speed)}
                                   disabled={isLocked}
-                                  className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                                />
-                                <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
-                                  {(clip.fadeIn ?? 0).toFixed(1)}
-                                  秒
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] text-(--text-tertiary)">フェードアウト</span>
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="range"
-                                  min="0"
-                                  max={Math.min(clip.duration / 2, 3)}
-                                  step="0.1"
-                                  value={clip.fadeOut ?? 0}
-                                  onChange={e => onUpdateClip(clip.id, { fadeOut: Number.parseFloat(e.target.value) })}
-                                  disabled={isLocked}
-                                  className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-                                />
-                                <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
-                                  {(clip.fadeOut ?? 0).toFixed(1)}
-                                  秒
-                                </span>
-                              </div>
-                            </div>
-                            <div className="flex gap-1">
-                              {[0, 0.5, 1, 2].map(val => (
-                                <button
-                                  key={val}
-                                  type="button"
-                                  onClick={() => onUpdateClip(clip.id, { fadeIn: val, fadeOut: val })}
-                                  disabled={isLocked}
-                                  className={`flex-1 rounded-sm py-1 text-[9px] font-medium transition-all ${
-                                    (clip.fadeIn ?? 0) === val && (clip.fadeOut ?? 0) === val
-                                      ? "bg-white text-black"
+                                  className={`rounded-sm px-3 py-1.5 text-xs font-medium transition-all ${
+                                    (clip.speed ?? 1) === speed
+                                      ? "bg-(--tertiary) text-white"
                                       : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
                                   } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                                 >
-                                  {val === 0 ? "なし" : `${val}秒`}
+                                  {speed}
+                                  x
                                 </button>
                               ))}
                             </div>
-                          </div>
-                        </InfoCard>
-                      </PanelSection>
-
-                      <PanelDivider />
-
-                      {/* 情報 */}
-                      <PanelSection title="情報" defaultOpen={false}>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[9px] text-(--text-muted) uppercase">トラック</span>
-                            <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
-                              {track?.name || clip.trackId}
-                            </div>
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[9px] text-(--text-muted) uppercase">種類</span>
-                            <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
-                              {media.type === "video"
-                                ? <FilmIcon className="size-3 text-(--tertiary)" />
-                                : <MusicIcon className="size-3 text-(--success)" />}
-                              <span className="capitalize">{media.type === "video" ? "動画" : "音声"}</span>
-                            </div>
-                          </div>
-                        </div>
-                        {media.type === "video" && media.resolution && (
-                          <InfoCard className="mt-1 space-y-2">
-                            <InfoRow label="解像度" value={`${media.resolution.width} x ${media.resolution.height}`} />
-                            <InfoRow label="アスペクト比" value={media.aspectRatio} />
-                            <InfoRow label="元の長さ" value={`${media.duration.toFixed(2)}秒`} />
-                          </InfoCard>
-                        )}
-                      </PanelSection>
-
-                      {/* トランジション */}
-                      {clip.transition && clip.transition.type !== "none" && (
-                        <>
-                          <PanelDivider />
-                          <PanelSection title="トランジション">
-                            <div className="flex items-center justify-between rounded-lg border border-(--tertiary)/30 bg-(--tertiary-muted) p-3">
-                              <div className="flex flex-col">
-                                <span className="text-xs font-medium text-(--tertiary) capitalize">
-                                  {clip.transition.type.replace("-", " ")}
-                                </span>
-                                <span className="text-[10px] text-(--text-tertiary)">このクリップに適用中</span>
-                              </div>
-                              <div className="font-mono text-xs text-(--tertiary)">
-                                {clip.transition.duration}
-                                秒
-                              </div>
+                            <div className="mt-2 flex items-center gap-2">
+                              <Zap className="size-3.5 text-(--text-tertiary)" />
+                              <input
+                                type="range"
+                                min="0.1"
+                                max="4"
+                                step="0.1"
+                                value={clip.speed ?? 1}
+                                onChange={e => handleSpeedChange(Number.parseFloat(e.target.value))}
+                                disabled={isLocked}
+                                className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-(--tertiary) [&::-webkit-slider-thumb]:shadow-lg"
+                              />
+                              <span className="w-10 text-right font-mono text-xs text-(--text-secondary)">
+                                {(clip.speed ?? 1).toFixed(1)}
+                                x
+                              </span>
                             </div>
                           </PanelSection>
+
+                          {/* スケール (動画・画像のみ) */}
+                          {(media.type === "video" || media.type === "image") && (
+                            <>
+                              <PanelDivider />
+                              <ScaleSection clip={clip} onUpdateClip={onUpdateClip} />
+                            </>
+                          )}
+
+                          {/* フリーズフレーム (動画のみ) */}
+                          {media.type === "video" && (
+                            <>
+                              <PanelDivider />
+                              <PanelSection
+                                title="フリーズフレーム"
+                                badge={
+                                  clip.freezeAt != null
+                                    ? (
+                                        <span className="rounded-sm bg-blue-500/20 px-1.5 py-0.5 text-[9px] font-bold text-blue-400">
+                                          <Snowflake className="mr-0.5 inline size-2.5" />
+                                          {clip.freezeAt.toFixed(2)}
+                                          秒
+                                        </span>
+                                      )
+                                    : null
+                                }
+                              >
+                                <InfoCard className="flex flex-col gap-3">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <div className="flex items-center gap-2 text-(--text-secondary)">
+                                      <Snowflake className="size-3.5 text-(--text-tertiary)" />
+                                      <span>有効化</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateClip(clip.id, {
+                                          freezeAt: clip.freezeAt != null ? undefined : clip.offset,
+                                        })}
+                                      className={`relative h-5 w-9 rounded-full transition-colors ${
+                                        clip.freezeAt != null
+                                          ? "bg-blue-500"
+                                          : "bg-(--surface-4)"
+                                      }`}
+                                      aria-label="Toggle freeze frame"
+                                    >
+                                      <span
+                                        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform ${
+                                          clip.freezeAt != null ? "translate-x-4" : "translate-x-0"
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                  {clip.freezeAt != null && (
+                                    <>
+                                      <div className="flex items-center gap-2">
+                                        <Snowflake className="size-3.5 text-(--text-tertiary)" />
+                                        <input
+                                          type="range"
+                                          min={0}
+                                          max={media.duration}
+                                          step={0.01}
+                                          value={clip.freezeAt}
+                                          onChange={e => onUpdateClip(clip.id, { freezeAt: Number.parseFloat(e.target.value) })}
+                                          className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-400 [&::-webkit-slider-thumb]:shadow-lg"
+                                        />
+                                        <span className="w-12 text-right font-mono text-xs text-(--text-secondary)">
+                                          {clip.freezeAt.toFixed(2)}
+                                          秒
+                                        </span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (currentTime == null)
+                                            return;
+                                          const freezeAt = Math.max(0, Math.min(
+                                            currentTime - clip.start + clip.offset,
+                                            media.duration,
+                                          ));
+                                          onUpdateClip(clip.id, { freezeAt });
+                                        }}
+                                        className="flex items-center justify-center gap-1.5 rounded-sm bg-(--hover-overlay) px-3 py-1.5 text-xs font-medium text-(--text-tertiary) transition-all hover:bg-(--active-overlay) hover:text-white"
+                                      >
+                                        <Camera className="size-3.5" />
+                                        再生位置でフリーズ
+                                      </button>
+                                    </>
+                                  )}
+                                </InfoCard>
+                              </PanelSection>
+                            </>
+                          )}
+
+                          <PanelDivider />
+
+                          {/* 音声 */}
+                          <PanelSection title="音声">
+                            <InfoCard className="flex flex-col gap-3">
+                              <div className="flex items-center justify-between text-xs">
+                                <div className="flex items-center gap-2 text-(--text-secondary)">
+                                  <VolumeIcon className="size-3.5 text-(--text-tertiary)" />
+                                  <span>音量</span>
+                                </div>
+                                <span className="font-mono text-(--text-secondary)">
+                                  {Math.round((clip.volume ?? 1) * 100)}
+                                  %
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.01"
+                                value={clip.volume ?? 1}
+                                onChange={e => onUpdateClip(clip.id, { volume: Number.parseFloat(e.target.value) })}
+                                disabled={isLocked}
+                                className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                              />
+                              <div className="flex gap-1.5">
+                                {[0, 0.25, 0.5, 0.75, 1].map(vol => (
+                                  <button
+                                    key={vol}
+                                    type="button"
+                                    onClick={() => onUpdateClip(clip.id, { volume: vol })}
+                                    disabled={isLocked}
+                                    className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
+                                      (clip.volume ?? 1) === vol
+                                        ? "bg-white text-black"
+                                        : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+                                    } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
+                                  >
+                                    {vol === 0 ? "ミュート" : `${Math.round(vol * 100)}%`}
+                                  </button>
+                                ))}
+                              </div>
+
+                              {/* フェード */}
+                              <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] text-(--text-tertiary)">フェードイン</span>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="range"
+                                      min="0"
+                                      max={Math.min(clip.duration / 2, 3)}
+                                      step="0.1"
+                                      value={clip.fadeIn ?? 0}
+                                      onChange={e => onUpdateClip(clip.id, { fadeIn: Number.parseFloat(e.target.value) })}
+                                      disabled={isLocked}
+                                      className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                    />
+                                    <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
+                                      {(clip.fadeIn ?? 0).toFixed(1)}
+                                      秒
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] text-(--text-tertiary)">フェードアウト</span>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="range"
+                                      min="0"
+                                      max={Math.min(clip.duration / 2, 3)}
+                                      step="0.1"
+                                      value={clip.fadeOut ?? 0}
+                                      onChange={e => onUpdateClip(clip.id, { fadeOut: Number.parseFloat(e.target.value) })}
+                                      disabled={isLocked}
+                                      className="h-1 w-20 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                    />
+                                    <span className="w-8 font-mono text-[10px] text-(--text-secondary)">
+                                      {(clip.fadeOut ?? 0).toFixed(1)}
+                                      秒
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex gap-1">
+                                  {[0, 0.5, 1, 2].map(val => (
+                                    <button
+                                      key={val}
+                                      type="button"
+                                      onClick={() => onUpdateClip(clip.id, { fadeIn: val, fadeOut: val })}
+                                      disabled={isLocked}
+                                      className={`flex-1 rounded-sm py-1 text-[9px] font-medium transition-all ${
+                                        (clip.fadeIn ?? 0) === val && (clip.fadeOut ?? 0) === val
+                                          ? "bg-white text-black"
+                                          : "bg-(--hover-overlay) text-(--text-tertiary) hover:bg-(--active-overlay) hover:text-white"
+                                      } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
+                                    >
+                                      {val === 0 ? "なし" : `${val}秒`}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {/* エフェクト (ClipEffects 6 種) */}
+                              <div className="flex flex-col gap-2 border-t border-(--border-default) pt-2">
+                                {(
+                                  [
+                                    { key: "brightness" as const, label: "明るさ", min: -100, max: 100, step: 1 },
+                                    { key: "contrast" as const, label: "コントラスト", min: -100, max: 100, step: 1 },
+                                    { key: "saturation" as const, label: "彩度", min: -100, max: 100, step: 1 },
+                                    { key: "hue" as const, label: "色相", min: -180, max: 180, step: 1 },
+                                    { key: "blur" as const, label: "ぼかし", min: 0, max: 20, step: 0.5 },
+                                    { key: "grayscale" as const, label: "グレースケール", min: 0, max: 100, step: 1 },
+                                  ] as const
+                                ).map(({ key, label, min, max, step }) => (
+                                  <div key={key} className="flex items-center justify-between">
+                                    <span className="w-24 shrink-0 text-[10px] text-(--text-tertiary)">{label}</span>
+                                    <div className="flex flex-1 items-center gap-2">
+                                      <input
+                                        type="range"
+                                        min={min}
+                                        max={max}
+                                        step={step}
+                                        value={clip.effects?.[key] ?? 0}
+                                        onChange={e =>
+                                          onUpdateClip(clip.id, {
+                                            effects: { brightness: 0, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0, ...clip.effects, [key]: Number.parseFloat(e.target.value) },
+                                          })}
+                                        disabled={isLocked}
+                                        className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-2 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+                                      />
+                                      <span className="w-8 text-right font-mono text-[10px] text-(--text-secondary)">
+                                        {clip.effects?.[key] ?? 0}
+                                      </span>
+                                      {(clip.effects?.[key] ?? 0) !== 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onUpdateClip(clip.id, {
+                                              effects: { brightness: 0, contrast: 0, saturation: 0, hue: 0, blur: 0, grayscale: 0, ...clip.effects, [key]: 0 },
+                                            })}
+                                          disabled={isLocked}
+                                          aria-label={`${label}をリセット`}
+                                          className="text-[9px] text-(--text-tertiary) hover:text-white"
+                                        >
+                                          ↺
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </InfoCard>
+                          </PanelSection>
+
+                          <PanelDivider />
+
+                          {/* 情報 */}
+                          <PanelSection title="情報" defaultOpen={false}>
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[9px] text-(--text-muted) uppercase">トラック</span>
+                                <div className="rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
+                                  {track?.name || clip.trackId}
+                                </div>
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-[9px] text-(--text-muted) uppercase">種類</span>
+                                <div className="flex items-center gap-2 rounded-sm border border-(--border-default) bg-(--surface-2) p-2 text-xs text-(--text-secondary)">
+                                  {media.type === "video"
+                                    ? <FilmIcon className="size-3 text-(--tertiary)" />
+                                    : <MusicIcon className="size-3 text-(--success)" />}
+                                  <span className="capitalize">{media.type === "video" ? "動画" : "音声"}</span>
+                                </div>
+                              </div>
+                            </div>
+                            {media.type === "video" && media.resolution && (
+                              <InfoCard className="mt-1 space-y-2">
+                                <InfoRow label="解像度" value={`${media.resolution.width} x ${media.resolution.height}`} />
+                                <InfoRow label="アスペクト比" value={media.aspectRatio} />
+                                <InfoRow label="元の長さ" value={`${media.duration.toFixed(2)}秒`} />
+                              </InfoCard>
+                            )}
+                          </PanelSection>
+
+                          {/* トランジション */}
+                          {clip.transition && clip.transition.type !== "none" && (
+                            <>
+                              <PanelDivider />
+                              <PanelSection title="トランジション">
+                                <div className="flex items-center justify-between rounded-lg border border-(--tertiary)/30 bg-(--tertiary-muted) p-3">
+                                  <div className="flex flex-col">
+                                    <span className="text-xs font-medium text-(--tertiary) capitalize">
+                                      {clip.transition.type.replace("-", " ")}
+                                    </span>
+                                    <span className="text-[10px] text-(--text-tertiary)">このクリップに適用中</span>
+                                  </div>
+                                  <div className="font-mono text-xs text-(--tertiary)">
+                                    {clip.transition.duration}
+                                    秒
+                                  </div>
+                                </div>
+                              </PanelSection>
+                            </>
+                          )}
                         </>
                       )}
-                    </>
-                  )}
       </PanelContent>
     </PanelContainer>
   );

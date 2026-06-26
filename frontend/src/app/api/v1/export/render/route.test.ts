@@ -100,9 +100,10 @@ describe("POST /export/render", () => {
     });
 
     it("resolution が不正 → 400", async () => {
+      // "4k" は BLOCKER-3 修正後に有効値として追加済み。未対応値で 400 を検証する
       const res = await POST(makeReq({ body: {
         project_id: PROJECT_ID,
-        resolution: "4k",
+        resolution: "8k",
         fps: 30,
         codec: "h264",
       } }));

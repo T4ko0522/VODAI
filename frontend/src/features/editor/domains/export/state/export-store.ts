@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type Resolution = "720p" | "1080p";
+export type Resolution = "720p" | "1080p" | "4k";
 export type Fps = 24 | 30 | 60;
 export type Codec = "h264" | "h265";
 

@@ -41,6 +41,7 @@ type TimelineProps = {
   onDragEnd?: () => void
   onAddTrack?: () => string
 
+  onTrackUpdate?: (trackId: string, changes: Partial<import("../../../types").Track>) => void
   onAddTextClip?: (trackId: string, start: number) => void
   isRendering?: boolean
   renderProgress?: number
@@ -102,6 +103,7 @@ export const Timeline = memo(({
   onDragEnd,
   onAddTrack,
 
+  onTrackUpdate,
   onAddTextClip: _onAddTextClip,
   isRendering = false,
   renderProgress = 0,
@@ -534,6 +536,35 @@ export const Timeline = memo(({
                   key={track.id}
                   className="group/track relative h-20 border-b border-neutral-700/40 bg-neutral-950"
                 >
+                  {/* Track Header: M / S / L buttons */}
+                  {onTrackUpdate && (
+                    <div className="pointer-events-auto absolute top-1 left-1 z-10 flex gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={`${track.name} ミュート切替`}
+                        onClick={() => onTrackUpdate(track.id, { isMuted: !track.isMuted })}
+                        className={`flex size-5 items-center justify-center rounded-sm text-[9px] font-bold transition-colors ${track.isMuted ? "bg-yellow-500 text-black" : "bg-neutral-700 text-neutral-400 hover:bg-neutral-600"}`}
+                      >
+                        M
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${track.name} ソロ切替`}
+                        onClick={() => onTrackUpdate(track.id, { isSolo: !track.isSolo })}
+                        className={`flex size-5 items-center justify-center rounded-sm text-[9px] font-bold transition-colors ${track.isSolo ? "bg-green-500 text-black" : "bg-neutral-700 text-neutral-400 hover:bg-neutral-600"}`}
+                      >
+                        S
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${track.name} ロック切替`}
+                        onClick={() => onTrackUpdate(track.id, { isLocked: !track.isLocked })}
+                        className={`flex size-5 items-center justify-center rounded-sm text-[9px] font-bold transition-colors ${track.isLocked ? "bg-red-500 text-black" : "bg-neutral-700 text-neutral-400 hover:bg-neutral-600"}`}
+                      >
+                        L
+                      </button>
+                    </div>
+                  )}
                   {/* Premiere-style subtle grid lines */}
                   <div
                     className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"

@@ -26,6 +26,7 @@ export const EXPORT_CONSTANTS = {
   RESOLUTIONS: {
     "720p": { width: 1280, height: 720 },
     "1080p": { width: 1920, height: 1080 },
+    "4k": { width: 3840, height: 2160 },
   },
   DEFAULT_BITRATE: 8000000, // 8 Mbps
   AUDIO_SAMPLE_RATE: 48000,

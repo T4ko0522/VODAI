@@ -21,7 +21,7 @@ export type ClipEffects = {
   saturation: number // -100 to 100, default 0
   hue: number // -180 to 180, default 0
   blur: number // 0 to 20, default 0
-  opacity: number // 0 to 100, default 100
+  grayscale: number // 0 to 100, default 0
 };
 
 export type { AnimationConfig, TextDropShadow, TextOverlayStyle, TextStroke } from "./schemas";
@@ -58,6 +58,7 @@ export type Track = {
   volume?: number // 0 to 1
   isMuted?: boolean
   isLocked?: boolean
+  isSolo?: boolean
   order: number
 };
 

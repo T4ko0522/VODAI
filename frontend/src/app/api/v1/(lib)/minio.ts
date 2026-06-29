@@ -27,6 +27,8 @@ function createMinioClient() {
       secretAccessKey: MINIO_SECRET_KEY,
     },
     forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
   });
 }
 

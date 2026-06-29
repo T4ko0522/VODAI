@@ -165,11 +165,16 @@ services:
       SANDBOX_CPUS: ${SANDBOX_CPUS:-2000000000}
       SANDBOX_PIDS_LIMIT: ${SANDBOX_PIDS_LIMIT:-1024}
       SANDBOX_NETWORK: ${SANDBOX_NETWORK:-vodai-sandbox}
+      # sandbox は host docker daemon に作成依頼するため、bind source は
+      # ホストから見える絶対パスである必要がある。renderworker container 内の
+      # os.TempDir() がホストと同じパスを返すよう TMPDIR を上書きし、
+      # 下の bind mount の target も同パスに揃える。
+      TMPDIR: ${RENDERWORKER_TMP_DIR:-/tmp/vodai-renderworker}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - type: bind
         source: ${RENDERWORKER_TMP_DIR:-/tmp/vodai-renderworker}
-        target: /tmp/renderworker
+        target: ${RENDERWORKER_TMP_DIR:-/tmp/vodai-renderworker}
     depends_on:
       minio:
         condition: service_healthy

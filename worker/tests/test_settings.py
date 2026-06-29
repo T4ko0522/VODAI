@@ -57,6 +57,7 @@ def test_load_settings_defaults_chirp() -> None:
     assert s.chirp.language == "ja-JP"
     assert s.chirp.gcs_bucket == ""
     assert s.huggingface_token == "hf-test-token"
+    assert s.enable_diarization is True
     assert s.emotion_model == DEFAULT_EMOTION_MODEL
     assert s.emotion_device == "cpu"
 
@@ -158,3 +159,42 @@ def test_load_settings_missing_required_exits() -> None:
     """Missing required base env var causes SystemExit."""
     with mock.patch.dict(os.environ, {}, clear=True), pytest.raises(SystemExit):
         load_settings()
+
+
+def test_load_settings_missing_hf_token_disables_diarization() -> None:
+    """HF_TOKEN unset is allowed; diarization is force-disabled."""
+    env = {k: v for k, v in _base_env_chirp().items() if k != "HF_TOKEN"}
+    with mock.patch.dict(os.environ, env, clear=True):
+        s = load_settings()
+
+    assert s.huggingface_token == ""
+    assert s.enable_diarization is False
+
+
+def test_load_settings_empty_hf_token_disables_diarization() -> None:
+    """HF_TOKEN set to empty/whitespace is treated as missing."""
+    env = {**_base_env_chirp(), "HF_TOKEN": "   "}
+    with mock.patch.dict(os.environ, env, clear=True):
+        s = load_settings()
+
+    assert s.huggingface_token == ""
+    assert s.enable_diarization is False
+
+
+def test_load_settings_enable_diarization_false_overrides_token() -> None:
+    """ENABLE_DIARIZATION=false disables diarization even when HF_TOKEN is set."""
+    env = {**_base_env_chirp(), "ENABLE_DIARIZATION": "false"}
+    with mock.patch.dict(os.environ, env, clear=True):
+        s = load_settings()
+
+    assert s.huggingface_token == "hf-test-token"
+    assert s.enable_diarization is False
+
+
+def test_load_settings_enable_diarization_accepts_truthy_variants() -> None:
+    """Default ENABLE_DIARIZATION (unset) and explicit truthy values both enable."""
+    for value in ("true", "True", "1", "yes"):
+        env = {**_base_env_chirp(), "ENABLE_DIARIZATION": value}
+        with mock.patch.dict(os.environ, env, clear=True):
+            s = load_settings()
+        assert s.enable_diarization is True, f"value={value!r}"

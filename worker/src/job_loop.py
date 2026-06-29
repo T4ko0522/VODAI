@@ -150,6 +150,7 @@ def _process_job(job: JobMessage, settings: WorkerSettings) -> ResultMessage:
             chirp_language=settings.chirp.language,
             chirp_gcs_bucket=settings.chirp.gcs_bucket,
             huggingface_token=settings.huggingface_token,
+            diarize=settings.enable_diarization,
             emotion_model=settings.emotion_model,
             emotion_device=settings.emotion_device,
         )

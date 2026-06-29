@@ -30,6 +30,10 @@ services:
 
   minio:
     restart: unless-stopped
+    environment:
+      # 署名 URL のホストを Cloudflare Tunnel 経由の外部公開ホストに差し替える。
+      # 設定しないと内部 DNS 名 (minio:9000) が presigned URL に乗り外部から到達不可。
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:?set MINIO_SERVER_URL}
     ports:
       - "${MINIO_API_BIND:-127.0.0.1}:${MINIO_API_PUBLISHED_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_BIND:-127.0.0.1}:${MINIO_CONSOLE_PUBLISHED_PORT:-9001}:9001"
@@ -122,7 +126,9 @@ services:
       CHIRP_MODEL: ${CHIRP_MODEL:-chirp_3}
       CHIRP_LANGUAGE: ${CHIRP_LANGUAGE:-ja-JP}
       CHIRP_GCS_BUCKET: ${CHIRP_GCS_BUCKET:-}
-      HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN}
+      HF_TOKEN: ${HF_TOKEN:-}
+      # 空文字の場合は HF_TOKEN 不在として diarization が強制 disable される。
+      ENABLE_DIARIZATION: ${ENABLE_DIARIZATION:-true}
       EMOTION_MODEL: ${EMOTION_MODEL:-audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim}
       EMOTION_DEVICE: ${EMOTION_DEVICE:-cpu}
     depends_on:
@@ -177,3 +183,13 @@ services:
       dockerfile: Dockerfile
     image: ${SANDBOX_IMAGE:-vodai-render-sandbox:prod}
     command: ["--help"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:?set CLOUDFLARED_TOKEN}
+    networks:
+      - vodai-internal
+    depends_on:
+      api:
+        condition: service_healthy

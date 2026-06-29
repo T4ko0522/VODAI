@@ -55,6 +55,7 @@ class WorkerSettings:
     mistral_api_key: str
     chirp: ChirpSettings
     huggingface_token: str
+    enable_diarization: bool
     emotion_model: str
     emotion_device: str
 
@@ -134,6 +135,15 @@ def load_settings() -> WorkerSettings:
         gcs_bucket=os.environ.get("CHIRP_GCS_BUCKET", "").strip(),
     )
 
+    huggingface_token = os.environ.get("HF_TOKEN", "").strip()
+    # diarization は pyannote の gated model を使うので HF_TOKEN が必須。
+    # 明示的に ENABLE_DIARIZATION=false が指定されているか、HF_TOKEN が無いと
+    # 強制 disable する (closed beta のデフォルトはトークン無しでの起動)。
+    enable_diarization_env = os.environ.get("ENABLE_DIARIZATION", "true").strip().lower()
+    enable_diarization = enable_diarization_env not in ("false", "0", "no", "off")
+    if not huggingface_token:
+        enable_diarization = False
+
     return WorkerSettings(
         redis=RedisSettings(
             host=os.environ.get("REDIS_HOST", "localhost").strip(),
@@ -151,7 +161,8 @@ def load_settings() -> WorkerSettings:
         asr_backend=asr_backend,
         mistral_api_key=mistral_api_key,
         chirp=chirp,
-        huggingface_token=_require_env("HF_TOKEN"),
+        huggingface_token=huggingface_token,
+        enable_diarization=enable_diarization,
         emotion_model=os.environ.get("EMOTION_MODEL", DEFAULT_EMOTION_MODEL).strip(),
         emotion_device=os.environ.get("EMOTION_DEVICE", "cpu").strip(),
     )

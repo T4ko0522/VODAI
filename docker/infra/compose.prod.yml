@@ -48,10 +48,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET:-vodai}
     entrypoint: ["/bin/sh", "-c"]
-    command: >
-      mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
-      && mc mb --ignore-existing "local/$$MINIO_BUCKET"
-      && mc anonymous set none "local/$$MINIO_BUCKET"
+    # compose v5 が `command: >` 形式の文字列を argv に分割し && 以降を捨てる
+    # ため、list 形式の単一要素で渡して /bin/sh -c に 1 引数として届ける。
+    command:
+      - 'mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing "local/$$MINIO_BUCKET" && mc anonymous set none "local/$$MINIO_BUCKET"'
     depends_on:
       minio:
         condition: service_healthy

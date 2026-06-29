@@ -30,6 +30,10 @@ services:
 
   minio:
     restart: unless-stopped
+    environment:
+      # 署名 URL のホストを Cloudflare Tunnel 経由の外部公開ホストに差し替える。
+      # 設定しないと内部 DNS 名 (minio:9000) が presigned URL に乗り外部から到達不可。
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:?set MINIO_SERVER_URL}
     ports:
       - "${MINIO_API_BIND:-127.0.0.1}:${MINIO_API_PUBLISHED_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_BIND:-127.0.0.1}:${MINIO_CONSOLE_PUBLISHED_PORT:-9001}:9001"
@@ -177,3 +181,13 @@ services:
       dockerfile: Dockerfile
     image: ${SANDBOX_IMAGE:-vodai-render-sandbox:prod}
     command: ["--help"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:?set CLOUDFLARED_TOKEN}
+    networks:
+      - vodai-internal
+    depends_on:
+      api:
+        condition: service_healthy

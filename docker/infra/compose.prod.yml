@@ -192,7 +192,10 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:?set CLOUDFLARED_TOKEN}
+    # QUIC (UDP) は UDP バッファ / 経路 NAT / MTU に敏感で、散発的に 502 が
+    # 発生する。MinIO PUT のような大きめ body では特にロスが顕著なため、
+    # 安定性を優先して HTTP/2 (TCP) に固定する。
+    command: tunnel --no-autoupdate --protocol http2 run --token ${CLOUDFLARED_TOKEN:?set CLOUDFLARED_TOKEN}
     networks:
       - vodai-internal
     depends_on:

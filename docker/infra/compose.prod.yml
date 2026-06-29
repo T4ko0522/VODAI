@@ -126,7 +126,9 @@ services:
       CHIRP_MODEL: ${CHIRP_MODEL:-chirp_3}
       CHIRP_LANGUAGE: ${CHIRP_LANGUAGE:-ja-JP}
       CHIRP_GCS_BUCKET: ${CHIRP_GCS_BUCKET:-}
-      HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN}
+      HF_TOKEN: ${HF_TOKEN:-}
+      # 空文字の場合は HF_TOKEN 不在として diarization が強制 disable される。
+      ENABLE_DIARIZATION: ${ENABLE_DIARIZATION:-true}
       EMOTION_MODEL: ${EMOTION_MODEL:-audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim}
       EMOTION_DEVICE: ${EMOTION_DEVICE:-cpu}
     depends_on:

@@ -3,7 +3,6 @@
 import type * as React from "react";
 import type { UploadSubDir } from "../../../services/artifact-storage";
 import type { HighlightRegion, MediaItem, TimelineClip } from "../../../types";
-import type { CustomFontOption } from "../../panels/components/panel-text";
 import type { HighlightsResult } from "../../panels/services/analyze-api";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -47,7 +46,6 @@ import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
 import { useEditorUiState } from "../hooks/use-editor-ui-state";
-import { getMediaRestoreIdentity, restoreWorkspaceAssets } from "../utils/restored-media";
 import { EditorHeader } from "./header";
 import { EditorSidebar } from "./sidebar";
 import { SidebarPanelWrapper } from "./sidebar-panel-wrapper";
@@ -70,7 +68,6 @@ export const Editor: React.FC = () => {
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
   const hydrateWorkspace = useWorkspaceStore(s => s.hydrateWorkspace);
-  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
   const remoteSaveState = useWorkspaceStore(s => s.remoteSaveState);
   const lastRemoteSavedAt = useWorkspaceStore(s => s.lastRemoteSavedAt);
   const pendingImportObjectUrlsRef = useRef<Set<string>>(new Set());
@@ -208,8 +205,6 @@ export const Editor: React.FC = () => {
   const durationInFrames = Math.max(1, Math.round(effectiveDuration * fps));
 
   const hydrationState = useWorkspaceStore(s => s.hydrationState);
-  const hydratedMediaRef = useRef(false);
-  const [restoredFonts, setRestoredFonts] = useState<CustomFontOption[]>([]);
   const [highlights, setHighlights] = useState<HighlightRegion[]>([]);
 
   const handleHighlightsLoaded = useCallback((result: HighlightsResult | null) => {
@@ -234,50 +229,10 @@ export const Editor: React.FC = () => {
     setPrevLogProjectId(logProjectId);
     setMedia([]);
     setTimelineClips([]);
-    setRestoredFonts([]);
     setHighlights([]);
-    hydratedMediaRef.current = false;
     lastAppliedSignatureRef.current = null;
     resetCurrentTime();
   }
-
-  // ワークスペース hydration 完了後に public/ のバイナリを各パネルに復元
-  // timeline-data.ts にクリップがある場合は useWorkspaceRemotionSync がメディアを上書きする
-  useEffect(() => {
-    if (hydrationState !== "ready" || hydratedMediaRef.current)
-      return;
-    hydratedMediaRef.current = true;
-
-    let cancelled = false;
-    const files = Array.from(useWorkspaceStore.getState().files.values())
-      .filter(file => !!file.dataUrl)
-      .map(file => ({
-        path: file.path,
-        dataUrl: file.dataUrl!,
-        mimeType: file.mimeType,
-        storageObjectKey: file.storageObjectKey,
-      }));
-
-    void restoreWorkspaceAssets(files).then(({ media: restoredMedia, fonts }) => {
-      if (cancelled)
-        return;
-
-      if (restoredMedia.length > 0) {
-        setMedia((prev) => {
-          const existing = new Set(prev.map(getMediaRestoreIdentity));
-          const missing = restoredMedia.filter(item => !existing.has(getMediaRestoreIdentity(item)));
-          return missing.length > 0 ? [...prev, ...missing] : prev;
-        });
-      }
-      if (fonts.length > 0) {
-        setRestoredFonts(fonts);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrationState, setMedia]);
 
   useWorkspaceRemotionSync({
     activeFilePath,
@@ -323,15 +278,6 @@ export const Editor: React.FC = () => {
         setMedia(prev => prev.map(m =>
           m.id === mediaId ? { ...m, url: result.url, objectKey: result.objectKey, status: "ready" } : m,
         ));
-        // ワークスペース public/ に署名付き URL でエントリを作成/更新
-        const wsPath = `public/${subDir}/${file.name}`;
-        const ws = useWorkspaceStore.getState();
-        // blob URL が残っていれば解放
-        const prev = ws.files.get(wsPath);
-        if (prev?.dataUrl?.startsWith("blob:")) {
-          URL.revokeObjectURL(prev.dataUrl);
-        }
-        ws.createBinaryFile(wsPath, result.url, file.type, result.objectKey);
       }
       else {
         // projectId なし（scratch）の場合は null が返る → ready のまま
@@ -415,13 +361,6 @@ export const Editor: React.FC = () => {
     importFile(file);
   }, [importFile]);
 
-  const handleImportFileWithWorkspaceSync = useCallback((file: File) => {
-    const subDir = file.type.startsWith("audio/") ? "audio" : "media";
-    importFile(file, (item) => {
-      createBinaryFile(`public/${subDir}/${file.name}`, item.url, file.type);
-    });
-  }, [importFile, createBinaryFile]);
-
   const { handleAddToTimelineAt } = timeline;
 
   const handleDropFilesToTimeline = useCallback((files: File[], trackId: string, dropTime: number) => {
@@ -493,7 +432,7 @@ export const Editor: React.FC = () => {
             isPanelOpen={isPanelOpen}
             onViewChange={handleViewChange}
             onTogglePanel={handleTogglePanel}
-            onMediaFileDrop={handleImportFileWithWorkspaceSync}
+            onMediaFileDrop={handleImportFile}
           />
 
           {/* Main Content Area */}
@@ -548,7 +487,6 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Text Error" componentName="PanelText" projectId={logProjectId}>
                           <PanelText
                             selectedId={selectedTextPresetId}
-                            initialCustomFonts={restoredFonts}
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
                               const trackId = timeline.tracks[0]?.id ?? "v1";

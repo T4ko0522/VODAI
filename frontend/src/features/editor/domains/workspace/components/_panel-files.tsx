@@ -19,6 +19,7 @@ import {
   Video,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -83,23 +84,6 @@ function normalizePath(path: string): string {
     .trim();
 }
 
-const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2", "eot"]);
-
-/**
- * ファイルの MIME タイプと拡張子からアセットタイプを判定する。
- * null の場合はテキストファイルとして従来通り処理する。
- */
-function classifyAssetType(file: File): "media" | "audio" | "fonts" | null {
-  if (file.type.startsWith("image/") || file.type.startsWith("video/"))
-    return "media";
-  if (file.type.startsWith("audio/"))
-    return "audio";
-  const ext = file.name.split(".").pop()?.toLowerCase();
-  if (ext && FONT_EXTENSIONS.has(ext))
-    return "fonts";
-  return null;
-}
-
 const EXTENSION_MIME_MAP: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -127,6 +111,20 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   woff2: "font/woff2",
   eot: "application/vnd.ms-fontobject",
 };
+
+function shouldRejectWorkspaceImport(file: File): boolean {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const mime = file.type || EXTENSION_MIME_MAP[ext] || "";
+  return (
+    mime.startsWith("image/")
+    || mime.startsWith("video/")
+    || mime.startsWith("audio/")
+    || mime.startsWith("font/")
+    || mime === "application/font-woff"
+    || mime === "application/font-woff2"
+    || mime === "application/vnd.ms-fontobject"
+  );
+}
 
 function binaryFileIcon(mimeType?: string, filePath?: string): React.ComponentType<{ className?: string }> {
   const mime = mimeType || (filePath ? EXTENSION_MIME_MAP[filePath.split(".").pop()?.toLowerCase() ?? ""] : undefined);
@@ -428,7 +426,6 @@ function PanelFilesInner({
     hydrationState,
     setActiveFile,
     createFile,
-    createBinaryFile,
     deleteFile,
     renameFile,
     createDirectory,
@@ -518,53 +515,35 @@ function PanelFilesInner({
       const baseDir = normalizePath(targetDir ?? getBaseDirectory());
 
       for (const { file, relativePath } of entries) {
-        const assetType = classifyAssetType(file);
+        if (shouldRejectWorkspaceImport(file)) {
+          console.warn(`ワークスペースへのメディア/フォントファイル取り込みをスキップしました: ${file.name}`);
+          toast.error("メディアはサイドパネルの『メディア』タブからアップロードしてください");
+          continue;
+        }
 
-        if (assetType) {
-          // バイナリファイル → public/{type}/{filename} に自動配置
-          const reader = new FileReader();
-          reader.onload = () => {
-            const dataUrl = reader.result as string;
-            const path = normalizePath(`public/${assetType}/${file.name}`);
-            if (!path)
-              return;
-            createBinaryFile(path, dataUrl, file.type);
-            setActiveFile(path);
-            setSelectedWorkspacePath(path);
-            setSelectedWorkspaceType("file");
-            expandPathAncestors(path);
-          };
-          reader.onerror = () => {
-            console.error(`ファイルの読み込みに失敗しました: ${file.name}`, reader.error);
-          };
-          reader.readAsDataURL(file);
-        }
-        else {
-          // テキストファイル → 従来通り
-          const reader = new FileReader();
-          reader.onload = () => {
-            const content = reader.result as string;
-            const sourcePath = relativePath && relativePath.length > 0
-              ? normalizePath(relativePath)
-              : file.name;
-            const rawPath = baseDir ? `${baseDir}/${sourcePath}` : sourcePath;
-            const path = normalizePath(rawPath);
-            if (!path)
-              return;
-            createFile(path, content);
-            setActiveFile(path);
-            setSelectedWorkspacePath(path);
-            setSelectedWorkspaceType("file");
-            expandPathAncestors(path);
-          };
-          reader.onerror = () => {
-            console.error(`ファイルの読み込みに失敗しました: ${file.name}`, reader.error);
-          };
-          reader.readAsText(file);
-        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const content = reader.result as string;
+          const sourcePath = relativePath && relativePath.length > 0
+            ? normalizePath(relativePath)
+            : file.name;
+          const rawPath = baseDir ? `${baseDir}/${sourcePath}` : sourcePath;
+          const path = normalizePath(rawPath);
+          if (!path)
+            return;
+          createFile(path, content);
+          setActiveFile(path);
+          setSelectedWorkspacePath(path);
+          setSelectedWorkspaceType("file");
+          expandPathAncestors(path);
+        };
+        reader.onerror = () => {
+          console.error(`ファイルの読み込みに失敗しました: ${file.name}`, reader.error);
+        };
+        reader.readAsText(file);
       }
     },
-    [createBinaryFile, createFile, expandPathAncestors, getBaseDirectory, setActiveFile],
+    [createFile, expandPathAncestors, getBaseDirectory, setActiveFile],
   );
 
   const readDirectoryEntries = useCallback((entry: WebkitEntry): Promise<WebkitEntry[]> => {

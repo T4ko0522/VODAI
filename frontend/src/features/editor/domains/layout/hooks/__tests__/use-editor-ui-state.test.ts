@@ -74,7 +74,6 @@ function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWork
     hydrateWorkspace: vi.fn(),
     resetWorkspace: vi.fn(),
     createFile: vi.fn(),
-    createBinaryFile: vi.fn(),
     updateFile: vi.fn(),
     deleteFile: vi.fn(),
     renameFile: vi.fn(),

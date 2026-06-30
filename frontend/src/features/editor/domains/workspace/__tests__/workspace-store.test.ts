@@ -1,10 +1,19 @@
+import type { RemoteWorkspacePayload } from "../services/workspace-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useWorkspaceStore } from "../state/workspace-store";
 
+const {
+  loadWorkspaceFromApiMock,
+  saveWorkspaceToApiMock,
+} = vi.hoisted(() => ({
+  loadWorkspaceFromApiMock: vi.fn<(projectId: string) => Promise<RemoteWorkspacePayload | null>>(async () => null),
+  saveWorkspaceToApiMock: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
+}));
+
 vi.mock("../services/workspace-api", () => ({
-  loadWorkspaceFromApi: vi.fn(async () => null),
-  saveWorkspaceToApi: vi.fn(async () => ({ savedAt: "2026-03-03T00:00:00.000Z" })),
+  loadWorkspaceFromApi: loadWorkspaceFromApiMock,
+  saveWorkspaceToApi: saveWorkspaceToApiMock,
 }));
 
 function resetStore() {
@@ -21,6 +30,7 @@ function resetStore() {
 }
 
 afterEach(() => {
+  vi.clearAllMocks();
   resetStore();
 });
 
@@ -91,43 +101,6 @@ describe("hydrationState フォールバック", () => {
   });
 });
 
-describe("createBinaryFile", () => {
-  it("バイナリファイルを dataUrl/mimeType 付きで作成する", () => {
-    const store = useWorkspaceStore.getState();
-    const dataUrl = "data:image/png;base64,iVBOR...";
-    store.createBinaryFile("public/media/test.png", dataUrl, "image/png");
-
-    const file = useWorkspaceStore.getState().files.get("public/media/test.png");
-    expect(file).toBeDefined();
-    expect(file!.content).toBe("");
-    expect(file!.language).toBe("binary");
-    expect(file!.dataUrl).toBe(dataUrl);
-    expect(file!.mimeType).toBe("image/png");
-  });
-
-  it("readOnly ファイルは上書きしない", () => {
-    const store = useWorkspaceStore.getState();
-    useWorkspaceStore.setState({
-      files: new Map([
-        ["public/media/locked.png", { path: "public/media/locked.png", content: "", language: "binary", readOnly: true }],
-      ]),
-    });
-
-    store.createBinaryFile("public/media/locked.png", "data:new", "image/png");
-    const file = useWorkspaceStore.getState().files.get("public/media/locked.png");
-    expect(file!.dataUrl).toBeUndefined();
-  });
-
-  it("ディレクトリが自動生成される", () => {
-    const store = useWorkspaceStore.getState();
-    store.createBinaryFile("public/fonts/myfont.woff2", "data:font/woff2;base64,...", "font/woff2");
-
-    const dirs = useWorkspaceStore.getState().directories;
-    expect(dirs.has("public")).toBe(true);
-    expect(dirs.has("public/fonts")).toBe(true);
-  });
-});
-
 describe("inferLanguage — バイナリ拡張子判定", () => {
   it("画像拡張子で binary を返す", () => {
     const store = useWorkspaceStore.getState();
@@ -161,14 +134,43 @@ describe("inferLanguage — バイナリ拡張子判定", () => {
 });
 
 describe("initFromTemplate — 初期ディレクトリ", () => {
-  it("public/media, public/fonts, public/audio が含まれる", async () => {
+  it("public と legacy media/font/audio ディレクトリを初期作成しない", async () => {
     const store = useWorkspaceStore.getState();
     await store.initFromTemplate();
 
+    const files = useWorkspaceStore.getState().files;
     const dirs = useWorkspaceStore.getState().directories;
-    expect(dirs.has("public")).toBe(true);
-    expect(dirs.has("public/media")).toBe(true);
-    expect(dirs.has("public/fonts")).toBe(true);
-    expect(dirs.has("public/audio")).toBe(true);
+    expect(files.has("public/remotion.png")).toBe(false);
+    expect(files.has("public/vodai.png")).toBe(false);
+    expect(dirs.has("public")).toBe(false);
+    expect(dirs.has("public/media")).toBe(false);
+    expect(dirs.has("public/fonts")).toBe(false);
+    expect(dirs.has("public/audio")).toBe(false);
+  });
+});
+
+describe("hydrateWorkspace — legacy public entries", () => {
+  it("旧 workspace の public media/audio/fonts とテンプレート画像を読み込み時に除外する", async () => {
+    loadWorkspaceFromApiMock.mockResolvedValueOnce({
+      savedAt: "2026-03-03T00:00:00.000Z",
+      files: [
+        { path: "src/Root.tsx", content: "export const Root = () => null;", language: "typescript" },
+        { path: "public/media/old.png", content: "", language: "binary", data_url: "https://example.com/old.png", mime_type: "image/png" },
+        { path: "public/audio/old.mp3", content: "", language: "binary", data_url: "https://example.com/old.mp3", mime_type: "audio/mpeg" },
+        { path: "public/fonts/old.woff2", content: "", language: "binary", data_url: "https://example.com/old.woff2", mime_type: "font/woff2" },
+        { path: "public/remotion.png", content: "", language: "binary", data_url: "https://example.com/remotion.png", mime_type: "image/png" },
+        { path: "public/vodai.png", content: "", language: "binary", data_url: "https://example.com/vodai.png", mime_type: "image/png" },
+      ],
+    });
+
+    await useWorkspaceStore.getState().hydrateWorkspace("72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6");
+
+    const files = useWorkspaceStore.getState().files;
+    expect(files.has("src/Root.tsx")).toBe(true);
+    expect(files.has("public/media/old.png")).toBe(false);
+    expect(files.has("public/audio/old.mp3")).toBe(false);
+    expect(files.has("public/fonts/old.woff2")).toBe(false);
+    expect(files.has("public/remotion.png")).toBe(false);
+    expect(files.has("public/vodai.png")).toBe(false);
   });
 });

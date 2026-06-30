@@ -7,7 +7,7 @@ export { PanelMedia } from "./components/panel-media";
 export { PanelPresets } from "./components/panel-presets";
 export type { TextPreset } from "./components/panel-presets";
 export { PanelText } from "./components/panel-text";
-export type { CustomFontOption, FontOption, GoogleFontOption } from "./components/panel-text";
+export type { FontOption, GoogleFontOption } from "./components/panel-text";
 export { SettingsPanel } from "./components/settings-panel";
 export {
   ActionButton,

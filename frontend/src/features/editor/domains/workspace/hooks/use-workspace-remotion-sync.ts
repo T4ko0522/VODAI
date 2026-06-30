@@ -8,56 +8,34 @@ import { useEffect } from "react";
 import { decodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { computeTimelineSignature, parseRemotionCodeToTimeline } from "../../preview/utils/remotion-timeline-parser";
 import { clipFilePath, computeDataSignature, parseClipProps, parseTimelineDataFile } from "../../preview/utils/timeline-data-codegen";
-import { useWorkspaceStore } from "../state/workspace-store";
 
 const DATA_PATH = "src/timeline-data.ts";
 
-const MIME_MAP: Record<string, string> = {
-  video: "video/mp4",
-  audio: "audio/mpeg",
-  image: "image/jpeg",
-};
-
-/**
- * objectKey を持つメディアのワークスペースバイナリエントリを再構築する。
- * ロード後に workspace FS にエントリがない場合のみ作成する。
- */
-function ensureStorageMediaEntries(media: MediaItem[]): void {
-  const store = useWorkspaceStore.getState();
-  for (const m of media) {
-    if (!m.objectKey)
-      continue;
-    const subDir = m.type === "audio" ? "audio" : "media";
-    const segments = m.objectKey.split("/");
-    const fileName = segments[segments.length - 1] ?? m.id;
-    const wsPath = `public/${subDir}/${fileName}`;
-    if (!store.files.has(wsPath)) {
-      store.createBinaryFile(wsPath, m.url, MIME_MAP[m.type] ?? "application/octet-stream", m.objectKey);
-    }
+async function refreshSignedUrlsForMedia(media: MediaItem[]): Promise<MediaItem[]> {
+  const targets = media.filter(m => !!m.objectKey);
+  if (targets.length === 0)
+    return media;
+  try {
+    const res = await fetch("/api/v1/storage/signed-urls", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ object_keys: targets.map(m => m.objectKey!) }),
+    });
+    if (!res.ok)
+      return media;
+    const json = await res.json() as { items: { object_key: string, url: string | null }[] };
+    const urlByKey = new Map(json.items.map(i => [i.object_key, i.url]));
+    return media.map((m) => {
+      if (!m.objectKey)
+        return m;
+      const url = urlByKey.get(m.objectKey);
+      return url ? { ...m, url } : m;
+    });
   }
-}
-
-/**
- * timeline-data.ts から復元したメディアの URL を、ワークスペースファイルの
- * 新鮮な署名付き URL で置き換える。
- */
-function refreshMediaUrlsFromWorkspace(
-  media: MediaItem[],
-  workspaceFiles: Map<string, WorkspaceFile>,
-): MediaItem[] {
-  return media.map((m) => {
-    if (!m.objectKey)
-      return m;
-    const subDir = m.type === "audio" ? "audio" : "media";
-    const segments = m.objectKey.split("/");
-    const fileName = segments[segments.length - 1] ?? m.id;
-    const wsPath = `public/${subDir}/${fileName}`;
-    const wsFile = workspaceFiles.get(wsPath);
-    if (wsFile?.dataUrl) {
-      return { ...m, url: wsFile.dataUrl };
-    }
-    return m;
-  });
+  catch {
+    return media;
+  }
 }
 
 export type ApplyWorkspaceToTimelineParams = {
@@ -119,11 +97,14 @@ export function applyWorkspaceToTimeline({
         return merged;
       });
 
-      const refreshedMedia = refreshMediaUrlsFromWorkspace(parsed.media, workspaceFiles);
-      setMedia(refreshedMedia);
+      setMedia(parsed.media);
       setTimelineClips(mergedClips);
       resetCurrentTime();
-      ensureStorageMediaEntries(refreshedMedia);
+      void refreshSignedUrlsForMedia(parsed.media).then((refreshedMedia) => {
+        if (refreshedMedia !== parsed.media) {
+          setMedia(refreshedMedia);
+        }
+      });
       return;
     }
   }

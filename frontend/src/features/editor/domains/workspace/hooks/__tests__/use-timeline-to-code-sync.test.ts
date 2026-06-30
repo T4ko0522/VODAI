@@ -52,9 +52,17 @@ function makeRef(value: string | null = null): { current: string | null } {
 
 function resetMocks() {
   mockFiles = new Map();
-  mockCreateFile.mockReset();
-  mockUpdateFile.mockReset();
-  mockDeleteFile.mockReset();
+  // 実装は signature 計算に "ストア実体" を読む。mock の create/update/delete に
+  // 同じ side effect を付け、ファイル書き込みが mockFiles へ反映されるようにする。
+  mockCreateFile.mockReset().mockImplementation((path: string, content: string) => {
+    mockFiles.set(path, { path, content, language: "typescript" });
+  });
+  mockUpdateFile.mockReset().mockImplementation((path: string, content: string) => {
+    mockFiles.set(path, { path, content, language: "typescript" });
+  });
+  mockDeleteFile.mockReset().mockImplementation((path: string) => {
+    mockFiles.delete(path);
+  });
   mockClipFilePath.mockReset().mockImplementation((id: string) => `src/clips/${id}.tsx`);
   mockComputeDataSignature.mockReset().mockReturnValue("sig-base");
   mockGenerateClipFile.mockReset().mockImplementation((clip: TimelineClip) => `// ${clip.id} code`);
@@ -110,6 +118,13 @@ describe("useTimelineToCodeSync", () => {
   });
 
   it("署名が同一の場合はファイル操作を行わない（早期リターン）", () => {
+    // 新仕様: clip 部分の signature は "ストア実体" から計算するため、
+    // mockFiles に該当ファイルを置いておくことが前提条件になる。
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// clip-1 code",
+      language: "typescript",
+    });
     // fullSignature = "sig-base" + "// clip-1 code" = "sig-base// clip-1 code"
     const ref = makeRef("sig-base// clip-1 code");
     renderHook(() =>

@@ -62,11 +62,22 @@ export function syncTimelineToCode({
   const store = useWorkspaceStore.getState();
   const mediaMap = new Map(media.map(m => [m.id, m]));
 
-  const baseSignature = computeDataSignature(media, clips);
+  // signature の clip 部分は applyWorkspaceToTimeline と揃えるため、
+  // "テンプレ再生成結果" ではなく "ストア実体" を使う。テンプレ再生成は
+  // patchClipPropsBlock 後の実体と必ずしも一致しないため、両者で揃わないと
+  // useWorkspaceRemotionSync と useTimelineToCodeSync が互いを発火し続ける。
   const newClipContents = clips.map(clip => generateClipFile(clip, mediaMap.get(clip.mediaId)));
-  const fullSignature = baseSignature + newClipContents.join("|");
 
-  if (lastAppliedSignatureRef.current === fullSignature)
+  const computeStoreClipSignature = (): string => {
+    const currentFiles = useWorkspaceStore.getState().files;
+    return clips.map((clip) => {
+      const f = currentFiles.get(clipFilePath(clip.id));
+      return f?.content ?? "";
+    }).join("|");
+  };
+
+  const baseSignature = computeDataSignature(media, clips);
+  if (lastAppliedSignatureRef.current === baseSignature + computeStoreClipSignature())
     return;
 
   writeFileOrCreate(store, DATA_PATH, generateTimelineDataFile(clips, tracks, media, fps));
@@ -106,7 +117,9 @@ export function syncTimelineToCode({
 
   writeFileOrCreate(store, COMPOSITION_PATH, generateCompositionFile(clips, media));
 
-  lastAppliedSignatureRef.current = fullSignature;
+  // 書き込み後の実体から再計算して保存する。次回 effect 発火時に
+  // applyWorkspaceToTimeline 側と同じ値で照合できる。
+  lastAppliedSignatureRef.current = baseSignature + computeStoreClipSignature();
 }
 
 export function useTimelineToCodeSync({

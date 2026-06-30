@@ -55,7 +55,7 @@ export async function GET(
       );
     }
 
-    // 所有権チェックのため、まず /jobs/{id} で job.UserID を取得する。
+    // 所有権チェックのため、まず /jobs/{id} で job.user_id を取得する。
     // Go 側 /jobs/{id}/codegen は code 結果のみを返し、user_id を含まない。
     const ownerRes = await goFetch(`/jobs/${encodeURIComponent(jobId)}`, {
       method: "GET",
@@ -79,10 +79,12 @@ export async function GET(
         { requestId, userId },
       );
     }
+    // Go 側 domain/job.Job は json tag が snake_case (user_id / type) で
+    // serialize される。PascalCase で受けると常に undefined になり 404 化する。
     const ownerJson = await ownerRes.json() as {
-      job?: { UserID: string, Type: string }
+      job?: { user_id: string, type: string }
     };
-    if (!ownerJson.job || ownerJson.job.UserID !== userId || ownerJson.job.Type !== "codegen") {
+    if (!ownerJson.job || ownerJson.job.user_id !== userId || ownerJson.job.type !== "codegen") {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },

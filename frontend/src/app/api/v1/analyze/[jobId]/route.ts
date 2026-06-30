@@ -9,27 +9,28 @@ import "server-only";
 
 export const runtime = "nodejs";
 
+// Go 側 domain/job.Job は json tag が snake_case で serialize される。
 type GoJob = {
-  ID: string
-  UserID: string
-  ProjectID: string
-  Type: string
-  Status: string
-  Input?: Record<string, unknown>
-  Error?: string | null
-  ErrorCode?: string | null
+  id: string
+  user_id: string
+  project_id: string
+  type: string
+  status: string
+  input?: Record<string, unknown>
+  error?: string | null
+  error_code?: string | null
 };
 
 function buildResultPrefix(job: GoJob): string | null {
-  if (job.Status !== "done") {
+  if (job.status !== "done") {
     return null;
   }
-  if (!job.UserID || !job.ProjectID || !job.ID) {
+  if (!job.user_id || !job.project_id || !job.id) {
     return null;
   }
-  // job.ID を含めることで、同じメディアを再分析しても過去ジョブの成果物を
+  // job.id を含めることで、同じメディアを再分析しても過去ジョブの成果物を
   // 上書きせず、ジョブごとに参照先が一意に決まるようにする。
-  return `analysis/${job.UserID}/${job.ProjectID}/${job.ID}`;
+  return `analysis/${job.user_id}/${job.project_id}/${job.id}`;
 }
 
 export async function GET(
@@ -104,14 +105,14 @@ export async function GET(
     }
 
     // --- 所有権チェック ---
-    if (job.UserID !== userId) {
+    if (job.user_id !== userId) {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },
       );
     }
 
-    if (job.Type !== "analyze") {
+    if (job.type !== "analyze") {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },
@@ -120,11 +121,11 @@ export async function GET(
 
     return AppResponse(
       {
-        job_id: job.ID,
-        status: job.Status,
-        type: job.Type,
-        error: job.Error ?? null,
-        error_code: job.ErrorCode ?? null,
+        job_id: job.id,
+        status: job.status,
+        type: job.type,
+        error: job.error ?? null,
+        error_code: job.error_code ?? null,
         result_prefix: buildResultPrefix(job),
       },
       undefined,

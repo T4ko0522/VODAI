@@ -9,21 +9,22 @@ import "server-only";
 
 export const runtime = "nodejs";
 
+// Go 側 domain/job.Job は json tag が snake_case で serialize される。
 type GoJob = {
-  ID: string
-  UserID: string
-  ProjectID: string
-  Type: string
-  Status: string
-  Error?: string | null
-  ErrorCode?: string | null
+  id: string
+  user_id: string
+  project_id: string
+  type: string
+  status: string
+  error?: string | null
+  error_code?: string | null
 };
 
 /**
  * Job 状態取得（汎用）
  *
  * チャットからエンキューされた codegen ジョブのポーリングに使う。
- * 所有権チェック (job.UserID === userId) を必ず行い、他ユーザーの
+ * 所有権チェック (job.user_id === userId) を必ず行い、他ユーザーの
  * ジョブが status などから漏れないようにする。
  */
 export async function GET(
@@ -95,7 +96,7 @@ export async function GET(
       );
     }
 
-    if (job.UserID !== userId) {
+    if (job.user_id !== userId) {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },
@@ -104,11 +105,11 @@ export async function GET(
 
     return AppResponse(
       {
-        job_id: job.ID,
-        status: job.Status,
-        type: job.Type,
-        error: job.Error ?? null,
-        error_code: job.ErrorCode ?? null,
+        job_id: job.id,
+        status: job.status,
+        type: job.type,
+        error: job.error ?? null,
+        error_code: job.error_code ?? null,
       },
       undefined,
       { requestId, userId },

@@ -22,13 +22,14 @@ const ALLOWED_KINDS = new Set([
   "meta",
 ]);
 
+// Go 側 domain/job.Job は json tag が snake_case で serialize される。
 type GoJob = {
-  ID: string
-  UserID: string
-  ProjectID: string
-  Type: string
-  Status: string
-  Input?: Record<string, unknown>
+  id: string
+  user_id: string
+  project_id: string
+  type: string
+  status: string
+  input?: Record<string, unknown>
 };
 
 export async function GET(
@@ -93,21 +94,21 @@ export async function GET(
     }
 
     const { job } = await goResponse.json() as { job?: GoJob };
-    if (!job || job.UserID !== userId || job.Type !== "analyze") {
+    if (!job || job.user_id !== userId || job.type !== "analyze") {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Job not found" }),
         { requestId, userId },
       );
     }
 
-    if (job.Status !== "done") {
+    if (job.status !== "done") {
       return AppResponse(
         ...ErrResp.parse({ code: 409, message: "分析がまだ完了していません" }),
         { requestId, userId },
       );
     }
 
-    if (!job.ID) {
+    if (!job.id) {
       logger.error("[analyze/result] job has no id", { jobId, requestId, userId });
       return AppResponse(
         ...ErrResp.parse({ code: 500, message: "ジョブ定義が不正です" }),
@@ -117,7 +118,7 @@ export async function GET(
 
     // --- MinIO から該当 JSON を取得 ---
     // Python Worker は analysis/{userId}/{projectId}/{jobId}/{kind}.json に保存する
-    const objectKey = `analysis/${job.UserID}/${job.ProjectID}/${job.ID}/${kind}.json`;
+    const objectKey = `analysis/${job.user_id}/${job.project_id}/${job.id}/${kind}.json`;
     const raw = await readTextFromMinio(objectKey);
     if (raw === null) {
       return AppResponse(

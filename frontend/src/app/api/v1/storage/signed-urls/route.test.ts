@@ -129,7 +129,7 @@ describe("POST /storage/signed-urls", () => {
         `raw/${USER_ID}/ok-a.mp4`,
         `raw/${USER_ID}/blocked.mp4`,
         `raw/${USER_ID}/ok-b.mp4`,
-      ];
+      ] as const;
       mocks.isAllowedObjectKey.mockImplementation((objectKey: string) => !objectKey.includes("blocked"));
       mocks.getMinioSignedUrl.mockImplementation(async ({ objectKey }: { objectKey: string }) => signedUrlFor(objectKey));
 
@@ -137,10 +137,11 @@ describe("POST /storage/signed-urls", () => {
 
       expect(res.status).toBe(200);
       const body = await res.json() as { items: { object_key: string, url: string | null }[], expires_in: number };
+      const [okA, blocked, okB] = objectKeys;
       expect(body.items).toEqual([
-        { object_key: objectKeys[0], url: signedUrlFor(objectKeys[0]) },
-        { object_key: objectKeys[1], url: null },
-        { object_key: objectKeys[2], url: signedUrlFor(objectKeys[2]) },
+        { object_key: okA, url: signedUrlFor(okA) },
+        { object_key: blocked, url: null },
+        { object_key: okB, url: signedUrlFor(okB) },
       ]);
       expect(mocks.getMinioSignedUrl).toHaveBeenCalledTimes(2);
     });
@@ -150,7 +151,7 @@ describe("POST /storage/signed-urls", () => {
         `raw/${USER_ID}/ok-a.mp4`,
         `raw/${USER_ID}/missing.mp4`,
         `raw/${USER_ID}/ok-b.mp4`,
-      ];
+      ] as const;
       mocks.isAllowedObjectKey.mockReturnValue(true);
       mocks.getMinioSignedUrl.mockImplementation(async ({ objectKey }: { objectKey: string }) => {
         if (objectKey.includes("missing"))
@@ -162,10 +163,11 @@ describe("POST /storage/signed-urls", () => {
 
       expect(res.status).toBe(200);
       const body = await res.json() as { items: { object_key: string, url: string | null }[], expires_in: number };
+      const [okA, missing, okB] = objectKeys;
       expect(body.items).toEqual([
-        { object_key: objectKeys[0], url: signedUrlFor(objectKeys[0]) },
-        { object_key: objectKeys[1], url: null },
-        { object_key: objectKeys[2], url: signedUrlFor(objectKeys[2]) },
+        { object_key: okA, url: signedUrlFor(okA) },
+        { object_key: missing, url: null },
+        { object_key: okB, url: signedUrlFor(okB) },
       ]);
     });
   });

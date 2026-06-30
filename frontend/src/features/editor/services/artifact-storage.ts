@@ -134,20 +134,52 @@ export async function uploadToArtifactStorage(
   // 信頼できないオリジンへの PUT を防ぐ
   const verifiedPutUrl = assertTrustedPutUrl(putUrl);
 
-  // Step 3. MinIO へ直接アップロード
-  const uploadRes = await fetch(verifiedPutUrl, {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": file.type },
-  });
-
-  if (!uploadRes.ok) {
-    throw new Error(`upload PUT failed: ${uploadRes.status} ${uploadRes.statusText}`);
-  }
+  // Step 3. MinIO へ直接アップロード。
+  // Cloudflare Tunnel 経由で散発的に 502/503/504 が返るため、一過性失敗は数回リトライする。
+  await putWithRetry(verifiedPutUrl, file);
 
   // Step 4. 表示用 URL は signed-url エンドポイント経由で取得する。
   const url = await getMediaUrl(objectKey);
   return { objectKey, url };
+}
+
+// 一過性のゲートウェイエラーのみリトライする。4xx は永続的失敗とみなしリトライしない。
+const PUT_RETRY_STATUS = new Set([502, 503, 504]);
+const PUT_RETRY_MAX_ATTEMPTS = 3;
+const PUT_RETRY_BASE_DELAY_MS = 500;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function putWithRetry(url: URL, file: File): Promise<void> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= PUT_RETRY_MAX_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+      if (res.ok) {
+        return;
+      }
+      if (!PUT_RETRY_STATUS.has(res.status) || attempt === PUT_RETRY_MAX_ATTEMPTS) {
+        throw new Error(`upload PUT failed: ${res.status} ${res.statusText}`);
+      }
+      lastError = new Error(`upload PUT transient ${res.status}`);
+    }
+    catch (error) {
+      if (attempt === PUT_RETRY_MAX_ATTEMPTS) {
+        throw error;
+      }
+      lastError = error;
+    }
+    // 指数バックオフ + 軽いジッタ (経路ガチャの再抽選を期待)
+    const delay = PUT_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1) + Math.floor(Math.random() * 200);
+    await sleep(delay);
+  }
+  throw lastError instanceof Error ? lastError : new Error("upload PUT failed");
 }
 
 async function requestPutSignedUrl(objectKey: string, contentType: string): Promise<string> {

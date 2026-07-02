@@ -1,7 +1,8 @@
 import type { TextOverlayStyle } from "../../schemas";
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ANIMATION } from "../../schemas";
+import { FONT_SIZE_LIMITS } from "../../constants";
+import { DEFAULT_ANIMATION, textOverlayStyleSchema } from "../../schemas";
 import { decodeTextOverlay, encodeTextOverlay } from "../text-overlay-codec";
 
 const NONE = DEFAULT_ANIMATION;
@@ -105,6 +106,13 @@ describe("decodeTextOverlay", () => {
     expect(result!.animation).toEqual(NONE);
   });
 
+  it("fontSize が上限を超える場合は lenient に上限へクランプする", () => {
+    const result = decodeTextOverlay({ text: "巨大テロップ", fontSize: 1500 });
+
+    expect(result).not.toBeNull();
+    expect(result!.fontSize).toBe(FONT_SIZE_LIMITS.MAX);
+  });
+
   it("旧形式 'fade-in' を新形式に変換する", () => {
     const raw = { text: "legacy", animation: "fade-in" };
     const result = decodeTextOverlay(raw);
@@ -195,5 +203,25 @@ describe("decodeTextOverlay", () => {
       ...original,
       textShadow: "none",
     });
+  });
+});
+
+describe("textOverlayStyleSchema", () => {
+  it("fontSize は 1000px まで許可し、1000px 超は拒否する", () => {
+    const validOverlay: TextOverlayStyle = {
+      text: "大きいテロップ",
+      fontSize: 1000,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0,
+      textAlign: "center",
+      position: { x: 50, y: 50 },
+      animation: NONE,
+    };
+
+    expect(textOverlayStyleSchema.safeParse(validOverlay).success).toBe(true);
+    expect(textOverlayStyleSchema.safeParse({ ...validOverlay, fontSize: 1001 }).success).toBe(false);
   });
 });

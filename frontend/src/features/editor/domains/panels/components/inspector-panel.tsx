@@ -3,6 +3,7 @@
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
+import { FONT_SIZE_LIMITS } from "../../../constants";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
@@ -167,32 +168,61 @@ function FontWeightSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
 
 function FontSizeSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   const fontSize = textOverlay.fontSize;
+  const sliderFontSize = Math.min(fontSize, FONT_SIZE_LIMITS.SLIDER_MAX);
+  const isSliderDisabled = fontSize > FONT_SIZE_LIMITS.SLIDER_MAX;
+  const [fontSizeInputDraft, setFontSizeInputDraft] = useState<string | null>(null);
+  const fontSizeInputValue = fontSizeInputDraft ?? String(fontSize);
+
+  const commitFontSizeInput = useCallback(() => {
+    const parsed = Number(fontSizeInputValue);
+    if (!Number.isFinite(parsed)) {
+      setFontSizeInputDraft(null);
+      return;
+    }
+
+    const nextFontSize = Math.max(FONT_SIZE_LIMITS.MIN, Math.min(FONT_SIZE_LIMITS.MAX, Math.round(parsed)));
+    setFontSizeInputDraft(null);
+    if (nextFontSize !== fontSize)
+      onUpdate({ ...textOverlay, fontSize: nextFontSize });
+  }, [fontSize, fontSizeInputValue, onUpdate, textOverlay]);
+
   return (
     <PanelSection title="フォントサイズ">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <input
             type="range"
-            min={12}
-            max={200}
+            min={FONT_SIZE_LIMITS.MIN}
+            max={FONT_SIZE_LIMITS.SLIDER_MAX}
             step={1}
-            value={fontSize}
+            value={sliderFontSize}
+            disabled={isSliderDisabled}
             onChange={e => onUpdate({ ...textOverlay, fontSize: Number(e.target.value) })}
-            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+            className={`h-1 flex-1 appearance-none rounded-lg bg-(--surface-4) transition-opacity [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg ${
+              isSliderDisabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"
+            }`}
           />
           <div className="relative w-16 shrink-0">
             <input
               type="number"
-              min={12}
-              max={200}
+              min={FONT_SIZE_LIMITS.MIN}
+              max={FONT_SIZE_LIMITS.MAX}
               step={1}
-              value={fontSize}
-              onChange={e => onUpdate({ ...textOverlay, fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })}
+              value={fontSizeInputValue}
+              onChange={e => setFontSizeInputDraft(e.target.value)}
+              onBlur={commitFontSizeInput}
+              onKeyDown={(e) => {
+                if (e.key === "Enter")
+                  commitFontSizeInput();
+              }}
               className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-1.5 py-1 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
             />
             <span className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] text-(--text-muted)">px</span>
           </div>
         </div>
+        {isSliderDisabled && (
+          <p className="text-[10px] leading-tight text-(--text-muted)">300px 超は数値入力で調整</p>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {[24, 36, 48, 64, 72, 96].map(size => (
             <button

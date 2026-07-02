@@ -1,6 +1,7 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
+import { TEXT_LAYER_TYPOGRAPHY } from "./text-overlay-styles";
 
 export type ClipType = "video" | "image" | "audio" | "text";
 
@@ -257,6 +258,7 @@ export const ClipRenderer = ({ src, startFrom }) => {
  */
 function generateTextClipFile(clip: TimelineClip): string {
   const props = encodeTextOverlay(clip.textOverlay!);
+  const typography = TEXT_LAYER_TYPOGRAPHY;
   return `// Clip: ${clip.id} | Type: text — LLM はこのファイルを編集できます
 
 ${CLIP_PROPS_BEGIN}
@@ -286,18 +288,32 @@ export const ClipRenderer = () => {
           {strokes.map(function (stroke, i) {
             return (
               <span key={"stroke-" + i} style={{
-                position: "absolute", top: 0, left: 0,
-                fontSize, fontFamily, fontWeight, color: "transparent",
+                position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+                display: ${JSON.stringify(typography.display)},
+                fontSize, fontFamily, fontWeight, color: stroke.color,
+                lineHeight: ${JSON.stringify(typography.lineHeight)},
+                letterSpacing: ${JSON.stringify(typography.letterSpacing)},
                 WebkitTextStroke: stroke.width + "px " + stroke.color,
                 paintOrder: "stroke fill",
-                textAlign, padding: "0.25em 0.5em", whiteSpace: "pre-wrap", zIndex: i,
+                textAlign,
+                padding: ${JSON.stringify(typography.padding)},
+                whiteSpace: ${JSON.stringify(typography.whiteSpace)},
+                overflowWrap: ${JSON.stringify(typography.overflowWrap)},
+                zIndex: i,
               }}>{text}</span>
             );
           })}
           <span style={{
-            position: "relative", fontSize, fontFamily, fontWeight, color,
-            backgroundColor: bgColor, textAlign, padding: "0.25em 0.5em",
-            whiteSpace: "pre-wrap", zIndex: strokes.length,
+            position: "relative",
+            display: ${JSON.stringify(typography.display)},
+            fontSize, fontFamily, fontWeight, color,
+            lineHeight: ${JSON.stringify(typography.lineHeight)},
+            letterSpacing: ${JSON.stringify(typography.letterSpacing)},
+            backgroundColor: bgColor, textAlign,
+            padding: ${JSON.stringify(typography.padding)},
+            whiteSpace: ${JSON.stringify(typography.whiteSpace)},
+            overflowWrap: ${JSON.stringify(typography.overflowWrap)},
+            zIndex: strokes.length,
           }}>{text}</span>
         </div>
       </div>

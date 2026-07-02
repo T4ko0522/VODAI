@@ -4,8 +4,9 @@ import type { TextOverlayStyle, TimelineClip } from "../../../types";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { FONT_SIZE_LIMITS } from "../../../constants";
 import { textOverlayStyleSchema } from "../../../schemas";
-import { buildDropShadowFilter } from "../utils/text-overlay-styles";
+import { buildDropShadowFilter, buildStrokeLayerStyle, buildTextBodyLayerStyle } from "../utils/text-overlay-styles";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -343,7 +344,11 @@ function PreviewOverlayInner({
         const sign = (drag.mode === "resize-br" || drag.mode === "resize-tr") ? 1 : -1;
         const directedDistance = sign * (dx + dy) / 2;
         const scaleFactor = 1 + directedDistance / (rect.height * 0.5);
-        const newFontSize = clamp(Math.round(drag.initFontSize * scaleFactor), 12, 200);
+        const newFontSize = clamp(
+          Math.round(drag.initFontSize * scaleFactor),
+          FONT_SIZE_LIMITS.MIN,
+          FONT_SIZE_LIMITS.MAX,
+        );
         updateOverlay(clips, drag.clipId, { fontSize: newFontSize }, onClipUpdate);
       }
     },
@@ -500,39 +505,19 @@ function PreviewOverlayInner({
                         <span
                           // eslint-disable-next-line react/no-array-index-key -- ストロークは同一 color/width が重複可能で、i が zIndex と直結する純粋表示レイヤー
                           key={`stroke-${stroke.color}-${stroke.width}-${i}`}
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            fontSize: scaledFontSize(overlay.fontSize),
-                            fontFamily: overlay.fontFamily,
-                            fontWeight: overlay.fontWeight,
-                            textAlign: overlay.textAlign,
-                            padding: "0.25em 0.5em",
-                            whiteSpace: "pre-wrap",
-                            color: stroke.color,
-                            WebkitTextStroke: `${stroke.width}px ${stroke.color}`,
-                            paintOrder: "stroke fill",
-                            zIndex: i,
-                            pointerEvents: "none",
-                          }}
+                          style={buildStrokeLayerStyle(overlay, stroke, i, scaledFontSize(overlay.fontSize))}
                         >
                           {anim.displayText}
                         </span>
                       ))}
                       <span
-                        style={{
-                          position: "relative",
-                          fontSize: scaledFontSize(overlay.fontSize),
-                          fontFamily: overlay.fontFamily,
-                          fontWeight: overlay.fontWeight,
-                          color: overlay.color,
-                          backgroundColor: bgColor,
-                          textAlign: overlay.textAlign,
-                          textShadow: textShadowValue,
-                          padding: "0.25em 0.5em",
-                          whiteSpace: "pre-wrap",
-                          zIndex: strokes.length,
-                        }}
+                        style={buildTextBodyLayerStyle(
+                          overlay,
+                          strokes.length,
+                          textShadowValue,
+                          bgColor,
+                          scaledFontSize(overlay.fontSize),
+                        )}
                       >
                         {anim.displayText}
                       </span>

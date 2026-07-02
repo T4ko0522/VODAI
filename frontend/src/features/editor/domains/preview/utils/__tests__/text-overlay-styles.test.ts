@@ -1,9 +1,9 @@
 import type { TextDropShadow, TextOverlayStyle, TextStroke } from "../../../../types";
 import { describe, expect, it } from "vitest";
-import { buildDropShadowFilter, buildStrokeLayerStyle } from "../text-overlay-styles";
+import { buildDropShadowFilter, buildStrokeLayerStyle, buildTextBodyLayerStyle, buildTextLayerTypography, TEXT_LAYER_TYPOGRAPHY } from "../text-overlay-styles";
 
 const baseOverlay: TextOverlayStyle = {
-  text: "テスト",
+  text: "テスト\n複数行",
   fontSize: 48,
   fontFamily: "Inter, sans-serif",
   fontWeight: "bold",
@@ -36,6 +36,43 @@ describe("buildDropShadowFilter", () => {
     expect(result).toBe(
       "drop-shadow(1px 1px 0px #000000) drop-shadow(4px 4px 2px rgba(0,0,0,0.5))",
     );
+  });
+});
+
+describe("buildTextLayerTypography", () => {
+  it("複数行・中央寄せでも本文とストロークで同じ組版スタイルを使う", () => {
+    const stroke: TextStroke = { color: "#ff0000", width: 5 };
+    const typography = buildTextLayerTypography(baseOverlay);
+    const typographyKeys = Object.keys(typography) as (keyof typeof typography)[];
+    const bodyStyle = buildTextBodyLayerStyle(baseOverlay, 1, "none", "transparent");
+    const strokeStyle = buildStrokeLayerStyle(baseOverlay, stroke, 0);
+
+    expect(typography).toEqual({
+      ...TEXT_LAYER_TYPOGRAPHY,
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      textAlign: "center",
+    });
+    for (const property of typographyKeys)
+      expect(strokeStyle[property]).toBe(bodyStyle[property]);
+  });
+
+  it("右寄せとプレビュー用スケール済み fontSize を同じ組版スタイルに反映する", () => {
+    const overlay: TextOverlayStyle = {
+      ...baseOverlay,
+      textAlign: "right",
+      fontSize: 128,
+    };
+    const scaledFontSize = 64;
+    const typography = buildTextLayerTypography(overlay, scaledFontSize);
+    const typographyKeys = Object.keys(typography) as (keyof typeof typography)[];
+    const strokeStyle = buildStrokeLayerStyle(overlay, { color: "#000000", width: 3 }, 0, scaledFontSize);
+    const bodyStyle = buildTextBodyLayerStyle(overlay, 1, "none", "transparent", scaledFontSize);
+
+    expect(typography.fontSize).toBe(scaledFontSize);
+    for (const property of typographyKeys)
+      expect(strokeStyle[property]).toBe(bodyStyle[property]);
   });
 });
 

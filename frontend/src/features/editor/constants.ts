@@ -1,5 +1,11 @@
 // Editor constants for consistent values across components
 
+export const FONT_SIZE_LIMITS = {
+  MIN: 12,
+  MAX: 1000,
+  SLIDER_MAX: 300,
+} as const;
+
 // Timeline
 export const TIMELINE_CONSTANTS = {
   MIN_ZOOM: 0.1,

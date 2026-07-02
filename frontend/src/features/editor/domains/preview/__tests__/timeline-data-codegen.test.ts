@@ -1,6 +1,7 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { describe, expect, it } from "vitest";
-import { generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
+import { TEXT_LAYER_TYPOGRAPHY } from "../utils/text-overlay-styles";
+import { generateClipFile, generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
 
 const FPS = 30;
 
@@ -219,6 +220,42 @@ describe("getUsedClipTypes", () => {
     const clips = [makeClip({ id: "c1", mediaId: "unknown", trackId: "t1" })];
     const types = getUsedClipTypes(clips, []);
     expect(types.size).toBe(0);
+  });
+});
+
+describe("generateClipFile - text", () => {
+  it("ストロークと本文に共通組版定数と inset 相当の箱指定を出力する", () => {
+    const clip = makeClip({
+      id: "text-1",
+      mediaId: "",
+      trackId: "t1",
+      textOverlay: {
+        text: "Hello",
+        fontSize: 48,
+        fontFamily: "Inter",
+        fontWeight: "bold",
+        color: "#fff",
+        backgroundColor: "#000",
+        backgroundOpacity: 0,
+        textAlign: "center",
+        position: { x: 50, y: 50 },
+        strokes: [{ color: "#ff0000", width: 4 }],
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
+      },
+    });
+
+    const code = generateClipFile(clip, undefined);
+
+    expect(code).toContain("position: \"absolute\", top: 0, right: 0, bottom: 0, left: 0");
+    expect(code).toContain(`display: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.display)}`);
+    expect(code).toContain(`lineHeight: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.lineHeight)}`);
+    expect(code).toContain(`letterSpacing: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.letterSpacing)}`);
+    expect(code).toContain(`padding: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.padding)}`);
+    expect(code).toContain(`whiteSpace: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.whiteSpace)}`);
+    expect(code).toContain(`overflowWrap: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.overflowWrap)}`);
+    expect(code).toContain("color: stroke.color");
+    expect(code).not.toContain("wordBreak");
+    expect(code).not.toContain("color: \"transparent\"");
   });
 });
 

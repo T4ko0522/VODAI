@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { MediaItem, TextOverlayStyle, TimelineClip } from "../../../types";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia, makeTextOverlay, makeTrack } from "@/__test-utils__/editor-factories";
+import { FONT_SIZE_LIMITS } from "../../../constants";
 import { InspectorPanel } from "./inspector-panel";
 
 afterEach(() => {
@@ -178,6 +179,51 @@ describe("InspectorPanel - Strokes", () => {
       textOverlay: expect.objectContaining({
         strokes: [],
       }),
+    });
+  });
+});
+
+describe("InspectorPanel - Font Size", () => {
+  it("300px 超ではスライダーを無効化し、数値入力は 1000px まで保持する", () => {
+    const overlay = makeTextOverlay({ fontSize: 500 });
+    const { container } = renderTextInspector(overlay);
+
+    const slider = container.querySelector(`input[type="range"][max="${FONT_SIZE_LIMITS.SLIDER_MAX}"]`) as HTMLInputElement;
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    expect(slider).toBeTruthy();
+    expect(slider.value).toBe(String(FONT_SIZE_LIMITS.SLIDER_MAX));
+    expect(slider.disabled).toBe(true);
+    expect(container.textContent).toContain("300px 超は数値入力で調整");
+    expect(numberInput).toBeTruthy();
+    expect(numberInput.value).toBe("500");
+  });
+
+  it("数値入力は入力中に更新せず blur で 12..1000 にクランプする", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 48 }), onUpdateClip);
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    fireEvent.change(numberInput, { target: { value: "1200" } });
+    expect(onUpdateClip).not.toHaveBeenCalled();
+
+    fireEvent.blur(numberInput);
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ fontSize: FONT_SIZE_LIMITS.MAX }),
+    });
+  });
+
+  it("数値入力は Enter でも 12..1000 にクランプする", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 48 }), onUpdateClip);
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    fireEvent.change(numberInput, { target: { value: "8" } });
+    fireEvent.keyDown(numberInput, { key: "Enter" });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ fontSize: FONT_SIZE_LIMITS.MIN }),
     });
   });
 });

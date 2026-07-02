@@ -1,6 +1,6 @@
 import type { MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { AbsoluteFill, Audio, Freeze, Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
-import { buildDropShadowFilter, buildStrokeLayerStyle } from "../utils/text-overlay-styles";
+import { buildDropShadowFilter, buildStrokeLayerStyle, buildTextBodyLayerStyle } from "../utils/text-overlay-styles";
 
 type ClipSequenceProps = {
   clip: TimelineClip
@@ -103,21 +103,14 @@ function TextOverlayRenderer({ overlay, durationInFrames, fps }: { overlay: Text
           </span>
         ))}
         <span
-          style={{
-            position: "relative",
-            fontSize: overlay.fontSize,
-            fontFamily: overlay.fontFamily,
-            fontWeight: overlay.fontWeight,
-            color: overlay.color,
-            backgroundColor: overlay.backgroundOpacity > 0
+          style={buildTextBodyLayerStyle(
+            overlay,
+            strokes.length,
+            textShadowValue,
+            overlay.backgroundOpacity > 0
               ? `${overlay.backgroundColor}${Math.round(overlay.backgroundOpacity * 2.55).toString(16).padStart(2, "0")}`
               : "transparent",
-            textAlign: overlay.textAlign,
-            textShadow: textShadowValue,
-            padding: "0.25em 0.5em",
-            whiteSpace: "pre-wrap",
-            zIndex: strokes.length,
-          }}
+          )}
         >
           {displayText}
         </span>

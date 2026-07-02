@@ -1,6 +1,7 @@
 import type { TextOverlayStyle } from "../schemas";
 
 import { z } from "zod";
+import { FONT_SIZE_LIMITS } from "../constants";
 import { animationConfigSchema, DEFAULT_ANIMATION, textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
 
 // ---------------------------------------------------------------------------
@@ -14,7 +15,7 @@ import { animationConfigSchema, DEFAULT_ANIMATION, textDropShadowSchema, textOve
  */
 const textOverlayDecodeSchema = z.object({
   text: z.string(),
-  fontSize: z.number().catch(48),
+  fontSize: z.number().catch(48).transform(value => Math.min(value, FONT_SIZE_LIMITS.MAX)),
   fontFamily: z.string().catch("Inter, sans-serif"),
   fontWeight: z.union([z.enum(["normal", "bold", "bolder", "lighter"]), z.number()]).catch("bold" as const),
   color: z.string().catch("#ffffff"),

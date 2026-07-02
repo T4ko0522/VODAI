@@ -7,6 +7,12 @@ export default defineConfig({
       "@": path.resolve(process.cwd(), "src"),
       "@v1": path.resolve(process.cwd(), "src/app/api/v1"),
       "server-only": path.resolve(process.cwd(), "src/__mocks__/server-only.ts"),
+      // react-resizable-panels の package.json#exports は Node 条件で
+      // edge-light（SSR 前提・isBrowser 固定 false）ビルドを返すため、Vitest
+      // (Node プロセス上の jsdom) だとレイアウト計算が完了せず
+      // "Panel size not found" で例外になる。実行時に `typeof window` を見て
+      // 分岐する汎用 development ビルドへ強制的に解決する。
+      "react-resizable-panels": path.resolve(process.cwd(), "node_modules/react-resizable-panels/dist/react-resizable-panels.development.js"),
     },
   },
   test: {

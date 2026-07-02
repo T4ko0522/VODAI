@@ -37,6 +37,7 @@ import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { getDefaultTextTrackId } from "../../timeline/utils/timeline-tracks";
 import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
@@ -489,7 +490,7 @@ export const Editor: React.FC = () => {
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
-                              const trackId = timeline.tracks[0]?.id ?? "v1";
+                              const trackId = getDefaultTextTrackId(timeline.tracks);
                               timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                             }}
                           />
@@ -499,7 +500,7 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Text Presets Error" componentName="PanelPresets" projectId={logProjectId}>
                           <PanelPresets
                             onAddToTimeline={(preset) => {
-                              const trackId = timeline.tracks[0]?.id ?? "v1";
+                              const trackId = getDefaultTextTrackId(timeline.tracks);
                               timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                             }}
                           />

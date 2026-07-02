@@ -10,6 +10,7 @@ import {
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
 } from "../state/timeline-history";
+import { getDefaultTrackIdForMediaItem } from "../utils/timeline-tracks";
 import { useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 
 const MAX_HISTORY_SIZE = 100;
@@ -28,6 +29,10 @@ export type UseTimelineStateOptions = {
   initialClips?: TimelineClip[]
   initialStoryboard?: StoryboardPanel[]
   onPreviewStale?: () => void
+};
+
+export type TimelineClipUpdateOptions = {
+  resolveOverlaps?: boolean
 };
 
 export type UseTimelineStateResult = {
@@ -70,9 +75,8 @@ export type UseTimelineStateResult = {
   commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
 
   // Handlers
-  handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
+  handleClipUpdate: (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => void
   handleTrackUpdate: (id: string, chg: Partial<Track>) => void
-  handleAddTrack: () => string
   handleReorderTracks: (trackIds: string[]) => void
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
@@ -249,15 +253,30 @@ export function useTimelineState({
     if (!snapshot)
       return;
     setTimelineClips((current) => {
-      const diff = buildTimelineClipsDiff(snapshot, current);
+      const snapshotById = new Map(snapshot.map(clip => [clip.id, clip]));
+      const priorityIds = new Set(
+        current
+          .filter((clip) => {
+            const before = snapshotById.get(clip.id);
+            return before && (
+              before.start !== clip.start
+              || before.trackId !== clip.trackId
+              || before.duration !== clip.duration
+            );
+          })
+          .map(clip => clip.id),
+      );
+      const resolved = resolveTrackOverlaps(current, priorityIds);
+      const diff = buildTimelineClipsDiff(snapshot, resolved);
       if (diff) {
         setHistory((prevHistory) => {
           const nextHistory = [...prevHistory, diff];
           return nextHistory.length > MAX_HISTORY_SIZE ? nextHistory.slice(-MAX_HISTORY_SIZE) : nextHistory;
         });
         setFuture([]);
+        return resolved;
       }
-      return current;
+      return resolved;
     });
   }, []);
 
@@ -286,9 +305,11 @@ export function useTimelineState({
 
   // Clip/track handlers
   const handleClipUpdate = useCallback(
-    (id: string, chg: Partial<TimelineClip>) => {
+    (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => {
       setTimelineClips((prev) => {
         const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
+        if (opts?.resolveOverlaps === false)
+          return updated;
         return resolveTrackOverlaps(updated, new Set([id]));
       });
       markPreviewStale();
@@ -298,24 +319,6 @@ export function useTimelineState({
 
   const handleTrackUpdate = useCallback((id: string, chg: Partial<Track>) => {
     setTracks(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
-  }, []);
-
-  const handleAddTrack = useCallback((): string => {
-    const newId = `t${Date.now()}`;
-    setTracks((prev) => {
-      const nextNum = prev.length + 1;
-      const maxOrder = prev.reduce((max, t) => Math.max(max, t.order), -1);
-      return [
-        ...prev,
-        {
-          id: newId,
-          name: `Track ${nextNum}`,
-          volume: 1,
-          order: maxOrder + 1,
-        },
-      ];
-    });
-    return newId;
   }, []);
 
   const handleReorderTracks = useCallback((trackIds: string[]) => {
@@ -340,7 +343,7 @@ export function useTimelineState({
 
   const handleAddToTimeline = useCallback(
     (item: MediaItem) => {
-      const trackId = tracks[0]?.id ?? "v1";
+      const trackId = getDefaultTrackIdForMediaItem(item, tracks);
       const clipsOnTrack = timelineClips.filter(c => c.trackId === trackId);
       const start = clipsOnTrack.length > 0 ? Math.max(...clipsOnTrack.map(c => c.start + c.duration)) : 0;
       const newClip: TimelineClip = {
@@ -670,7 +673,6 @@ export function useTimelineState({
     commitTimelineChange,
     handleClipUpdate,
     handleTrackUpdate,
-    handleAddTrack,
     handleReorderTracks,
     handleSelectClips,
     handleZoomChange,

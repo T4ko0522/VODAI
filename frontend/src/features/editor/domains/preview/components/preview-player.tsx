@@ -3,7 +3,8 @@
 import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { Player } from "@remotion/player";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { Volume1, Volume2, VolumeX } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -13,6 +14,41 @@ import {
 import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
 import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
+
+const MASTER_VOLUME_STORAGE_KEY = "vodai:editor:master-volume";
+
+type MasterAudioSettings = {
+  volume: number
+  muted: boolean
+};
+
+function readMasterAudioSettings(): MasterAudioSettings {
+  if (typeof window === "undefined")
+    return { volume: 1, muted: false };
+
+  const saved = localStorage.getItem(MASTER_VOLUME_STORAGE_KEY);
+  if (!saved)
+    return { volume: 1, muted: false };
+
+  try {
+    const parsed = JSON.parse(saved) as { volume?: unknown, muted?: unknown };
+    return {
+      volume: typeof parsed.volume === "number" ? Math.min(1, Math.max(0, parsed.volume)) : 1,
+      muted: parsed.muted === true,
+    };
+  }
+  catch {
+    return { volume: 1, muted: false };
+  }
+}
+
+function applyMasterAudioSettings(player: PlayerRef, { volume, muted }: MasterAudioSettings): void {
+  player.setVolume(volume);
+  if (muted || volume === 0)
+    player.mute();
+  else
+    player.unmute();
+}
 
 export type PreviewPlayerProps = {
   isPlaying: boolean
@@ -65,6 +101,12 @@ export const PreviewPlayer = memo(({
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
+  const [masterAudioSettings, setMasterAudioSettings] = useState(readMasterAudioSettings);
+  const lastPersistedMasterAudioSettingsRef = useRef<MasterAudioSettings | null>(masterAudioSettings);
+  const masterAudioSettingsRef = useRef(masterAudioSettings);
+  masterAudioSettingsRef.current = masterAudioSettings;
+  const { muted: isMuted, volume: masterVolume } = masterAudioSettings;
+  const isMasterAudioEffectivelyMuted = isMuted || masterVolume === 0;
 
   const compositionInputProps = useMemo(() => ({
     clips: timelineClips,
@@ -89,6 +131,8 @@ export const PreviewPlayer = memo(({
     const player = playerRef.current;
     if (!player)
       return;
+
+    applyMasterAudioSettings(player, masterAudioSettingsRef.current);
 
     const onFrameUpdate: CallbackListener<"frameupdate"> = ({ detail }) => {
       lastSyncedFrameRef.current = detail.frame;
@@ -154,6 +198,36 @@ export const PreviewPlayer = memo(({
     seekToTime(currentTime);
   }, [currentTime, seekToTime]);
 
+  useEffect(() => {
+    const nextSettings = { volume: masterVolume, muted: isMuted };
+    const lastPersistedSettings = lastPersistedMasterAudioSettingsRef.current;
+    if (
+      typeof window !== "undefined"
+      && (!lastPersistedSettings
+        || lastPersistedSettings.volume !== nextSettings.volume
+        || lastPersistedSettings.muted !== nextSettings.muted)
+    ) {
+      localStorage.setItem(MASTER_VOLUME_STORAGE_KEY, JSON.stringify(nextSettings));
+      lastPersistedMasterAudioSettingsRef.current = nextSettings;
+    }
+
+    const player = playerRef.current;
+    if (!player)
+      return;
+
+    applyMasterAudioSettings(player, nextSettings);
+  }, [isMuted, masterVolume]);
+
+  const MasterVolumeIcon = isMasterAudioEffectivelyMuted
+    ? VolumeX
+    : masterVolume < 0.5
+      ? Volume1
+      : Volume2;
+
+  const toggleMasterMute = useCallback(() => {
+    setMasterAudioSettings(prev => ({ ...prev, muted: !prev.muted }));
+  }, []);
+
   return (
     <TooltipProvider delayDuration={300}>
       <div
@@ -173,6 +247,33 @@ export const PreviewPlayer = memo(({
         )}
 
         <div className="absolute top-3 right-3 z-50 flex items-center gap-1.5 rounded-lg border border-white/6 bg-black/70 p-1 backdrop-blur-sm">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={toggleMasterMute}
+                className="rounded-sm p-1.5 text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+                aria-label={isMasterAudioEffectivelyMuted ? "Unmute preview audio" : "Mute preview audio"}
+              >
+                <MasterVolumeIcon className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              Preview volume
+            </TooltipContent>
+          </Tooltip>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={Math.round(masterVolume * 100)}
+            onChange={(event) => {
+              setMasterAudioSettings({ volume: Number(event.target.value) / 100, muted: false });
+            }}
+            className="h-1 w-24 cursor-pointer appearance-none rounded-lg bg-white/15 [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            aria-label="Preview monitoring volume"
+          />
           <div className="h-4 w-px bg-white/10" />
           <button
             type="button"

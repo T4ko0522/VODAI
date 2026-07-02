@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
 import { SettingsIcon } from "../../../shared/components/icons";
 import {
@@ -33,6 +34,8 @@ type SettingsPanelProps = {
   onSettingsChange?: (settings: Partial<ProjectSettings>) => void
 };
 
+type LocalProjectSettings = Omit<ProjectSettings, "showWaveforms">;
+
 export const SettingsPanel = memo(({
   defaultDuration,
   onDurationChange,
@@ -48,14 +51,13 @@ export const SettingsPanel = memo(({
   const displayProjectName = localProjectNameEdit ?? projectTitle;
   const projectNameInputId = useId();
 
-  const [settings, setSettings] = useState<ProjectSettings>({
+  const [settings, setSettings] = useState<LocalProjectSettings>({
     aspectRatio: projectSettings?.aspectRatio || "16:9",
     frameRate: projectSettings?.frameRate || PLAYBACK_CONSTANTS.DEFAULT_FPS,
     defaultClipDuration: defaultDuration,
     autoSave: projectSettings?.autoSave ?? true,
     autoSaveInterval: projectSettings?.autoSaveInterval || 60,
     snapToGrid: projectSettings?.snapToGrid ?? true,
-    showWaveforms: projectSettings?.showWaveforms ?? true,
     showThumbnails: projectSettings?.showThumbnails ?? true,
   });
 
@@ -66,7 +68,7 @@ export const SettingsPanel = memo(({
   }, [localProjectNameEdit, projectTitle, renameProject]);
 
   const updateSetting = useCallback(
-    <K extends keyof ProjectSettings>(key: K, value: ProjectSettings[K]) => {
+    <K extends keyof LocalProjectSettings>(key: K, value: LocalProjectSettings[K]) => {
       setSettings((prev) => {
         const next = { ...prev, [key]: value };
         onSettingsChange?.(next);
@@ -78,6 +80,8 @@ export const SettingsPanel = memo(({
     },
     [onSettingsChange, onDurationChange],
   );
+
+  const showWaveforms = projectSettings?.showWaveforms ?? true;
 
   return (
     <PanelContainer>
@@ -161,6 +165,17 @@ export const SettingsPanel = memo(({
               </div>
             ))}
           </div>
+        </PanelSectionBordered>
+
+        <PanelSectionBordered title="タイムライン" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2">
+            <span className="text-sm text-neutral-300">波形を表示</span>
+            <Switch
+              checked={showWaveforms}
+              onCheckedChange={checked => onSettingsChange?.({ ...settings, showWaveforms: checked })}
+              aria-label="波形を表示"
+            />
+          </label>
         </PanelSectionBordered>
       </PanelContent>
     </PanelContainer>

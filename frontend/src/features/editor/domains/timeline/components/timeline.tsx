@@ -32,6 +32,7 @@ type TimelineProps = {
   onSelectClips: (clipIds: string[]) => void
   onZoomChange: (zoom: number) => void
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
+  showWaveforms?: boolean
 
   onSplitClip: (clipId: string, splitTime: number) => void
   onDeleteClip: (clipIds: string[]) => void
@@ -93,6 +94,7 @@ export const Timeline = memo(({
   onSelectClips,
   onZoomChange,
   onClipUpdate,
+  showWaveforms = true,
 
   onSplitClip,
   onDeleteClip: _onDeleteClip,
@@ -553,6 +555,8 @@ export const Timeline = memo(({
                         zoomLevel={zoomLevel}
                         isSelected={isSelected}
                         tool={tool}
+                        showWaveforms={showWaveforms}
+                        onClipUpdate={onClipUpdate}
                         onToggleMute={(clipId) => {
                           const current = clip.volume ?? 1;
                           onClipUpdate(clipId, { volume: current === 0 ? 1 : 0 });

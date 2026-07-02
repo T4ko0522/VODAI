@@ -11,7 +11,16 @@ export type WaveformData = {
   duration: number
 };
 
-const waveformCache = new Map<string, Promise<WaveformData | null>>();
+// 確定した結果のみを保持する LRU キャッシュ。値が null なのは「50MB 上限超過で意図的にスキップした」ケースのみで、
+// 一過性の失敗（fetch/decode エラー）はここに保存しない（再試行可能にするため）。
+const waveformCache = new Map<string, WaveformData | null>();
+// 同一 mediaId への同時呼び出しをデコード完了まで束ねるための in-flight プロミス。結果確定後は必ず削除する。
+const pendingWaveformPromises = new Map<string, Promise<WaveformData | null>>();
+
+type DecodeResult
+  = | { kind: "ok", data: WaveformData }
+    | { kind: "oversized" }
+    | { kind: "error" };
 
 function getAudioContextCtor(): typeof AudioContext | undefined {
   const audioWindow = window as Window & typeof globalThis & {
@@ -20,20 +29,20 @@ function getAudioContextCtor(): typeof AudioContext | undefined {
   return audioWindow.AudioContext ?? audioWindow.webkitAudioContext;
 }
 
-async function decodeWaveform(url: string): Promise<WaveformData | null> {
+async function decodeWaveform(url: string): Promise<DecodeResult> {
   try {
     const response = await fetch(url);
     const contentLength = response.headers.get("content-length");
     if (contentLength && Number(contentLength) > WAVEFORM_MAX_BYTES)
-      return null;
+      return { kind: "oversized" };
 
     const arrayBuffer = await response.arrayBuffer();
     if (arrayBuffer.byteLength > WAVEFORM_MAX_BYTES)
-      return null;
+      return { kind: "oversized" };
 
     const AudioContextCtor = getAudioContextCtor();
     if (!AudioContextCtor)
-      return null;
+      return { kind: "error" };
 
     const audioContext = new AudioContextCtor();
     let audioBuffer: AudioBuffer;
@@ -64,34 +73,55 @@ async function decodeWaveform(url: string): Promise<WaveformData | null> {
       peaks[bucketIndex] = peak;
     }
 
-    return { peaks, duration: audioBuffer.duration };
+    return { kind: "ok", data: { peaks, duration: audioBuffer.duration } };
   }
   catch (error) {
     console.warn("Failed to decode waveform peaks", error);
-    return null;
+    return { kind: "error" };
   }
 }
 
-export function getWaveformData(mediaId: string, url: string): Promise<WaveformData | null> {
-  const cached = waveformCache.get(mediaId);
-  if (cached) {
-    waveformCache.delete(mediaId);
-    waveformCache.set(mediaId, cached);
-    return cached;
-  }
-
-  const promise = decodeWaveform(url);
-  waveformCache.set(mediaId, promise);
+function touchWaveformCache(mediaId: string, data: WaveformData | null): void {
+  waveformCache.delete(mediaId);
+  waveformCache.set(mediaId, data);
   if (waveformCache.size > WAVEFORM_CACHE_MAX_ENTRIES) {
     const oldestKey = waveformCache.keys().next().value;
     if (oldestKey !== undefined)
       waveformCache.delete(oldestKey);
   }
+}
+
+export function getWaveformData(mediaId: string, url: string): Promise<WaveformData | null> {
+  if (waveformCache.has(mediaId)) {
+    const cached = waveformCache.get(mediaId) ?? null;
+    // アクセス順を最新化する（LRU）
+    touchWaveformCache(mediaId, cached);
+    return Promise.resolve(cached);
+  }
+
+  const pending = pendingWaveformPromises.get(mediaId);
+  if (pending)
+    return pending;
+
+  const promise = decodeWaveform(url).then((result) => {
+    pendingWaveformPromises.delete(mediaId);
+
+    // 一過性失敗はキャッシュに残さず、次回呼び出しで再試行できるようにする
+    if (result.kind === "error")
+      return null;
+
+    const data = result.kind === "ok" ? result.data : null;
+    touchWaveformCache(mediaId, data);
+    return data;
+  });
+
+  pendingWaveformPromises.set(mediaId, promise);
   return promise;
 }
 
 export function __clearWaveformPeaksCacheForTests(): void {
   waveformCache.clear();
+  pendingWaveformPromises.clear();
 }
 
 export function useWaveformPeaks(mediaId: string | undefined, url: string | undefined, enabled: boolean): WaveformData | null {

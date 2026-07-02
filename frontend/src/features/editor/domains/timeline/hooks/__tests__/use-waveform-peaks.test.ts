@@ -89,4 +89,31 @@ describe("getWaveformData", () => {
 
     warn.mockRestore();
   });
+
+  it("一過性の失敗はキャッシュされず、次回呼び出しで再試行される", async () => {
+    decodeAudioData.mockRejectedValueOnce(new Error("temporary failure"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const first = await getWaveformData("retry-media", "https://example.com/retry.wav");
+    expect(first).toBeNull();
+    expect(decodeAudioData).toHaveBeenCalledTimes(1);
+
+    // 2 回目は decode が成功するので、失敗結果が恒久キャッシュされていなければ再計算されるはず
+    const second = await getWaveformData("retry-media", "https://example.com/retry.wav");
+    expect(second?.duration).toBe(6);
+    expect(decodeAudioData).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    warn.mockRestore();
+  });
+
+  it("成功結果はキャッシュされ、2 回目の呼び出しでは decode を再実行しない", async () => {
+    const first = await getWaveformData("cached-media", "https://example.com/cached.wav");
+    const second = await getWaveformData("cached-media", "https://example.com/cached.wav");
+
+    expect(first).not.toBeNull();
+    expect(second).toBe(first);
+    expect(decodeAudioData).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

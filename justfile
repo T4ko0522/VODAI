@@ -47,6 +47,26 @@ alias dr-prod-down  := docker-prod-down
 alias wk-dev     := worker-dev
 alias wk-lint    := worker-lint
 alias wk-test    := worker-test
+alias up         := dev
+alias down       := dev-down
+
+# ==========================================================================
+# 一括起動 (infra + frontend + backend + worker)
+# ==========================================================================
+
+# infra (Redis + MinIO) を立ち上げつつ、frontend / backend / python worker を
+# 同時起動する。Ctrl+C で全部止まる。dev サーバをまとめて回したい時の入口。
+[unix]
+dev: docker-up
+    scripts/dev.sh
+
+[windows]
+dev: docker-up
+    & "scripts/dev.ps1"
+
+# dev で立てた docker infra を停止する。frontend / backend / worker 側は
+# `dev` が Ctrl+C 経由で自分で落とす前提。ここでは infra だけ確実に片付ける。
+dev-down: docker-down
 
 # ==========================================================================
 # セットアップ

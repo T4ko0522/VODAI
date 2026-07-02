@@ -22,7 +22,7 @@ Still in development — not yet deployed.
 
 ## Commands
 
-Development tasks are consolidated in [`just`](https://github.com/casey/just) (**assumes native Windows PowerShell 7**). Run `just` or `just --list` for the full list.
+Development tasks are consolidated in [`just`](https://github.com/casey/just). Cross-platform: on **Windows** the recipes run under PowerShell 7 (`pwsh.exe`), on **Linux / macOS** under POSIX `sh`. OS 別の起動スクリプトは `[unix]` / `[windows]` 属性で分岐させているため、利用側は `just <recipe>` を呼ぶだけでよい。Run `just` or `just --list` for the full list.
 
 ### Initial setup
 

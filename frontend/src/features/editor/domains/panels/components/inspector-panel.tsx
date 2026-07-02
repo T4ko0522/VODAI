@@ -3,7 +3,7 @@
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
-import { FONT_SIZE_LIMITS } from "../../../constants";
+import { BACKGROUND_PADDING_LIMITS, DEFAULT_PADDING_EM, FONT_SIZE_LIMITS } from "../../../constants";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
@@ -90,6 +90,20 @@ function TextColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
 }
 
 function BackgroundColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  // 未指定時は em デフォルト (0.25em 0.5em) の px 換算値を表示し、スライダーを触った瞬間のジャンプを防ぐ。
+  // getTextBoxPadding が未指定軸に同じ fontSize 由来デフォルトを使うため、更新は変更した軸のみ書き込めばよい。
+  const backgroundPaddingX = textOverlay.backgroundPaddingX ?? Math.round(textOverlay.fontSize * DEFAULT_PADDING_EM.X);
+  const backgroundPaddingY = textOverlay.backgroundPaddingY ?? Math.round(textOverlay.fontSize * DEFAULT_PADDING_EM.Y);
+
+  const updateBackgroundPaddingX = useCallback(
+    (value: number) => onUpdate({ ...textOverlay, backgroundPaddingX: value }),
+    [textOverlay, onUpdate],
+  );
+  const updateBackgroundPaddingY = useCallback(
+    (value: number) => onUpdate({ ...textOverlay, backgroundPaddingY: value }),
+    [textOverlay, onUpdate],
+  );
+
   return (
     <PanelSection title="背景色">
       <div className="flex flex-col gap-2">
@@ -112,6 +126,40 @@ function BackgroundColorSection({ textOverlay, onUpdate }: TextDesignSectionProp
           <span className="w-10 text-right font-mono text-[10px] text-(--text-muted)">
             {textOverlay.backgroundOpacity}
             %
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-16 shrink-0 text-[10px] text-(--text-muted)">横パディング</span>
+          <input
+            type="range"
+            min={BACKGROUND_PADDING_LIMITS.MIN}
+            max={BACKGROUND_PADDING_LIMITS.MAX}
+            step={1}
+            value={backgroundPaddingX}
+            onChange={e => updateBackgroundPaddingX(Number(e.target.value))}
+            aria-label="背景の横パディング"
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+            {backgroundPaddingX}
+            px
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-16 shrink-0 text-[10px] text-(--text-muted)">縦パディング</span>
+          <input
+            type="range"
+            min={BACKGROUND_PADDING_LIMITS.MIN}
+            max={BACKGROUND_PADDING_LIMITS.MAX}
+            step={1}
+            value={backgroundPaddingY}
+            onChange={e => updateBackgroundPaddingY(Number(e.target.value))}
+            aria-label="背景の縦パディング"
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+            {backgroundPaddingY}
+            px
           </span>
         </div>
       </div>

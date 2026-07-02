@@ -413,6 +413,7 @@ export const Editor: React.FC = () => {
 
   return (
     <SidebarProvider
+      className="h-screen overflow-hidden"
       defaultOpen={true}
       style={
         {
@@ -436,7 +437,7 @@ export const Editor: React.FC = () => {
           />
 
           {/* Main Content Area */}
-          <SidebarInset className="flex max-h-[calc(100vh-28px)] min-h-[calc(100vh-28px)] min-w-0 flex-1 flex-col">
+          <SidebarInset className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <EditorHeader
               onShowShortcuts={() => setIsShortcutsOpen(true)}
               isPanelOpen={isPanelOpen}
@@ -542,7 +543,7 @@ export const Editor: React.FC = () => {
                 )}
               </SidebarPanelWrapper>
               {/* Main preview area */}
-              <div className="flex min-w-0 flex-1 flex-col bg-(--surface-0)">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-(--surface-0)">
                 {/* Tab bar (only when a file is active) */}
                 {activeFilePath && (
                   <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">

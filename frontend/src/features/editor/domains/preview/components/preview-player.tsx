@@ -156,8 +156,9 @@ export const PreviewPlayer = memo(({
 
   return (
     <TooltipProvider delayDuration={300}>
+      {/* min-h-0: プレビューの実質最小高は use-editor-resize.ts の timeline maxH クランプ (window.innerHeight - 300) が保証する前提 */}
       <div
-        className="relative flex min-h-[200px] w-full flex-1 items-center justify-center overflow-hidden bg-(--surface-1) p-4"
+        className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-(--surface-1) p-4"
         role="region"
         aria-label="Video preview player"
         aria-description="Preview area for Remotion playback"

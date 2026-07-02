@@ -32,7 +32,7 @@ export function SidebarPanelWrapper({
 
   return (
     <div
-      className="relative flex shrink-0 flex-col border-r border-(--border-default) bg-(--surface-0)"
+      className="relative flex h-full min-h-0 shrink-0 flex-col overflow-y-auto border-r border-(--border-default) bg-(--surface-0)"
       style={{ width: sidebarWidth }}
     >
       {children}

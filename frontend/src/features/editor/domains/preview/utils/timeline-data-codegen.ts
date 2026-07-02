@@ -1,7 +1,8 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
-import { TEXT_LAYER_TYPOGRAPHY } from "./text-overlay-styles";
+import { DEFAULT_PADDING_EM } from "../../../constants";
+import { DEFAULT_TEXT_BOX_PADDING, TEXT_LAYER_TYPOGRAPHY } from "./text-overlay-styles";
 
 export type ClipType = "video" | "image" | "audio" | "text";
 
@@ -266,7 +267,7 @@ export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
 export const ClipRenderer = () => {
-  const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, textAlign, position, rotation, strokes, dropShadows } = clipProps;
+  const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, backgroundPaddingX, backgroundPaddingY, textAlign, position, rotation, strokes, dropShadows } = clipProps;
   const hasDropShadows = dropShadows.length > 0;
   const filterValue = hasDropShadows
     ? dropShadows.map(function (s) { return "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 2) + "px " + (s.color ?? "#000000") + ")"; }).join(" ")
@@ -274,6 +275,9 @@ export const ClipRenderer = () => {
   const bgColor = backgroundOpacity > 0
     ? backgroundColor + Math.round(backgroundOpacity * 2.55).toString(16).padStart(2, "0")
     : "transparent";
+  const textBoxPadding = backgroundPaddingX == null && backgroundPaddingY == null
+    ? ${JSON.stringify(DEFAULT_TEXT_BOX_PADDING)}
+    : (backgroundPaddingY ?? fontSize * ${DEFAULT_PADDING_EM.Y}) + "px " + (backgroundPaddingX ?? fontSize * ${DEFAULT_PADDING_EM.X}) + "px";
 
   return (
     <div data-vodai-text-overlay style={{ position: "absolute", width: "100%", height: "100%" }}>
@@ -296,7 +300,7 @@ export const ClipRenderer = () => {
                 WebkitTextStroke: stroke.width + "px " + stroke.color,
                 paintOrder: "stroke fill",
                 textAlign,
-                padding: ${JSON.stringify(typography.padding)},
+                padding: textBoxPadding,
                 whiteSpace: ${JSON.stringify(typography.whiteSpace)},
                 overflowWrap: ${JSON.stringify(typography.overflowWrap)},
                 zIndex: i,
@@ -310,7 +314,7 @@ export const ClipRenderer = () => {
             lineHeight: ${JSON.stringify(typography.lineHeight)},
             letterSpacing: ${JSON.stringify(typography.letterSpacing)},
             backgroundColor: bgColor, textAlign,
-            padding: ${JSON.stringify(typography.padding)},
+            padding: textBoxPadding,
             whiteSpace: ${JSON.stringify(typography.whiteSpace)},
             overflowWrap: ${JSON.stringify(typography.overflowWrap)},
             zIndex: strokes.length,

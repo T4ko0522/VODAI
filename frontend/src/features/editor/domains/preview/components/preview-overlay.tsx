@@ -266,10 +266,13 @@ function PreviewOverlayInner({
     return () => ro.disconnect();
   }, []);
 
+  /** composition 空間の px 値を実描画 px 値へ変換する共通係数 (fontSize / padding で共有) */
+  const overlayScale = containerHeight > 0 ? containerHeight / compositionHeight : 0;
+
   /** Convert composition-space fontSize to overlay pixel fontSize */
   const scaledFontSize = useCallback(
-    (fontSize: number) => containerHeight > 0 ? fontSize * (containerHeight / compositionHeight) : 0,
-    [containerHeight, compositionHeight],
+    (fontSize: number) => fontSize * overlayScale,
+    [overlayScale],
   );
 
   const visibleTextClips = getVisibleTextClips(clips, currentTime);
@@ -505,7 +508,7 @@ function PreviewOverlayInner({
                         <span
                           // eslint-disable-next-line react/no-array-index-key -- ストロークは同一 color/width が重複可能で、i が zIndex と直結する純粋表示レイヤー
                           key={`stroke-${stroke.color}-${stroke.width}-${i}`}
-                          style={buildStrokeLayerStyle(overlay, stroke, i, scaledFontSize(overlay.fontSize))}
+                          style={buildStrokeLayerStyle(overlay, stroke, i, scaledFontSize(overlay.fontSize), overlayScale)}
                         >
                           {anim.displayText}
                         </span>
@@ -517,6 +520,7 @@ function PreviewOverlayInner({
                           textShadowValue,
                           bgColor,
                           scaledFontSize(overlay.fontSize),
+                          overlayScale,
                         )}
                       >
                         {anim.displayText}

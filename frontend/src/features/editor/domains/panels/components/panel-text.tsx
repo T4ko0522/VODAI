@@ -2,10 +2,10 @@
 
 import type * as React from "react";
 import type { TextPreset } from "./panel-presets";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PlusIcon } from "../../../shared/components/icons";
-import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
 import { GOOGLE_FONTS_URL } from "../constants/google-fonts";
 
@@ -21,24 +21,11 @@ export type GoogleFontOption = {
   fontFamily: string
 };
 
-/** ファイル（ttf/otf/woff 等）からインポートしたフォント */
-export type CustomFontOption = {
-  id: string
-  label: string
-  /** CSS に渡す値（例: "My Font", sans-serif） */
-  fontFamily: string
-  /** @font-face で使う blob URL */
-  objectUrl: string
-};
-
-/** 一覧で扱うフォント（Google または ファイル） */
-export type FontOption = GoogleFontOption | CustomFontOption;
+export type FontOption = GoogleFontOption;
 
 type PanelTextProps = {
   /** Google Fonts の選択肢。未指定時は GOOGLE_FONTS を使用 */
   fontOptions?: GoogleFontOption[]
-  /** ワークスペースから復元されたカスタムフォント */
-  initialCustomFonts?: CustomFontOption[]
   selectedId: string | null
   onSelect: (preset: TextPreset) => void
   onAddToTimeline: (preset: TextPreset) => void
@@ -67,26 +54,6 @@ const GOOGLE_FONTS: GoogleFontOption[] = [
 
 /** プレビュー用の固定文言 */
 const PREVIEW_TEXT = "プレビューテキスト";
-
-const FONT_FILE_ACCEPT = ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2";
-
-/** ファイル名から拡張子を除いたラベルを取得 */
-function labelFromFileName(name: string): string {
-  return name.replace(/\.(ttf|otf|woff2?)$/i, "").trim() || "Custom Font";
-}
-
-/** フォントファイルから CustomFontOption を生成 */
-function customFontFromFile(file: File): CustomFontOption {
-  const label = labelFromFileName(file.name);
-  const objectUrl = URL.createObjectURL(file);
-  const id = `file-${Date.now()}-${label.replace(/\s+/g, "-")}`;
-  return {
-    id,
-    label,
-    fontFamily: `"${label}", sans-serif`,
-    objectUrl,
-  };
-}
 
 /** パネル上部のプレビューエリア（選択フォントでプレビュー文言を表示） */
 function TextPreviewSection({ fontFamily }: { fontFamily: string }) {
@@ -119,33 +86,6 @@ function useGoogleFonts() {
     link.rel = "stylesheet";
     link.href = GOOGLE_FONTS_URL;
     document.head.appendChild(link);
-  }, []);
-}
-
-/** ファイルフォント用の @font-face を注入。object URL はアンマウント時のみ破棄 */
-function useCustomFonts(customFonts: CustomFontOption[]) {
-  const urlsRef = useRef<string[]>([]);
-
-  useEffect(() => {
-    urlsRef.current = customFonts.map(f => f.objectUrl);
-    if (customFonts.length === 0)
-      return;
-    const style = document.createElement("style");
-    style.setAttribute("data-panel-text-custom-fonts", "true");
-    const rules = customFonts.map(
-      f => `@font-face{font-family:"${f.label.replace(/"/g, "\\\"")}";src:url("${f.objectUrl}");}`,
-    );
-    style.textContent = rules.join("\n");
-    document.head.appendChild(style);
-    return () => {
-      document.head.removeChild(style);
-    };
-  }, [customFonts]);
-
-  useEffect(() => {
-    return () => {
-      urlsRef.current.forEach(u => URL.revokeObjectURL(u));
-    };
   }, []);
 }
 
@@ -221,94 +161,48 @@ function PanelTextHeader() {
   );
 }
 
-type FontImportSectionProps = {
-  onImport: (option: CustomFontOption) => void
-};
-
-function FontImportSection({ onImport }: FontImportSectionProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const createBinaryFile = useWorkspaceStore(s => s.createBinaryFile);
-
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file)
-        return;
-      const option = customFontFromFile(file);
-      onImport(option);
-      // ワークスペースの public/fonts/ にもバイナリファイルを配置
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result as string;
-        createBinaryFile(`public/fonts/${file.name}`, dataUrl, file.type || "font/ttf");
-      };
-      reader.onerror = () => {
-        console.error(`フォントファイルの読み込みに失敗しました: ${file.name}`, reader.error);
-      };
-      reader.readAsDataURL(file);
-      e.target.value = "";
-    },
-    [onImport, createBinaryFile],
-  );
-
-  const handleClick = useCallback(() => {
-    inputRef.current?.click();
-  }, []);
-
+function FontImportSection() {
   return (
     <div className="flex gap-2">
-      <input
-        ref={inputRef}
-        type="file"
-        accept={FONT_FILE_ACCEPT}
-        onChange={handleChange}
-        className="hidden"
-        aria-label="フォントファイルを選択"
-      />
-      <Button
-        type="button"
-        variant="primaryAction"
-        size="sm"
-        className="h-8 flex-1 text-xs"
-        onClick={handleClick}
-      >
-        フォントファイルを選択（TTF / OTF / WOFF）
-      </Button>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex flex-1">
+              <Button
+                type="button"
+                variant="primaryAction"
+                size="sm"
+                className="h-8 flex-1 text-xs"
+                disabled
+              >
+                フォントファイルを選択（TTF / OTF / WOFF）
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            サポート予定
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   );
 }
 
 export const PanelText = memo(({
   fontOptions = GOOGLE_FONTS,
-  initialCustomFonts,
   selectedId,
   onSelect,
   onAddToTimeline,
 }: PanelTextProps) => {
-  const [importedFonts, setImportedFonts] = useState<CustomFontOption[]>(initialCustomFonts ?? []);
-
   const combinedFonts = useMemo<FontOption[]>(
-    () => [...importedFonts, ...fontOptions],
-    [importedFonts, fontOptions],
+    () => fontOptions,
+    [fontOptions],
   );
 
   useGoogleFonts();
-  useCustomFonts(importedFonts);
 
   const selectedFont = combinedFonts.find(f => f.id === selectedId) ?? combinedFonts[0];
   const previewFontFamily = selectedFont?.fontFamily ?? combinedFonts[0]?.fontFamily ?? "sans-serif";
-
-  const handleImportFont = useCallback(
-    (option: CustomFontOption) => {
-      setImportedFonts(prev => [...prev, option]);
-      onSelect({
-        id: option.id,
-        label: option.label,
-        overlay: { fontFamily: option.fontFamily },
-      });
-    },
-    [onSelect],
-  );
 
   const handleAddWithFont = useCallback(
     (fontOption: FontOption) => {
@@ -342,30 +236,11 @@ export const PanelText = memo(({
           <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
             フォントをインポート
           </p>
-          <FontImportSection onImport={handleImportFont} />
+          <FontImportSection />
           <p className="mt-1.5 text-[10px] text-(--text-muted)">
             TTF / OTF / WOFF / WOFF2 を選択して追加
           </p>
         </div>
-
-        {importedFonts.length > 0 && (
-          <div className="mb-4">
-            <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
-              インポートしたフォント
-            </p>
-            <div className="space-y-1">
-              {importedFonts.map(font => (
-                <FontItem
-                  key={font.id}
-                  fontOption={font}
-                  isSelected={selectedId === font.id}
-                  onSelect={handleSelectFont}
-                  onAddToTimeline={handleAddWithFont}
-                />
-              ))}
-            </div>
-          </div>
-        )}
 
         <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
           Google Fonts

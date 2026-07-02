@@ -7,7 +7,6 @@ import { memo, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { useDragDrop, useFileInput } from "../hooks/use-file-import";
-import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelAudioProps = {
   media: MediaItem[]
@@ -127,10 +126,9 @@ export const PanelAudio = memo(({
   onRemove,
 }: PanelAudioProps) => {
   const audioItems = useMemo(() => media.filter(m => m.type === "audio"), [media]);
-  const syncedImport = useMediaWorkspaceSync(onImport);
   const { isDragOver, handleDrop, handleDragOver, handleDragLeave }
-    = useDragDrop(syncedImport, { acceptType: "audio/" });
-  const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
+    = useDragDrop(onImport, { acceptType: "audio/" });
+  const { inputRef, handleChange, trigger } = useFileInput(onImport);
 
   return (
     <div

@@ -191,6 +191,10 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
+    # 本番機ではホストの systemd cloudflared を運用中。デフォルトの up で
+    # 起動しないよう profile を割り当て、明示的に --profile tunnel を渡した
+    # ときだけ起動させる（過去に二重起動で 502 を招いた事故防止）。
+    profiles: ["tunnel"]
     restart: unless-stopped
     # 経路ガチャのハズレを薄めるため edge への接続数を 4 → 8 に倍増
     command: tunnel --no-autoupdate --ha-connections 8 run --token ${CLOUDFLARED_TOKEN:?set CLOUDFLARED_TOKEN}

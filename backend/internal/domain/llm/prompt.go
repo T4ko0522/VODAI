@@ -98,6 +98,16 @@ CRITICAL RULES:
 - The "content" field must contain the COMPLETE file content (not a diff)
 - Forbidden: fs, child_process, net, eval, fetch, require
 
+MEDIA SOURCE RULES (READ CAREFULLY):
+- Image / video / audio の src は ClipRenderer に渡される "src" prop が唯一の供給源
+- 絶対に "assets/foo.png" / "public/foo.png" / "/images/foo.jpg" / "./foo.mp4" のようなパス文字列を書かない
+  (このワークスペースには assets/ ディレクトリは存在しない。public/ も Remotion 実行時には参照できない)
+- 新しいメディアファイル(画像/動画/音声) を ClipRenderer 内に直接書いて読み込もうとしない
+  → 必要なら "ユーザに素材をアップロードしてもらう必要がある旨" を explanation に書き、files は更新しない
+- 装飾用の図形が欲しい場合は <Img> ではなく インラインの SVG / CSS gradient / div の border・background で表現する
+- 既に clipProps に URL を持つメディアクリップを編集する場合も、その URL 文字列を ClipRenderer に複製しない
+  (src は常に prop 経由)
+
 Example 1 — adding a 10px black border to text:
 Change clipProps.strokes from [] to [{"color":"#000000","width":10}]. Do NOT touch ClipRenderer.
 

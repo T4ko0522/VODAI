@@ -6,35 +6,6 @@ import { loadWorkspaceFromApi, saveWorkspaceToApi } from "../services/workspace-
 import { clearCleanSnapshot, setCleanSnapshot } from "./clean-snapshot";
 import { DEFAULT_TEMPLATE_FILES } from "./workspace-template";
 
-/** テンプレート用静的アセットを fetch し、URL → dataUrl の Map を返す。失敗した URL は含まれない。 */
-async function fetchTemplateAssetDataUrls(urls: string[]): Promise<Map<string, string>> {
-  const entries = await Promise.all(
-    urls.map(async (url): Promise<[string, string] | null> => {
-      try {
-        const res = await fetch(url);
-        if (!res.ok)
-          return null;
-        const blob = await res.blob();
-        return new Promise((resolve, _reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve([url, reader.result as string]);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(blob);
-        });
-      }
-      catch {
-        return null;
-      }
-    }),
-  );
-  const map = new Map<string, string>();
-  for (const e of entries) {
-    if (e)
-      map.set(e[0], e[1]);
-  }
-  return map;
-}
-
 export type WorkspaceFile = {
   path: string
   content: string
@@ -75,7 +46,6 @@ type WorkspaceState = {
   hydrateWorkspace: (projectId: string) => Promise<void>
   resetWorkspace: () => Promise<void>
   createFile: (path: string, content: string) => void
-  createBinaryFile: (path: string, dataUrl: string, mimeType: string, storageObjectKey?: string) => void
   updateFile: (path: string, content: string) => void
   deleteFile: (path: string) => void
   renameFile: (oldPath: string, newPath: string) => void
@@ -158,14 +128,8 @@ function collectAncestorDirs(path: string): string[] {
   return dirs;
 }
 
-/** ファイルが 0 個でも常に維持するディレクトリ */
-const PERMANENT_DIRS = ["public", "public/media", "public/fonts", "public/audio"];
-
 function rebuildDirectorySet(files: Map<string, WorkspaceFile>, existing?: Set<string>): Set<string> {
   const next = new Set<string>();
-  for (const dir of PERMANENT_DIRS) {
-    next.add(dir);
-  }
   if (existing) {
     for (const dir of existing) {
       next.add(normalizePath(dir));
@@ -283,6 +247,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         if (remote) {
           const files = new Map<string, WorkspaceFile>();
           for (const f of remote.files) {
+            if (
+              f.path.startsWith("public/media/")
+              || f.path.startsWith("public/audio/")
+              || f.path.startsWith("public/fonts/")
+              || f.path === "public/remotion.png"
+              || f.path === "public/vodai.png"
+            ) {
+              continue;
+            }
             const file: WorkspaceFile = {
               path: f.path,
               content: f.content,
@@ -346,8 +319,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   initFromTemplate: async () => {
     const files = new Map<string, WorkspaceFile>();
-    const assetPaths = DEFAULT_TEMPLATE_FILES.filter(t => t.templateAssetPath).map(t => t.templateAssetPath!);
-    const dataUrlByPath = await fetchTemplateAssetDataUrls(assetPaths);
 
     for (const tmpl of DEFAULT_TEMPLATE_FILES) {
       const file: WorkspaceFile = {
@@ -362,18 +333,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         file.dataUrl = tmpl.dataUrl;
         file.mimeType = tmpl.mimeType;
       }
-      else if (tmpl.templateAssetPath) {
-        const dataUrl = dataUrlByPath.get(tmpl.templateAssetPath);
-        if (dataUrl)
-          file.dataUrl = dataUrl;
-        if (tmpl.mimeType)
-          file.mimeType = tmpl.mimeType;
-      }
       files.set(tmpl.path, file);
     }
-    // テンプレートでも表示したい空フォルダ（中身がなくても維持する）
-    const initialEmptyDirs = new Set<string>(["public", "public/media", "public/fonts", "public/audio"]);
-    set({ files, directories: rebuildDirectorySet(files, initialEmptyDirs), activeFilePath: null });
+    set({ files, directories: rebuildDirectorySet(files), activeFilePath: null });
   },
 
   createFile: (path, content) => {
@@ -386,31 +348,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         return state;
       const next = new Map(state.files);
       next.set(normalizedPath, { path: normalizedPath, content, language: inferLanguage(normalizedPath) });
-      return { files: next, directories: rebuildDirectorySet(next, state.directories), ...buildRemoteDirtyPatch(state) };
-    });
-  },
-
-  createBinaryFile: (path, dataUrl, mimeType, storageObjectKey) => {
-    set((state) => {
-      const normalizedPath = normalizePath(path);
-      if (!normalizedPath)
-        return state;
-      const existing = state.files.get(normalizedPath);
-      if (existing?.readOnly)
-        return state;
-      // 既存エントリの blob URL は上書き前に解放しないと漏れる
-      if (existing?.dataUrl && existing.dataUrl !== dataUrl && existing.dataUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(existing.dataUrl);
-      }
-      const next = new Map(state.files);
-      next.set(normalizedPath, {
-        path: normalizedPath,
-        content: "",
-        language: "binary",
-        dataUrl,
-        mimeType,
-        ...(storageObjectKey ? { storageObjectKey } : {}),
-      });
       return { files: next, directories: rebuildDirectorySet(next, state.directories), ...buildRemoteDirtyPatch(state) };
     });
   },

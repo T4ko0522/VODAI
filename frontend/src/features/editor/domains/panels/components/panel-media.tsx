@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
 import { MediaThumbnail } from "../../../shared/components/media-thumbnail";
 import { useDragDrop, useFileInput } from "../hooks/use-file-import";
-import { useMediaWorkspaceSync } from "../hooks/use-media-workspace-sync";
 
 type PanelMediaProps = {
   media: MediaItem[]
@@ -284,8 +283,6 @@ function MediaEmptyState({ onImportClick }: { onImportClick: () => void }) {
   );
 }
 
-// useMediaWorkspaceSync は panels/hooks/use-media-workspace-sync.ts に移動
-
 export const PanelMedia = memo(({
   media,
   onSelect,
@@ -297,9 +294,8 @@ export const PanelMedia = memo(({
   onToggleFavorite,
 }: PanelMediaProps) => {
   const [activeFilter, setActiveFilter] = useState<MediaFilterType>("all");
-  const syncedImport = useMediaWorkspaceSync(onImport);
-  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(syncedImport);
-  const { inputRef, handleChange, trigger } = useFileInput(syncedImport);
+  const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(onImport);
+  const { inputRef, handleChange, trigger } = useFileInput(onImport);
 
   const filteredMedia = useMemo(() => {
     if (activeFilter === "all")

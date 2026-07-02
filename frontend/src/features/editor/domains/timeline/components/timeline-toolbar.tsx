@@ -144,6 +144,7 @@ export const TimelineToolbar = memo(({
                       className={`size-6 hover:bg-neutral-700/50 ${historyCount > 0 ? "text-neutral-200 hover:text-white" : "cursor-not-allowed text-neutral-600"}`}
                       onClick={onUndo}
                       disabled={historyCount === 0}
+                      aria-label="元に戻す (Ctrl+Z)"
                     >
                       <UndoIcon className="size-3.5" />
                     </Button>
@@ -161,6 +162,7 @@ export const TimelineToolbar = memo(({
                       className={`size-6 hover:bg-neutral-700/50 ${futureCount > 0 ? "text-neutral-200 hover:text-white" : "cursor-not-allowed text-neutral-600"}`}
                       onClick={onRedo}
                       disabled={futureCount === 0}
+                      aria-label="やり直す (Ctrl+Shift+Z)"
                     >
                       <RedoIcon className="size-3.5" />
                     </Button>
@@ -267,7 +269,7 @@ export const TimelineToolbar = memo(({
           <div className="flex items-center gap-0.5 rounded-sm border border-neutral-700/50 bg-neutral-800/50 p-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={jumpToStart}>
+                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={jumpToStart} aria-label="先頭に移動 (Home)">
                   <SkipBackIcon className="size-3" />
                 </Button>
               </TooltipTrigger>
@@ -276,7 +278,7 @@ export const TimelineToolbar = memo(({
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={() => stepFrame(-1)}>
+                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={() => stepFrame(-1)} aria-label="前のフレーム (,)">
                   <ChevronLeftIcon className="size-3" />
                 </Button>
               </TooltipTrigger>
@@ -285,7 +287,7 @@ export const TimelineToolbar = memo(({
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-7 text-white hover:bg-blue-600/30 hover:text-blue-300" onClick={onPlayPause}>
+                <Button variant="ghost" size="icon" className="size-7 text-white hover:bg-blue-600/30 hover:text-blue-300" onClick={onPlayPause} aria-label={isPlaying ? "一時停止" : "再生"}>
                   {isPlaying ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
                 </Button>
               </TooltipTrigger>
@@ -294,7 +296,7 @@ export const TimelineToolbar = memo(({
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={() => stepFrame(1)}>
+                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={() => stepFrame(1)} aria-label="次のフレーム (.)">
                   <ChevronRightIcon className="size-3" />
                 </Button>
               </TooltipTrigger>
@@ -303,7 +305,7 @@ export const TimelineToolbar = memo(({
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={jumpToEnd}>
+                <Button variant="ghost" size="icon" className="size-6 text-neutral-500 hover:bg-neutral-700/50 hover:text-white" onClick={jumpToEnd} aria-label="末尾に移動 (End)">
                   <SkipForwardIcon className="size-3" />
                 </Button>
               </TooltipTrigger>
@@ -319,6 +321,7 @@ export const TimelineToolbar = memo(({
                   size="icon"
                   className={`size-6 hover:bg-neutral-700/50 ${isLooping ? "text-blue-400" : "text-neutral-500 hover:text-white"}`}
                   onClick={onToggleLoop}
+                  aria-label={isLooping ? "ループ再生を無効化" : "ループ再生を有効化"}
                 >
                   <LoopIcon className="size-3" />
                 </Button>
@@ -342,6 +345,7 @@ export const TimelineToolbar = memo(({
             <button
               onClick={() => onZoomChange(getPrevZoom(zoomLevel))}
               className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
+              aria-label="ズームアウト"
             >
               <ZoomOutIcon className="size-3.5" />
             </button>
@@ -351,6 +355,7 @@ export const TimelineToolbar = memo(({
                   <button
                     onClick={onZoomToFit}
                     className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
+                    aria-label="タイムラインをフィット表示 (Shift+Z)"
                   >
                     <MaximizeIcon className="size-3.5" />
                   </button>
@@ -367,6 +372,7 @@ export const TimelineToolbar = memo(({
             <button
               onClick={() => onZoomChange(getNextZoom(zoomLevel))}
               className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
+              aria-label="ズームイン"
             >
               <ZoomInIcon className="size-3.5" />
             </button>

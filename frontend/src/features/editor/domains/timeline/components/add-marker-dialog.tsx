@@ -73,11 +73,13 @@ export function AddMarkerDialog({ isOpen, onClose, onAdd, time }: AddMarkerDialo
               {COLORS.map(c => (
                 <button
                   key={c}
+                  type="button"
                   onClick={() => setColor(c)}
                   className={`size-8 rounded-full border-2 transition-all ${
                     color === c ? "scale-110 border-white" : "border-transparent hover:scale-105"
                   }`}
                   style={{ backgroundColor: COLOR_HEX[c] }}
+                  aria-label={`色: ${c}`}
                 />
               ))}
             </div>

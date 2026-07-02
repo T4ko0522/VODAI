@@ -107,6 +107,33 @@ export function applyWorkspaceToTimeline({
       });
       return;
     }
+
+    if (parsed && parsed.clips.length === 0 && parsed.media.length > 0) {
+      // 全クリップ削除が保存された timeline-data。クリップは無いが
+      // メディアライブラリは復元する (このパスは ⑳ で空 timeline が
+      // 永続化可能になったことで初めて到達する)。
+      //
+      // signature は非空パス (computeDataSignature + clipFileSignatures) と
+      // 同じ形。clips=[] では clip 部分が空文字なので base のみとなり、
+      // syncTimelineToCode が空同期時に保存する値と一致して相互発火しない。
+      // 空状態で共有 ref を非 null 化しても、useTimelineToCodeSync の
+      // 初期化判定は専用の hasSyncedNonEmptyRef に分離済みのため安全。
+      const signature = computeDataSignature(parsed.media, []);
+      if (lastAppliedSignatureRef.current === signature)
+        return;
+
+      lastAppliedSignatureRef.current = signature;
+      // setTimelineClips / resetCurrentTime は呼ばない: clips はマウント時点で
+      // 空であり、編集途中の適用でユーザー操作を巻き戻さないため。
+      setMedia(parsed.media);
+      void refreshSignedUrlsForMedia(parsed.media).then((refreshedMedia) => {
+        if (refreshedMedia !== parsed.media) {
+          setMedia(refreshedMedia);
+        }
+      });
+      // Priority 2 (JSX パース) は空 Composition から何も得られないためスキップ
+      return;
+    }
   }
 
   // Priority 2: Fallback — parse JSX from Composition.tsx (legacy/manual edits)

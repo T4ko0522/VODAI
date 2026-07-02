@@ -63,3 +63,9 @@
   - 上限を撤廃または大幅に拡張。
 - [ ] **⑱アウトライン(フチ)の位置ズレ**
   - フチ描画のオフセット計算を修正。
+
+## 保存 / 同期
+
+- [x] **⑳最後の 1 クリップを削除しても保存されずリロードで復活する**
+  - use-timeline-to-code-sync の `clips.length === 0` ガードが「初期化中の空」と「ユーザーが全クリップを削除した空」を区別しておらず、後者で同期・自動保存が発火しなかった。
+  - フック自身が非空 clips を観測済みかを専用 ref (`hasSyncedNonEmptyRef`) で追跡して区別するよう修正。共有の `lastAppliedSignatureRef` は兄弟 effect (useWorkspaceRemotionSync) と同一フラッシュ内で先に非 null 化されるレースがあるため初期化判定には不使用。

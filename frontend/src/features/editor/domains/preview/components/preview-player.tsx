@@ -231,6 +231,7 @@ export const PreviewPlayer = memo(({
             fps={fps}
             style={{ width: "100%", height: "100%" }}
             clickToPlay
+            spaceKeyToPlayOrPause={false}
             loop
             acknowledgeRemotionLicense
           />

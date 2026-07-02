@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardIcon } from "./icons";
 
 type ShortcutsModalProps = {
@@ -46,6 +46,7 @@ const ShortcutRow = memo(({ shortcut }: { shortcut: { key: string, desc: string 
 export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const categories: ShortcutCategory[] = useMemo(
     () => [
@@ -58,13 +59,12 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
         ),
         shortcuts: [
           { key: "Space", desc: "Play / Pause" },
-          { key: "J", desc: "Rewind" },
+          { key: "Enter", desc: "Play / Pause" },
           { key: "K", desc: "Stop" },
-          { key: "L", desc: "Fast Forward" },
           { key: "Home", desc: "Go to Start" },
           { key: "End", desc: "Go to End" },
-          { key: "← / →", desc: "Step Frame" },
-          { key: "Shift + ← / →", desc: "Step 1 Second" },
+          { key: "← / →", desc: "Seek 1 Second" },
+          { key: "Shift + ← / →", desc: "Seek 5 Seconds" },
         ],
       },
       {
@@ -78,9 +78,12 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
         shortcuts: [
           { key: "Cmd/Ctrl + Z", desc: "Undo" },
           { key: "Cmd/Ctrl + Shift + Z", desc: "Redo" },
+          { key: "Cmd/Ctrl + Y", desc: "Redo" },
+          { key: "Cmd/Ctrl + C", desc: "Copy" },
+          { key: "Cmd/Ctrl + X", desc: "Cut" },
+          { key: "Cmd/Ctrl + V", desc: "Paste" },
           { key: "Cmd/Ctrl + D", desc: "Duplicate Clip" },
           { key: "Delete / Backspace", desc: "Delete Clip" },
-          { key: "Shift + Delete", desc: "Ripple Delete" },
           { key: "C", desc: "Toggle Razor Tool" },
           { key: "S", desc: "Split at Playhead" },
           { key: "Cmd/Ctrl + A", desc: "Select All Clips" },
@@ -102,30 +105,10 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
           { key: "↑ / ↓", desc: "Select Clip Above/Below" },
           { key: "← / →", desc: "Select Previous/Next Clip" },
           { key: "Alt + ← / →", desc: "Nudge Clip" },
-          { key: "Tab", desc: "Next Panel" },
-          { key: "Shift + Tab", desc: "Previous Panel" },
         ],
       },
       {
-        name: "Timeline",
-        icon: (
-          <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <path d="M3 9h18" />
-            <path d="M3 15h18" />
-            <path d="M9 3v18" />
-          </svg>
-        ),
-        shortcuts: [
-          { key: "Scroll", desc: "Horizontal Scroll" },
-          { key: "Cmd/Ctrl + Scroll", desc: "Zoom Timeline" },
-          { key: "= / -", desc: "Zoom In / Out" },
-          { key: "Shift + Z", desc: "Fit Timeline to View" },
-          { key: "\\", desc: "Toggle Snap" },
-        ],
-      },
-      {
-        name: "Views & Panels",
+        name: "Project",
         icon: (
           <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="3" width="7" height="7" />
@@ -135,30 +118,8 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
           </svg>
         ),
         shortcuts: [
-          { key: "1", desc: "Media Panel" },
-          { key: "2", desc: "Create Panel" },
-          { key: "3", desc: "Storyboard Panel" },
-          { key: "4", desc: "Inspector Panel" },
-          { key: "5", desc: "Transitions Panel" },
-          { key: "6", desc: "Settings Panel" },
-          { key: "F", desc: "Toggle Fullscreen Preview" },
+          { key: "Cmd/Ctrl + S", desc: "Save (auto-save, browser dialog suppressed)" },
           { key: "?", desc: "Show Shortcuts" },
-        ],
-      },
-      {
-        name: "Export",
-        icon: (
-          <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-        ),
-        shortcuts: [
-          { key: "Cmd/Ctrl + E", desc: "Export Video" },
-          { key: "Cmd/Ctrl + R", desc: "Render Preview" },
-          { key: "Cmd/Ctrl + S", desc: "Save Project" },
-          { key: "F", desc: "Save Current Frame" },
         ],
       },
     ],
@@ -180,11 +141,30 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
       .filter(cat => cat.shortcuts.length > 0);
   }, [categories, searchQuery]);
 
+  useEffect(() => {
+    if (!isOpen)
+      return;
+
+    searchInputRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen)
     return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className="fixed inset-0 z-100 flex animate-in items-center justify-center bg-black/70 backdrop-blur-sm duration-200 fade-in"
       onClick={onClose}
     >
@@ -230,7 +210,9 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
               <path d="m21 21-4.35-4.35" />
             </svg>
             <input
+              ref={searchInputRef}
               type="text"
+              autoFocus
               placeholder="Search shortcuts..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}

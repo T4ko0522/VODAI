@@ -288,7 +288,7 @@ export const ShortcutsModal = memo(({ isOpen, onClose }: ShortcutsModalProps) =>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4">
                           {category.shortcuts.map(shortcut => (
-                            <ShortcutRow key={shortcut.desc} shortcut={shortcut} />
+                            <ShortcutRow key={`${shortcut.key}-${shortcut.desc}`} shortcut={shortcut} />
                           ))}
                         </div>
                       </div>

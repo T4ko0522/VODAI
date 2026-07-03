@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { MediaItem, TextOverlayStyle, TimelineClip } from "../../../types";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia, makeTextOverlay, makeTrack } from "@/__test-utils__/editor-factories";
+import { FONT_SIZE_LIMITS } from "../../../constants";
 import { InspectorPanel } from "./inspector-panel";
 
 afterEach(() => {
@@ -179,6 +180,113 @@ describe("InspectorPanel - Strokes", () => {
         strokes: [],
       }),
     });
+  });
+});
+
+describe("InspectorPanel - Font Size", () => {
+  it("300px 超ではスライダーを無効化し、数値入力は 1000px まで保持する", () => {
+    const overlay = makeTextOverlay({ fontSize: 500 });
+    const { container } = renderTextInspector(overlay);
+
+    const slider = container.querySelector(`input[type="range"][max="${FONT_SIZE_LIMITS.SLIDER_MAX}"]`) as HTMLInputElement;
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    expect(slider).toBeTruthy();
+    expect(slider.value).toBe(String(FONT_SIZE_LIMITS.SLIDER_MAX));
+    expect(slider.disabled).toBe(true);
+    expect(container.textContent).toContain("300px 超は数値入力で調整");
+    expect(numberInput).toBeTruthy();
+    expect(numberInput.value).toBe("500");
+  });
+
+  it("数値入力は入力中に更新せず blur で 12..1000 にクランプする", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 48 }), onUpdateClip);
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    fireEvent.change(numberInput, { target: { value: "1200" } });
+    expect(onUpdateClip).not.toHaveBeenCalled();
+
+    fireEvent.blur(numberInput);
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ fontSize: FONT_SIZE_LIMITS.MAX }),
+    });
+  });
+
+  it("数値入力は Enter でも 12..1000 にクランプする", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 48 }), onUpdateClip);
+    const numberInput = container.querySelector(`input[type="number"][max="${FONT_SIZE_LIMITS.MAX}"]`) as HTMLInputElement;
+
+    fireEvent.change(numberInput, { target: { value: "8" } });
+    fireEvent.keyDown(numberInput, { key: "Enter" });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ fontSize: FONT_SIZE_LIMITS.MIN }),
+    });
+  });
+});
+
+describe("InspectorPanel - Background Padding", () => {
+  it("backgroundPaddingX/Y 未指定時は fontSize 由来のデフォルト (fontSize*0.5 / fontSize*0.25) をスライダーに表示する", () => {
+    // defaultTextOverlay.fontSize = 48 → X = 24, Y = 12
+    const { container } = renderTextInspector();
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("24");
+    expect(ySlider.value).toBe("12");
+  });
+
+  it("fontSize が異なる場合はデフォルト表示値も追従する", () => {
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 100 }));
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("50");
+    expect(ySlider.value).toBe("25");
+  });
+
+  it("横パディングを変更すると backgroundPaddingX のみ書き込む (Y は未指定のまま)", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+
+    fireEvent.change(xSlider, { target: { value: "48" } });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ backgroundPaddingX: 48 }),
+    });
+    const updated = (onUpdateClip.mock.lastCall![1] as { textOverlay: TextOverlayStyle }).textOverlay;
+    expect(updated.backgroundPaddingY).toBeUndefined();
+  });
+
+  it("縦パディングを変更すると backgroundPaddingY のみ書き込む (X は未指定のまま)", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    fireEvent.change(ySlider, { target: { value: "30" } });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ backgroundPaddingY: 30 }),
+    });
+    const updated = (onUpdateClip.mock.lastCall![1] as { textOverlay: TextOverlayStyle }).textOverlay;
+    expect(updated.backgroundPaddingX).toBeUndefined();
+  });
+
+  it("既存の backgroundPaddingX/Y をスライダーに反映する", () => {
+    const overlay: TextOverlayStyle = { ...defaultTextOverlay, backgroundPaddingX: 100, backgroundPaddingY: 60 };
+    const { container } = renderTextInspector(overlay);
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("100");
+    expect(ySlider.value).toBe("60");
   });
 });
 

@@ -2,15 +2,18 @@
 
 import type * as React from "react";
 import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
+import { getTimelineContentWidth, getZoomAnchoredScrollLeft } from "../utils/timeline-scale";
+import { getVisibleTracks, TIMELINE_TRACK_HEIGHT } from "../utils/timeline-tracks";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineHighlights } from "./timeline-highlights";
 import { TimelineMarkers } from "./timeline-markers";
+import { TimelineRuler } from "./timeline-ruler";
 import { TimelineToolbar } from "./timeline-toolbar";
 
 type TimelineProps = {
@@ -32,6 +35,7 @@ type TimelineProps = {
   onSelectClips: (clipIds: string[]) => void
   onZoomChange: (zoom: number) => void
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
+  showWaveforms?: boolean
 
   onSplitClip: (clipId: string, splitTime: number) => void
   onDeleteClip: (clipIds: string[]) => void
@@ -39,8 +43,6 @@ type TimelineProps = {
   onToolChange: (tool: "select" | "razor") => void
   onDragStart: () => void
   onDragEnd?: () => void
-  onAddTrack?: () => string
-
   onAddTextClip?: (trackId: string, start: number) => void
   isRendering?: boolean
   renderProgress?: number
@@ -93,6 +95,7 @@ export const Timeline = memo(({
   onSelectClips,
   onZoomChange,
   onClipUpdate,
+  showWaveforms = true,
 
   onSplitClip,
   onDeleteClip: _onDeleteClip,
@@ -100,7 +103,6 @@ export const Timeline = memo(({
   onToolChange,
   onDragStart,
   onDragEnd,
-  onAddTrack,
 
   onAddTextClip: _onAddTextClip,
   isRendering = false,
@@ -139,8 +141,43 @@ export const Timeline = memo(({
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
+  const previousZoomLevelRef = useRef(zoomLevel);
+  const currentTimeRef = useRef(currentTime);
+  const durationRef = useRef(duration);
+  const maxClipEndRef = useRef(0);
+  const isPlayingRef = useRef(isPlaying);
+
+  currentTimeRef.current = currentTime;
+  durationRef.current = duration;
+  isPlayingRef.current = isPlaying;
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
+
+  useLayoutEffect(() => {
+    const previousZoomLevel = previousZoomLevelRef.current;
+    previousZoomLevelRef.current = zoomLevel;
+
+    if (previousZoomLevel === zoomLevel)
+      return;
+
+    const container = scrollContainerRef.current;
+    if (!container)
+      return;
+
+    // 再生中の追従は playback effect が責務を持つため、ズーム時のアンカー補正は行わない。
+    if (isPlayingRef.current)
+      return;
+
+    container.scrollLeft = getZoomAnchoredScrollLeft({
+      currentTime: currentTimeRef.current,
+      oldZoom: previousZoomLevel,
+      newZoom: zoomLevel,
+      scrollLeft: container.scrollLeft,
+      clientWidth: container.clientWidth,
+      duration: durationRef.current,
+      maxClipEnd: maxClipEndRef.current,
+    });
+  }, [zoomLevel]);
 
   // Auto-scroll to follow playhead during playback
   useEffect(() => {
@@ -163,8 +200,7 @@ export const Timeline = memo(({
     }
   }, [currentTime, isPlaying, zoomLevel, viewportWidth]);
 
-  // 全トラックを表示（内部データ生成はクリップ配置時のみ）
-  const displayedTracks = tracks;
+  const displayedTracks = useMemo(() => getVisibleTracks(clips, tracks), [clips, tracks]);
 
   const visibleClipsByTrack = useMemo(() => {
     const buffer = 200;
@@ -183,12 +219,15 @@ export const Timeline = memo(({
     return result;
   }, [clips, displayedTracks, scrollLeft, viewportWidth, zoomLevel]);
 
+  const maxClipEnd = useMemo(() => {
+    return clips.length > 0 ? Math.max(...clips.map(c => c.start + c.duration)) : 0;
+  }, [clips]);
+
+  maxClipEndRef.current = maxClipEnd;
+
   const totalWidth = useMemo(() => {
-    if (clips.length === 0)
-      return 2000;
-    const maxEnd = Math.max(...clips.map(c => c.start + c.duration));
-    return Math.max(maxEnd * zoomLevel + 500, 2000);
-  }, [clips, zoomLevel]);
+    return getTimelineContentWidth({ duration, maxClipEnd, zoom: zoomLevel });
+  }, [duration, maxClipEnd, zoomLevel]);
 
   const {
     snapConfig: _snapConfig,
@@ -207,7 +246,7 @@ export const Timeline = memo(({
 
   const { dragState, snapIndicator, handleMouseDownClip, handleDragMove, handleDragEnd } = useTimelineDrag({
     clips,
-    tracks,
+    tracks: displayedTracks,
     selectedClipIds,
     zoomLevel,
     tool,
@@ -225,7 +264,7 @@ export const Timeline = memo(({
   const { isSelecting, selectionBox, handleMouseDownBackground, handleSelectionMove, handleSelectionEnd }
     = useTimelineSelection({
       clips,
-      tracks,
+      tracks: displayedTracks,
       zoomLevel,
       tool,
       onSelectClips,
@@ -343,16 +382,23 @@ export const Timeline = memo(({
 
       <div
         ref={timelineWrapperRef}
-        className={`relative flex flex-1 overflow-hidden ${tool === "razor" ? "cursor-crosshair" : ""}`}
+        className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${tool === "razor" ? "cursor-crosshair" : ""}`}
         id="timeline-wrapper"
         style={{ display: activeTab === "timeline" ? undefined : "none" }}
       >
+
+        <TimelineRuler
+          duration={duration}
+          zoomLevel={zoomLevel}
+          scrollContainerRef={scrollContainerRef}
+          onClick={onSeek}
+        />
 
         {/* Scrollable Timeline */}
         <div
           ref={scrollContainerRef}
 
-          className={`relative flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
+          className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
           onMouseDown={(e) => {
             const target = e.target as HTMLElement;
             if (!target.closest("[data-clip]")) {
@@ -382,23 +428,17 @@ export const Timeline = memo(({
             const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
             const y = e.clientY - rect.top + (scrollContainerRef.current?.scrollTop ?? 0);
             const time = Math.max(0, x / zoomLevel);
-            const trackIndex = Math.floor(y / 80);
+            const trackIndex = Math.floor(y / TIMELINE_TRACK_HEIGHT);
 
             let trackId: string;
-            if (trackIndex < tracks.length) {
-              trackId = tracks[Math.max(0, trackIndex)]?.id ?? tracks[0]?.id ?? "v1";
+            if (trackIndex < 0) {
+              trackId = displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
             }
-            else if (onAddTrack) {
-              // Drop on empty track row — auto-create tracks up to the target
-              let newId = "";
-              const needed = trackIndex - tracks.length + 1;
-              for (let i = 0; i < needed; i++) {
-                newId = onAddTrack();
-              }
-              trackId = newId;
+            else if (trackIndex < displayedTracks.length) {
+              trackId = displayedTracks[trackIndex]?.id ?? displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
             }
             else {
-              trackId = tracks[tracks.length - 1]?.id ?? "v1";
+              trackId = displayedTracks[displayedTracks.length - 1]?.id ?? tracks[tracks.length - 1]?.id ?? "v1";
             }
 
             // Handle text preset drop
@@ -553,6 +593,8 @@ export const Timeline = memo(({
                         zoomLevel={zoomLevel}
                         isSelected={isSelected}
                         tool={tool}
+                        showWaveforms={showWaveforms}
+                        onClipUpdate={onClipUpdate}
                         onToggleMute={(clipId) => {
                           const current = clip.volume ?? 1;
                           onClipUpdate(clipId, { volume: current === 0 ? 1 : 0 });
@@ -565,9 +607,6 @@ export const Timeline = memo(({
                             onSelectClips([clip.id]);
                           }
                           onOpenInspector?.();
-                        }}
-                        onKeyDown={(_e) => { // FIXME: unused (existing key handling)
-                          // existing key handling
                         }}
                         tabIndex={index === 0 ? 0 : -1}
                       />

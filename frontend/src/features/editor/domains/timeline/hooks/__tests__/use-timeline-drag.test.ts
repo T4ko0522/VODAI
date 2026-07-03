@@ -247,9 +247,13 @@ describe("useTimelineDrag", () => {
     });
 
     // start: 2 + 3 = 5
-    expect(callbacks.onClipUpdate).toHaveBeenCalledWith("clip-1", expect.objectContaining({
-      start: 5,
-    }));
+    expect(callbacks.onClipUpdate).toHaveBeenCalledWith(
+      "clip-1",
+      expect.objectContaining({
+        start: 5,
+      }),
+      { resolveOverlaps: false },
+    );
   });
 
   it("handleDragMove - trim-start モードで開始位置が変わり最小 duration が維持される", () => {
@@ -283,11 +287,15 @@ describe("useTimelineDrag", () => {
       result.current.handleDragMove(moveEvent);
     });
 
-    expect(callbacks.onClipUpdate).toHaveBeenCalledWith("clip-1", {
-      start: 3,
-      duration: 2,
-      offset: 1,
-    });
+    expect(callbacks.onClipUpdate).toHaveBeenCalledWith(
+      "clip-1",
+      {
+        start: 3,
+        duration: 2,
+        offset: 1,
+      },
+      { resolveOverlaps: false },
+    );
   });
 
   it("handleDragMove - trim-start モードで最小 duration (0.5s) が強制される", () => {
@@ -321,11 +329,15 @@ describe("useTimelineDrag", () => {
       result.current.handleDragMove(moveEvent);
     });
 
-    expect(callbacks.onClipUpdate).toHaveBeenCalledWith("clip-1", {
-      start: 2.5,
-      duration: 0.5,
-      offset: 0.5,
-    });
+    expect(callbacks.onClipUpdate).toHaveBeenCalledWith(
+      "clip-1",
+      {
+        start: 2.5,
+        duration: 0.5,
+        offset: 0.5,
+      },
+      { resolveOverlaps: false },
+    );
   });
 
   it("handleDragMove - trim-end モードで duration が変わり最小 0.5s が維持される", () => {
@@ -360,6 +372,42 @@ describe("useTimelineDrag", () => {
 
     // newDuration = 3 + (-5) = -2 < 0.5 なので onClipUpdate は呼ばれない
     expect(callbacks.onClipUpdate).not.toHaveBeenCalled();
+  });
+
+  it("handleDragMove - trim-end モードの更新中はオーバーラップ解消をスキップする", () => {
+    const scrollContainer = createScrollContainer();
+    const callbacks = createMockCallbacks();
+    const clip = makeClip({ id: "clip-1", trackId: "track-1", start: 2, duration: 3, offset: 0 });
+    const track = makeTrack({ id: "track-1" });
+
+    const { result } = renderHook(() =>
+      useTimelineDrag({
+        clips: [clip],
+        tracks: [track],
+        selectedClipIds: [],
+        zoomLevel: 100,
+        tool: "select",
+        snapEnabled: false,
+        scrollContainerRef: { current: scrollContainer } as React.RefObject<HTMLDivElement | null>,
+        ...callbacks,
+      }),
+    );
+
+    const downEvent = createMouseEvent({ clientX: 200, clientY: 50 });
+    act(() => {
+      result.current.handleMouseDownClip(downEvent, clip, "trim-end");
+    });
+
+    const moveEvent = createNativeMouseEvent({ clientX: 300, clientY: 50 });
+    act(() => {
+      result.current.handleDragMove(moveEvent);
+    });
+
+    expect(callbacks.onClipUpdate).toHaveBeenCalledWith(
+      "clip-1",
+      { duration: 4 },
+      { resolveOverlaps: false },
+    );
   });
 
   it("handleDragEnd - ドラッグ状態がリセットされ onDragEnd が呼ばれる", () => {

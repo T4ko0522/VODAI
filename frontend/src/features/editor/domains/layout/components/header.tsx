@@ -129,6 +129,7 @@ export const EditorHeader = memo(({
                 type="button"
                 onClick={onTogglePanel}
                 className="inline-flex aspect-square cursor-pointer items-center justify-center rounded-md bg-transparent p-2 text-(--text-tertiary) transition-colors hover:bg-(--hover-overlay) hover:text-white disabled:opacity-50"
+                aria-label={isPanelOpen ? "サイドバーを非表示" : "サイドバーを表示"}
               >
                 {isPanelOpen
                   ? (

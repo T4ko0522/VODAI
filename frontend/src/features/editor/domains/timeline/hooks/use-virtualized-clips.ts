@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import type { TimelineClip } from "../../../types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getTimelineContentWidth } from "../utils/timeline-scale";
 
 type VirtualizedClipOptions = {
   clips: TimelineClip[]
@@ -48,10 +49,8 @@ export function useVirtualizedClips({
 
   // Calculate total timeline width
   const totalWidth = useMemo(() => {
-    if (clips.length === 0)
-      return 2000;
-    const maxEnd = Math.max(...clips.map(c => c.start + c.duration));
-    return Math.max(maxEnd * zoomLevel + 500, 2000);
+    const maxEnd = clips.length > 0 ? Math.max(...clips.map(c => c.start + c.duration)) : 0;
+    return getTimelineContentWidth({ duration: 0, maxClipEnd: maxEnd, zoom: zoomLevel });
   }, [clips, zoomLevel]);
 
   return {

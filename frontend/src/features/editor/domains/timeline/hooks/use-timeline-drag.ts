@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import type { TimelineClip, Track } from "../../../types";
 import { useCallback, useRef, useState } from "react";
+import { TIMELINE_TRACK_HEIGHT } from "../utils/timeline-tracks";
 
 type DragMode = "none" | "move" | "trim-start" | "trim-end";
 
@@ -15,12 +16,11 @@ type DragState = {
   initialStates: Record<string, { start: number, duration: number, offset: number, trackId: string }>
   minStartDelta: number
   maxStartDelta: number
-  snapLocked: boolean
-  snapPosition: number | null
-  snapBreakThreshold: number
 };
 
-const TRACK_HEIGHT = 80;
+type ClipUpdateOptions = {
+  resolveOverlaps?: boolean
+};
 
 type UseTimelineDragOptions = {
   clips: TimelineClip[]
@@ -30,7 +30,7 @@ type UseTimelineDragOptions = {
   tool: "select" | "razor"
   snapEnabled: boolean
   getSnapTime: (time: number, ignoreClipIds: string[]) => number | null
-  onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
+  onClipUpdate: (clipId: string, changes: Partial<TimelineClip>, opts?: ClipUpdateOptions) => void
   onSelectClips: (clipIds: string[]) => void
   onSplitClip: (clipId: string, splitTime: number) => void
   onDragStart: () => void
@@ -63,9 +63,6 @@ export function useTimelineDrag({
     initialStates: {},
     minStartDelta: Number.NEGATIVE_INFINITY,
     maxStartDelta: Number.POSITIVE_INFINITY,
-    snapLocked: false,
-    snapPosition: null,
-    snapBreakThreshold: 20, // pixels to drag past snap point to break
   });
   const [snapIndicator, setSnapIndicator] = useState<number | null>(null);
   const [lastClickedClipId, setLastClickedClipId] = useState<string | null>(null);
@@ -99,7 +96,7 @@ export function useTimelineDrag({
     const rect = container.getBoundingClientRect();
     const y = clientY - rect.top + container.scrollTop;
     const currentTracks = tracksRef.current;
-    const trackIndex = Math.floor(y / TRACK_HEIGHT);
+    const trackIndex = Math.floor(y / TIMELINE_TRACK_HEIGHT);
     if (trackIndex < 0 || trackIndex >= currentTracks.length)
       return null;
     return currentTracks[trackIndex]?.id ?? null;
@@ -200,9 +197,6 @@ export function useTimelineDrag({
         initialStates,
         minStartDelta: globalMinStartDelta,
         maxStartDelta: Number.POSITIVE_INFINITY, // No right-side limit - allow overlapping
-        snapLocked: false,
-        snapPosition: null,
-        snapBreakThreshold: 20,
       });
     },
     [clips, tracks, selectedClipIds, zoomLevel, tool, lastClickedClipId, onSelectClips, onSplitClip, onDragStart],
@@ -231,7 +225,7 @@ export function useTimelineDrag({
         return;
       const leadNewStart = leadState.start + proposedDelta;
 
-      if (snapEnabledRef.current && !ds.snapLocked) {
+      if (snapEnabledRef.current) {
         // Try to find a snap point
         const snapLeft = getSnapTimeRef.current(leadNewStart, ds.clipIds);
         if (snapLeft !== null) {
@@ -240,9 +234,6 @@ export function useTimelineDrag({
             // Lock to this snap position
             proposedDelta = snapDelta;
             snappedTime = snapLeft;
-
-            // Update drag state to track snap position
-            setDragState(prev => ({ ...prev, snapPosition: snapLeft }));
           }
         }
         else {
@@ -253,26 +244,8 @@ export function useTimelineDrag({
             if (snapDelta >= ds.minStartDelta) {
               proposedDelta = snapDelta;
               snappedTime = snapRight;
-
-              // Update drag state to track snap position
-              setDragState(prev => ({ ...prev, snapPosition: snapRight }));
             }
           }
-        }
-      }
-      else if (ds.snapPosition !== null) {
-        const currentPosition = leadState.start + deltaSeconds;
-        const distanceFromSnap = Math.abs(currentPosition - ds.snapPosition) * zoom;
-
-        if (distanceFromSnap > ds.snapBreakThreshold) {
-          // Break through the snap - allow overlap
-          setDragState(prev => ({ ...prev, snapLocked: true }));
-        }
-        else {
-          // Still within threshold, maintain snap
-          const snapDelta = ds.snapPosition - leadState.start;
-          proposedDelta = snapDelta;
-          snappedTime = ds.snapPosition;
         }
       }
 
@@ -295,7 +268,7 @@ export function useTimelineDrag({
           }
         }
 
-        onClipUpdateRef.current(id, changes);
+        onClipUpdateRef.current(id, changes, { resolveOverlaps: false });
       });
     }
     else if (ds.mode === "trim-start") {
@@ -330,7 +303,7 @@ export function useTimelineDrag({
       newStart = Math.max(0, newStart);
       const newDuration = state.duration - validDelta;
       const newOffset = Math.max(0, state.offset + validDelta);
-      onClipUpdateRef.current(id, { start: newStart, duration: newDuration, offset: newOffset });
+      onClipUpdateRef.current(id, { start: newStart, duration: newDuration, offset: newOffset }, { resolveOverlaps: false });
     }
     else if (ds.mode === "trim-end") {
       const id = ds.clipIds[0];
@@ -357,7 +330,7 @@ export function useTimelineDrag({
         }
       }
       if (newDuration >= 0.5)
-        onClipUpdateRef.current(id, { duration: newDuration });
+        onClipUpdateRef.current(id, { duration: newDuration }, { resolveOverlaps: false });
     }
 
     setSnapIndicator(snappedTime);
@@ -384,10 +357,6 @@ export function useTimelineDrag({
       initialStates: {},
       minStartDelta: 0,
       maxStartDelta: 0,
-      // Reset snap state on drag end
-      snapLocked: false,
-      snapPosition: null,
-      snapBreakThreshold: 20,
     });
     setSnapIndicator(null);
     document.body.style.cursor = "default";

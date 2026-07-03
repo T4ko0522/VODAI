@@ -56,7 +56,7 @@ describe("useTimelineState", () => {
       expect(result.current.timelineClips).toHaveLength(1);
       const clip = result.current.timelineClips[0]!;
       expect(clip.mediaId).toBe("m1");
-      expect(clip.trackId).toBe("v1");
+      expect(clip.trackId).toBe("v2");
       expect(clip.start).toBe(0);
       expect(clip.duration).toBe(5);
       expect(result.current.selectedClipIds).toEqual([clip.id]);
@@ -65,7 +65,7 @@ describe("useTimelineState", () => {
 
     it("既存クリップがあるトラックでは末尾に追加される", () => {
       const media = makeMedia({ id: "m1", duration: 3 });
-      const existing = makeClip({ id: "c0", trackId: "v1", start: 0, duration: 4, mediaId: "m1" });
+      const existing = makeClip({ id: "c0", trackId: "v2", start: 0, duration: 4, mediaId: "m1" });
       const { result } = setup({ initialMedia: [media], initialClips: [existing] });
 
       act(() => {
@@ -74,7 +74,36 @@ describe("useTimelineState", () => {
 
       expect(result.current.timelineClips).toHaveLength(2);
       const added = result.current.timelineClips.find(c => c.id !== "c0")!;
+      expect(added.trackId).toBe("v2");
       expect(added.start).toBe(4);
+    });
+
+    it("動画・画像・音声は2行目に配置する", () => {
+      for (const type of ["video", "image", "audio"] as const) {
+        const media = makeMedia({ id: `m-${type}`, type });
+        const { result } = setup({ initialMedia: [media] });
+
+        act(() => {
+          result.current.handleAddToTimeline(media);
+        });
+
+        expect(result.current.timelineClips[0]!.trackId).toBe("v2");
+      }
+    });
+
+    it("デフォルト行がロックされている場合は最初の未ロック行にフォールバックする", () => {
+      const media = makeMedia({ id: "m1", type: "video" });
+      const { result } = setup({ initialMedia: [media] });
+
+      act(() => {
+        result.current.setTracks(prev => prev.map(track => (track.id === "v2" ? { ...track, isLocked: true } : track)));
+      });
+
+      act(() => {
+        result.current.handleAddToTimeline(media);
+      });
+
+      expect(result.current.timelineClips[0]!.trackId).toBe("v1");
     });
   });
 
@@ -189,6 +218,123 @@ describe("useTimelineState", () => {
     });
   });
 
+  describe("clipboard handlers", () => {
+    it("相対位置を維持して貼り付け、新IDで選択し、undo で復元する", () => {
+      const existing = makeClip({ id: "existing", trackId: "v1", start: 20, duration: 2 });
+      const clipsToCopy = [
+        makeClip({ id: "c1", trackId: "v2", start: 4, duration: 2 }),
+        makeClip({ id: "c2", trackId: "v3", start: 7, duration: 1 }),
+      ];
+      const { result } = setup({ initialClips: [existing, ...clipsToCopy] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1", "c2"]);
+      });
+
+      let copied = false;
+      act(() => {
+        copied = result.current.handleCopySelectedClips();
+      });
+      expect(copied).toBe(true);
+
+      act(() => {
+        result.current.handlePasteClipboard(10);
+      });
+
+      expect(result.current.timelineClips).toHaveLength(5);
+      const pasted = result.current.timelineClips
+        .filter(c => !["existing", "c1", "c2"].includes(c.id))
+        .sort((a, b) => a.start - b.start);
+      expect(pasted).toHaveLength(2);
+      expect(pasted[0]!.id).not.toBe("c1");
+      expect(pasted[1]!.id).not.toBe("c2");
+      expect(pasted[0]!.start).toBe(10);
+      expect(pasted[1]!.start).toBe(13);
+      expect(pasted[0]!.trackId).toBe("v2");
+      expect(pasted[1]!.trackId).toBe("v3");
+      expect(result.current.selectedClipIds).toEqual(pasted.map(c => c.id));
+      expect(result.current.history).toHaveLength(1);
+
+      act(() => {
+        result.current.undo();
+      });
+
+      expect(result.current.timelineClips).toEqual([existing, ...clipsToCopy]);
+    });
+
+    it("存在しない trackId は最終トラックへフォールバックする", () => {
+      const clip = makeClip({ id: "c1", trackId: "missing", start: 4, duration: 2 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1"]);
+      });
+      act(() => {
+        result.current.handleCopySelectedClips();
+      });
+      act(() => {
+        result.current.handlePasteClipboard(1);
+      });
+
+      const pasted = result.current.timelineClips.find(c => c.id !== "c1")!;
+      expect(pasted.trackId).toBe("v50");
+    });
+
+    it("選択クリップを cut すると内部クリップボードへコピーしてから削除する", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 2 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1"]);
+      });
+      act(() => {
+        result.current.handleCutSelectedClips();
+      });
+
+      expect(result.current.timelineClips).toEqual([]);
+
+      act(() => {
+        result.current.handlePasteClipboard(5);
+      });
+
+      expect(result.current.timelineClips).toHaveLength(1);
+      expect(result.current.timelineClips[0]!.id).not.toBe("c1");
+      expect(result.current.timelineClips[0]!.start).toBe(5);
+    });
+
+    it("選択がない copy は false を返し貼り付け内容を更新しない", () => {
+      const { result } = setup({ initialClips: [makeClip({ id: "c1", trackId: "v1" })] });
+
+      let copied = true;
+      act(() => {
+        copied = result.current.handleCopySelectedClips();
+      });
+
+      expect(copied).toBe(false);
+    });
+
+    it("同一トラックの再生ヘッド位置に既存クリップがある場合、貼り付けたクリップをアンカーに既存クリップを右へ押し出す", () => {
+      const source = makeClip({ id: "source", trackId: "v1", start: 0, duration: 2 });
+      const existing = makeClip({ id: "existing", trackId: "v1", start: 4, duration: 2 });
+      const { result } = setup({ initialClips: [source, existing] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["source"]);
+      });
+      act(() => {
+        result.current.handleCopySelectedClips();
+      });
+      act(() => {
+        result.current.handlePasteClipboard(4);
+      });
+
+      const pasted = result.current.timelineClips.find(c => !["source", "existing"].includes(c.id))!;
+      const pushedExisting = result.current.timelineClips.find(c => c.id === "existing")!;
+      expect(pasted.start).toBe(4);
+      expect(pushedExisting.start).toBe(6);
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // 8. handleClipUpdate
   // ---------------------------------------------------------------------------
@@ -210,6 +356,102 @@ describe("useTimelineState", () => {
       expect(c1.duration).toBe(5);
       // c2 は c1 の終了位置 (5) 以降に押し出される
       expect(c2.start).toBeGreaterThanOrEqual(c1.start + c1.duration);
+    });
+
+    it("resolveOverlaps=false の場合は重なっても他クリップを押し出さない", () => {
+      const clips = [
+        makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 }),
+        makeClip({ id: "c2", trackId: "v1", start: 5, duration: 3 }),
+      ];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.handleClipUpdate("c2", { start: 1 }, { resolveOverlaps: false });
+      });
+
+      const c1 = result.current.timelineClips.find(c => c.id === "c1")!;
+      const c2 = result.current.timelineClips.find(c => c.id === "c2")!;
+      expect(c1.start).toBe(0);
+      expect(c2.start).toBe(1);
+    });
+
+    it("ドラッグ確定時に一括でオーバーラップを解消し、undo で開始前へ戻る", () => {
+      const clips = [
+        makeClip({ id: "left", trackId: "v1", start: 0, duration: 3 }),
+        makeClip({ id: "dragged", trackId: "v1", start: 5, duration: 3 }),
+      ];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.beginDragSnapshot();
+      });
+      act(() => {
+        result.current.handleClipUpdate("dragged", { start: 1 }, { resolveOverlaps: false });
+      });
+
+      expect(result.current.timelineClips.find(c => c.id === "left")!.start).toBe(0);
+      expect(result.current.timelineClips.find(c => c.id === "dragged")!.start).toBe(1);
+      expect(result.current.history).toHaveLength(0);
+
+      act(() => {
+        result.current.commitDragSnapshot();
+      });
+
+      const left = result.current.timelineClips.find(c => c.id === "left")!;
+      const dragged = result.current.timelineClips.find(c => c.id === "dragged")!;
+      expect(dragged.start).toBe(1);
+      expect(left.start).toBe(dragged.start + dragged.duration);
+      expect(result.current.history).toHaveLength(1);
+
+      act(() => {
+        result.current.undo();
+      });
+
+      expect(result.current.timelineClips).toEqual(clips);
+    });
+
+    it("ドラッグ確定時は duration 変更クリップも priority として固定する", () => {
+      const clips = [
+        makeClip({ id: "other", trackId: "v1", start: 0, duration: 5 }),
+        makeClip({ id: "trimmed", trackId: "v1", start: 0, duration: 3 }),
+      ];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.beginDragSnapshot();
+      });
+      act(() => {
+        result.current.handleClipUpdate("trimmed", { duration: 6 }, { resolveOverlaps: false });
+      });
+      act(() => {
+        result.current.commitDragSnapshot();
+      });
+
+      const trimmed = result.current.timelineClips.find(c => c.id === "trimmed")!;
+      const other = result.current.timelineClips.find(c => c.id === "other")!;
+      expect(trimmed.start).toBe(0);
+      expect(trimmed.duration).toBe(6);
+      expect(other.start).toBeGreaterThanOrEqual(trimmed.start + trimmed.duration);
+    });
+
+    it("ドラッグ確定時に diff がなくても resolved 状態を返し、履歴は積まない", () => {
+      const clips = [
+        makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 }),
+        makeClip({ id: "c2", trackId: "v1", start: 3, duration: 3 }),
+      ];
+      const { result } = setup({ initialClips: clips });
+      const before = result.current.timelineClips;
+
+      act(() => {
+        result.current.beginDragSnapshot();
+      });
+      act(() => {
+        result.current.commitDragSnapshot();
+      });
+
+      expect(result.current.timelineClips).not.toBe(before);
+      expect(result.current.timelineClips).toEqual(clips);
+      expect(result.current.history).toHaveLength(0);
     });
   });
 

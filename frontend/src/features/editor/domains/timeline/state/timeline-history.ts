@@ -16,9 +16,7 @@ export type TimelineClipsDiff = {
 };
 
 function cloneClip(clip: TimelineClip): TimelineClip {
-  if (typeof structuredClone === "function")
-    return structuredClone(clip);
-  return JSON.parse(JSON.stringify(clip)) as TimelineClip;
+  return structuredClone(clip);
 }
 
 function isSameClip(a: TimelineClip, b: TimelineClip): boolean {

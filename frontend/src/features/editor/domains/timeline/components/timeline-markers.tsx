@@ -79,6 +79,7 @@ export const TimelineMarkers = memo(({
               }}
               className="relative flex cursor-pointer flex-col items-center"
               title={`${marker.label || "Marker"} - Click to jump, double-click to edit, right-click to delete`}
+              aria-label={`マーカー: ${marker.label || "無題"}`}
             >
               <FlagIcon
                 className="size-4 drop-shadow-md transition-transform group-hover:scale-110"

@@ -1,6 +1,7 @@
 import type { TextOverlayStyle } from "../schemas";
 
 import { z } from "zod";
+import { BACKGROUND_PADDING_LIMITS, FONT_SIZE_LIMITS } from "../constants";
 import { animationConfigSchema, DEFAULT_ANIMATION, textDropShadowSchema, textOverlayPositionSchema, textStrokeSchema } from "../schemas";
 
 // ---------------------------------------------------------------------------
@@ -14,12 +15,14 @@ import { animationConfigSchema, DEFAULT_ANIMATION, textDropShadowSchema, textOve
  */
 const textOverlayDecodeSchema = z.object({
   text: z.string(),
-  fontSize: z.number().catch(48),
+  fontSize: z.number().catch(48).transform(value => Math.min(value, FONT_SIZE_LIMITS.MAX)),
   fontFamily: z.string().catch("Inter, sans-serif"),
   fontWeight: z.union([z.enum(["normal", "bold", "bolder", "lighter"]), z.number()]).catch("bold" as const),
   color: z.string().catch("#ffffff"),
   backgroundColor: z.string().catch("#000000"),
   backgroundOpacity: z.number().catch(0),
+  backgroundPaddingX: z.number().min(BACKGROUND_PADDING_LIMITS.MIN).max(BACKGROUND_PADDING_LIMITS.MAX).optional().catch(undefined),
+  backgroundPaddingY: z.number().min(BACKGROUND_PADDING_LIMITS.MIN).max(BACKGROUND_PADDING_LIMITS.MAX).optional().catch(undefined),
   textAlign: z.enum(["left", "center", "right"]).catch("center" as const),
   position: textOverlayPositionSchema.catch({ x: 50, y: 50 }),
   rotation: z.number().optional().catch(undefined),
@@ -67,6 +70,8 @@ export type TextOverlayClipProps = {
   color: string
   backgroundColor: string
   backgroundOpacity: number
+  backgroundPaddingX?: number
+  backgroundPaddingY?: number
   textAlign: TextOverlayStyle["textAlign"]
   position: { x: number, y: number }
   rotation: number
@@ -89,6 +94,8 @@ export function encodeTextOverlay(overlay: TextOverlayStyle): TextOverlayClipPro
     color: overlay.color,
     backgroundColor: overlay.backgroundColor,
     backgroundOpacity: overlay.backgroundOpacity,
+    ...(overlay.backgroundPaddingX != null && { backgroundPaddingX: overlay.backgroundPaddingX }),
+    ...(overlay.backgroundPaddingY != null && { backgroundPaddingY: overlay.backgroundPaddingY }),
     textAlign: overlay.textAlign,
     position: overlay.position,
     rotation: overlay.rotation ?? 0,

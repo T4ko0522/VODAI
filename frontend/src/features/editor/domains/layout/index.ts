@@ -6,4 +6,3 @@ export type { EditorSidebarProps, SidebarView } from "./components/sidebar";
 export { useEditorTab } from "./hooks/use-editor-tab";
 export type { EditorTab } from "./hooks/use-editor-tab";
 export { useEditorUiState } from "./hooks/use-editor-ui-state";
-export { useShortcuts } from "./hooks/use-shortcuts";

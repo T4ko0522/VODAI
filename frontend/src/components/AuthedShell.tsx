@@ -1,4 +1,6 @@
-import { headers } from "next/headers";
+"use client";
+
+import { usePathname } from "next/navigation";
 import { AuthedHeader } from "@/components/AuthedHeader";
 import { Footer } from "@/components/Footer";
 
@@ -10,12 +12,12 @@ type AuthedShellProps = {
 /**
  * 認証済みエリアのシェル。エディタ（/editor/*）ではヘッダー・フッターを出さない。
  *
- * pathname は `usePathname` を使わず、middleware が付与する `x-pathname`
- * header から取得する。これによりこのシェル自体は Server Component に保てる。
+ * pathname は `usePathname` で購読する。共有レイアウトはソフトナビゲーション時に
+ * サーバー側で再レンダリングされず、middleware 由来の header 判定ではエディタへ
+ * 遷移してもヘッダーが残ってしまう。クライアントで pathname を追うことで解決する。
  */
-export async function AuthedShell({ children, headerHeight }: AuthedShellProps) {
-  const headerStore = await headers();
-  const pathname = headerStore.get("x-pathname") ?? "";
+export function AuthedShell({ children, headerHeight }: AuthedShellProps) {
+  const pathname = usePathname();
 
   if (pathname.startsWith("/editor")) {
     return <>{children}</>;

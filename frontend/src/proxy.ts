@@ -93,20 +93,6 @@ export const config = {
   ],
 };
 
-/**
- * Server Component が `usePathname` を使わずに現在パスを参照できるよう、
- * `x-pathname` を request header に乗せ直して下流へ渡す（AuthedShell 等で利用）。
- */
-function withPathnameHeader(request: NextRequest): Headers {
-  const headers = new Headers(request.headers);
-  headers.set("x-pathname", request.nextUrl.pathname);
-  return headers;
-}
-
-function nextWithPathname(request: NextRequest): NextResponse {
-  return NextResponse.next({ request: { headers: withPathnameHeader(request) } });
-}
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -114,23 +100,21 @@ export function proxy(request: NextRequest) {
   if (pathname === "/") {
     const url = request.nextUrl.clone();
     url.pathname = hasValidToken(request) ? "/home" : "/landing";
-    const response = NextResponse.rewrite(url, {
-      request: { headers: withPathnameHeader(request) },
-    });
+    const response = NextResponse.rewrite(url);
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
 
   // パブリックページ・パブリック API → スキップ
   if (isPublicPage(pathname))
-    return nextWithPathname(request);
+    return NextResponse.next();
   if (isApiRoute(pathname) && isPublicApiRoute(pathname))
-    return nextWithPathname(request);
+    return NextResponse.next();
 
   // 認証必須ルートの判定
   const needsAuth = isApiRoute(pathname) || isAuthedPage(pathname);
   if (!needsAuth)
-    return nextWithPathname(request);
+    return NextResponse.next();
 
   // トークン検証
   if (!hasValidToken(request)) {
@@ -145,5 +129,5 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(signinUrl);
   }
 
-  return nextWithPathname(request);
+  return NextResponse.next();
 }

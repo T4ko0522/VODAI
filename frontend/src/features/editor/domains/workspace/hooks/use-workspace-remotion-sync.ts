@@ -185,15 +185,23 @@ export async function applyWorkspaceToTimeline({
       if (lastAppliedSignatureRef.current === signature)
         return;
 
-      lastAppliedSignatureRef.current = signature;
+      // 非空パスと同じく署名付き URL の解決を待ってから set する
+      // (生の objectKey が描画層へ渡って 404 になるのを防ぐ)。
+      const { media: resolvedMedia, ok } = await resolveSignedUrlsForMedia(parsed.media);
+
+      // await 中に新しい apply が始まっていたら stale。古い解決結果で上書きしない。
+      if (generation !== applyGeneration)
+        return;
+
       // setTimelineClips / resetCurrentTime は呼ばない: clips はマウント時点で
       // 空であり、編集途中の適用でユーザー操作を巻き戻さないため。
-      setMedia(parsed.media);
-      void refreshSignedUrlsForMedia(parsed.media).then((refreshedMedia) => {
-        if (refreshedMedia !== parsed.media) {
-          setMedia(refreshedMedia);
-        }
-      });
+      setMedia(resolvedMedia);
+
+      // signature の確定は適用成功後。解決に失敗した場合は確定せず、
+      // 次の workspaceFiles 変化時にバッチ再試行が走る (非空パスと同じ方針)。
+      if (ok) {
+        lastAppliedSignatureRef.current = signature;
+      }
       // Priority 2 (JSX パース) は空 Composition から何も得られないためスキップ
       return;
     }

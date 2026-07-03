@@ -40,9 +40,9 @@ function makeApplyParams(overrides: Partial<ApplyParams>): ApplyParams {
 // ── Tests ────────────────────────────────────────────────
 
 describe("applyWorkspaceToTimeline", () => {
-  it("空 clips + 非空 media の timeline-data では media のみ復元し clips は触らない", () => {
-    // makeMedia は objectKey 無し → refreshSignedUrlsForMedia は fetch せず
-    // 同一参照を返すため、setMedia の 2 回目呼び出しは発生しない。
+  it("空 clips + 非空 media の timeline-data では media のみ復元し clips は触らない", async () => {
+    // makeMedia は objectKey 無し → resolveSignedUrlsForMedia は fetch せず
+    // 同一参照 (ok=true) を返すため、setMedia は 1 回で signature も確定する。
     const media = makeMedia();
     const dataContent = generateTimelineDataFile([], [makeTrack()], [media], 30);
     const setMedia = vi.fn();
@@ -50,7 +50,7 @@ describe("applyWorkspaceToTimeline", () => {
     const resetCurrentTime = vi.fn();
     const ref = makeRef();
 
-    applyWorkspaceToTimeline(makeApplyParams({
+    await applyWorkspaceToTimeline(makeApplyParams({
       workspaceFiles: makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]),
       setMedia,
       setTimelineClips,
@@ -69,7 +69,7 @@ describe("applyWorkspaceToTimeline", () => {
     expect(ref.current).toBe(computeDataSignature(applied, []));
   });
 
-  it("同じ workspaceFiles で 2 回適用しても 2 回目は signature 短絡で setMedia されない", () => {
+  it("同じ workspaceFiles で 2 回適用しても 2 回目は signature 短絡で setMedia されない", async () => {
     const media = makeMedia();
     const dataContent = generateTimelineDataFile([], [makeTrack()], [media], 30);
     const workspaceFiles = makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]);
@@ -81,23 +81,23 @@ describe("applyWorkspaceToTimeline", () => {
       lastAppliedSignatureRef: ref,
     });
 
-    applyWorkspaceToTimeline(params);
+    await applyWorkspaceToTimeline(params);
     expect(setMedia).toHaveBeenCalledTimes(1);
     const signatureAfterFirst = ref.current;
 
-    applyWorkspaceToTimeline(params);
+    await applyWorkspaceToTimeline(params);
 
     expect(setMedia).toHaveBeenCalledTimes(1);
     expect(ref.current).toBe(signatureAfterFirst);
   });
 
-  it("空 clips + 空 media の timeline-data では何も適用しない (初期テンプレ相当)", () => {
+  it("空 clips + 空 media の timeline-data では何も適用しない (初期テンプレ相当)", async () => {
     const dataContent = generateTimelineDataFile([], [], [], 30);
     const setMedia = vi.fn();
     const setTimelineClips = vi.fn();
     const ref = makeRef();
 
-    applyWorkspaceToTimeline(makeApplyParams({
+    await applyWorkspaceToTimeline(makeApplyParams({
       workspaceFiles: makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]),
       setMedia,
       setTimelineClips,
@@ -109,7 +109,7 @@ describe("applyWorkspaceToTimeline", () => {
     expect(ref.current).toBeNull();
   });
 
-  it("非空 clips の timeline-data は従来どおり media と clips を両方適用する (回帰確認)", () => {
+  it("非空 clips の timeline-data は従来どおり media と clips を両方適用する (回帰確認)", async () => {
     const media = makeMedia();
     const clip = makeClip({ mediaId: media.id });
     const dataContent = generateTimelineDataFile([clip], [makeTrack()], [media], 30);
@@ -118,7 +118,7 @@ describe("applyWorkspaceToTimeline", () => {
     const resetCurrentTime = vi.fn();
     const ref = makeRef();
 
-    applyWorkspaceToTimeline(makeApplyParams({
+    await applyWorkspaceToTimeline(makeApplyParams({
       workspaceFiles: makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]),
       setMedia,
       setTimelineClips,

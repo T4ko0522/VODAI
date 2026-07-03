@@ -2,19 +2,20 @@
 
 import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PLAYBACK_CONSTANTS } from "../../../constants";
 import { getZoomConfig } from "../utils/timeline-scale";
 
 type TimelineRulerProps = {
   duration: number
   zoomLevel: number
-  scrollContainerRef: React.RefObject<HTMLDivElement>
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>
   onClick?: (time: number) => void
 };
 
 const formatTime = (seconds: number) => {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
-  const f = Math.floor((seconds % 1) * 30); // Approx 30fps frames
+  const f = Math.floor((seconds % 1) * PLAYBACK_CONSTANTS.DEFAULT_FPS);
   return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}:${f.toString().padStart(2, "0")}`;
 };
 
@@ -62,14 +63,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
           // Sub-second precision
           timeStr = formatTime(sec);
         }
-        else if (majorInterval >= 60) {
-          // Minutes only
-          const m = Math.floor(sec / 60);
-          const s = Math.floor(sec % 60);
-          timeStr = `${m}:${s.toString().padStart(2, "0")}`;
-        }
         else {
-          // Standard seconds
           const m = Math.floor(sec / 60);
           const s = Math.floor(sec % 60);
           timeStr = `${m}:${s.toString().padStart(2, "0")}`;

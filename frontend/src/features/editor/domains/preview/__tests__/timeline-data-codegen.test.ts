@@ -1,6 +1,7 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { describe, expect, it } from "vitest";
-import { generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
+import { DEFAULT_TEXT_BOX_PADDING, TEXT_LAYER_TYPOGRAPHY } from "../utils/text-overlay-styles";
+import { generateClipFile, generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
 
 const FPS = 30;
 
@@ -219,6 +220,105 @@ describe("getUsedClipTypes", () => {
     const clips = [makeClip({ id: "c1", mediaId: "unknown", trackId: "t1" })];
     const types = getUsedClipTypes(clips, []);
     expect(types.size).toBe(0);
+  });
+});
+
+describe("generateClipFile - text", () => {
+  it("ストロークと本文に共通組版定数と inset 相当の箱指定を出力する", () => {
+    const clip = makeClip({
+      id: "text-1",
+      mediaId: "",
+      trackId: "t1",
+      textOverlay: {
+        text: "Hello",
+        fontSize: 48,
+        fontFamily: "Inter",
+        fontWeight: "bold",
+        color: "#fff",
+        backgroundColor: "#000",
+        backgroundOpacity: 0,
+        textAlign: "center",
+        position: { x: 50, y: 50 },
+        strokes: [{ color: "#ff0000", width: 4 }],
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
+      },
+    });
+
+    const code = generateClipFile(clip, undefined);
+
+    expect(code).toContain("position: \"absolute\", top: 0, right: 0, bottom: 0, left: 0");
+    expect(code).toContain(`display: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.display)}`);
+    expect(code).toContain(`lineHeight: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.lineHeight)}`);
+    expect(code).toContain(`letterSpacing: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.letterSpacing)}`);
+    expect(code).toContain(`whiteSpace: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.whiteSpace)}`);
+    expect(TEXT_LAYER_TYPOGRAPHY.whiteSpace).toBe("pre");
+    expect(code).not.toContain("overflowWrap");
+    expect(code).toContain("color: stroke.color");
+    expect(code).not.toContain("wordBreak");
+    expect(code).not.toContain("color: \"transparent\"");
+  });
+
+  it("padding は clipProps.backgroundPaddingX/Y から実行時に導出する (ベイク済みリテラルにしない)", () => {
+    const clip = makeClip({
+      id: "text-2",
+      mediaId: "",
+      trackId: "t1",
+      textOverlay: {
+        text: "Hello",
+        fontSize: 48,
+        fontFamily: "Inter",
+        fontWeight: "bold",
+        color: "#fff",
+        backgroundColor: "#000",
+        backgroundOpacity: 0,
+        backgroundPaddingX: 24,
+        backgroundPaddingY: 12,
+        textAlign: "center",
+        position: { x: 50, y: 50 },
+        strokes: [{ color: "#ff0000", width: 4 }],
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
+      },
+    });
+
+    const code = generateClipFile(clip, undefined);
+
+    // clipProps に値が保持される (LLM が編集可能な単一ソース)
+    expect(code).toContain("\"backgroundPaddingX\": 24");
+    expect(code).toContain("\"backgroundPaddingY\": 12");
+    // ClipRenderer が clipProps から実行時に padding を導出する
+    expect(code).toContain("backgroundPaddingX, backgroundPaddingY");
+    expect(code).toContain("const textBoxPadding = backgroundPaddingX == null && backgroundPaddingY == null");
+    expect(code).toContain(`? ${JSON.stringify(DEFAULT_TEXT_BOX_PADDING)}`);
+    expect(code).toContain(": (backgroundPaddingY ?? fontSize * 0.25) + \"px \" + (backgroundPaddingX ?? fontSize * 0.5) + \"px\"");
+    expect(code).toContain("padding: textBoxPadding");
+    // ベイク済み px リテラルは含まれない
+    expect(code).not.toContain("padding: \"12px 24px\"");
+  });
+
+  it("backgroundPaddingX/Y 未指定でも同じ実行時導出コードを出力する", () => {
+    const clip = makeClip({
+      id: "text-3",
+      mediaId: "",
+      trackId: "t1",
+      textOverlay: {
+        text: "Hello",
+        fontSize: 48,
+        fontFamily: "Inter",
+        fontWeight: "bold",
+        color: "#fff",
+        backgroundColor: "#000",
+        backgroundOpacity: 0,
+        textAlign: "center",
+        position: { x: 50, y: 50 },
+        animation: { enter: "none", enterDuration: 0.5, exit: "none", exitDuration: 0.5 },
+      },
+    });
+
+    const code = generateClipFile(clip, undefined);
+
+    expect(code).not.toContain("\"backgroundPaddingX\"");
+    expect(code).toContain("const textBoxPadding = backgroundPaddingX == null && backgroundPaddingY == null");
+    expect(code).toContain("padding: textBoxPadding");
   });
 });
 

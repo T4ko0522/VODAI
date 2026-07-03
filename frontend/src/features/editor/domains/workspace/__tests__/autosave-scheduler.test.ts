@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTOSAVE_CONSTANTS } from "../../../constants";
 import {
   __resetAutosaveForTest,
   flushNow,
@@ -39,6 +40,17 @@ function seedReadyStore(content: string = "// initial"): void {
     retryCount: 0,
     nextRetryAt: null,
   });
+}
+
+async function advanceAutosaveToGiveUp(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_CONSTANTS.DEBOUNCE_MS);
+  for (let attemptIndex = 1; attemptIndex < AUTOSAVE_CONSTANTS.MAX_RETRY; attemptIndex += 1) {
+    const delay = Math.min(
+      AUTOSAVE_CONSTANTS.BACKOFF_BASE_MS * 2 ** Math.max(0, attemptIndex - 1),
+      AUTOSAVE_CONSTANTS.BACKOFF_CAP_MS,
+    );
+    await vi.advanceTimersByTimeAsync(delay);
+  }
 }
 
 beforeEach(() => {
@@ -182,6 +194,146 @@ describe("autosave-scheduler", () => {
 
     expect(onGiveUp).toHaveBeenCalledTimes(1);
     expect(onGiveUp).toHaveBeenCalledWith("boom");
+  });
+
+  it("give-up 後の編集で再度上限到達すると onGiveUp が再度呼ばれる", async () => {
+    saveWorkspaceToApiMock.mockRejectedValue(new Error("still failing"));
+    const onGiveUp = vi.fn();
+    startAutosave({ onGiveUp });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 1");
+    await advanceAutosaveToGiveUp();
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(5);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+
+    // UI 側は固定 toast id で集約するが、保存試行と give-up 通知自体は編集後も継続する。
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 2");
+    await advanceAutosaveToGiveUp();
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(10);
+    expect(onGiveUp).toHaveBeenCalledTimes(2);
+    expect(onGiveUp).toHaveBeenLastCalledWith("still failing");
+  });
+
+  it("give-up 後に保存成功すると onRecover が 1 回呼ばれ、その後の成功では呼ばれない", async () => {
+    saveWorkspaceToApiMock
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockResolvedValue({ savedAt: "2026-05-08T10:00:00.000Z" });
+    const onGiveUp = vi.fn();
+    const onRecover = vi.fn();
+    startAutosave({ onGiveUp, onRecover });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 1");
+    await advanceAutosaveToGiveUp();
+
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    expect(onRecover).not.toHaveBeenCalled();
+
+    const retryResult = await flushNow({ trigger: "retry" });
+
+    expect(retryResult).toBe(true);
+    expect(onRecover).toHaveBeenCalledTimes(1);
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 2");
+    await vi.advanceTimersByTimeAsync(1500);
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(7);
+    expect(onRecover).toHaveBeenCalledTimes(1);
+  });
+
+  it("give-up 後の編集が debounce 経由で保存成功すると onRecover が 1 回呼ばれる", async () => {
+    saveWorkspaceToApiMock
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockRejectedValueOnce(new Error("temporary"))
+      .mockResolvedValue({ savedAt: "2026-05-08T10:00:00.000Z" });
+    const onGiveUp = vi.fn();
+    const onRecover = vi.fn();
+    startAutosave({ onGiveUp, onRecover });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 1");
+    await advanceAutosaveToGiveUp();
+
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    expect(onRecover).not.toHaveBeenCalled();
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 2");
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_CONSTANTS.DEBOUNCE_MS);
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(AUTOSAVE_CONSTANTS.MAX_RETRY + 1);
+    expect(onRecover).toHaveBeenCalledTimes(1);
+  });
+
+  it("give-up 後に files が clean snapshot と一致すると onClearGiveUp だけが呼ばれる", async () => {
+    saveWorkspaceToApiMock.mockRejectedValue(new Error("temporary"));
+    const onClearGiveUp = vi.fn();
+    const onGiveUp = vi.fn();
+    const onRecover = vi.fn();
+    startAutosave({ onClearGiveUp, onGiveUp, onRecover });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// dirty");
+    await advanceAutosaveToGiveUp();
+
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// initial");
+
+    expect(onClearGiveUp).toHaveBeenCalledTimes(1);
+    expect(onRecover).not.toHaveBeenCalled();
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("idle");
+  });
+
+  it("give-up 後の次 flush が conflict でも hasGivenUp を保持し、その後の保存成功で onRecover が呼ばれる", async () => {
+    saveWorkspaceToApiMock.mockRejectedValue(new Error("temporary"));
+    const onGiveUp = vi.fn();
+    const onRecover = vi.fn();
+    startAutosave({ onGiveUp, onRecover });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit 1");
+    await advanceAutosaveToGiveUp();
+
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+
+    const originalSaveWorkspaceToServer = useWorkspaceStore.getState().saveWorkspaceToServer;
+    useWorkspaceStore.setState({
+      saveWorkspaceToServer: vi.fn(async () => {
+        useWorkspaceStore.setState({ remoteSaveState: "conflict" });
+        return false;
+      }),
+    });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// conflict edit");
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_CONSTANTS.DEBOUNCE_MS);
+
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("conflict");
+    expect(onRecover).not.toHaveBeenCalled();
+
+    useWorkspaceStore.setState({ saveWorkspaceToServer: originalSaveWorkspaceToServer });
+    saveWorkspaceToApiMock.mockResolvedValue({ savedAt: "2026-05-08T10:00:00.000Z" });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// recovered edit");
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_CONSTANTS.DEBOUNCE_MS);
+
+    expect(onRecover).toHaveBeenCalledTimes(1);
+  });
+
+  it("give-up せず保存成功しただけでは onRecover が呼ばれない", async () => {
+    const onRecover = vi.fn();
+    startAutosave({ onRecover });
+
+    useWorkspaceStore.getState().updateFile("src/Root.tsx", "// edit");
+    await vi.advanceTimersByTimeAsync(1500);
+
+    expect(saveWorkspaceToApiMock).toHaveBeenCalledTimes(1);
+    expect(useWorkspaceStore.getState().remoteSaveState).toBe("success");
+    expect(onRecover).not.toHaveBeenCalled();
   });
 
   it("flushNow は debounce を貫通して即座に保存する", async () => {

@@ -10,6 +10,7 @@ import {
   applyUndoTimelineClipsDiff,
   buildTimelineClipsDiff,
 } from "../state/timeline-history";
+import { getDefaultTrackIdForMediaItem } from "../utils/timeline-tracks";
 import { useBlobUrlLifecycle } from "./use-blob-url-lifecycle";
 
 const MAX_HISTORY_SIZE = 100;
@@ -28,6 +29,10 @@ export type UseTimelineStateOptions = {
   initialClips?: TimelineClip[]
   initialStoryboard?: StoryboardPanel[]
   onPreviewStale?: () => void
+};
+
+export type TimelineClipUpdateOptions = {
+  resolveOverlaps?: boolean
 };
 
 export type UseTimelineStateResult = {
@@ -70,9 +75,8 @@ export type UseTimelineStateResult = {
   commitTimelineChange: (updater: (prev: TimelineClip[]) => TimelineClip[]) => void
 
   // Handlers
-  handleClipUpdate: (id: string, chg: Partial<TimelineClip>) => void
+  handleClipUpdate: (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => void
   handleTrackUpdate: (id: string, chg: Partial<Track>) => void
-  handleAddTrack: () => string
   handleReorderTracks: (trackIds: string[]) => void
   handleSelectClips: (ids: string[]) => void
   handleZoomChange: (zoom: number) => void
@@ -85,6 +89,9 @@ export type UseTimelineStateResult = {
   handleDeleteClip: (clipIds: string[]) => void
   handleRippleDeleteClip: (clipIds: string[]) => void
   handleDuplicateClip: (clipIds: string[]) => void
+  handleCopySelectedClips: () => boolean
+  handleCutSelectedClips: () => void
+  handlePasteClipboard: (atTime: number) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
   handleOverwriteClips: (movedClipIds: string[]) => void
   beginDragSnapshot: () => void
@@ -184,6 +191,7 @@ export function useTimelineState({
   const [future, setFuture] = useState<TimelineClipsDiff[]>([]);
   // ドラッグ操作中の pre-drag スナップショット (undo 用)
   const dragSnapshotRef = useRef<TimelineClip[] | null>(null);
+  const clipboardRef = useRef<TimelineClip[]>([]);
 
   // UI state
   const [zoomLevel, setZoomLevel] = useState(40);
@@ -249,15 +257,30 @@ export function useTimelineState({
     if (!snapshot)
       return;
     setTimelineClips((current) => {
-      const diff = buildTimelineClipsDiff(snapshot, current);
+      const snapshotById = new Map(snapshot.map(clip => [clip.id, clip]));
+      const priorityIds = new Set(
+        current
+          .filter((clip) => {
+            const before = snapshotById.get(clip.id);
+            return before && (
+              before.start !== clip.start
+              || before.trackId !== clip.trackId
+              || before.duration !== clip.duration
+            );
+          })
+          .map(clip => clip.id),
+      );
+      const resolved = resolveTrackOverlaps(current, priorityIds);
+      const diff = buildTimelineClipsDiff(snapshot, resolved);
       if (diff) {
         setHistory((prevHistory) => {
           const nextHistory = [...prevHistory, diff];
           return nextHistory.length > MAX_HISTORY_SIZE ? nextHistory.slice(-MAX_HISTORY_SIZE) : nextHistory;
         });
         setFuture([]);
+        return resolved;
       }
-      return current;
+      return resolved;
     });
   }, []);
 
@@ -286,9 +309,11 @@ export function useTimelineState({
 
   // Clip/track handlers
   const handleClipUpdate = useCallback(
-    (id: string, chg: Partial<TimelineClip>) => {
+    (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => {
       setTimelineClips((prev) => {
         const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
+        if (opts?.resolveOverlaps === false)
+          return updated;
         return resolveTrackOverlaps(updated, new Set([id]));
       });
       markPreviewStale();
@@ -298,24 +323,6 @@ export function useTimelineState({
 
   const handleTrackUpdate = useCallback((id: string, chg: Partial<Track>) => {
     setTracks(prev => prev.map(t => (t.id === id ? { ...t, ...chg } : t)));
-  }, []);
-
-  const handleAddTrack = useCallback((): string => {
-    const newId = `t${Date.now()}`;
-    setTracks((prev) => {
-      const nextNum = prev.length + 1;
-      const maxOrder = prev.reduce((max, t) => Math.max(max, t.order), -1);
-      return [
-        ...prev,
-        {
-          id: newId,
-          name: `Track ${nextNum}`,
-          volume: 1,
-          order: maxOrder + 1,
-        },
-      ];
-    });
-    return newId;
   }, []);
 
   const handleReorderTracks = useCallback((trackIds: string[]) => {
@@ -340,7 +347,7 @@ export function useTimelineState({
 
   const handleAddToTimeline = useCallback(
     (item: MediaItem) => {
-      const trackId = tracks[0]?.id ?? "v1";
+      const trackId = getDefaultTrackIdForMediaItem(item, tracks);
       const clipsOnTrack = timelineClips.filter(c => c.trackId === trackId);
       const start = clipsOnTrack.length > 0 ? Math.max(...clipsOnTrack.map(c => c.start + c.duration)) : 0;
       const newClip: TimelineClip = {
@@ -516,6 +523,58 @@ export function useTimelineState({
     [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
+  const pasteClips = useCallback(
+    (clipboard: TimelineClip[], atTime: number) => {
+      if (clipboard.length === 0)
+        return;
+
+      const minStart = Math.min(...clipboard.map(c => c.start));
+      const trackIds = new Set(tracks.map(t => t.id));
+      const fallbackTrackId = tracks[tracks.length - 1]?.id ?? "v1";
+      const timestamp = Date.now();
+      const newClips = clipboard.map((clip, index): TimelineClip => ({
+        ...clip,
+        id: `clip-${timestamp}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+        trackId: trackIds.has(clip.trackId) ? clip.trackId : fallbackTrackId,
+        start: atTime + (clip.start - minStart),
+        transition: undefined,
+        volume: clip.volume ?? 1,
+      }));
+      const newIds = new Set(newClips.map(c => c.id));
+
+      commitTimelineChange(prev => resolveTrackOverlaps([...prev, ...newClips], newIds));
+      setSelectedClipIds(newClips.map(c => c.id));
+      markPreviewStale();
+    },
+    [commitTimelineChange, markPreviewStale, tracks],
+  );
+
+  const handleCopySelectedClips = useCallback(() => {
+    if (selectedClipIds.length === 0)
+      return false;
+
+    const selectedIdSet = new Set(selectedClipIds);
+    const selectedClips = timelineClips.filter(c => selectedIdSet.has(c.id));
+    if (selectedClips.length === 0)
+      return false;
+
+    clipboardRef.current = structuredClone(selectedClips);
+    return true;
+  }, [selectedClipIds, timelineClips]);
+
+  const handleCutSelectedClips = useCallback(() => {
+    if (handleCopySelectedClips()) {
+      handleDeleteClip(selectedClipIds);
+    }
+  }, [handleCopySelectedClips, handleDeleteClip, selectedClipIds]);
+
+  const handlePasteClipboard = useCallback(
+    (atTime: number) => {
+      pasteClips(structuredClone(clipboardRef.current), atTime);
+    },
+    [pasteClips],
+  );
+
   const handleOverwriteClips = useCallback(
     (movedClipIds: string[]) => {
       const movedClips = timelineClips.filter(c => movedClipIds.includes(c.id));
@@ -670,7 +729,6 @@ export function useTimelineState({
     commitTimelineChange,
     handleClipUpdate,
     handleTrackUpdate,
-    handleAddTrack,
     handleReorderTracks,
     handleSelectClips,
     handleZoomChange,
@@ -683,6 +741,9 @@ export function useTimelineState({
     handleDeleteClip,
     handleRippleDeleteClip,
     handleDuplicateClip,
+    handleCopySelectedClips,
+    handleCutSelectedClips,
+    handlePasteClipboard,
     handleOverwriteClips,
     handleAddTextClip,
     beginDragSnapshot,

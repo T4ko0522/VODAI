@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { MediaItem } from "../../../types";
-import { AlertCircle, Film, Frown, Image, ImagePlus, Loader2, Music, Star } from "lucide-react";
+import { AlertCircle, Film, Frown, Image, ImagePlus, Loader2, Music, RotateCw, Star } from "lucide-react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlusIcon, TrashIcon } from "../../../shared/components/icons";
@@ -20,6 +20,8 @@ type PanelMediaProps = {
   favoriteMediaIds?: string[]
   /** お気に入りのトグル。省略時はスター非表示 */
   onToggleFavorite?: (mediaId: string) => void
+  /** status === "error" のメディアに対する取得再試行。省略時は再試行ボタン非表示 */
+  onRetryMedia?: (item: MediaItem) => void
 };
 
 const THUMBNAIL_SIZE = 80;
@@ -33,6 +35,7 @@ type LibraryItemProps = {
   thumbnailSize: number
   isFavorite?: boolean
   onToggleFavorite?: (mediaId: string) => void
+  onRetryMedia?: (item: MediaItem) => void
 };
 
 const LibraryItem = memo(({
@@ -44,6 +47,7 @@ const LibraryItem = memo(({
   thumbnailSize,
   isFavorite,
   onToggleFavorite,
+  onRetryMedia,
 }: LibraryItemProps) => {
   const height = Math.round(thumbnailSize * (9 / 16));
 
@@ -69,6 +73,14 @@ const LibraryItem = memo(({
       onAddToTimeline(item);
     },
     [item, onAddToTimeline],
+  );
+
+  const handleRetry = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onRetryMedia?.(item);
+    },
+    [item, onRetryMedia],
   );
 
   const handleSelect = useCallback(() => {
@@ -183,6 +195,27 @@ const LibraryItem = memo(({
             </button>
           </div>
         </div>
+
+        {isError && (
+          <div className="flex items-center justify-between gap-2">
+            {/* リストアイテム内の高密度表示のため text-base まで上げず text-xs に留める */}
+            <p className="truncate text-xs text-red-400">
+              {item.objectKey ? "メディアの取得に失敗しました" : "アップロードに失敗しました"}
+            </p>
+            {item.objectKey != null && onRetryMedia != null && (
+              <button
+                type="button"
+                className="flex shrink-0 items-center gap-1 rounded-sm bg-red-950/60 px-1.5 py-1 text-xs text-red-300 transition-colors hover:bg-red-900/60 hover:text-red-200"
+                aria-label="メディアの取得を再試行"
+                title="メディアの取得を再試行"
+                onClick={handleRetry}
+              >
+                <RotateCw className="size-3" aria-hidden />
+                再試行
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -292,6 +325,7 @@ export const PanelMedia = memo(({
   onRemove,
   favoriteMediaIds,
   onToggleFavorite,
+  onRetryMedia,
 }: PanelMediaProps) => {
   const [activeFilter, setActiveFilter] = useState<MediaFilterType>("all");
   const { isDragOver, handleDrop, handleDragOver, handleDragLeave } = useDragDrop(onImport);
@@ -339,6 +373,7 @@ export const PanelMedia = memo(({
                   thumbnailSize={THUMBNAIL_SIZE}
                   isFavorite={favoriteMediaIds?.includes(item.id)}
                   onToggleFavorite={onToggleFavorite}
+                  onRetryMedia={onRetryMedia}
                 />
               ))}
       </div>

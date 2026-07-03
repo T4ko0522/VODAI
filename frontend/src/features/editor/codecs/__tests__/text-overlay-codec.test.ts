@@ -1,7 +1,8 @@
 import type { TextOverlayStyle } from "../../schemas";
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ANIMATION } from "../../schemas";
+import { FONT_SIZE_LIMITS } from "../../constants";
+import { DEFAULT_ANIMATION, textOverlayStyleSchema } from "../../schemas";
 import { decodeTextOverlay, encodeTextOverlay } from "../text-overlay-codec";
 
 const NONE = DEFAULT_ANIMATION;
@@ -27,6 +28,30 @@ describe("encodeTextOverlay", () => {
     expect(props.textShadow).toBe("none");
     expect(props.strokes).toEqual([]);
     expect(props.dropShadows).toEqual([]);
+    expect(props.backgroundPaddingX).toBeUndefined();
+    expect(props.backgroundPaddingY).toBeUndefined();
+  });
+
+  it("backgroundPaddingX/Y が指定されている場合はそのまま含める", () => {
+    const overlay: TextOverlayStyle = {
+      text: "テスト",
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0,
+      backgroundPaddingX: 24,
+      backgroundPaddingY: 12,
+      textAlign: "center",
+      position: { x: 50, y: 50 },
+      animation: NONE,
+    };
+
+    const props = encodeTextOverlay(overlay);
+
+    expect(props.backgroundPaddingX).toBe(24);
+    expect(props.backgroundPaddingY).toBe(12);
   });
 
   it("明示的な値を保持する", () => {
@@ -103,6 +128,13 @@ describe("decodeTextOverlay", () => {
     expect(result!.strokes).toEqual([]);
     expect(result!.dropShadows).toEqual([]);
     expect(result!.animation).toEqual(NONE);
+  });
+
+  it("fontSize が上限を超える場合は lenient に上限へクランプする", () => {
+    const result = decodeTextOverlay({ text: "巨大テロップ", fontSize: 1500 });
+
+    expect(result).not.toBeNull();
+    expect(result!.fontSize).toBe(FONT_SIZE_LIMITS.MAX);
   });
 
   it("旧形式 'fade-in' を新形式に変換する", () => {
@@ -183,6 +215,8 @@ describe("decodeTextOverlay", () => {
       textAlign: "right",
       position: { x: 80, y: 20 },
       rotation: 10,
+      backgroundPaddingX: 32,
+      backgroundPaddingY: 16,
       strokes: [{ color: "#ffffff", width: 4 }],
       dropShadows: [{ color: "#000000", offsetX: 3, offsetY: 3, blur: 2 }],
       animation: { enter: "slide-up", enterDuration: 1.0, exit: "fade-out", exitDuration: 0.8 },
@@ -195,5 +229,45 @@ describe("decodeTextOverlay", () => {
       ...original,
       textShadow: "none",
     });
+  });
+});
+
+describe("textOverlayStyleSchema", () => {
+  it("fontSize は 1000px まで許可し、1000px 超は拒否する", () => {
+    const validOverlay: TextOverlayStyle = {
+      text: "大きいテロップ",
+      fontSize: 1000,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0,
+      textAlign: "center",
+      position: { x: 50, y: 50 },
+      animation: NONE,
+    };
+
+    expect(textOverlayStyleSchema.safeParse(validOverlay).success).toBe(true);
+    expect(textOverlayStyleSchema.safeParse({ ...validOverlay, fontSize: 1001 }).success).toBe(false);
+  });
+
+  it("backgroundPaddingX/Y は未指定を許可し、0-200px の範囲でのみ許可する", () => {
+    const baseOverlay: TextOverlayStyle = {
+      text: "パディングテスト",
+      fontSize: 48,
+      fontFamily: "Inter, sans-serif",
+      fontWeight: "bold",
+      color: "#ffffff",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0,
+      textAlign: "center",
+      position: { x: 50, y: 50 },
+      animation: NONE,
+    };
+
+    expect(textOverlayStyleSchema.safeParse(baseOverlay).success).toBe(true);
+    expect(textOverlayStyleSchema.safeParse({ ...baseOverlay, backgroundPaddingX: 0, backgroundPaddingY: 200 }).success).toBe(true);
+    expect(textOverlayStyleSchema.safeParse({ ...baseOverlay, backgroundPaddingX: -1 }).success).toBe(false);
+    expect(textOverlayStyleSchema.safeParse({ ...baseOverlay, backgroundPaddingY: 201 }).success).toBe(false);
   });
 });

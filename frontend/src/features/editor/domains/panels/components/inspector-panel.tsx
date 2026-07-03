@@ -3,6 +3,7 @@
 import type { MediaItem, TextDropShadow, TextOverlayStyle, TextStroke, TimelineClip, Track } from "../../../types";
 import { Camera, Copy, Crosshair, Plus, RotateCcw, Scissors, Snowflake, Trash2, X, Zap } from "lucide-react";
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
+import { BACKGROUND_PADDING_LIMITS, DEFAULT_PADDING_EM, FONT_SIZE_LIMITS } from "../../../constants";
 import { FilmIcon, InfoIcon, LockIcon, MusicIcon, PauseIcon, PlayIcon, TypeIcon, UnlockIcon, VolumeIcon } from "../../../shared/components/icons";
 import { DEFAULT_ANIMATION, DEFAULT_DROP_SHADOW, DEFAULT_TEXT_STROKE } from "../../../types";
 import {
@@ -89,6 +90,20 @@ function TextColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
 }
 
 function BackgroundColorSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
+  // 未指定時は em デフォルト (0.25em 0.5em) の px 換算値を表示し、スライダーを触った瞬間のジャンプを防ぐ。
+  // getTextBoxPadding が未指定軸に同じ fontSize 由来デフォルトを使うため、更新は変更した軸のみ書き込めばよい。
+  const backgroundPaddingX = textOverlay.backgroundPaddingX ?? Math.round(textOverlay.fontSize * DEFAULT_PADDING_EM.X);
+  const backgroundPaddingY = textOverlay.backgroundPaddingY ?? Math.round(textOverlay.fontSize * DEFAULT_PADDING_EM.Y);
+
+  const updateBackgroundPaddingX = useCallback(
+    (value: number) => onUpdate({ ...textOverlay, backgroundPaddingX: value }),
+    [textOverlay, onUpdate],
+  );
+  const updateBackgroundPaddingY = useCallback(
+    (value: number) => onUpdate({ ...textOverlay, backgroundPaddingY: value }),
+    [textOverlay, onUpdate],
+  );
+
   return (
     <PanelSection title="背景色">
       <div className="flex flex-col gap-2">
@@ -111,6 +126,40 @@ function BackgroundColorSection({ textOverlay, onUpdate }: TextDesignSectionProp
           <span className="w-10 text-right font-mono text-[10px] text-(--text-muted)">
             {textOverlay.backgroundOpacity}
             %
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-16 shrink-0 text-[10px] text-(--text-muted)">横パディング</span>
+          <input
+            type="range"
+            min={BACKGROUND_PADDING_LIMITS.MIN}
+            max={BACKGROUND_PADDING_LIMITS.MAX}
+            step={1}
+            value={backgroundPaddingX}
+            onChange={e => updateBackgroundPaddingX(Number(e.target.value))}
+            aria-label="背景の横パディング"
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+            {backgroundPaddingX}
+            px
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-16 shrink-0 text-[10px] text-(--text-muted)">縦パディング</span>
+          <input
+            type="range"
+            min={BACKGROUND_PADDING_LIMITS.MIN}
+            max={BACKGROUND_PADDING_LIMITS.MAX}
+            step={1}
+            value={backgroundPaddingY}
+            onChange={e => updateBackgroundPaddingY(Number(e.target.value))}
+            aria-label="背景の縦パディング"
+            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+          />
+          <span className="w-12 text-right font-mono text-[10px] text-(--text-muted)">
+            {backgroundPaddingY}
+            px
           </span>
         </div>
       </div>
@@ -167,32 +216,61 @@ function FontWeightSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
 
 function FontSizeSection({ textOverlay, onUpdate }: TextDesignSectionProps) {
   const fontSize = textOverlay.fontSize;
+  const sliderFontSize = Math.min(fontSize, FONT_SIZE_LIMITS.SLIDER_MAX);
+  const isSliderDisabled = fontSize > FONT_SIZE_LIMITS.SLIDER_MAX;
+  const [fontSizeInputDraft, setFontSizeInputDraft] = useState<string | null>(null);
+  const fontSizeInputValue = fontSizeInputDraft ?? String(fontSize);
+
+  const commitFontSizeInput = useCallback(() => {
+    const parsed = Number(fontSizeInputValue);
+    if (!Number.isFinite(parsed)) {
+      setFontSizeInputDraft(null);
+      return;
+    }
+
+    const nextFontSize = Math.max(FONT_SIZE_LIMITS.MIN, Math.min(FONT_SIZE_LIMITS.MAX, Math.round(parsed)));
+    setFontSizeInputDraft(null);
+    if (nextFontSize !== fontSize)
+      onUpdate({ ...textOverlay, fontSize: nextFontSize });
+  }, [fontSize, fontSizeInputValue, onUpdate, textOverlay]);
+
   return (
     <PanelSection title="フォントサイズ">
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <input
             type="range"
-            min={12}
-            max={200}
+            min={FONT_SIZE_LIMITS.MIN}
+            max={FONT_SIZE_LIMITS.SLIDER_MAX}
             step={1}
-            value={fontSize}
+            value={sliderFontSize}
+            disabled={isSliderDisabled}
             onChange={e => onUpdate({ ...textOverlay, fontSize: Number(e.target.value) })}
-            className="h-1 flex-1 cursor-pointer appearance-none rounded-lg bg-(--surface-4) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg"
+            className={`h-1 flex-1 appearance-none rounded-lg bg-(--surface-4) transition-opacity [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-lg ${
+              isSliderDisabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"
+            }`}
           />
           <div className="relative w-16 shrink-0">
             <input
               type="number"
-              min={12}
-              max={200}
+              min={FONT_SIZE_LIMITS.MIN}
+              max={FONT_SIZE_LIMITS.MAX}
               step={1}
-              value={fontSize}
-              onChange={e => onUpdate({ ...textOverlay, fontSize: Math.max(12, Math.min(200, Number(e.target.value))) })}
+              value={fontSizeInputValue}
+              onChange={e => setFontSizeInputDraft(e.target.value)}
+              onBlur={commitFontSizeInput}
+              onKeyDown={(e) => {
+                if (e.key === "Enter")
+                  commitFontSizeInput();
+              }}
               className="w-full rounded-sm border border-(--border-default) bg-(--surface-0) px-1.5 py-1 pr-6 font-mono text-xs text-(--text-secondary) focus:border-(--tertiary)/50 focus:ring-1 focus:ring-(--focus-ring) focus:outline-none"
             />
             <span className="absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] text-(--text-muted)">px</span>
           </div>
         </div>
+        {isSliderDisabled && (
+          <p className="text-[10px] leading-tight text-(--text-muted)">300px 超は数値入力で調整</p>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {[24, 36, 48, 64, 72, 96].map(size => (
             <button

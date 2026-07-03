@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BACKGROUND_PADDING_LIMITS, FONT_SIZE_LIMITS } from "./constants";
 
 // ---------------------------------------------------------------------------
 // TextStroke
@@ -63,12 +64,14 @@ export const DEFAULT_ANIMATION: AnimationConfig = {
 
 export const textOverlayStyleSchema = z.object({
   text: z.string(),
-  fontSize: z.number().min(12).max(200),
+  fontSize: z.number().min(FONT_SIZE_LIMITS.MIN).max(FONT_SIZE_LIMITS.MAX),
   fontFamily: z.string(),
   fontWeight: fontWeightSchema,
   color: z.string(),
   backgroundColor: z.string(),
   backgroundOpacity: z.number().min(0).max(100),
+  backgroundPaddingX: z.number().min(BACKGROUND_PADDING_LIMITS.MIN).max(BACKGROUND_PADDING_LIMITS.MAX).optional(),
+  backgroundPaddingY: z.number().min(BACKGROUND_PADDING_LIMITS.MIN).max(BACKGROUND_PADDING_LIMITS.MAX).optional(),
   textAlign: z.enum(["left", "center", "right"]),
   position: textOverlayPositionSchema,
   rotation: z.number().optional(),

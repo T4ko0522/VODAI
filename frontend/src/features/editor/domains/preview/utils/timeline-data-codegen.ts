@@ -1,6 +1,8 @@
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
+import { DEFAULT_PADDING_EM } from "../../../constants";
+import { DEFAULT_TEXT_BOX_PADDING, TEXT_LAYER_TYPOGRAPHY } from "./text-overlay-styles";
 
 export type ClipType = "video" | "image" | "audio" | "text";
 
@@ -257,6 +259,7 @@ export const ClipRenderer = ({ src, startFrom }) => {
  */
 function generateTextClipFile(clip: TimelineClip): string {
   const props = encodeTextOverlay(clip.textOverlay!);
+  const typography = TEXT_LAYER_TYPOGRAPHY;
   return `// Clip: ${clip.id} | Type: text — LLM はこのファイルを編集できます
 
 ${CLIP_PROPS_BEGIN}
@@ -264,7 +267,7 @@ export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
 export const ClipRenderer = () => {
-  const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, textAlign, position, rotation, strokes, dropShadows } = clipProps;
+  const { text, fontSize, fontFamily, fontWeight, color, backgroundColor, backgroundOpacity, backgroundPaddingX, backgroundPaddingY, textAlign, position, rotation, strokes, dropShadows } = clipProps;
   const hasDropShadows = dropShadows.length > 0;
   const filterValue = hasDropShadows
     ? dropShadows.map(function (s) { return "drop-shadow(" + (s.offsetX ?? 2) + "px " + (s.offsetY ?? 2) + "px " + (s.blur ?? 2) + "px " + (s.color ?? "#000000") + ")"; }).join(" ")
@@ -272,6 +275,9 @@ export const ClipRenderer = () => {
   const bgColor = backgroundOpacity > 0
     ? backgroundColor + Math.round(backgroundOpacity * 2.55).toString(16).padStart(2, "0")
     : "transparent";
+  const textBoxPadding = backgroundPaddingX == null && backgroundPaddingY == null
+    ? ${JSON.stringify(DEFAULT_TEXT_BOX_PADDING)}
+    : (backgroundPaddingY ?? fontSize * ${DEFAULT_PADDING_EM.Y}) + "px " + (backgroundPaddingX ?? fontSize * ${DEFAULT_PADDING_EM.X}) + "px";
 
   return (
     <div data-vodai-text-overlay style={{ position: "absolute", width: "100%", height: "100%" }}>
@@ -286,18 +292,30 @@ export const ClipRenderer = () => {
           {strokes.map(function (stroke, i) {
             return (
               <span key={"stroke-" + i} style={{
-                position: "absolute", top: 0, left: 0,
-                fontSize, fontFamily, fontWeight, color: "transparent",
+                position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+                display: ${JSON.stringify(typography.display)},
+                fontSize, fontFamily, fontWeight, color: stroke.color,
+                lineHeight: ${JSON.stringify(typography.lineHeight)},
+                letterSpacing: ${JSON.stringify(typography.letterSpacing)},
                 WebkitTextStroke: stroke.width + "px " + stroke.color,
                 paintOrder: "stroke fill",
-                textAlign, padding: "0.25em 0.5em", whiteSpace: "pre-wrap", zIndex: i,
+                textAlign,
+                padding: textBoxPadding,
+                whiteSpace: ${JSON.stringify(typography.whiteSpace)},
+                zIndex: i,
               }}>{text}</span>
             );
           })}
           <span style={{
-            position: "relative", fontSize, fontFamily, fontWeight, color,
-            backgroundColor: bgColor, textAlign, padding: "0.25em 0.5em",
-            whiteSpace: "pre-wrap", zIndex: strokes.length,
+            position: "relative",
+            display: ${JSON.stringify(typography.display)},
+            fontSize, fontFamily, fontWeight, color,
+            lineHeight: ${JSON.stringify(typography.lineHeight)},
+            letterSpacing: ${JSON.stringify(typography.letterSpacing)},
+            backgroundColor: bgColor, textAlign,
+            padding: textBoxPadding,
+            whiteSpace: ${JSON.stringify(typography.whiteSpace)},
+            zIndex: strokes.length,
           }}>{text}</span>
         </div>
       </div>

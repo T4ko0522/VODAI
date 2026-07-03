@@ -1,5 +1,24 @@
 // Editor constants for consistent values across components
 
+export const FONT_SIZE_LIMITS = {
+  MIN: 12,
+  MAX: 1000,
+  SLIDER_MAX: 300,
+} as const;
+
+// テキスト背景ボックスの padding (px)。schema / codec / インスペクタ UI で共有する
+export const BACKGROUND_PADDING_LIMITS = {
+  MIN: 0,
+  MAX: 200,
+} as const;
+
+// backgroundPaddingX/Y 未指定時のデフォルト padding "0.25em 0.5em" を px 換算するための係数
+// (描画側 getTextBoxPadding とインスペクタのスライダー初期値で共有する)
+export const DEFAULT_PADDING_EM = {
+  X: 0.5,
+  Y: 0.25,
+} as const;
+
 // Timeline
 export const TIMELINE_CONSTANTS = {
   MIN_ZOOM: 0.1,

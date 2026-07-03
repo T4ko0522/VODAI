@@ -17,6 +17,7 @@ import { ErrorBoundary } from "../../../shared/components/error-boundary";
 import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
 import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
+import { logEditorEvent, toErrorMessage } from "../../../shared/utils/editor-logger";
 import { ExportDialog } from "../../export/components/export-dialog";
 import { useExportActions, useExportPolling } from "../../export/hooks/use-export";
 import { useExportStore } from "../../export/state/export-store";
@@ -31,6 +32,7 @@ import { PanelPresets } from "../../panels/components/panel-presets";
 import { PanelText } from "../../panels/components/panel-text";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
+import { resolveMediaItemUrl } from "../../preview/utils/resolve-media-urls";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
 import { useEditorProjectId } from "../../project/hooks/use-editor-project";
 import { toEditorProjectId } from "../../project/utils/project-id";
@@ -140,15 +142,21 @@ export const Editor: React.FC = () => {
   const lastAppliedSignatureRef = useRef<string | null>(null);
 
   const handleApplyWorkspaceToTimeline = useCallback(() => {
-    applyWorkspaceToTimeline({
+    void applyWorkspaceToTimeline({
       workspaceFiles: useWorkspaceStore.getState().files,
       fps,
       setMedia,
       setTimelineClips,
       resetCurrentTime,
       lastAppliedSignatureRef,
+    }).catch((error: unknown) => {
+      logEditorEvent("error", "editor.workspace.apply_to_timeline_failed", {
+        projectId: logProjectId,
+        trigger: "manual-apply",
+        error: toErrorMessage(error),
+      });
     });
-  }, [fps, setMedia, setTimelineClips, resetCurrentTime]);
+  }, [fps, setMedia, setTimelineClips, resetCurrentTime, logProjectId]);
 
   const handleSplitSelectedClipAtPlayhead = useCallback(() => {
     const selectedClip = timelineClips.find(
@@ -447,6 +455,25 @@ export const Editor: React.FC = () => {
     setRemoveMediaTarget(null);
   }, [removeMediaTarget, handleRemoveMedia]);
 
+  // メディアパネルの「再試行」ボタンから呼ばれる。objectKey を元に署名 URL を
+  // 再取得するだけで、状態遷移ロジック（ジョブ制御等）は伴わないため
+  // フロントエンドで完結させて良い操作。
+  const handleRetryMedia = useCallback((item: MediaItem) => {
+    if (!item.objectKey)
+      return;
+    resolveMediaItemUrl(item)
+      .then((resolved) => {
+        // status は無条件で "ready" に戻す。実際にロードできるかの最終判定は
+        // MediaThumbnail 側の onError が担う（失敗すれば再びエラー表示になる）。
+        setMedia(prev => prev.map(m => (m.id === item.id ? { ...resolved, status: "ready" } : m)));
+      })
+      .catch((error: unknown) => {
+        console.error(`[media] ${item.id} の取得再試行に失敗しました`, error);
+        const reason = error instanceof Error ? error.message : String(error);
+        toast.error("メディアの取得に失敗しました", { description: reason });
+      });
+  }, [setMedia]);
+
   // --- 初回ロード完了判定 ---
   // hydration 完了まではロード画面を表示（プレビューは inputProps 駆動なのでビルド待ち不要）
   if (hydrationState !== "ready") {
@@ -510,6 +537,7 @@ export const Editor: React.FC = () => {
                             onRemove={handleRemoveMediaRequest}
                             favoriteMediaIds={favoriteMediaIds}
                             onToggleFavorite={toggleFavoriteMedia}
+                            onRetryMedia={handleRetryMedia}
                           />
                         </PanelErrorBoundary>
                       )}

@@ -228,6 +228,68 @@ describe("InspectorPanel - Font Size", () => {
   });
 });
 
+describe("InspectorPanel - Background Padding", () => {
+  it("backgroundPaddingX/Y 未指定時は fontSize 由来のデフォルト (fontSize*0.5 / fontSize*0.25) をスライダーに表示する", () => {
+    // defaultTextOverlay.fontSize = 48 → X = 24, Y = 12
+    const { container } = renderTextInspector();
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("24");
+    expect(ySlider.value).toBe("12");
+  });
+
+  it("fontSize が異なる場合はデフォルト表示値も追従する", () => {
+    const { container } = renderTextInspector(makeTextOverlay({ fontSize: 100 }));
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("50");
+    expect(ySlider.value).toBe("25");
+  });
+
+  it("横パディングを変更すると backgroundPaddingX のみ書き込む (Y は未指定のまま)", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+
+    fireEvent.change(xSlider, { target: { value: "48" } });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ backgroundPaddingX: 48 }),
+    });
+    const updated = (onUpdateClip.mock.lastCall![1] as { textOverlay: TextOverlayStyle }).textOverlay;
+    expect(updated.backgroundPaddingY).toBeUndefined();
+  });
+
+  it("縦パディングを変更すると backgroundPaddingY のみ書き込む (X は未指定のまま)", () => {
+    const onUpdateClip = vi.fn();
+    const { container } = renderTextInspector(defaultTextOverlay, onUpdateClip);
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    fireEvent.change(ySlider, { target: { value: "30" } });
+
+    expect(onUpdateClip).toHaveBeenLastCalledWith("clip-1", {
+      textOverlay: expect.objectContaining({ backgroundPaddingY: 30 }),
+    });
+    const updated = (onUpdateClip.mock.lastCall![1] as { textOverlay: TextOverlayStyle }).textOverlay;
+    expect(updated.backgroundPaddingX).toBeUndefined();
+  });
+
+  it("既存の backgroundPaddingX/Y をスライダーに反映する", () => {
+    const overlay: TextOverlayStyle = { ...defaultTextOverlay, backgroundPaddingX: 100, backgroundPaddingY: 60 };
+    const { container } = renderTextInspector(overlay);
+
+    const xSlider = container.querySelector("input[aria-label=\"背景の横パディング\"]") as HTMLInputElement;
+    const ySlider = container.querySelector("input[aria-label=\"背景の縦パディング\"]") as HTMLInputElement;
+
+    expect(xSlider.value).toBe("100");
+    expect(ySlider.value).toBe("60");
+  });
+});
+
 describe("InspectorPanel - Drop Shadows", () => {
   it("shows Drop Shadows section for text clips", () => {
     const { container } = renderTextInspector();

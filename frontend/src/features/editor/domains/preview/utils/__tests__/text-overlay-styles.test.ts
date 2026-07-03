@@ -55,6 +55,7 @@ describe("buildTextLayerTypography", () => {
       textAlign: "center",
       padding: DEFAULT_TEXT_BOX_PADDING,
     });
+    expect(typography.whiteSpace).toBe("pre");
     for (const property of typographyKeys)
       expect(strokeStyle[property]).toBe(bodyStyle[property]);
   });

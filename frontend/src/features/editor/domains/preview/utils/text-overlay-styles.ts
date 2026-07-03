@@ -6,8 +6,8 @@ export const TEXT_LAYER_TYPOGRAPHY = {
   display: "block",
   lineHeight: 1.2,
   letterSpacing: "normal",
-  whiteSpace: "pre-wrap",
-  overflowWrap: "break-word",
+  // 自動折り返しはしない。改行はユーザーの明示的な改行 (\n) のみ（フォント拡大でコンテナ幅により折り返される挙動を防ぐ）
+  whiteSpace: "pre",
 } as const;
 
 /** backgroundPaddingX/Y 未指定時の従来デフォルト padding（フォントサイズに追従する em 指定。係数は DEFAULT_PADDING_EM） */

@@ -251,7 +251,8 @@ describe("generateClipFile - text", () => {
     expect(code).toContain(`lineHeight: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.lineHeight)}`);
     expect(code).toContain(`letterSpacing: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.letterSpacing)}`);
     expect(code).toContain(`whiteSpace: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.whiteSpace)}`);
-    expect(code).toContain(`overflowWrap: ${JSON.stringify(TEXT_LAYER_TYPOGRAPHY.overflowWrap)}`);
+    expect(TEXT_LAYER_TYPOGRAPHY.whiteSpace).toBe("pre");
+    expect(code).not.toContain("overflowWrap");
     expect(code).toContain("color: stroke.color");
     expect(code).not.toContain("wordBreak");
     expect(code).not.toContain("color: \"transparent\"");

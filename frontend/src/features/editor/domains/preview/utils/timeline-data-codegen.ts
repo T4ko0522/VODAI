@@ -302,7 +302,6 @@ export const ClipRenderer = () => {
                 textAlign,
                 padding: textBoxPadding,
                 whiteSpace: ${JSON.stringify(typography.whiteSpace)},
-                overflowWrap: ${JSON.stringify(typography.overflowWrap)},
                 zIndex: i,
               }}>{text}</span>
             );
@@ -316,7 +315,6 @@ export const ClipRenderer = () => {
             backgroundColor: bgColor, textAlign,
             padding: textBoxPadding,
             whiteSpace: ${JSON.stringify(typography.whiteSpace)},
-            overflowWrap: ${JSON.stringify(typography.overflowWrap)},
             zIndex: strokes.length,
           }}>{text}</span>
         </div>

@@ -140,6 +140,10 @@ export const Editor: React.FC = () => {
     setCurrentTime(0);
   }, [setCurrentTime]);
   const lastAppliedSignatureRef = useRef<string | null>(null);
+  // useTimelineToCodeSync が「非空の clips を一度でも観測したか」を追跡する専用 ref。
+  // 「初期化中の空 timeline」と「ユーザーが全クリップを削除した空」を区別するために
+  // 使う (詳細は use-timeline-to-code-sync.ts の型コメント参照)。
+  const hasSyncedNonEmptyRef = useRef(false);
 
   const handleApplyWorkspaceToTimeline = useCallback(() => {
     void applyWorkspaceToTimeline({
@@ -281,6 +285,7 @@ export const Editor: React.FC = () => {
     setTimelineClips([]);
     setHighlights([]);
     lastAppliedSignatureRef.current = null;
+    hasSyncedNonEmptyRef.current = false;
     resetCurrentTime();
   }
 
@@ -306,6 +311,7 @@ export const Editor: React.FC = () => {
     lastAppliedSignatureRef,
     hydrationState,
     enabled: true,
+    hasSyncedNonEmptyRef,
   });
 
   useAutosave({

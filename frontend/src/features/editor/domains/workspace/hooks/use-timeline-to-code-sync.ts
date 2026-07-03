@@ -25,11 +25,30 @@ type SyncTimelineToCodeParams = {
   media: MediaItem[]
   fps: number
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
+  /**
+   * clips が空でも同期 (= 空 timeline-data / Composition の書き込み + clips/* の
+   * 全削除) を許可するか。「初期化中の一時的な空」で全クリップファイルを消して
+   * しまわないよう、呼び出し元が「ユーザー操作の結果として空になった」と保証
+   * できる場合のみ true を渡す。デフォルト false (= 従来どおり空は早期リターン)。
+   */
+  allowEmpty?: boolean
 };
 
-type UseTimelineToCodeSyncParams = SyncTimelineToCodeParams & {
+type UseTimelineToCodeSyncParams = Omit<SyncTimelineToCodeParams, "allowEmpty"> & {
   hydrationState: HydrationState
   enabled: boolean
+  /**
+   * このフック自身が「非空の clips を一度でも観測したか」を追跡する専用 ref。
+   * editor.tsx で保持し、プロジェクト切替時に false へリセットされる。
+   *
+   * 初期化判定に lastAppliedSignatureRef (useWorkspaceRemotionSync と共有) を
+   * 使ってはならない: 兄弟 effect (useWorkspaceRemotionSync) と同一フラッシュ内で
+   * 走るため、hydration 直後は共有 ref が先に非 null 化される一方、こちらの
+   * クロージャの clips はまだ更新前の空のままとなり、「初期化済みの空」と
+   * 誤判定して全クリップファイルを削除するレースになる。この ref は本フックの
+   * effect 内でのみ true 化されるため、そのレースの影響を受けない。
+   */
+  hasSyncedNonEmptyRef: React.MutableRefObject<boolean>
 };
 
 function writeFileOrCreate(
@@ -55,8 +74,9 @@ export function syncTimelineToCode({
   media,
   fps,
   lastAppliedSignatureRef,
+  allowEmpty = false,
 }: SyncTimelineToCodeParams): void {
-  if (clips.length === 0)
+  if (clips.length === 0 && !allowEmpty)
     return;
 
   const store = useWorkspaceStore.getState();
@@ -130,6 +150,7 @@ export function useTimelineToCodeSync({
   lastAppliedSignatureRef,
   hydrationState,
   enabled,
+  hasSyncedNonEmptyRef,
 }: UseTimelineToCodeSyncParams): void {
   useEffect(() => {
     if (!enabled)
@@ -137,6 +158,25 @@ export function useTimelineToCodeSync({
     if (hydrationState !== "ready")
       return;
 
-    syncTimelineToCode({ clips, tracks, media, fps, lastAppliedSignatureRef });
-  }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState, enabled]);
+    if (clips.length > 0) {
+      // 本フック自身のクロージャで非空を観測したときのみ true 化する
+      // (hasSyncedNonEmptyRef の型コメント参照)。
+      hasSyncedNonEmptyRef.current = true;
+    }
+    else if (!hasSyncedNonEmptyRef.current) {
+      // 一度も非空を観測していない空は「初期化中」とみなして同期しない。
+      // 観測後の空は「ユーザーが全クリップを削除した」状態なので allowEmpty で
+      // 通常どおり同期し、自動保存の対象にする。
+      return;
+    }
+
+    syncTimelineToCode({
+      clips,
+      tracks,
+      media,
+      fps,
+      lastAppliedSignatureRef,
+      allowEmpty: hasSyncedNonEmptyRef.current,
+    });
+  }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState, enabled, hasSyncedNonEmptyRef]);
 }

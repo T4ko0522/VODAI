@@ -60,17 +60,52 @@ export const AUTOSAVE_CONSTANTS = {
 
 // UI
 export const UI_CONSTANTS = {
-  SIDEBAR_MIN_WIDTH: 200,
-  SIDEBAR_MAX_WIDTH: 500,
-  SIDEBAR_DEFAULT_WIDTH: 300,
-  CHAT_PANEL_MIN_WIDTH: 280,
-  CHAT_PANEL_MAX_WIDTH: 480,
-  CHAT_PANEL_DEFAULT_WIDTH: 320,
-  TIMELINE_MIN_HEIGHT: 150,
-  TIMELINE_MAX_HEIGHT: 500,
-  TIMELINE_DEFAULT_HEIGHT: 280,
   DEBOUNCE_MS: 16, // ~60fps
   THROTTLE_MS: 100,
+} as const;
+
+// Editor panel layout (react-resizable-panels)
+// PanelGroup / Panel sizes are percentages (0-100) of their parent group, not px.
+// The values below convert the previous hand-rolled px min/max/default constraints
+// (see git history of use-editor-resize.ts, now removed) into equivalent
+// percentages using an assumed reference viewport. This is only an approximation
+// used to pick sensible defaults — react-resizable-panels always works in %, so
+// the actual pixel size still depends on the real viewport width/height.
+// - Horizontal reference width: 1440px (typical laptop viewport, minus the ~72px
+//   fixed icon-rail sidebar which sits outside the PanelGroup, i.e. --sidebar-width
+//   4.5rem set in editor.tsx's SidebarProvider)
+// - Vertical reference height: 830px (preview + timeline column height, i.e. the
+//   viewport minus header/tab-bar/status-bar chrome, on a ~900px tall viewport)
+export const PANEL_LAYOUT_CONSTANTS = {
+  // localStorage key used by PanelGroup's autoSaveId. The nested (vertical)
+  // center PanelGroup uses `${STORAGE_KEY}:center` since each PanelGroup persists
+  // its own layout under its own autoSaveId.
+  STORAGE_KEY: "vodai:editor:layout",
+
+  // 左サイドパネル（メディア等）— 旧 SIDEBAR_MIN/MAX/DEFAULT_WIDTH (200 / 500 / 300px) を
+  // 1440px 基準で% 換算
+  SIDEBAR_MIN_SIZE: 14, // 200px
+  SIDEBAR_MAX_SIZE: 35, // 500px
+  SIDEBAR_DEFAULT_SIZE: 21, // 300px
+
+  // 中央カラム（プレビュー + タイムライン）— 左右パネルが最大まで広がっても
+  // 中央に一定のスペースを残すための下限
+  CENTER_MIN_SIZE: 25,
+
+  // 右パネル（チャット/インスペクタ）— 旧 CHAT_PANEL_MIN/MAX/DEFAULT_WIDTH (280 / 480 / 320px)
+  CHAT_MIN_SIZE: 19, // 280px
+  CHAT_MAX_SIZE: 33, // 480px
+  CHAT_DEFAULT_SIZE: 22, // 320px
+
+  // プレビュー — タイムラインを最大まで広げてもプレビューに一定の高さを残すための
+  // 下限（旧実装の `window.innerHeight - 300` によるタイムライン上限クッションの代替）
+  PREVIEW_MIN_SIZE: 30,
+
+  // タイムライン — 旧 TIMELINE_MIN/MAX/DEFAULT_HEIGHT (150 / 500 / 280px) を
+  // 830px 基準で% 換算
+  TIMELINE_MIN_SIZE: 18, // 150px
+  TIMELINE_MAX_SIZE: 60, // 500px
+  TIMELINE_DEFAULT_SIZE: 34, // 280px
 } as const;
 
 // Media

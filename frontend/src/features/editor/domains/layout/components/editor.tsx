@@ -7,11 +7,12 @@ import type { HighlightsResult } from "../../panels/services/analyze-api";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { ASPECT_RATIOS, PLAYBACK_CONSTANTS } from "../../../constants";
+import { ASPECT_RATIOS, PANEL_LAYOUT_CONSTANTS, PLAYBACK_CONSTANTS } from "../../../constants";
 import { uploadToArtifactStorage } from "../../../services/artifact-storage";
 import { ErrorBoundary } from "../../../shared/components/error-boundary";
 import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
@@ -47,7 +48,6 @@ import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-cod
 import { applyWorkspaceToTimeline, useWorkspaceRemotionSync } from "../../workspace/hooks/use-workspace-remotion-sync";
 import { flushNow as flushAutosave } from "../../workspace/state/autosave-scheduler";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
-import { useEditorResize } from "../hooks/use-editor-resize";
 import { useEditorTab } from "../hooks/use-editor-tab";
 import { useEditorUiState } from "../hooks/use-editor-ui-state";
 import { EditorHeader } from "./header";
@@ -223,7 +223,6 @@ export const Editor: React.FC = () => {
     restoreTimelineClips: (clips: TimelineClip[]) => commitTimelineChange(() => clips),
     onApplyWorkspaceToTimeline: handleApplyWorkspaceToTimeline,
   });
-  const { timelineHeight, sidebarWidth, chatPanelWidth, startTimelineResize, startSidebarResize, startChatResize } = useEditorResize({ setIsPanelOpen });
   const {
     buildError,
     isBuilding,
@@ -522,106 +521,110 @@ export const Editor: React.FC = () => {
               isExporting={exportStatus !== "idle" && exportStatus !== "done" && exportStatus !== "failed" && exportStatus !== "cancelled" && exportStatus !== "dlq"}
             />
 
-            <div className="relative flex flex-1 overflow-hidden">
+            <PanelGroup
+              autoSaveId={PANEL_LAYOUT_CONSTANTS.STORAGE_KEY}
+              direction="horizontal"
+              className="relative flex flex-1 overflow-hidden"
+            >
               <SidebarPanelWrapper
                 isPanelOpen={isPanelOpen}
                 isCinemaMode={isCinemaMode}
-                sidebarWidth={sidebarWidth}
-                onResizeStart={e => startSidebarResize(e.clientX)}
+                setIsPanelOpen={setIsPanelOpen}
               >
-                {/* Sidebar panel */}
-                {isPanelOpen && !isCinemaMode && (
-                  <>
-                    <ErrorBoundary componentName="EditorSidebarPanels" projectId={logProjectId}>
-                      {activeView === "media" && (
-                        <PanelErrorBoundary fallbackTitle="Media Error" componentName="PanelMedia" projectId={logProjectId}>
-                          <PanelMedia
-                            media={media}
-                            selectedId={selectedClipIds[0] ?? null}
-                            onSelect={() => {}}
-                            onAddToTimeline={handleAddToTimeline}
-                            onImport={handleImportFile}
-                            onRemove={handleRemoveMediaRequest}
-                            favoriteMediaIds={favoriteMediaIds}
-                            onToggleFavorite={toggleFavoriteMedia}
-                            onRetryMedia={handleRetryMedia}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "audio" && (
-                        <PanelErrorBoundary fallbackTitle="Audio Error" componentName="PanelAudio" projectId={logProjectId}>
-                          <PanelAudio
-                            media={media}
-                            selectedId={selectedClipIds[0] ?? null}
-                            onSelect={() => {}}
-                            onAddToTimeline={handleAddToTimeline}
-                            onImport={handleImportFile}
-                            onRemove={handleRemoveMediaRequest}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "text" && (
-                        <PanelErrorBoundary fallbackTitle="Text Error" componentName="PanelText" projectId={logProjectId}>
-                          <PanelText
-                            selectedId={selectedTextPresetId}
-                            onSelect={p => setSelectedTextPresetId(p.id)}
-                            onAddToTimeline={(preset) => {
-                              const trackId = getDefaultTextTrackId(timeline.tracks);
-                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
-                            }}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "presets" && (
-                        <PanelErrorBoundary fallbackTitle="Text Presets Error" componentName="PanelPresets" projectId={logProjectId}>
-                          <PanelPresets
-                            onAddToTimeline={(preset) => {
-                              const trackId = getDefaultTextTrackId(timeline.tracks);
-                              timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
-                            }}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "favorites" && (
-                        <PanelErrorBoundary fallbackTitle="Favorites Error" componentName="PanelFavorites" projectId={logProjectId}>
-                          <PanelFavorites
-                            media={media}
-                            favoriteMediaIds={favoriteMediaIds}
-                            selectedId={selectedClipIds[0] ?? null}
-                            onSelect={() => {}}
-                            onAddToTimeline={handleAddToTimeline}
-                            onRemoveFromFavorites={item => toggleFavoriteMedia(item.id)}
-                            onRemove={handleRemoveMediaRequest}
-                            onClose={() => setIsPanelOpen(false)}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "analysis" && (
-                        <PanelErrorBoundary fallbackTitle="Analysis Error" componentName="PanelAnalysis" projectId={logProjectId}>
-                          <PanelAnalysis
-                            media={media}
-                            projectId={logProjectId}
-                            onClose={() => setIsPanelOpen(false)}
-                            onHighlightsLoaded={handleHighlightsLoaded}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                      {activeView === "settings" && (
-                        <PanelErrorBoundary fallbackTitle="Settings Error" componentName="PanelSettings" projectId={logProjectId}>
-                          <SettingsPanel
-                            defaultDuration={defaultDuration}
-                            onDurationChange={setDefaultDuration}
-                            projectSettings={projectSettings}
-                            onSettingsChange={settings => setProjectSettings({ showWaveforms: settings.showWaveforms ?? true })}
-                          />
-                        </PanelErrorBoundary>
-                      )}
-                    </ErrorBoundary>
-                  </>
-                )}
+                <ErrorBoundary componentName="EditorSidebarPanels" projectId={logProjectId}>
+                  {activeView === "media" && (
+                    <PanelErrorBoundary fallbackTitle="Media Error" componentName="PanelMedia" projectId={logProjectId}>
+                      <PanelMedia
+                        media={media}
+                        selectedId={selectedClipIds[0] ?? null}
+                        onSelect={() => {}}
+                        onAddToTimeline={handleAddToTimeline}
+                        onImport={handleImportFile}
+                        onRemove={handleRemoveMediaRequest}
+                        favoriteMediaIds={favoriteMediaIds}
+                        onToggleFavorite={toggleFavoriteMedia}
+                        onRetryMedia={handleRetryMedia}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "audio" && (
+                    <PanelErrorBoundary fallbackTitle="Audio Error" componentName="PanelAudio" projectId={logProjectId}>
+                      <PanelAudio
+                        media={media}
+                        selectedId={selectedClipIds[0] ?? null}
+                        onSelect={() => {}}
+                        onAddToTimeline={handleAddToTimeline}
+                        onImport={handleImportFile}
+                        onRemove={handleRemoveMediaRequest}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "text" && (
+                    <PanelErrorBoundary fallbackTitle="Text Error" componentName="PanelText" projectId={logProjectId}>
+                      <PanelText
+                        selectedId={selectedTextPresetId}
+                        onSelect={p => setSelectedTextPresetId(p.id)}
+                        onAddToTimeline={(preset) => {
+                          const trackId = getDefaultTextTrackId(timeline.tracks);
+                          timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
+                        }}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "presets" && (
+                    <PanelErrorBoundary fallbackTitle="Text Presets Error" componentName="PanelPresets" projectId={logProjectId}>
+                      <PanelPresets
+                        onAddToTimeline={(preset) => {
+                          const trackId = getDefaultTextTrackId(timeline.tracks);
+                          timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
+                        }}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "favorites" && (
+                    <PanelErrorBoundary fallbackTitle="Favorites Error" componentName="PanelFavorites" projectId={logProjectId}>
+                      <PanelFavorites
+                        media={media}
+                        favoriteMediaIds={favoriteMediaIds}
+                        selectedId={selectedClipIds[0] ?? null}
+                        onSelect={() => {}}
+                        onAddToTimeline={handleAddToTimeline}
+                        onRemoveFromFavorites={item => toggleFavoriteMedia(item.id)}
+                        onRemove={handleRemoveMediaRequest}
+                        onClose={() => setIsPanelOpen(false)}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "analysis" && (
+                    <PanelErrorBoundary fallbackTitle="Analysis Error" componentName="PanelAnalysis" projectId={logProjectId}>
+                      <PanelAnalysis
+                        media={media}
+                        projectId={logProjectId}
+                        onClose={() => setIsPanelOpen(false)}
+                        onHighlightsLoaded={handleHighlightsLoaded}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                  {activeView === "settings" && (
+                    <PanelErrorBoundary fallbackTitle="Settings Error" componentName="PanelSettings" projectId={logProjectId}>
+                      <SettingsPanel
+                        defaultDuration={defaultDuration}
+                        onDurationChange={setDefaultDuration}
+                        projectSettings={projectSettings}
+                        onSettingsChange={settings => setProjectSettings({ showWaveforms: settings.showWaveforms ?? true })}
+                      />
+                    </PanelErrorBoundary>
+                  )}
+                </ErrorBoundary>
               </SidebarPanelWrapper>
+
               {/* Main preview area */}
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-(--surface-0)">
+              <Panel
+                id="editor-center-panel"
+                order={1}
+                minSize={PANEL_LAYOUT_CONSTANTS.CENTER_MIN_SIZE}
+                className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-(--surface-0)"
+              >
                 {/* Tab bar (only when a file is active) */}
                 {activeFilePath && (
                   <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
@@ -650,185 +653,220 @@ export const Editor: React.FC = () => {
                   </div>
                 )}
 
-                {/* Code Editor (shown when tab is "code" and file is active) */}
-                {activeFilePath && editorTab === "code" && (
-                  <PanelErrorBoundary fallbackTitle="Code Editor Error" componentName="CodeEditor" projectId={logProjectId}>
-                    <CodeEditor />
-                  </PanelErrorBoundary>
-                )}
+                {/*
+                  シネマモード中は下の timeline Panel (editor-timeline-panel) が
+                  アンマウントされ、このグループの子 Panel は preview 1 枚だけになる
+                  （2 枚 → 1 枚）。react-resizable-panels は autoSaveId のレイアウトを
+                  「その時点でマウントされている Panel の id 配列」をキーにして分離保存する
+                  ため、preview/timeline 双方に id + order を明示している限り、パネル数が
+                  2→1 に変わっても保存済みレイアウトは壊れず、シネマモード解除時に
+                  editor-timeline-panel の高さがそのまま復元される。この Panel から
+                  id を外すと、シネマ ON/OFF の度にレイアウトの保存キーが変わってしまい
+                  復元されなくなるため、id は必ず明示的に指定し続けること。
+                */}
+                <PanelGroup
+                  autoSaveId={`${PANEL_LAYOUT_CONSTANTS.STORAGE_KEY}:center`}
+                  direction="vertical"
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <Panel
+                    id="editor-preview-panel"
+                    order={0}
+                    minSize={PANEL_LAYOUT_CONSTANTS.PREVIEW_MIN_SIZE}
+                    className="flex min-h-0 flex-col"
+                  >
+                    {/* Code Editor (shown when tab is "code" and file is active) */}
+                    {activeFilePath && editorTab === "code" && (
+                      <PanelErrorBoundary fallbackTitle="Code Editor Error" componentName="CodeEditor" projectId={logProjectId}>
+                        <CodeEditor />
+                      </PanelErrorBoundary>
+                    )}
 
-                {/* Preview Player (shown when tab is "preview" or no file active) */}
-                {(!activeFilePath || editorTab === "preview") && (
-                  <PanelErrorBoundary fallbackTitle="Preview Error" componentName="PreviewPlayer" projectId={logProjectId}>
-                    <PreviewPlayer
-                      isPlaying={isPlaying}
-                      currentTime={currentTime}
-                      playerZoom={playerZoom}
-                      onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
-                      isSafeGuidesVisible={isSafeGuidesVisible}
-                      onToggleSafeGuides={() => setIsSafeGuidesVisible(p => !p)}
-                      timelineClips={timelineClips}
-                      tracks={tracks}
-                      mediaMap={mediaMap}
-                      onTimeChange={setCurrentTime}
-                      onPlayStateChange={setIsPlaying}
-                      onZoomReset={() => setPlayerZoom(1)}
-                      compositionWidth={compositionWidth}
-                      compositionHeight={compositionHeight}
-                      fps={fps}
-                      durationInFrames={durationInFrames}
-                      selectedClipIds={selectedClipIds}
-                      onSelectClips={handleSelectClips}
-                      onClipUpdate={handleClipUpdate}
-                    />
-                  </PanelErrorBoundary>
-                )}
+                    {/* Preview Player (shown when tab is "preview" or no file active) */}
+                    {(!activeFilePath || editorTab === "preview") && (
+                      <PanelErrorBoundary fallbackTitle="Preview Error" componentName="PreviewPlayer" projectId={logProjectId}>
+                        <PreviewPlayer
+                          isPlaying={isPlaying}
+                          currentTime={currentTime}
+                          playerZoom={playerZoom}
+                          onToggleCinemaMode={() => setIsCinemaMode(p => !p)}
+                          isSafeGuidesVisible={isSafeGuidesVisible}
+                          onToggleSafeGuides={() => setIsSafeGuidesVisible(p => !p)}
+                          timelineClips={timelineClips}
+                          tracks={tracks}
+                          mediaMap={mediaMap}
+                          onTimeChange={setCurrentTime}
+                          onPlayStateChange={setIsPlaying}
+                          onZoomReset={() => setPlayerZoom(1)}
+                          compositionWidth={compositionWidth}
+                          compositionHeight={compositionHeight}
+                          fps={fps}
+                          durationInFrames={durationInFrames}
+                          selectedClipIds={selectedClipIds}
+                          onSelectClips={handleSelectClips}
+                          onClipUpdate={handleClipUpdate}
+                        />
+                      </PanelErrorBoundary>
+                    )}
+                  </Panel>
 
-                {/* Timeline / エラー 切り替えパネル */}
-                {!isCinemaMode && (
-                  <PanelErrorBoundary fallbackTitle="Timeline Error" componentName="Timeline" projectId={logProjectId}>
-                    <div
-                      className="relative flex shrink-0 flex-col border-t border-neutral-800"
-                      style={{ height: timelineHeight }}
-                    >
-                      {/* Resize handle */}
-                      <div
-                        className="group absolute inset-x-0 top-0 z-20 h-1.5 cursor-n-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
-                        onMouseDown={e => startTimelineResize(e.clientY)}
+                  {/* Timeline / エラー 切り替えパネル（シネマモード中は非表示） */}
+                  {!isCinemaMode && (
+                    <>
+                      <PanelResizeHandle
+                        id="timeline-resize-handle"
+                        aria-label="タイムラインの高さを調整"
+                        className="group relative h-1.5 shrink-0 cursor-n-resize bg-transparent transition-colors hover:bg-(--accent-primary)/40 focus-visible:bg-(--accent-primary)/40 data-resize-handle-active:bg-(--accent-primary)/40"
                       >
-                        <div className="absolute inset-x-0 top-0 h-px group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
-                      </div>
-                      <Timeline
-                        tracks={tracks}
-                        clips={timelineClips}
-                        mediaMap={mediaMap}
-                        currentTime={currentTime}
-                        duration={effectiveDuration}
-                        zoomLevel={zoomLevel}
-                        selectedClipIds={selectedClipIds}
-                        tool={tool}
-                        isPlaying={isPlaying}
-                        isLooping={isLooping}
-                        onPlayPause={() => setIsPlaying(p => !p)}
-                        onToggleLoop={() => setIsLooping(l => !l)}
-                        onSeek={handleSeek}
-                        onZoomChange={handleZoomChange}
-                        onToolChange={setTool}
-                        onSelectClips={handleSelectClips}
-                        onClipUpdate={handleClipUpdate}
-                        showWaveforms={projectSettings.showWaveforms}
-
-                        onSplitClip={handleSplitClip}
-                        onDeleteClip={handleDeleteClip}
-                        onDuplicateClip={handleDuplicateClip}
-                        onDragStart={beginDragSnapshot}
-                        onDragEnd={commitDragSnapshot}
-                        historyCount={history.length}
-                        futureCount={future.length}
-                        onUndo={undo}
-                        onRedo={redo}
-                        onShowShortcuts={() => setIsShortcutsOpen(true)}
-                        markers={markers}
-                        onAddMarker={() => setShowAddMarkerDialog(true)}
-                        onMarkerClick={handleMarkerClick}
-                        onMarkerDelete={handleMarkerDelete}
-                        onMarkerUpdate={handleMarkerUpdate}
-                        highlights={highlights}
-                        onZoomToFit={handleZoomToFit}
-                        onOverwriteClips={handleOverwriteClips}
-                        onDropFiles={handleDropFilesToTimeline}
-                        onDropMedia={handleDropMediaToTimeline}
-                        onDropTextPreset={(overlay, trackId, time) => {
-                          timeline.handleAddTextClip(trackId, time, overlay);
-                        }}
-                        onOpenInspector={() => setRightPanelTab("inspector")}
-                        activeTab={bottomPanelTab}
-                        onTabChange={v => setBottomPanelTab(v)}
-                        hasErrors={!!buildError?.trim()}
+                        <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-(--border-default) group-hover:bg-(--accent-primary)/60" />
+                      </PanelResizeHandle>
+                      <Panel
+                        id="editor-timeline-panel"
+                        order={1}
+                        minSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MIN_SIZE}
+                        maxSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MAX_SIZE}
+                        defaultSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_DEFAULT_SIZE}
+                        className="flex flex-col border-t border-neutral-800"
                       >
-                        {bottomPanelTab === "errors" && (
-                          <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />
-                        )}
-                      </Timeline>
-                    </div>
-                  </PanelErrorBoundary>
-                )}
-              </div>
+                        <PanelErrorBoundary fallbackTitle="Timeline Error" componentName="Timeline" projectId={logProjectId}>
+                          <Timeline
+                            tracks={tracks}
+                            clips={timelineClips}
+                            mediaMap={mediaMap}
+                            currentTime={currentTime}
+                            duration={effectiveDuration}
+                            zoomLevel={zoomLevel}
+                            selectedClipIds={selectedClipIds}
+                            tool={tool}
+                            isPlaying={isPlaying}
+                            isLooping={isLooping}
+                            onPlayPause={() => setIsPlaying(p => !p)}
+                            onToggleLoop={() => setIsLooping(l => !l)}
+                            onSeek={handleSeek}
+                            onZoomChange={handleZoomChange}
+                            onToolChange={setTool}
+                            onSelectClips={handleSelectClips}
+                            onClipUpdate={handleClipUpdate}
+                            showWaveforms={projectSettings.showWaveforms}
+
+                            onSplitClip={handleSplitClip}
+                            onDeleteClip={handleDeleteClip}
+                            onDuplicateClip={handleDuplicateClip}
+                            onDragStart={beginDragSnapshot}
+                            onDragEnd={commitDragSnapshot}
+                            historyCount={history.length}
+                            futureCount={future.length}
+                            onUndo={undo}
+                            onRedo={redo}
+                            onShowShortcuts={() => setIsShortcutsOpen(true)}
+                            markers={markers}
+                            onAddMarker={() => setShowAddMarkerDialog(true)}
+                            onMarkerClick={handleMarkerClick}
+                            onMarkerDelete={handleMarkerDelete}
+                            onMarkerUpdate={handleMarkerUpdate}
+                            highlights={highlights}
+                            onZoomToFit={handleZoomToFit}
+                            onOverwriteClips={handleOverwriteClips}
+                            onDropFiles={handleDropFilesToTimeline}
+                            onDropMedia={handleDropMediaToTimeline}
+                            onDropTextPreset={(overlay, trackId, time) => {
+                              timeline.handleAddTextClip(trackId, time, overlay);
+                            }}
+                            onOpenInspector={() => setRightPanelTab("inspector")}
+                            activeTab={bottomPanelTab}
+                            onTabChange={v => setBottomPanelTab(v)}
+                            hasErrors={!!buildError?.trim()}
+                          >
+                            {bottomPanelTab === "errors" && (
+                              <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />
+                            )}
+                          </Timeline>
+                        </PanelErrorBoundary>
+                      </Panel>
+                    </>
+                  )}
+                </PanelGroup>
+              </Panel>
+
+              <PanelResizeHandle
+                id="chat-resize-handle"
+                aria-label="右パネルの幅を調整"
+                className="group relative w-1.5 shrink-0 cursor-ew-resize bg-transparent transition-colors hover:bg-(--accent-primary)/40 focus-visible:bg-(--accent-primary)/40 data-resize-handle-active:bg-(--accent-primary)/40"
+              >
+                <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-(--border-default) group-hover:bg-(--accent-primary)/60" />
+              </PanelResizeHandle>
 
               {/* Right: Chat + Inspector (tab-switched, resizable) */}
-              <PanelErrorBoundary fallbackTitle="Right Panel Error" componentName="RightPanel" projectId={logProjectId}>
-                <div
-                  className="relative flex h-full shrink-0 flex-col"
-                  style={{ width: chatPanelWidth }}
-                >
-                  <div
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="右パネル幅を変更"
-                    className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize transition-colors hover:bg-(--accent-primary)/40 focus:bg-(--accent-primary)/40 active:bg-(--accent-primary)/40"
-                    onMouseDown={e => startChatResize(e.clientX)}
-                  >
-                    <div className="absolute inset-y-0 left-0 w-px bg-(--border-default) group-hover:bg-(--accent-primary)/60 group-focus:bg-(--accent-primary)/60 group-active:bg-(--accent-primary)/60" />
-                  </div>
-                  {/* Tab bar — Timeline toolbar 統一スタイル */}
-                  <div className="flex h-9 shrink-0 items-center gap-1 border-b border-(--border-default) bg-(--surface-0) px-2">
-                    <button
-                      type="button"
-                      onClick={() => setRightPanelTab("chat")}
-                      className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
-                        rightPanelTab === "chat"
-                          ? "bg-neutral-800 text-white"
-                          : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
-                      }`}
-                    >
-                      <MessageSquare className="size-3.5" aria-hidden />
-                      チャット
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRightPanelTab("inspector")}
-                      className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
-                        rightPanelTab === "inspector"
-                          ? "bg-neutral-800 text-white"
-                          : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
-                      }`}
-                    >
-                      <Info className="size-3.5" aria-hidden />
-                      詳細
-                      {selectedClipIds.length > 0 && (
-                        <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-[10px] font-semibold text-(--accent-primary)">
-                          {selectedClipIds.length}
-                        </span>
+              <Panel
+                id="editor-right-panel"
+                order={2}
+                minSize={PANEL_LAYOUT_CONSTANTS.CHAT_MIN_SIZE}
+                maxSize={PANEL_LAYOUT_CONSTANTS.CHAT_MAX_SIZE}
+                defaultSize={PANEL_LAYOUT_CONSTANTS.CHAT_DEFAULT_SIZE}
+                className="flex h-full flex-col"
+              >
+                <PanelErrorBoundary fallbackTitle="Right Panel Error" componentName="RightPanel" projectId={logProjectId}>
+                  <div className="flex h-full flex-col">
+                    {/* Tab bar — Timeline toolbar 統一スタイル */}
+                    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-(--border-default) bg-(--surface-0) px-2">
+                      <button
+                        type="button"
+                        onClick={() => setRightPanelTab("chat")}
+                        className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                          rightPanelTab === "chat"
+                            ? "bg-neutral-800 text-white"
+                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                        }`}
+                      >
+                        <MessageSquare className="size-3.5" aria-hidden />
+                        チャット
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRightPanelTab("inspector")}
+                        className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                          rightPanelTab === "inspector"
+                            ? "bg-neutral-800 text-white"
+                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                        }`}
+                      >
+                        <Info className="size-3.5" aria-hidden />
+                        詳細
+                        {selectedClipIds.length > 0 && (
+                          <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-[10px] font-semibold text-(--accent-primary)">
+                            {selectedClipIds.length}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                    {/* Tab content */}
+                    <div className="flex min-h-0 flex-1 flex-col">
+                      {rightPanelTab === "chat" && (
+                        <EditorChat
+                          messages={chatMessages}
+                          onSendMessage={handleSendChatMessage}
+                          onRestoreSnapshot={handleRestoreSnapshot}
+                          isLoading={isChatLoading}
+                        />
                       )}
-                    </button>
+                      {rightPanelTab === "inspector" && (
+                        <InspectorPanel
+                          selectedClipId={selectedClipIds[0] ?? null}
+                          clips={timelineClips}
+                          mediaMap={mediaMap}
+                          onUpdateClip={handleClipUpdate}
+                          tracks={tracks}
+                          onDeleteClip={(id: string) => handleDeleteClip([id])}
+                          onDuplicateClip={(id: string) => handleDuplicateClip([id])}
+                          onSplitClip={handleSplitClip}
+                          currentTime={currentTime}
+                        />
+                      )}
+                    </div>
                   </div>
-                  {/* Tab content */}
-                  <div className="flex min-h-0 flex-1 flex-col">
-                    {rightPanelTab === "chat" && (
-                      <EditorChat
-                        messages={chatMessages}
-                        onSendMessage={handleSendChatMessage}
-                        onRestoreSnapshot={handleRestoreSnapshot}
-                        isLoading={isChatLoading}
-                      />
-                    )}
-                    {rightPanelTab === "inspector" && (
-                      <InspectorPanel
-                        selectedClipId={selectedClipIds[0] ?? null}
-                        clips={timelineClips}
-                        mediaMap={mediaMap}
-                        onUpdateClip={handleClipUpdate}
-                        tracks={tracks}
-                        onDeleteClip={(id: string) => handleDeleteClip([id])}
-                        onDuplicateClip={(id: string) => handleDuplicateClip([id])}
-                        onSplitClip={handleSplitClip}
-                        currentTime={currentTime}
-                      />
-                    )}
-                  </div>
-                </div>
-              </PanelErrorBoundary>
-            </div>
+                </PanelErrorBoundary>
+              </Panel>
+            </PanelGroup>
           </SidebarInset>
         </div>
 

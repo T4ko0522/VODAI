@@ -85,6 +85,9 @@ export type UseTimelineStateResult = {
   handleDeleteClip: (clipIds: string[]) => void
   handleRippleDeleteClip: (clipIds: string[]) => void
   handleDuplicateClip: (clipIds: string[]) => void
+  handleCopySelectedClips: () => boolean
+  handleCutSelectedClips: () => void
+  handlePasteClipboard: (atTime: number) => void
   handleAddTextClip: (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => void
   handleOverwriteClips: (movedClipIds: string[]) => void
   beginDragSnapshot: () => void
@@ -184,6 +187,7 @@ export function useTimelineState({
   const [future, setFuture] = useState<TimelineClipsDiff[]>([]);
   // ドラッグ操作中の pre-drag スナップショット (undo 用)
   const dragSnapshotRef = useRef<TimelineClip[] | null>(null);
+  const clipboardRef = useRef<TimelineClip[]>([]);
 
   // UI state
   const [zoomLevel, setZoomLevel] = useState(40);
@@ -516,6 +520,58 @@ export function useTimelineState({
     [commitTimelineChange, timelineClips, markPreviewStale],
   );
 
+  const pasteClips = useCallback(
+    (clipboard: TimelineClip[], atTime: number) => {
+      if (clipboard.length === 0)
+        return;
+
+      const minStart = Math.min(...clipboard.map(c => c.start));
+      const trackIds = new Set(tracks.map(t => t.id));
+      const fallbackTrackId = tracks[tracks.length - 1]?.id ?? "v1";
+      const timestamp = Date.now();
+      const newClips = clipboard.map((clip, index): TimelineClip => ({
+        ...clip,
+        id: `clip-${timestamp}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+        trackId: trackIds.has(clip.trackId) ? clip.trackId : fallbackTrackId,
+        start: atTime + (clip.start - minStart),
+        transition: undefined,
+        volume: clip.volume ?? 1,
+      }));
+      const newIds = new Set(newClips.map(c => c.id));
+
+      commitTimelineChange(prev => resolveTrackOverlaps([...prev, ...newClips], newIds));
+      setSelectedClipIds(newClips.map(c => c.id));
+      markPreviewStale();
+    },
+    [commitTimelineChange, markPreviewStale, tracks],
+  );
+
+  const handleCopySelectedClips = useCallback(() => {
+    if (selectedClipIds.length === 0)
+      return false;
+
+    const selectedIdSet = new Set(selectedClipIds);
+    const selectedClips = timelineClips.filter(c => selectedIdSet.has(c.id));
+    if (selectedClips.length === 0)
+      return false;
+
+    clipboardRef.current = structuredClone(selectedClips);
+    return true;
+  }, [selectedClipIds, timelineClips]);
+
+  const handleCutSelectedClips = useCallback(() => {
+    if (handleCopySelectedClips()) {
+      handleDeleteClip(selectedClipIds);
+    }
+  }, [handleCopySelectedClips, handleDeleteClip, selectedClipIds]);
+
+  const handlePasteClipboard = useCallback(
+    (atTime: number) => {
+      pasteClips(structuredClone(clipboardRef.current), atTime);
+    },
+    [pasteClips],
+  );
+
   const handleOverwriteClips = useCallback(
     (movedClipIds: string[]) => {
       const movedClips = timelineClips.filter(c => movedClipIds.includes(c.id));
@@ -683,6 +739,9 @@ export function useTimelineState({
     handleDeleteClip,
     handleRippleDeleteClip,
     handleDuplicateClip,
+    handleCopySelectedClips,
+    handleCutSelectedClips,
+    handlePasteClipboard,
     handleOverwriteClips,
     handleAddTextClip,
     beginDragSnapshot,

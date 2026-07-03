@@ -36,6 +36,7 @@ import { useEditorProjectId } from "../../project/hooks/use-editor-project";
 import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
+import { useTimelineKeyboard } from "../../timeline/hooks/use-timeline-keyboard";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
@@ -116,6 +117,9 @@ export const Editor: React.FC = () => {
     handleSplitClip,
     handleDeleteClip,
     handleDuplicateClip,
+    handleCopySelectedClips,
+    handleCutSelectedClips,
+    handlePasteClipboard,
     handleOverwriteClips,
     beginDragSnapshot,
     commitDragSnapshot,
@@ -143,6 +147,19 @@ export const Editor: React.FC = () => {
       lastAppliedSignatureRef,
     });
   }, [fps, setMedia, setTimelineClips, resetCurrentTime]);
+
+  const handleSplitSelectedClipAtPlayhead = useCallback(() => {
+    const selectedClip = timelineClips.find(
+      clip =>
+        selectedClipIds.includes(clip.id)
+        && currentTime > clip.start
+        && currentTime < clip.start + clip.duration,
+    );
+    if (!selectedClip)
+      return;
+
+    handleSplitClip(selectedClip.id, currentTime);
+  }, [currentTime, handleSplitClip, selectedClipIds, timelineClips]);
 
   // コードエディタの「反映」ボタン用にコールバックを workspace store に登録
   useEffect(() => {
@@ -198,6 +215,29 @@ export const Editor: React.FC = () => {
     isBuilding,
     stopBuild,
   } = useEditorRuntime(workspaceFiles, logProjectId);
+
+  useTimelineKeyboard({
+    clips: timelineClips,
+    tracks,
+    selectedClipIds,
+    currentTime,
+    duration: effectiveDuration,
+    onTogglePlayback: () => setIsPlaying(p => !p),
+    onStop: () => setIsPlaying(false),
+    onSeek: handleSeek,
+    onDeleteClip: handleDeleteClip,
+    onDuplicateClip: handleDuplicateClip,
+    onSelectClips: handleSelectClips,
+    onClipUpdate: handleClipUpdate,
+    onUndo: undo,
+    onRedo: redo,
+    onCopy: handleCopySelectedClips,
+    onCut: handleCutSelectedClips,
+    onPaste: handlePasteClipboard,
+    onSplitAtPlayhead: handleSplitSelectedClipAtPlayhead,
+    onToggleRazorTool: () => setTool(t => (t === "razor" ? "select" : "razor")),
+    onShowShortcuts: () => setIsShortcutsOpen(true),
+  });
 
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;

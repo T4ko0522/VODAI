@@ -189,6 +189,123 @@ describe("useTimelineState", () => {
     });
   });
 
+  describe("clipboard handlers", () => {
+    it("相対位置を維持して貼り付け、新IDで選択し、undo で復元する", () => {
+      const existing = makeClip({ id: "existing", trackId: "v1", start: 20, duration: 2 });
+      const clipsToCopy = [
+        makeClip({ id: "c1", trackId: "v2", start: 4, duration: 2 }),
+        makeClip({ id: "c2", trackId: "v3", start: 7, duration: 1 }),
+      ];
+      const { result } = setup({ initialClips: [existing, ...clipsToCopy] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1", "c2"]);
+      });
+
+      let copied = false;
+      act(() => {
+        copied = result.current.handleCopySelectedClips();
+      });
+      expect(copied).toBe(true);
+
+      act(() => {
+        result.current.handlePasteClipboard(10);
+      });
+
+      expect(result.current.timelineClips).toHaveLength(5);
+      const pasted = result.current.timelineClips
+        .filter(c => !["existing", "c1", "c2"].includes(c.id))
+        .sort((a, b) => a.start - b.start);
+      expect(pasted).toHaveLength(2);
+      expect(pasted[0]!.id).not.toBe("c1");
+      expect(pasted[1]!.id).not.toBe("c2");
+      expect(pasted[0]!.start).toBe(10);
+      expect(pasted[1]!.start).toBe(13);
+      expect(pasted[0]!.trackId).toBe("v2");
+      expect(pasted[1]!.trackId).toBe("v3");
+      expect(result.current.selectedClipIds).toEqual(pasted.map(c => c.id));
+      expect(result.current.history).toHaveLength(1);
+
+      act(() => {
+        result.current.undo();
+      });
+
+      expect(result.current.timelineClips).toEqual([existing, ...clipsToCopy]);
+    });
+
+    it("存在しない trackId は最終トラックへフォールバックする", () => {
+      const clip = makeClip({ id: "c1", trackId: "missing", start: 4, duration: 2 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1"]);
+      });
+      act(() => {
+        result.current.handleCopySelectedClips();
+      });
+      act(() => {
+        result.current.handlePasteClipboard(1);
+      });
+
+      const pasted = result.current.timelineClips.find(c => c.id !== "c1")!;
+      expect(pasted.trackId).toBe("v50");
+    });
+
+    it("選択クリップを cut すると内部クリップボードへコピーしてから削除する", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 2 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["c1"]);
+      });
+      act(() => {
+        result.current.handleCutSelectedClips();
+      });
+
+      expect(result.current.timelineClips).toEqual([]);
+
+      act(() => {
+        result.current.handlePasteClipboard(5);
+      });
+
+      expect(result.current.timelineClips).toHaveLength(1);
+      expect(result.current.timelineClips[0]!.id).not.toBe("c1");
+      expect(result.current.timelineClips[0]!.start).toBe(5);
+    });
+
+    it("選択がない copy は false を返し貼り付け内容を更新しない", () => {
+      const { result } = setup({ initialClips: [makeClip({ id: "c1", trackId: "v1" })] });
+
+      let copied = true;
+      act(() => {
+        copied = result.current.handleCopySelectedClips();
+      });
+
+      expect(copied).toBe(false);
+    });
+
+    it("同一トラックの再生ヘッド位置に既存クリップがある場合、貼り付けたクリップをアンカーに既存クリップを右へ押し出す", () => {
+      const source = makeClip({ id: "source", trackId: "v1", start: 0, duration: 2 });
+      const existing = makeClip({ id: "existing", trackId: "v1", start: 4, duration: 2 });
+      const { result } = setup({ initialClips: [source, existing] });
+
+      act(() => {
+        result.current.setSelectedClipIds(["source"]);
+      });
+      act(() => {
+        result.current.handleCopySelectedClips();
+      });
+      act(() => {
+        result.current.handlePasteClipboard(4);
+      });
+
+      const pasted = result.current.timelineClips.find(c => !["source", "existing"].includes(c.id))!;
+      const pushedExisting = result.current.timelineClips.find(c => c.id === "existing")!;
+      expect(pasted.start).toBe(4);
+      expect(pushedExisting.start).toBe(6);
+    });
+  });
+
   // ---------------------------------------------------------------------------
   // 8. handleClipUpdate
   // ---------------------------------------------------------------------------

@@ -566,9 +566,6 @@ export const Timeline = memo(({
                           }
                           onOpenInspector?.();
                         }}
-                        onKeyDown={(_e) => { // FIXME: unused (existing key handling)
-                          // existing key handling
-                        }}
                         tabIndex={index === 0 ? 0 : -1}
                       />
                     );

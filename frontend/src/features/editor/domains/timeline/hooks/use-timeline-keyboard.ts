@@ -9,17 +9,46 @@ type UseTimelineKeyboardOptions = {
   selectedClipIds: string[]
   currentTime: number
   duration: number
-  zoomLevel: number
-  isPlaying: boolean
   onSelectClips: (clipIds: string[]) => void
   onDeleteClip: (clipIds: string[]) => void
   onDuplicateClip: (clipIds: string[]) => void
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
   onSeek: (time: number) => void
   onTogglePlayback: () => void
+  onStop?: () => void
   onUndo?: () => void
   onRedo?: () => void
+  onCopy?: () => void
+  onCut?: () => void
+  onPaste?: (atTime: number) => void
+  onSplitAtPlayhead?: () => void
+  onToggleRazorTool?: () => void
+  onShowShortcuts?: () => void
 };
+
+function shouldIgnoreGlobalShortcut(target: EventTarget | null, key: string): boolean {
+  if (!(target instanceof HTMLElement))
+    return false;
+
+  if (
+    target instanceof HTMLInputElement
+    || target instanceof HTMLTextAreaElement
+    || target instanceof HTMLSelectElement
+    || target.isContentEditable
+    || target.closest("input,textarea,select,[contenteditable]")
+  ) {
+    return true;
+  }
+
+  if (target.closest("[data-timeline-clip]"))
+    return false;
+
+  const delegatesActivation = !!target.closest(
+    "a[href],button,[role='button'],[role='menuitem'],[role='option'],[role='tab']",
+  );
+
+  return delegatesActivation && (key === " " || key === "enter");
+}
 
 export function useTimelineKeyboard({
   clips,
@@ -27,16 +56,21 @@ export function useTimelineKeyboard({
   selectedClipIds,
   currentTime,
   duration,
-  zoomLevel: _zoomLevel, // FIXME: unused
-  isPlaying: _isPlaying, // FIXME: unused
   onSelectClips,
   onDeleteClip,
   onDuplicateClip,
   onClipUpdate,
   onSeek,
   onTogglePlayback,
+  onStop,
   onUndo,
   onRedo,
+  onCopy,
+  onCut,
+  onPaste,
+  onSplitAtPlayhead,
+  onToggleRazorTool,
+  onShowShortcuts,
 }: UseTimelineKeyboardOptions) {
   // Use refs to avoid stale closures
   const clipsRef = useRef(clips);
@@ -153,27 +187,43 @@ export function useTimelineKeyboard({
   // Main keyboard handler
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      // Ignore if in input/textarea
-      if (
-        e.target instanceof HTMLInputElement
-        || e.target instanceof HTMLTextAreaElement
-        || (e.target instanceof HTMLElement && e.target.isContentEditable)
-      ) {
+      const { key, shiftKey, metaKey, ctrlKey, altKey } = e;
+      const normalizedKey = key.toLowerCase();
+      const cmdOrCtrl = metaKey || ctrlKey;
+
+      if (e.isComposing)
+        return;
+
+      if (cmdOrCtrl && normalizedKey === "s") {
+        e.preventDefault();
         return;
       }
 
-      const { key, shiftKey, metaKey, ctrlKey, altKey } = e;
-      const cmdOrCtrl = metaKey || ctrlKey;
+      if (document.querySelector("[role='dialog'], [role='alertdialog']"))
+        return;
 
-      switch (key) {
+      if (shouldIgnoreGlobalShortcut(e.target, normalizedKey))
+        return;
+
+      switch (normalizedKey) {
         // Playback
         case " ":
+        case "enter":
+          if (e.repeat)
+            return;
           e.preventDefault();
           onTogglePlayback();
           break;
 
+        case "k":
+          if (!cmdOrCtrl && !altKey && !shiftKey) {
+            e.preventDefault();
+            onStop?.();
+          }
+          break;
+
         // Navigation with arrow keys
-        case "ArrowLeft":
+        case "arrowleft":
           e.preventDefault();
           if (altKey && selectedRef.current.length > 0) {
             // Alt+Arrow: nudge clip
@@ -192,7 +242,7 @@ export function useTimelineKeyboard({
           }
           break;
 
-        case "ArrowRight":
+        case "arrowright":
           e.preventDefault();
           if (altKey && selectedRef.current.length > 0) {
             nudgeClip("right", shiftKey);
@@ -208,7 +258,7 @@ export function useTimelineKeyboard({
           }
           break;
 
-        case "ArrowUp":
+        case "arrowup":
           e.preventDefault();
           if (selectedRef.current.length > 0) {
             const nextClip = findAdjacentClip("up");
@@ -218,7 +268,7 @@ export function useTimelineKeyboard({
           }
           break;
 
-        case "ArrowDown":
+        case "arrowdown":
           e.preventDefault();
           if (selectedRef.current.length > 0) {
             const nextClip = findAdjacentClip("down");
@@ -229,8 +279,8 @@ export function useTimelineKeyboard({
           break;
 
         // Delete
-        case "Delete":
-        case "Backspace":
+        case "delete":
+        case "backspace":
           if (selectedRef.current.length > 0) {
             e.preventDefault();
             onDeleteClip(selectedRef.current);
@@ -253,6 +303,39 @@ export function useTimelineKeyboard({
           }
           break;
 
+        // Copy/Cut/Paste
+        case "c":
+          if (cmdOrCtrl) {
+            e.preventDefault();
+            onCopy?.();
+          }
+          else if (!altKey && !shiftKey) {
+            e.preventDefault();
+            onToggleRazorTool?.();
+          }
+          break;
+
+        case "x":
+          if (cmdOrCtrl) {
+            e.preventDefault();
+            onCut?.();
+          }
+          break;
+
+        case "v":
+          if (cmdOrCtrl) {
+            e.preventDefault();
+            onPaste?.(currentTimeRef.current);
+          }
+          break;
+
+        case "s":
+          if (!cmdOrCtrl && !altKey && !shiftKey) {
+            e.preventDefault();
+            onSplitAtPlayhead?.();
+          }
+          break;
+
         // Undo/Redo
         case "z":
           if (cmdOrCtrl) {
@@ -266,8 +349,22 @@ export function useTimelineKeyboard({
           }
           break;
 
+        case "y":
+          if (cmdOrCtrl) {
+            e.preventDefault();
+            onRedo?.();
+          }
+          break;
+
+        case "?":
+          if (e.repeat || cmdOrCtrl || altKey)
+            return;
+          e.preventDefault();
+          onShowShortcuts?.();
+          break;
+
         // Deselect
-        case "Escape":
+        case "escape":
           if (selectedRef.current.length > 0) {
             e.preventDefault();
             onSelectClips([]);
@@ -275,12 +372,12 @@ export function useTimelineKeyboard({
           break;
 
         // Home/End - jump to start/end
-        case "Home":
+        case "home":
           e.preventDefault();
           onSeek(0);
           break;
 
-        case "End":
+        case "end":
           e.preventDefault();
           onSeek(duration);
           break;
@@ -293,10 +390,17 @@ export function useTimelineKeyboard({
       onSelectClips,
       onDeleteClip,
       onDuplicateClip,
+      onCopy,
+      onCut,
+      onPaste,
       onTogglePlayback,
+      onStop,
+      onSplitAtPlayhead,
+      onToggleRazorTool,
       onSeek,
       onUndo,
       onRedo,
+      onShowShortcuts,
       duration,
     ],
   );

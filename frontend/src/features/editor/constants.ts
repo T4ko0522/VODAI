@@ -154,20 +154,6 @@ export function getClipColors(type: "video" | "image" | "audio" | "text" | "effe
   return EDITOR_COLORS.clip[type];
 }
 
-// Keyboard shortcuts
-export const KEYBOARD_SHORTCUTS = {
-  play: " ", // Space
-  undo: "z",
-  redo: "y",
-  delete: ["Delete", "Backspace"],
-  selectAll: "a",
-  copy: "c",
-  paste: "v",
-  cut: "x",
-  split: "s",
-  export: "e",
-} as const;
-
 // Transitions
 export const TRANSITION_TYPES = [
   { type: "none", label: "None", duration: 0 },

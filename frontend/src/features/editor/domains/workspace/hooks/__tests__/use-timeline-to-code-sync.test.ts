@@ -5,7 +5,7 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia, makeTrack } from "@/__test-utils__/editor-factories";
 
-import { useTimelineToCodeSync } from "../use-timeline-to-code-sync";
+import { syncTimelineToCode, useTimelineToCodeSync } from "../use-timeline-to-code-sync";
 
 // ── Mocks ────────────────────────────────────────────────
 
@@ -45,6 +45,10 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
 // ── Fixtures ─────────────────────────────────────────────
 
 function makeRef(value: string | null = null): { current: string | null } {
+  return { current: value };
+}
+
+function makeSyncedRef(value = false): { current: boolean } {
   return { current: value };
 }
 
@@ -90,6 +94,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "loading",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -98,8 +103,9 @@ describe("useTimelineToCodeSync", () => {
     expect(mockDeleteFile).not.toHaveBeenCalled();
   });
 
-  it("clips が空の場合はファイル操作を行わない", () => {
+  it("初回レンダーが clips=[] (非空を未観測) の場合はファイル操作を行わずフラグも false のまま", () => {
     const ref = makeRef();
+    const syncedRef = makeSyncedRef();
     renderHook(() =>
       useTimelineToCodeSync({
         clips: [],
@@ -109,12 +115,108 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: syncedRef,
       }),
     );
 
     expect(mockCreateFile).not.toHaveBeenCalled();
     expect(mockUpdateFile).not.toHaveBeenCalled();
     expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(syncedRef.current).toBe(false);
+  });
+
+  it("非空 → 空の順でレンダーすると空内容で同期され clips/* が全削除される", () => {
+    const ref = makeRef();
+    const syncedRef = makeSyncedRef();
+    const baseProps = {
+      tracks: [makeTrack()],
+      media: [makeMedia()],
+      fps: 30,
+      lastAppliedSignatureRef: ref,
+      hydrationState: "ready" as const,
+      enabled: true,
+      hasSyncedNonEmptyRef: syncedRef,
+    };
+
+    const { rerender } = renderHook(
+      (p: typeof baseProps & { clips: TimelineClip[] }) => useTimelineToCodeSync(p),
+      { initialProps: { ...baseProps, clips: [makeClip()] } },
+    );
+
+    // 非空を観測してフラグが true 化し、クリップファイルが作られている
+    expect(syncedRef.current).toBe(true);
+    expect(mockFiles.has("src/clips/clip-1.tsx")).toBe(true);
+
+    mockCreateFile.mockClear();
+    mockUpdateFile.mockClear();
+    mockDeleteFile.mockClear();
+
+    // ユーザーが最後の 1 クリップを削除した状態
+    rerender({ ...baseProps, clips: [] });
+
+    // timeline-data / Composition が空内容で更新され、clips/* が全削除される
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/timeline-data.ts", "// timeline-data");
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/Composition.tsx", "// composition");
+    expect(mockDeleteFile).toHaveBeenCalledWith("src/clips/clip-1.tsx");
+    expect(mockFiles.has("src/clips/clip-1.tsx")).toBe(false);
+    // 署名は空状態 (base のみ、clip 部分は空文字) で安定する
+    expect(ref.current).toBe("sig-base");
+  });
+
+  it("allowEmpty 未指定の syncTimelineToCode 直呼びは clips=[] で何もしない", () => {
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// clip-1 code",
+      language: "typescript",
+    });
+    const ref = makeRef();
+
+    syncTimelineToCode({
+      clips: [],
+      tracks: [makeTrack()],
+      media: [makeMedia()],
+      fps: 30,
+      lastAppliedSignatureRef: ref,
+    });
+
+    expect(mockCreateFile).not.toHaveBeenCalled();
+    expect(mockUpdateFile).not.toHaveBeenCalled();
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(ref.current).toBeNull();
+  });
+
+  it("プロジェクト切替相当 (フラグ false リセット後) の clips=[] では同期しない", () => {
+    const ref = makeRef();
+    const syncedRef = makeSyncedRef();
+    const baseProps = {
+      tracks: [makeTrack()],
+      media: [makeMedia()],
+      fps: 30,
+      lastAppliedSignatureRef: ref,
+      hydrationState: "ready" as const,
+      enabled: true,
+      hasSyncedNonEmptyRef: syncedRef,
+    };
+
+    const { rerender } = renderHook(
+      (p: typeof baseProps & { clips: TimelineClip[] }) => useTimelineToCodeSync(p),
+      { initialProps: { ...baseProps, clips: [makeClip()] } },
+    );
+    expect(syncedRef.current).toBe(true);
+
+    // editor.tsx のプロジェクト切替リセットに相当
+    syncedRef.current = false;
+    ref.current = null;
+    mockCreateFile.mockClear();
+    mockUpdateFile.mockClear();
+    mockDeleteFile.mockClear();
+
+    rerender({ ...baseProps, clips: [] });
+
+    expect(mockCreateFile).not.toHaveBeenCalled();
+    expect(mockUpdateFile).not.toHaveBeenCalled();
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(syncedRef.current).toBe(false);
   });
 
   it("署名が同一の場合はファイル操作を行わない（早期リターン）", () => {
@@ -136,6 +238,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -155,6 +258,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -186,6 +290,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -216,6 +321,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -248,6 +354,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 
@@ -270,6 +377,7 @@ describe("useTimelineToCodeSync", () => {
       lastAppliedSignatureRef: ref,
       hydrationState: "ready" as const,
       enabled: true,
+      hasSyncedNonEmptyRef: makeSyncedRef(),
     };
 
     const { rerender } = renderHook(
@@ -309,6 +417,7 @@ describe("useTimelineToCodeSync", () => {
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
         enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
       }),
     );
 

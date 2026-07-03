@@ -17,6 +17,7 @@ import { ErrorBoundary } from "../../../shared/components/error-boundary";
 import { EditorInitLoadingScreen } from "../../../shared/components/loading-skeleton";
 import { PanelErrorBoundary } from "../../../shared/components/panel-error-boundary";
 import { ShortcutsModal } from "../../../shared/components/shortcuts-modal";
+import { logEditorEvent, toErrorMessage } from "../../../shared/utils/editor-logger";
 import { ExportDialog } from "../../export/components/export-dialog";
 import { useExportActions, useExportPolling } from "../../export/hooks/use-export";
 import { useExportStore } from "../../export/state/export-store";
@@ -31,12 +32,15 @@ import { PanelPresets } from "../../panels/components/panel-presets";
 import { PanelText } from "../../panels/components/panel-text";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
+import { resolveMediaItemUrl } from "../../preview/utils/resolve-media-urls";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
 import { useEditorProjectId } from "../../project/hooks/use-editor-project";
 import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
+import { useTimelineKeyboard } from "../../timeline/hooks/use-timeline-keyboard";
 import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { getDefaultTextTrackId } from "../../timeline/utils/timeline-tracks";
 import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
 import { useTimelineToCodeSync } from "../../workspace/hooks/use-timeline-to-code-sync";
@@ -85,6 +89,7 @@ export const Editor: React.FC = () => {
   }, []);
 
   const [defaultDuration, setDefaultDuration] = useState(5);
+  const [projectSettings, setProjectSettings] = useState({ showWaveforms: true });
   const [bottomPanelTab, setBottomPanelTab] = useState<"timeline" | "errors">("timeline");
   const timeline = useTimelineState({});
   const {
@@ -116,6 +121,9 @@ export const Editor: React.FC = () => {
     handleSplitClip,
     handleDeleteClip,
     handleDuplicateClip,
+    handleCopySelectedClips,
+    handleCutSelectedClips,
+    handlePasteClipboard,
     handleOverwriteClips,
     beginDragSnapshot,
     commitDragSnapshot,
@@ -132,17 +140,40 @@ export const Editor: React.FC = () => {
     setCurrentTime(0);
   }, [setCurrentTime]);
   const lastAppliedSignatureRef = useRef<string | null>(null);
+  // useTimelineToCodeSync が「非空の clips を一度でも観測したか」を追跡する専用 ref。
+  // 「初期化中の空 timeline」と「ユーザーが全クリップを削除した空」を区別するために
+  // 使う (詳細は use-timeline-to-code-sync.ts の型コメント参照)。
+  const hasSyncedNonEmptyRef = useRef(false);
 
   const handleApplyWorkspaceToTimeline = useCallback(() => {
-    applyWorkspaceToTimeline({
+    void applyWorkspaceToTimeline({
       workspaceFiles: useWorkspaceStore.getState().files,
       fps,
       setMedia,
       setTimelineClips,
       resetCurrentTime,
       lastAppliedSignatureRef,
+    }).catch((error: unknown) => {
+      logEditorEvent("error", "editor.workspace.apply_to_timeline_failed", {
+        projectId: logProjectId,
+        trigger: "manual-apply",
+        error: toErrorMessage(error),
+      });
     });
-  }, [fps, setMedia, setTimelineClips, resetCurrentTime]);
+  }, [fps, setMedia, setTimelineClips, resetCurrentTime, logProjectId]);
+
+  const handleSplitSelectedClipAtPlayhead = useCallback(() => {
+    const selectedClip = timelineClips.find(
+      clip =>
+        selectedClipIds.includes(clip.id)
+        && currentTime > clip.start
+        && currentTime < clip.start + clip.duration,
+    );
+    if (!selectedClip)
+      return;
+
+    handleSplitClip(selectedClip.id, currentTime);
+  }, [currentTime, handleSplitClip, selectedClipIds, timelineClips]);
 
   // コードエディタの「反映」ボタン用にコールバックを workspace store に登録
   useEffect(() => {
@@ -199,6 +230,29 @@ export const Editor: React.FC = () => {
     stopBuild,
   } = useEditorRuntime(workspaceFiles, logProjectId);
 
+  useTimelineKeyboard({
+    clips: timelineClips,
+    tracks,
+    selectedClipIds,
+    currentTime,
+    duration: effectiveDuration,
+    onTogglePlayback: () => setIsPlaying(p => !p),
+    onStop: () => setIsPlaying(false),
+    onSeek: handleSeek,
+    onDeleteClip: handleDeleteClip,
+    onDuplicateClip: handleDuplicateClip,
+    onSelectClips: handleSelectClips,
+    onClipUpdate: handleClipUpdate,
+    onUndo: undo,
+    onRedo: redo,
+    onCopy: handleCopySelectedClips,
+    onCut: handleCutSelectedClips,
+    onPaste: handlePasteClipboard,
+    onSplitAtPlayhead: handleSplitSelectedClipAtPlayhead,
+    onToggleRazorTool: () => setTool(t => (t === "razor" ? "select" : "razor")),
+    onShowShortcuts: () => setIsShortcutsOpen(true),
+  });
+
   const aspectRatio = ASPECT_RATIOS[0];
   const compositionWidth = aspectRatio.width;
   const compositionHeight = aspectRatio.height;
@@ -231,6 +285,7 @@ export const Editor: React.FC = () => {
     setTimelineClips([]);
     setHighlights([]);
     lastAppliedSignatureRef.current = null;
+    hasSyncedNonEmptyRef.current = false;
     resetCurrentTime();
   }
 
@@ -256,6 +311,7 @@ export const Editor: React.FC = () => {
     lastAppliedSignatureRef,
     hydrationState,
     enabled: true,
+    hasSyncedNonEmptyRef,
   });
 
   useAutosave({
@@ -405,6 +461,25 @@ export const Editor: React.FC = () => {
     setRemoveMediaTarget(null);
   }, [removeMediaTarget, handleRemoveMedia]);
 
+  // メディアパネルの「再試行」ボタンから呼ばれる。objectKey を元に署名 URL を
+  // 再取得するだけで、状態遷移ロジック（ジョブ制御等）は伴わないため
+  // フロントエンドで完結させて良い操作。
+  const handleRetryMedia = useCallback((item: MediaItem) => {
+    if (!item.objectKey)
+      return;
+    resolveMediaItemUrl(item)
+      .then((resolved) => {
+        // status は無条件で "ready" に戻す。実際にロードできるかの最終判定は
+        // MediaThumbnail 側の onError が担う（失敗すれば再びエラー表示になる）。
+        setMedia(prev => prev.map(m => (m.id === item.id ? { ...resolved, status: "ready" } : m)));
+      })
+      .catch((error: unknown) => {
+        console.error(`[media] ${item.id} の取得再試行に失敗しました`, error);
+        const reason = error instanceof Error ? error.message : String(error);
+        toast.error("メディアの取得に失敗しました", { description: reason });
+      });
+  }, [setMedia]);
+
   // --- 初回ロード完了判定 ---
   // hydration 完了まではロード画面を表示（プレビューは inputProps 駆動なのでビルド待ち不要）
   if (hydrationState !== "ready") {
@@ -413,6 +488,7 @@ export const Editor: React.FC = () => {
 
   return (
     <SidebarProvider
+      className="h-screen overflow-hidden"
       defaultOpen={true}
       style={
         {
@@ -436,7 +512,7 @@ export const Editor: React.FC = () => {
           />
 
           {/* Main Content Area */}
-          <SidebarInset className="flex max-h-[calc(100vh-28px)] min-h-[calc(100vh-28px)] min-w-0 flex-1 flex-col">
+          <SidebarInset className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <EditorHeader
               onShowShortcuts={() => setIsShortcutsOpen(true)}
               isPanelOpen={isPanelOpen}
@@ -468,6 +544,7 @@ export const Editor: React.FC = () => {
                             onRemove={handleRemoveMediaRequest}
                             favoriteMediaIds={favoriteMediaIds}
                             onToggleFavorite={toggleFavoriteMedia}
+                            onRetryMedia={handleRetryMedia}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -489,7 +566,7 @@ export const Editor: React.FC = () => {
                             selectedId={selectedTextPresetId}
                             onSelect={p => setSelectedTextPresetId(p.id)}
                             onAddToTimeline={(preset) => {
-                              const trackId = timeline.tracks[0]?.id ?? "v1";
+                              const trackId = getDefaultTextTrackId(timeline.tracks);
                               timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                             }}
                           />
@@ -499,7 +576,7 @@ export const Editor: React.FC = () => {
                         <PanelErrorBoundary fallbackTitle="Text Presets Error" componentName="PanelPresets" projectId={logProjectId}>
                           <PanelPresets
                             onAddToTimeline={(preset) => {
-                              const trackId = timeline.tracks[0]?.id ?? "v1";
+                              const trackId = getDefaultTextTrackId(timeline.tracks);
                               timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                             }}
                           />
@@ -534,6 +611,8 @@ export const Editor: React.FC = () => {
                           <SettingsPanel
                             defaultDuration={defaultDuration}
                             onDurationChange={setDefaultDuration}
+                            projectSettings={projectSettings}
+                            onSettingsChange={settings => setProjectSettings({ showWaveforms: settings.showWaveforms ?? true })}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -542,7 +621,7 @@ export const Editor: React.FC = () => {
                 )}
               </SidebarPanelWrapper>
               {/* Main preview area */}
-              <div className="flex min-w-0 flex-1 flex-col bg-(--surface-0)">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-(--surface-0)">
                 {/* Tab bar (only when a file is active) */}
                 {activeFilePath && (
                   <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
@@ -637,6 +716,7 @@ export const Editor: React.FC = () => {
                         onToolChange={setTool}
                         onSelectClips={handleSelectClips}
                         onClipUpdate={handleClipUpdate}
+                        showWaveforms={projectSettings.showWaveforms}
 
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}

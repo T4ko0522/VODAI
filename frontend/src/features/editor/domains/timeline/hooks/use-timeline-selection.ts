@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import type { TimelineClip, Track } from "../../../types";
 import { useCallback, useRef, useState } from "react";
+import { TIMELINE_TRACK_HEIGHT } from "../utils/timeline-tracks";
 
 type SelectionBox = {
   x: number
@@ -110,12 +111,11 @@ export function useTimelineSelection({
 
       // Find intersecting clips
       const intersectingIds: string[] = [];
-      let currentTrackY = 32; // Ruler height
+      let currentTrackY = 0;
 
       tracksRef.current.forEach((track) => {
-        const trackHeight = 80;
         const trackTop = currentTrackY;
-        const trackBottom = trackTop + trackHeight;
+        const trackBottom = trackTop + TIMELINE_TRACK_HEIGHT;
 
         if (y < trackBottom && y + h > trackTop) {
           const trackClips = clipsRef.current.filter(c => c.trackId === track.id);
@@ -128,7 +128,7 @@ export function useTimelineSelection({
             }
           });
         }
-        currentTrackY += trackHeight;
+        currentTrackY += TIMELINE_TRACK_HEIGHT;
       });
 
       if (intersectingIds.length > 0) {

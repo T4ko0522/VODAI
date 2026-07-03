@@ -56,7 +56,9 @@ export function useAutosave({
       isMediaUploading: () => depsRef.current.media.some(m => m.status === "uploading"),
       onGiveUp: (message) => {
         toast.error("自動保存に失敗しました", {
-          description: message,
+          id: "autosave-giveup",
+          description: `${message}（編集内容はこの画面を開いている間は保持されます）`,
+          duration: Infinity,
           action: {
             label: "再試行",
             onClick: () => {
@@ -64,6 +66,13 @@ export function useAutosave({
             },
           },
         });
+      },
+      onRecover: () => {
+        toast.dismiss("autosave-giveup");
+        toast.success("自動保存が復旧しました", { id: "autosave-recovered" });
+      },
+      onClearGiveUp: () => {
+        toast.dismiss("autosave-giveup");
       },
     });
     return () => {

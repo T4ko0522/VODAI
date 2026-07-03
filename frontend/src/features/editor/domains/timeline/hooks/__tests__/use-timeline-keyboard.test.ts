@@ -1,10 +1,18 @@
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeClip, makeTrack } from "@/__test-utils__/editor-factories";
 import { useTimelineKeyboard } from "../use-timeline-keyboard";
 
-function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}) {
-  window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...opts }));
+function fireKey(key: string, opts: Partial<KeyboardEventInit> = {}, target?: EventTarget) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...opts });
+  if (opts.isComposing !== undefined) {
+    Object.defineProperty(event, "isComposing", { value: opts.isComposing });
+  }
+  if (target) {
+    Object.defineProperty(event, "target", { value: target });
+  }
+  window.dispatchEvent(event);
+  return event;
 }
 
 function makeOptions(overrides: Record<string, unknown> = {}) {
@@ -17,16 +25,21 @@ function makeOptions(overrides: Record<string, unknown> = {}) {
     selectedClipIds: ["c1"],
     currentTime: 2,
     duration: 30,
-    zoomLevel: 100,
-    isPlaying: false,
     onSelectClips: vi.fn(),
     onDeleteClip: vi.fn(),
     onDuplicateClip: vi.fn(),
     onClipUpdate: vi.fn(),
     onSeek: vi.fn(),
     onTogglePlayback: vi.fn(),
+    onStop: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
+    onCopy: vi.fn(),
+    onCut: vi.fn(),
+    onPaste: vi.fn(),
+    onSplitAtPlayhead: vi.fn(),
+    onToggleRazorTool: vi.fn(),
+    onShowShortcuts: vi.fn(),
     ...overrides,
   };
 }
@@ -36,6 +49,10 @@ describe("useTimelineKeyboard", () => {
     vi.restoreAllMocks();
   });
 
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
   it("Space -> onTogglePlayback が呼ばれる", () => {
     const opts = makeOptions();
     renderHook(() => useTimelineKeyboard(opts));
@@ -43,6 +60,74 @@ describe("useTimelineKeyboard", () => {
     fireKey(" ");
 
     expect(opts.onTogglePlayback).toHaveBeenCalledOnce();
+  });
+
+  it("Enter -> onTogglePlayback が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const event = fireKey("Enter");
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(opts.onTogglePlayback).toHaveBeenCalledOnce();
+  });
+
+  it("button 要素にフォーカス中は Space を無視する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+
+    const event = fireKey(" ", {}, button);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(opts.onTogglePlayback).not.toHaveBeenCalled();
+
+    document.body.removeChild(button);
+  });
+
+  it("button 要素にフォーカス中でも Ctrl+Z は処理する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const button = document.createElement("button");
+    document.body.appendChild(button);
+
+    const event = fireKey("z", { ctrlKey: true }, button);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(opts.onUndo).toHaveBeenCalledOnce();
+  });
+
+  it("data-timeline-clip 上では role=button でも Space と Delete を処理する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const clip = document.createElement("div");
+    clip.setAttribute("role", "button");
+    clip.dataset.timelineClip = "true";
+    document.body.appendChild(clip);
+
+    fireKey(" ", {}, clip);
+    fireKey("Delete", {}, clip);
+
+    expect(opts.onTogglePlayback).toHaveBeenCalledOnce();
+    expect(opts.onDeleteClip).toHaveBeenCalledWith(["c1"]);
+  });
+
+  it("dialog 表示中は Ctrl+S 以外のグローバルショートカットを無視する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+
+    const event = fireKey(" ", {});
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(opts.onTogglePlayback).not.toHaveBeenCalled();
   });
 
   it("Delete -> onDeleteClip が selectedClipIds で呼ばれる", () => {
@@ -81,6 +166,103 @@ describe("useTimelineKeyboard", () => {
 
     expect(opts.onRedo).toHaveBeenCalledOnce();
     expect(opts.onUndo).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+Y -> onRedo が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("y", { ctrlKey: true });
+
+    expect(opts.onRedo).toHaveBeenCalledOnce();
+    expect(opts.onUndo).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+S は input フォーカス中でも preventDefault する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+
+    const event = fireKey("s", { ctrlKey: true }, input);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(opts.onTogglePlayback).not.toHaveBeenCalled();
+
+    document.body.removeChild(input);
+  });
+
+  it("? -> onShowShortcuts が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("?");
+
+    expect(opts.onShowShortcuts).toHaveBeenCalledOnce();
+  });
+
+  it("? は repeat と修飾キー併用では無視する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("?", { repeat: true });
+    fireKey("?", { ctrlKey: true });
+    fireKey("?", { metaKey: true });
+    fireKey("?", { altKey: true });
+
+    expect(opts.onShowShortcuts).not.toHaveBeenCalled();
+  });
+
+  it("Space / Enter は repeat なら無視する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey(" ", { repeat: true });
+    fireKey("Enter", { repeat: true });
+
+    expect(opts.onTogglePlayback).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+C / Ctrl+X / Ctrl+V はクリップボード操作を委譲する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("c", { ctrlKey: true });
+    fireKey("x", { ctrlKey: true });
+    fireKey("v", { ctrlKey: true });
+
+    expect(opts.onCopy).toHaveBeenCalledOnce();
+    expect(opts.onCut).toHaveBeenCalledOnce();
+    expect(opts.onPaste).toHaveBeenCalledWith(2);
+    expect(opts.onDeleteClip).not.toHaveBeenCalled();
+  });
+
+  it("K -> onStop が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("k");
+
+    expect(opts.onStop).toHaveBeenCalledOnce();
+  });
+
+  it("S -> onSplitAtPlayhead が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("s");
+
+    expect(opts.onSplitAtPlayhead).toHaveBeenCalledOnce();
+  });
+
+  it("C -> onToggleRazorTool が呼ばれる", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    fireKey("c");
+
+    expect(opts.onToggleRazorTool).toHaveBeenCalledOnce();
   });
 
   it("Ctrl+A -> onSelectClips が全クリップIDで呼ばれる", () => {
@@ -126,16 +308,20 @@ describe("useTimelineKeyboard", () => {
     const input = document.createElement("input");
     document.body.appendChild(input);
 
-    const event = new KeyboardEvent("keydown", {
-      key: " ",
-      bubbles: true,
-    });
-    Object.defineProperty(event, "target", { value: input });
-    window.dispatchEvent(event);
+    fireKey(" ", {}, input);
 
     expect(opts.onTogglePlayback).not.toHaveBeenCalled();
 
     document.body.removeChild(input);
+  });
+
+  it("IME 変換中は Ctrl+S も含めて無視する", () => {
+    const opts = makeOptions();
+    renderHook(() => useTimelineKeyboard(opts));
+
+    const event = fireKey("s", { ctrlKey: true, isComposing: true });
+
+    expect(event.defaultPrevented).toBe(false);
   });
 
   it("選択クリップがない場合は Delete/Backspace で onDeleteClip を呼ばない", () => {

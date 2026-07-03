@@ -59,6 +59,19 @@ function isAuthedPage(pathname: string): boolean {
 }
 
 /**
+ * base64url（JWT のセグメント）を UTF-8 文字列へデコードする。
+ * 標準の `atob` は base64url の `-` / `_` を扱えず例外を投げるため、
+ * base64 への変換とパディング補完を行ってからデコードする。
+ */
+function decodeBase64Url(segment: string): string {
+  const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+/**
  * JWT の有効期限を簡易チェック。
  * 署名検証は行わない — 各 route handler の verifyBearer() が担当する。
  */
@@ -68,7 +81,7 @@ function isTokenExpired(token: string): boolean {
     const payloadSegment = parts[1];
     if (parts.length !== 3 || !payloadSegment)
       return true;
-    const payload = JSON.parse(atob(payloadSegment));
+    const payload = JSON.parse(decodeBase64Url(payloadSegment));
     if (typeof payload.exp !== "number")
       return true;
     return payload.exp * 1000 < Date.now();

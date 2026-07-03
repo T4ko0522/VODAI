@@ -64,3 +64,41 @@ export function getPrevZoom(currentZoom: number): number {
   const targetIdx = Math.max(0, closestIdx - 1);
   return ZOOM_CONFIGS[targetIdx]!.pixelsPerSecond;
 }
+
+type GetZoomAnchoredScrollLeftParams = {
+  currentTime: number
+  oldZoom: number
+  newZoom: number
+  scrollLeft: number
+  clientWidth: number
+  duration: number
+  maxClipEnd: number
+};
+
+type GetTimelineContentWidthParams = {
+  duration: number
+  maxClipEnd: number
+  zoom: number
+};
+
+export function getTimelineContentWidth({ duration, maxClipEnd, zoom }: GetTimelineContentWidthParams): number {
+  return Math.max(duration * zoom, maxClipEnd * zoom + 500, 2000);
+}
+
+export function getZoomAnchoredScrollLeft({
+  currentTime,
+  oldZoom,
+  newZoom,
+  scrollLeft,
+  clientWidth,
+  duration,
+  maxClipEnd,
+}: GetZoomAnchoredScrollLeftParams): number {
+  const contentWidth = getTimelineContentWidth({ duration, maxClipEnd, zoom: newZoom });
+  if (contentWidth <= clientWidth)
+    return 0;
+
+  const anchorPxOld = currentTime * oldZoom;
+  const screenOffset = anchorPxOld - scrollLeft;
+  return Math.max(0, currentTime * newZoom - screenOffset);
+}

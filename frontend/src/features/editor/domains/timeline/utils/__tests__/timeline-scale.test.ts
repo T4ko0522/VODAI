@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getNextZoom, getPrevZoom, getZoomConfig, ZOOM_CONFIGS } from "../timeline-scale";
+import {
+  getNextZoom,
+  getPrevZoom,
+  getTimelineContentWidth,
+  getZoomAnchoredScrollLeft,
+  getZoomConfig,
+  ZOOM_CONFIGS,
+} from "../timeline-scale";
 
 describe("getZoomConfig", () => {
   it("正確なズーム値でプリセットを返す", () => {
@@ -67,5 +74,63 @@ describe("ZOOM_CONFIGS", () => {
     for (let i = 1; i < ZOOM_CONFIGS.length; i++) {
       expect(ZOOM_CONFIGS[i]!.pixelsPerSecond).toBeGreaterThan(ZOOM_CONFIGS[i - 1]!.pixelsPerSecond);
     }
+  });
+});
+
+describe("getTimelineContentWidth", () => {
+  it("duration と clip 終端と最小幅から実描画幅を計算する", () => {
+    expect(getTimelineContentWidth({ duration: 30, maxClipEnd: 100, zoom: 40 })).toBe(4500);
+    expect(getTimelineContentWidth({ duration: 250, maxClipEnd: 1, zoom: 10 })).toBe(2500);
+    expect(getTimelineContentWidth({ duration: 1, maxClipEnd: 1, zoom: 10 })).toBe(2000);
+  });
+});
+
+describe("getZoomAnchoredScrollLeft", () => {
+  it("再生ヘッドの画面上の位置を維持する", () => {
+    expect(getZoomAnchoredScrollLeft({
+      currentTime: 10,
+      oldZoom: 40,
+      newZoom: 80,
+      scrollLeft: 300,
+      clientWidth: 500,
+      duration: 30,
+      maxClipEnd: 0,
+    })).toBe(700);
+  });
+
+  it("補正結果が負になる場合は 0 にクランプする", () => {
+    expect(getZoomAnchoredScrollLeft({
+      currentTime: 10,
+      oldZoom: 80,
+      newZoom: 10,
+      scrollLeft: 0,
+      clientWidth: 500,
+      duration: 100,
+      maxClipEnd: 0,
+    })).toBe(0);
+  });
+
+  it("全幅がビューポート内に収まる場合は 0 を返す", () => {
+    expect(getZoomAnchoredScrollLeft({
+      currentTime: 10,
+      oldZoom: 80,
+      newZoom: 10,
+      scrollLeft: 600,
+      clientWidth: 500,
+      duration: 30,
+      maxClipEnd: 0,
+    })).toBe(0);
+  });
+
+  it("contentWidth 判定にクリップ終端を含める", () => {
+    expect(getZoomAnchoredScrollLeft({
+      currentTime: 10,
+      oldZoom: 40,
+      newZoom: 10,
+      scrollLeft: 450,
+      clientWidth: 500,
+      duration: 30,
+      maxClipEnd: 100,
+    })).toBe(150);
   });
 });

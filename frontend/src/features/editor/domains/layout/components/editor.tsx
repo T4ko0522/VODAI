@@ -87,6 +87,7 @@ export const Editor: React.FC = () => {
   }, []);
 
   const [defaultDuration, setDefaultDuration] = useState(5);
+  const [projectSettings, setProjectSettings] = useState({ showWaveforms: true });
   const [bottomPanelTab, setBottomPanelTab] = useState<"timeline" | "errors">("timeline");
   const timeline = useTimelineState({});
   const {
@@ -575,6 +576,8 @@ export const Editor: React.FC = () => {
                           <SettingsPanel
                             defaultDuration={defaultDuration}
                             onDurationChange={setDefaultDuration}
+                            projectSettings={projectSettings}
+                            onSettingsChange={settings => setProjectSettings({ showWaveforms: settings.showWaveforms ?? true })}
                           />
                         </PanelErrorBoundary>
                       )}
@@ -678,6 +681,7 @@ export const Editor: React.FC = () => {
                         onToolChange={setTool}
                         onSelectClips={handleSelectClips}
                         onClipUpdate={handleClipUpdate}
+                        showWaveforms={projectSettings.showWaveforms}
 
                         onSplitClip={handleSplitClip}
                         onDeleteClip={handleDeleteClip}

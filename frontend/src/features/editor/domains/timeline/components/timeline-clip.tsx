@@ -2,8 +2,9 @@
 
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
-import { memo } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { LockIcon, MuteIcon, VolumeIcon } from "../../../shared/components/icons";
+import { useWaveformPeaks } from "../hooks/use-waveform-peaks";
 
 /** Premiere-style clip color bar hex */
 function getClipBarColor(media: MediaItem | undefined, isText: boolean): string {
@@ -27,7 +28,9 @@ type TimelineClipItemProps = {
   isSelected: boolean
   tool: "select" | "razor"
   onMouseDown: (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => void
+  onClipUpdate?: (clipId: string, changes: Partial<TimelineClip>) => void
   onToggleMute?: (clipId: string) => void
+  showWaveforms?: boolean
   onContextMenu?: (e: React.MouseEvent) => void
   onKeyDown?: (e: React.KeyboardEvent) => void
   tabIndex?: number
@@ -41,7 +44,9 @@ export const TimelineClipItem = memo(
     zoomLevel,
     isSelected,
     tool,
+    onClipUpdate,
     onToggleMute,
+    showWaveforms = true,
     onMouseDown,
     onContextMenu,
     onKeyDown,
@@ -49,8 +54,69 @@ export const TimelineClipItem = memo(
   }: TimelineClipItemProps) => {
     const isText = !!clip.textOverlay;
     const isAudio = !isText && media?.type === "audio";
+    const hasAudio = !isText && (media?.type === "audio" || media?.type === "video");
     const isLocked = clip.isLocked || track.isLocked;
     const barColor = getClipBarColor(media, isText);
+    const clipWidth = clip.duration * zoomLevel;
+    const canShowInlineVolume = hasAudio && isSelected && !isLocked && clipWidth >= 80 && !!onClipUpdate;
+    const canShowWaveform = showWaveforms && hasAudio && !!media?.url && !clip.isAudioDetached;
+    const waveformData = useWaveformPeaks(media?.id, media?.url, canShowWaveform);
+    const waveformCanvasRef = useRef<HTMLCanvasElement>(null);
+    const clipVolume = clip.volume ?? 1;
+    const [draftVolume, setDraftVolume] = useState(clipVolume);
+    const [isVolumeEditing, setIsVolumeEditing] = useState(false);
+    const displayedVolume = isVolumeEditing ? draftVolume : clipVolume;
+
+    const commitVolume = useCallback((volume: number) => {
+      onClipUpdate?.(clip.id, { volume });
+      setIsVolumeEditing(false);
+    }, [clip.id, onClipUpdate]);
+
+    useEffect(() => {
+      const canvas = waveformCanvasRef.current;
+      if (!canvas || !waveformData)
+        return;
+
+      const { peaks } = waveformData;
+      const sourceDuration = Math.max(waveformData.duration, Number.EPSILON);
+      const width = Math.max(1, Math.round(clipWidth));
+      const height = 28;
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const context = canvas.getContext("2d");
+      if (!context)
+        return;
+
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      context.strokeStyle = isSelected ? "rgba(255, 255, 255, 0.34)" : "rgba(255, 255, 255, 0.24)";
+      context.lineWidth = 1;
+
+      const startRatio = Math.max(0, clip.offset / sourceDuration);
+      const endRatio = Math.min(1, (clip.offset + clip.duration) / sourceDuration);
+      const startPeakIndex = Math.floor(startRatio * peaks.length);
+      const endPeakIndex = Math.max(startPeakIndex + 1, Math.ceil(endRatio * peaks.length));
+      const visiblePeakCount = endPeakIndex - startPeakIndex;
+      const centerY = height / 2;
+
+      context.beginPath();
+      for (let x = 0; x < width; x++) {
+        const peakStart = startPeakIndex + Math.floor((x / width) * visiblePeakCount);
+        const peakEnd = Math.max(peakStart + 1, startPeakIndex + Math.ceil(((x + 1) / width) * visiblePeakCount));
+        let peak = 0;
+        for (let peakIndex = peakStart; peakIndex < peakEnd; peakIndex++) {
+          peak = Math.max(peak, peaks[peakIndex] ?? 0);
+        }
+        const halfHeight = Math.max(1, peak * (height / 2));
+        context.moveTo(x + 0.5, centerY - halfHeight);
+        context.lineTo(x + 0.5, centerY + halfHeight);
+      }
+      context.stroke();
+    }, [clip.duration, clip.offset, clipWidth, isSelected, waveformData]);
 
     const handleClipMouseDown = (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => {
       if (!isLocked) {
@@ -129,6 +195,14 @@ export const TimelineClipItem = memo(
           <div className="absolute top-1.5 right-1 z-40 rounded-sm bg-black/60 p-0.5" title="Clip is locked">
             <LockIcon className="size-3 text-neutral-400" />
           </div>
+        )}
+
+        {canShowWaveform && (
+          <canvas
+            ref={waveformCanvasRef}
+            className="pointer-events-none absolute inset-x-0 bottom-1 z-0 h-1/2 opacity-90"
+            aria-hidden="true"
+          />
         )}
 
         {/* Fade indicators */}
@@ -250,6 +324,41 @@ export const TimelineClipItem = memo(
             </div>
           )}
         </div>
+
+        {canShowInlineVolume && (
+          <div
+            className="absolute right-2 bottom-1 left-6 z-50 flex h-5 items-center"
+            onMouseDown={e => e.stopPropagation()}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setDraftVolume(displayedVolume);
+              setIsVolumeEditing(true);
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={displayedVolume}
+              aria-label="クリップ音量"
+              onChange={(event) => {
+                setIsVolumeEditing(true);
+                setDraftVolume(Number(event.currentTarget.value));
+              }}
+              onPointerUp={(event) => {
+                event.stopPropagation();
+                commitVolume(Number(event.currentTarget.value));
+              }}
+              onKeyUp={(event) => {
+                event.stopPropagation();
+                commitVolume(Number(event.currentTarget.value));
+              }}
+              className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-white/20 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            />
+          </div>
+        )}
       </div>
     );
   },

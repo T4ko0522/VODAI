@@ -29,6 +29,10 @@ export type AutosaveHandlers = {
   isMediaUploading?: () => boolean
   /** リトライ上限到達時のコールバック (UI トースト表示などに使用) */
   onGiveUp?: (error: string) => void
+  /** give-up 後に保存成功で復旧したときのコールバック (UI トースト解除などに使用) */
+  onRecover?: () => void
+  /** give-up 後、保存を経ずに差分が解消された場合のコールバック。UI のエラートースト解除などに使用 */
+  onClearGiveUp?: () => void
 };
 
 type SchedulerInternal = {
@@ -36,6 +40,7 @@ type SchedulerInternal = {
   debounceTimer: ReturnType<typeof setTimeout> | null
   retryTimer: ReturnType<typeof setTimeout> | null
   retryCount: number
+  hasGivenUp: boolean
   handlers: AutosaveHandlers
   running: boolean
 };
@@ -45,6 +50,7 @@ const internal: SchedulerInternal = {
   debounceTimer: null,
   retryTimer: null,
   retryCount: 0,
+  hasGivenUp: false,
   handlers: {},
   running: false,
 };
@@ -167,6 +173,10 @@ async function runFlush(opts: { trigger: SaveTrigger }): Promise<boolean> {
   // beforeFlush 後の state を取り直し、まだ dirty かを再評価する。
   const stateAfterHook = useWorkspaceStore.getState();
   if (isFilesCleanAgainstSnapshot(stateAfterHook.files)) {
+    if (internal.hasGivenUp) {
+      internal.hasGivenUp = false;
+      internal.handlers.onClearGiveUp?.();
+    }
     if (stateAfterHook.remoteSaveState === "dirty") {
       useWorkspaceStore.setState({
         remoteSaveState: "idle",
@@ -180,6 +190,10 @@ async function runFlush(opts: { trigger: SaveTrigger }): Promise<boolean> {
   const ok = await stateAfterHook.saveWorkspaceToServer({ trigger: opts.trigger });
   if (ok) {
     internal.retryCount = 0;
+    if (internal.hasGivenUp) {
+      internal.hasGivenUp = false;
+      internal.handlers.onRecover?.();
+    }
     useWorkspaceStore.setState({ retryCount: 0, nextRetryAt: null });
     // 保存成功後、進行中編集で dirty に戻っていればすぐに次の保存をスケジュール。
     const after = useWorkspaceStore.getState();
@@ -207,6 +221,7 @@ async function runFlush(opts: { trigger: SaveTrigger }): Promise<boolean> {
       retryCount: internal.retryCount,
       error: message,
     });
+    internal.hasGivenUp = true;
     internal.handlers.onGiveUp?.(message);
     return false;
   }
@@ -246,6 +261,10 @@ function onStoreChange(state: ReturnType<typeof useWorkspaceStore.getState>, pre
   }
 
   // dirty が解消した (Undo 等で snapshot と一致) → debounce 取消、状態復帰
+  if (internal.hasGivenUp) {
+    internal.hasGivenUp = false;
+    internal.handlers.onClearGiveUp?.();
+  }
   if (state.remoteSaveState === "dirty") {
     useWorkspaceStore.setState({
       remoteSaveState: state.lastRemoteSavedAt ? "success" : "idle",
@@ -267,6 +286,7 @@ export function startAutosave(handlers: AutosaveHandlers = {}): void {
   }
   internal.handlers = { ...handlers };
   internal.retryCount = 0;
+  internal.hasGivenUp = false;
   internal.running = true;
 
   internal.storeUnsub = useWorkspaceStore.subscribe(onStoreChange);
@@ -288,6 +308,7 @@ export function stopAutosave(): void {
   internal.storeUnsub = null;
   clearAllTimers();
   internal.retryCount = 0;
+  internal.hasGivenUp = false;
   internal.handlers = {};
   // 表示中の "次回再試行" を消すために store も明示クリア
   if (useWorkspaceStore.getState().nextRetryAt !== null) {
@@ -326,5 +347,6 @@ export function __resetAutosaveForTest(): void {
   internal.storeUnsub = null;
   clearAllTimers();
   internal.retryCount = 0;
+  internal.hasGivenUp = false;
   internal.handlers = {};
 }

@@ -12,8 +12,8 @@
 
 ## P2
 
-- [ ] #6 提案 diff プレビュー
-- [ ] #7 accept / reject UI
+- [x] #6 提案 diff プレビュー — codegen 結果を即適用せず ChatMessage.proposal に保持し、チャット内にファイル別 action バッジと added/removed 行数を表示
+- [x] #7 accept / reject UI — pending 提案に適用/破棄ボタンを追加し、適用時のみ workspace 反映 + timeline 同期、決定は logEditorEvent で記録
 - [ ] #8 コードのロールバック
 - [ ] #9 チャット履歴の復元
 
@@ -32,4 +32,4 @@
 
 ## TODO / 未決事項
 
-(なし)
+- #7: 嗜好学習 API の I/F 未確定のため logEditorEvent 発火まで

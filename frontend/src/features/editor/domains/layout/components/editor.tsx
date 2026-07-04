@@ -210,6 +210,8 @@ export const Editor: React.FC = () => {
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
+    handleAcceptProposal,
+    handleRejectProposal,
     handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,
@@ -840,6 +842,8 @@ export const Editor: React.FC = () => {
                           messages={chatMessages}
                           onSendMessage={handleSendChatMessage}
                           onRestoreSnapshot={handleRestoreSnapshot}
+                          onAcceptProposal={handleAcceptProposal}
+                          onRejectProposal={handleRejectProposal}
                           isLoading={isChatLoading}
                         />
                       )}

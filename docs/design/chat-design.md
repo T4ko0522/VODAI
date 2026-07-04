@@ -94,6 +94,12 @@ Frontend (Next.js)
 - **Redis Pub/Sub**: 生成中のチャンクを SSE にブリッジするための短命チャネル。at-most-once 保証 (Last-Event-ID 非対応)。
 - **codegen 成果物は Pub/Sub に載せない**: 数十 KB の JSON ペイロードを Redis に載せないための設計判断。`event:done` 受信後に 1 回だけ `GET /jobs/{codegenJobId}/codegen` で取得する。これはポーリング廃止の対象外 (§9.4 参照)。
 
+#### フロント実装状況: codegen 提案の確認フロー
+
+`codegen_done` 後に取得した成果物は、フロントでは workspace へ即適用しない。`ChatMessage.proposal` に file content を含めて保持し、チャット内にファイル別 diff サマリを表示する。ユーザーが「適用」を選んだ場合のみ `applyChatCodeChanges` と timeline 同期を実行し、「破棄」では workspace を変更しない。
+
+codegen 結果は Redis 短期保存のため失効し得る。accept/reject の判断まで成果物を再取得に依存しないよう、提案 content はフロント state 側に保持する。
+
 ### 2.4 リロード耐性
 
 リロードされた瞬間:

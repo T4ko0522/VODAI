@@ -2,16 +2,19 @@
 
 import type * as React from "react";
 import type { Marker, TimelineClip } from "../../../types";
-import type { ChatMessage } from "../../panels/components/editor-chat";
+import type { ChatMessage, ChatProposal } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
+import type { ChatCodeResponse } from "@/app/api/v1/chat/messages/schema";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { logEditorEvent } from "../../../shared/utils/editor-logger";
 import {
   applyChatCodeChanges,
   createConversation,
   sendChatMessage,
   streamChatMessage,
 } from "../../workspace/services/chat-api";
+import { computeLineDiff } from "../../workspace/services/line-diff";
 import { useWorkspaceStore } from "../../workspace/state/workspace-store";
 
 const FAVORITES_STORAGE_PREFIX = "vodai-editor-favorites-";
@@ -46,6 +49,42 @@ function saveFavoritesToStorage(storageKey: string, ids: string[]): void {
   catch {
     // quota or private mode
   }
+}
+
+function countContentLines(content: string): number {
+  return content === "" ? 0 : content.split("\n").length;
+}
+
+function buildChatProposal(code: ChatCodeResponse, currentFiles: ReturnType<typeof useWorkspaceStore.getState>["files"]): ChatProposal {
+  return {
+    explanation: code.explanation,
+    status: "pending",
+    files: code.files.map((file) => {
+      if (file.action === "create") {
+        return {
+          ...file,
+          addedLines: countContentLines(file.content),
+          removedLines: 0,
+        };
+      }
+
+      const currentContent = currentFiles.get(file.path)?.content ?? "";
+      if (file.action === "delete") {
+        return {
+          ...file,
+          addedLines: 0,
+          removedLines: countContentLines(currentContent),
+        };
+      }
+
+      const diff = computeLineDiff(currentContent, file.content);
+      return {
+        ...file,
+        addedLines: diff.filter(entry => entry.type === "added" || entry.type === "modified").length,
+        removedLines: diff.filter(entry => entry.type === "deleted" || entry.type === "modified").length,
+      };
+    }),
+  };
 }
 
 type UseEditorUiStateParams = {
@@ -90,6 +129,8 @@ type UseEditorUiStateResult = {
   handleViewChange: (view: SidebarView) => void
   handleTogglePanel: () => void
   handleSendChatMessage: (content: string) => void
+  handleAcceptProposal: (messageId: string) => void
+  handleRejectProposal: (messageId: string) => void
   handleRestoreSnapshot: (snapshot: TimelineClip[]) => void
   handleAddMarker: (marker: Omit<Marker, "id">) => void
   handleMarkerClick: (marker: Marker) => void
@@ -116,6 +157,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const chatMessagesRef = useRef<ChatMessage[]>([]);
+  chatMessagesRef.current = chatMessages;
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
@@ -133,6 +176,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   // 結果が適用されるのを防ぐ。AbortController も streamChatMessage の
   // StreamHandle も `{ abort: () => void }` の shape で入る。
   const inFlightCodegenControllersRef = useRef<Map<string, { abort: () => void }>>(new Map());
+  const proposalProjectIdsRef = useRef<Map<string, string>>(new Map());
 
   // storageKey 変化検知は commit 後の effect に置く。render 本体で
   // setState / abort を呼ぶと Strict Mode の二重 render で abort が
@@ -243,29 +287,24 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
           {
             onCode: (code) => {
               try {
-                // 適用直前にプロジェクト ID を再確認する。受信中に
+                // 提案作成直前にプロジェクト ID を再確認する。受信中に
                 // プロジェクトを切り替えていた場合、別プロジェクトの workspace
-                // に結果が混入するのを防ぐ。
+                // に紐づく提案が混入するのを防ぐ。
                 if (useWorkspaceStore.getState().projectId !== projectId)
                   return;
 
                 const store = useWorkspaceStore.getState();
-                const applied = applyChatCodeChanges(code, {
-                  createFile: store.createFile,
-                  updateFile: store.updateFile,
-                  deleteFile: store.deleteFile,
-                });
-                if (applied > 0) {
-                  onApplyWorkspaceToTimelineRef.current();
-                  setChatMessages(prev => [
-                    ...prev,
-                    {
-                      id: `system-${Date.now()}`,
-                      role: "assistant",
-                      content: `${applied}個のファイルを更新しました: ${code.explanation}`,
-                    },
-                  ]);
-                }
+                const messageId = `proposal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                proposalProjectIdsRef.current.set(messageId, projectId);
+                setChatMessages(prev => [
+                  ...prev,
+                  {
+                    id: messageId,
+                    role: "assistant",
+                    content: "コード変更案を作成しました。内容を確認して適用または破棄してください。",
+                    proposal: buildChatProposal(code, store.files),
+                  },
+                ]);
               }
               finally {
                 finishChatRequest();
@@ -330,6 +369,71 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       });
   }, [getOrCreateConversationId]);
 
+  const handleAcceptProposal = useCallback((messageId: string) => {
+    const message = chatMessagesRef.current.find(m => m.id === messageId);
+    if (!message?.proposal || message.proposal.status !== "pending")
+      return;
+
+    const proposalProjectId = proposalProjectIdsRef.current.get(messageId);
+    const store = useWorkspaceStore.getState();
+    if (!proposalProjectId || store.projectId !== proposalProjectId) {
+      logEditorEvent("warn", "editor.chat.proposal.accept_blocked", {
+        projectId: store.projectId,
+        proposalProjectId,
+        messageId,
+      });
+      return;
+    }
+
+    applyChatCodeChanges(
+      {
+        explanation: message.proposal.explanation,
+        files: message.proposal.files.map(file => ({
+          action: file.action,
+          path: file.path,
+          content: file.content,
+        })),
+      },
+      {
+        createFile: store.createFile,
+        updateFile: store.updateFile,
+        deleteFile: store.deleteFile,
+      },
+    );
+    onApplyWorkspaceToTimelineRef.current();
+
+    setChatMessages(prev => prev.map(msg => msg.id === messageId && msg.proposal
+      ? { ...msg, proposal: { ...msg.proposal, status: "accepted" } }
+      : msg));
+
+    logEditorEvent("info", "editor.chat.proposal.decided", {
+      projectId: store.projectId,
+      messageId,
+      decision: "accepted",
+      fileCount: message.proposal.files.length,
+    });
+    // TODO(#7): 嗜好学習 API の I/F 確定後、この決定イベントを API 呼び出しへ接続する。
+  }, []);
+
+  const handleRejectProposal = useCallback((messageId: string) => {
+    const message = chatMessagesRef.current.find(m => m.id === messageId);
+    if (!message?.proposal || message.proposal.status !== "pending")
+      return;
+
+    const projectId = useWorkspaceStore.getState().projectId;
+    setChatMessages(prev => prev.map(msg => msg.id === messageId && msg.proposal
+      ? { ...msg, proposal: { ...msg.proposal, status: "rejected" } }
+      : msg));
+
+    logEditorEvent("info", "editor.chat.proposal.decided", {
+      projectId,
+      messageId,
+      decision: "rejected",
+      fileCount: message.proposal.files.length,
+    });
+    // TODO(#7): 嗜好学習 API の I/F 確定後、この決定イベントを API 呼び出しへ接続する。
+  }, []);
+
   const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
     restoreTimelineClipsRef.current(structuredClone(snapshot));
   }, []);
@@ -384,6 +488,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
+    handleAcceptProposal,
+    handleRejectProposal,
     handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,

@@ -3,23 +3,41 @@
 import type * as React from "react";
 import type { TimelineClip } from "../../../types";
 
-import { ArrowUp, Bot, RotateCcw, User } from "lucide-react";
+import { ArrowUp, Bot, Check, FilePlus, FileX, Pencil, RotateCcw, User, X } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+export type ChatProposalFile = {
+  path: string
+  action: "create" | "update" | "delete"
+  content: string
+  addedLines: number
+  removedLines: number
+};
+
+export type ChatProposal = {
+  files: ChatProposalFile[]
+  explanation: string
+  status: "pending" | "accepted" | "rejected"
+};
 
 export type ChatMessage = {
   id: string
   role: "user" | "assistant"
   content: string
   timelineSnapshot?: TimelineClip[]
+  proposal?: ChatProposal
 };
 
 export type EditorChatProps = {
   messages: ChatMessage[]
   onSendMessage: (content: string) => void
   onRestoreSnapshot?: (snapshot: TimelineClip[]) => void
+  onAcceptProposal?: (messageId: string) => void
+  onRejectProposal?: (messageId: string) => void
   isLoading?: boolean
 };
 
@@ -27,10 +45,102 @@ const CHAT_INPUT_MIN_HEIGHT = 44;
 const CHAT_INPUT_MAX_HEIGHT = 200;
 const SKIP_REVERT_CONFIRM_KEY = "vodai-skip-revert-confirm";
 
+const PROPOSAL_ACTION_CONFIG: Record<ChatProposalFile["action"], { label: string, badge: string, icon: typeof FilePlus }> = {
+  create: { label: "added", badge: "border-green-500/30 bg-green-500/10 text-green-300", icon: FilePlus },
+  update: { label: "modified", badge: "border-yellow-500/30 bg-yellow-500/10 text-yellow-300", icon: Pencil },
+  delete: { label: "deleted", badge: "border-red-500/30 bg-red-500/10 text-red-300", icon: FileX },
+};
+
+const PROPOSAL_STATUS_LABEL: Record<ChatProposal["status"], string> = {
+  pending: "確認待ち",
+  accepted: "適用済み",
+  rejected: "破棄済み",
+};
+
+function ProposalPreview({
+  messageId,
+  proposal,
+  onAcceptProposal,
+  onRejectProposal,
+}: {
+  messageId: string
+  proposal: ChatProposal
+  onAcceptProposal?: (messageId: string) => void
+  onRejectProposal?: (messageId: string) => void
+}) {
+  return (
+    <div className="mt-2 flex w-full flex-col gap-2 rounded-lg border border-(--border-default) bg-(--surface-1) p-2.5 text-base">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-(--text-primary)">変更提案</span>
+        {proposal.status !== "pending" && (
+          <span className="rounded-md border border-(--border-default) px-2 py-1 text-xs font-medium text-(--text-muted)">
+            {PROPOSAL_STATUS_LABEL[proposal.status]}
+          </span>
+        )}
+      </div>
+      {proposal.explanation && (
+        <p className="text-sm wrap-break-word whitespace-pre-wrap text-(--text-secondary)">
+          {proposal.explanation}
+        </p>
+      )}
+      <div className="flex flex-col gap-1.5">
+        {proposal.files.map((file) => {
+          const config = PROPOSAL_ACTION_CONFIG[file.action];
+          const Icon = config.icon;
+          return (
+            <div
+              key={file.path}
+              className="flex min-h-10 items-center gap-2 rounded-md bg-(--surface-2) px-2.5 py-2"
+            >
+              <Icon className="size-4 shrink-0 text-(--text-muted)" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-sm text-(--text-secondary)">
+                {file.path}
+              </span>
+              <span className={cn("shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium", config.badge)}>
+                {config.label}
+              </span>
+              <span className="shrink-0 text-sm text-(--text-muted) tabular-nums">
+                {`+${file.addedLines} / -${file.removedLines}`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {proposal.status === "pending" && (
+        <div className="flex justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-10 gap-2 text-base text-(--text-secondary)"
+            onClick={() => onRejectProposal?.(messageId)}
+            disabled={!onRejectProposal}
+            aria-label="提案を破棄"
+          >
+            <X className="size-4" aria-hidden />
+            破棄
+          </Button>
+          <Button
+            type="button"
+            className="min-h-10 gap-2 text-base"
+            onClick={() => onAcceptProposal?.(messageId)}
+            disabled={!onAcceptProposal}
+            aria-label="提案を適用"
+          >
+            <Check className="size-4" aria-hidden />
+            適用
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const EditorChat = memo(({
   messages,
   onSendMessage,
   onRestoreSnapshot,
+  onAcceptProposal,
+  onRejectProposal,
   isLoading = false,
 }: EditorChatProps) => {
   const [input, setInput] = useState("");
@@ -57,7 +167,10 @@ export const EditorChat = memo(({
   }, [skipConfirm, onRestoreSnapshot]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    const list = listRef.current;
+    if (typeof list?.scrollTo === "function") {
+      list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    }
   }, [messages, isLoading]);
 
   const syncTextareaHeight = useCallback(() => {
@@ -147,6 +260,14 @@ export const EditorChat = memo(({
                   }`}
                 >
                   <p className="wrap-break-word whitespace-pre-wrap">{msg.content}</p>
+                  {msg.role === "assistant" && msg.proposal && (
+                    <ProposalPreview
+                      messageId={msg.id}
+                      proposal={msg.proposal}
+                      onAcceptProposal={onAcceptProposal}
+                      onRejectProposal={onRejectProposal}
+                    />
+                  )}
                 </div>
                 {msg.role === "user" && msg.timelineSnapshot && onRestoreSnapshot && (
                   <button

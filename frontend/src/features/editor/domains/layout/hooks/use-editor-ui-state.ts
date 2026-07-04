@@ -212,13 +212,21 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     pendingConversationRef.current = null;
     // 旧プロジェクトの提案 messageId→projectId 対応は不要になるため破棄する
     // （単調増加を防ぐ）。切替ガード自体は projectId 照合で成立しているため、
-    // ここで clear しても切替前提案の無効化ロジックには影響しない。
+    // ここで clear しても切替前提案の無効化ログには影響しない。
     proposalProjectIdsRef.current.clear();
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setMarkers([]);
+    // 旧プロジェクトのチャットを残さない。ref も同期させておかないと、
+    // 直後に走る履歴復元 effect の `chatMessagesRef.current.length > 0`
+    // ガードが旧メッセージで真になり、新プロジェクトの履歴復元がスキップ
+    // されてしまう（in-place ルーティングで Editor が再マウントされない
+    // ケースの対策）。
+    chatMessagesRef.current = [];
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+    setChatMessages([]);
   }, [storageKey]);
 
   useEffect(() => {

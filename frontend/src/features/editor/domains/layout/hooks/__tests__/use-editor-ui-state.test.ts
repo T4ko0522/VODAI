@@ -621,15 +621,95 @@ describe("useEditorUiState", () => {
       // storageKey が変わりプロジェクト切替が発生。workspace store 側の
       // projectId 自体はモック上 proj-1 のままだが、切替ガード用 Map が
       // clear() されるため、切替前に作られた proposal の accept は
-      // 「proposalProjectId 不明」として無効化されるべき。
+      // 「proposalProjectId 不明」として無効化されるべき。また、旧プロジェクト
+      // の chatMessages 自体もクリアされるため、対象メッセージはもう存在しない。
       rerender(makeParams({ storageKey: "test-project-other" }));
+
+      expect(result.current.chatMessages).toEqual([]);
 
       act(() => {
         result.current.handleAcceptProposal(proposalMessage.id);
       });
 
       expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
-      expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("pending");
+      expect(result.current.chatMessages).toEqual([]);
+    });
+
+    it("storageKey 変更（プロジェクト切替）で旧プロジェクトの chatMessages がクリアされ、ガードに阻害されず新プロジェクトの履歴復元が実行される", async () => {
+      listConversationsMock
+        .mockResolvedValueOnce([
+          {
+            id: "conv-a",
+            user_id: "11111111-1111-4111-8111-111111111111",
+            project_id: "proj-A",
+            title: "",
+            message_count: 1,
+            last_message_at: "2026-07-04T00:00:01.000Z",
+            created_at: "2026-07-04T00:00:00.000Z",
+            updated_at: "2026-07-04T00:00:01.000Z",
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "conv-b",
+            user_id: "11111111-1111-4111-8111-111111111111",
+            project_id: "proj-B",
+            title: "",
+            message_count: 1,
+            last_message_at: "2026-07-04T00:00:02.000Z",
+            created_at: "2026-07-04T00:00:00.000Z",
+            updated_at: "2026-07-04T00:00:02.000Z",
+          },
+        ]);
+      listConversationMessagesMock
+        .mockResolvedValueOnce([
+          {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            role: "assistant",
+            status: "completed",
+            content: "proj-A の履歴",
+            created_at: "2026-07-04T00:00:00.500Z",
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            role: "assistant",
+            status: "completed",
+            content: "proj-B の履歴",
+            created_at: "2026-07-04T00:00:01.500Z",
+          },
+        ]);
+
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-A"));
+
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: makeParams({ storageKey: "proj-A" }) },
+      );
+
+      // proj-A の履歴復元が完了し、chatMessages に proj-A のメッセージが残っている
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: "assistant", content: "proj-A の履歴" },
+        ]);
+      });
+
+      // /editor/proj-A → /editor/proj-B への in-place 遷移を模する
+      // （Editor 自体は再マウントされず、storageKey と store.projectId だけが変わる）
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-B"));
+      rerender(makeParams({ storageKey: "proj-B" }));
+
+      // 切替直後、旧プロジェクト (proj-A) のチャットは残らずクリアされる
+      expect(result.current.chatMessages).toEqual([]);
+
+      // chatMessagesRef が旧メッセージで埋まったままだと復元ガードで
+      // スキップされてしまうが、クリアされているため proj-B の履歴復元が実行される
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", role: "assistant", content: "proj-B の履歴" },
+        ]);
+      });
     });
 
     it("プロジェクト切替後の accept は無効で applyChatCodeChanges を呼ばない", async () => {

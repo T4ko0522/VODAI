@@ -507,6 +507,123 @@ describe("useEditorUiState", () => {
       expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("rejected");
     });
 
+    it("accept 決定後、proposalProjectIdsRef から該当 messageId のエントリが削除される", async () => {
+      const store = makeStoreState("proj-1");
+      getWorkspaceStateMock.mockReturnValue(store);
+      applyChatCodeChangesMock.mockReturnValueOnce(1);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-accept-delete",
+        user_message_id: "user-accept-delete",
+        assistant_message_id: "asst-accept-delete",
+        job_id: "job-accept-delete",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "変更案",
+        });
+        await Promise.resolve();
+      });
+
+      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
+      const deleteSpy = vi.spyOn(Map.prototype, "delete");
+
+      act(() => {
+        result.current.handleAcceptProposal(proposalMessage.id);
+      });
+
+      expect(deleteSpy).toHaveBeenCalledWith(proposalMessage.id);
+      deleteSpy.mockRestore();
+    });
+
+    it("reject 決定後、proposalProjectIdsRef から該当 messageId のエントリが削除される", async () => {
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-reject-delete",
+        user_message_id: "user-reject-delete",
+        assistant_message_id: "asst-reject-delete",
+        job_id: "job-reject-delete",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "変更案",
+        });
+        await Promise.resolve();
+      });
+
+      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
+      const deleteSpy = vi.spyOn(Map.prototype, "delete");
+
+      act(() => {
+        result.current.handleRejectProposal(proposalMessage.id);
+      });
+
+      expect(deleteSpy).toHaveBeenCalledWith(proposalMessage.id);
+      deleteSpy.mockRestore();
+    });
+
+    it("storageKey 変更（プロジェクト切替）後は保留 proposal の accept ガードエントリがクリアされ、accept が無効になる", async () => {
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-clear-guard",
+        user_message_id: "user-clear-guard",
+        assistant_message_id: "asst-clear-guard",
+        job_id: "job-clear-guard",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: makeParams() },
+      );
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "変更案",
+        });
+        await Promise.resolve();
+      });
+
+      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
+
+      // storageKey が変わりプロジェクト切替が発生。workspace store 側の
+      // projectId 自体はモック上 proj-1 のままだが、切替ガード用 Map が
+      // clear() されるため、切替前に作られた proposal の accept は
+      // 「proposalProjectId 不明」として無効化されるべき。
+      rerender(makeParams({ storageKey: "test-project-other" }));
+
+      act(() => {
+        result.current.handleAcceptProposal(proposalMessage.id);
+      });
+
+      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
+      expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("pending");
+    });
+
     it("プロジェクト切替後の accept は無効で applyChatCodeChanges を呼ばない", async () => {
       getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
       sendChatMessageMock.mockResolvedValueOnce({

@@ -202,6 +202,10 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     // プロジェクト切替時は会話IDをリセットして次回送信時に再作成させる
     conversationIdRef.current = null;
     pendingConversationRef.current = null;
+    // 旧プロジェクトの提案 messageId→projectId 対応は不要になるため破棄する
+    // （単調増加を防ぐ）。切替ガード自体は projectId 照合で成立しているため、
+    // ここで clear しても切替前提案の無効化ロジックには影響しない。
+    proposalProjectIdsRef.current.clear();
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
@@ -407,6 +411,10 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       ? { ...msg, proposal: { ...msg.proposal, status: "accepted" } }
       : msg));
 
+    // 決定済みの提案は切替ガードでの照合対象ではなくなるため、
+    // messageId→projectId のエントリを削除する（単調増加を防ぐ）。
+    proposalProjectIdsRef.current.delete(messageId);
+
     logEditorEvent("info", "editor.chat.proposal.decided", {
       projectId: store.projectId,
       messageId,
@@ -425,6 +433,10 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     setChatMessages(prev => prev.map(msg => msg.id === messageId && msg.proposal
       ? { ...msg, proposal: { ...msg.proposal, status: "rejected" } }
       : msg));
+
+    // 決定済みの提案は切替ガードでの照合対象ではなくなるため、
+    // messageId→projectId のエントリを削除する（単調増加を防ぐ）。
+    proposalProjectIdsRef.current.delete(messageId);
 
     logEditorEvent("info", "editor.chat.proposal.decided", {
       projectId,

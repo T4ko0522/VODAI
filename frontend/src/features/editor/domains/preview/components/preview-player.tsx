@@ -11,7 +11,17 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Grid3x3Icon,
+  MaximizeIcon,
+  PauseIcon,
+  PlayIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  VideoIcon,
+} from "../../../shared/components/icons";
 import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
 
@@ -48,6 +58,18 @@ function applyMasterAudioSettings(player: PlayerRef, { volume, muted }: MasterAu
     player.mute();
   else
     player.unmute();
+}
+
+function clampFrame(frame: number, durationInFrames: number): number {
+  return Math.max(0, Math.min(Math.max(0, durationInFrames - 1), frame));
+}
+
+function formatTimecode(seconds: number, frameRate: number): string {
+  const safeSeconds = Math.max(0, seconds);
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = Math.floor(safeSeconds % 60);
+  const frames = Math.floor((safeSeconds % 1) * frameRate);
+  return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
 }
 
 export type PreviewPlayerProps = {
@@ -107,6 +129,8 @@ export const PreviewPlayer = memo(({
   masterAudioSettingsRef.current = masterAudioSettings;
   const { muted: isMuted, volume: masterVolume } = masterAudioSettings;
   const isMasterAudioEffectivelyMuted = isMuted || masterVolume === 0;
+  const totalDuration = durationInFrames / fps;
+  const displayedCurrentTime = Math.min(Math.max(0, currentTime), totalDuration);
 
   const compositionInputProps = useMemo(() => ({
     clips: timelineClips,
@@ -185,14 +209,14 @@ export const PreviewPlayer = memo(({
     if (!player)
       return;
 
-    const targetFrame = Math.max(0, Math.round(time * fpsRef.current));
+    const targetFrame = clampFrame(Math.round(time * fpsRef.current), durationInFrames);
     const currentFrame = lastSyncedFrameRef.current ?? player.getCurrentFrame();
     if (Math.abs(targetFrame - currentFrame) <= 1)
       return;
 
     lastSyncedFrameRef.current = targetFrame;
     player.seekTo(targetFrame);
-  }, []);
+  }, [durationInFrames]);
 
   useEffect(() => {
     seekToTime(currentTime);
@@ -227,6 +251,38 @@ export const PreviewPlayer = memo(({
   const toggleMasterMute = useCallback(() => {
     setMasterAudioSettings(prev => ({ ...prev, muted: !prev.muted }));
   }, []);
+
+  const emitSeekToFrame = useCallback((frame: number) => {
+    const player = playerRef.current;
+    if (!player)
+      return;
+
+    const targetFrame = clampFrame(frame, durationInFrames);
+    lastSyncedFrameRef.current = targetFrame;
+    lastEmittedFrameRef.current = targetFrame;
+    player.seekTo(targetFrame);
+    onTimeChangeRef.current(targetFrame / fpsRef.current);
+  }, [durationInFrames]);
+
+  const togglePlayback = useCallback(() => {
+    onPlayStateChangeRef.current(!isPlayingRef.current);
+  }, []);
+
+  const stepFrame = useCallback((direction: 1 | -1) => {
+    const player = playerRef.current;
+    const currentFrame = player?.getCurrentFrame() ?? Math.round(currentTime * fpsRef.current);
+    emitSeekToFrame(currentFrame + direction);
+  }, [currentTime, emitSeekToFrame]);
+
+  const jumpToStart = useCallback(() => {
+    emitSeekToFrame(0);
+  }, [emitSeekToFrame]);
+
+  const jumpToEnd = useCallback(() => {
+    emitSeekToFrame(durationInFrames - 1);
+  }, [durationInFrames, emitSeekToFrame]);
+
+  const transportButtonClass = "flex size-10 items-center justify-center rounded-sm text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)";
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -359,6 +415,62 @@ export const PreviewPlayer = memo(({
               <p className="text-sm font-medium text-(--text-secondary)">タイムラインにクリップを追加してください</p>
             </div>
           )}
+        </div>
+
+        <div className="absolute inset-x-4 bottom-4 z-50 flex justify-center">
+          <div className="flex max-w-full items-center gap-2 rounded-lg border border-white/8 bg-black/75 px-3 py-2 text-base text-(--text-secondary) shadow-xl backdrop-blur-sm">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" onClick={jumpToStart} className={transportButtonClass} aria-label="先頭に移動">
+                  <SkipBackIcon className="size-5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Jump to Start</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" onClick={() => stepFrame(-1)} className={transportButtonClass} aria-label="前のフレーム">
+                  <ChevronLeftIcon className="size-5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Previous Frame</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={togglePlayback}
+                  className="flex size-11 items-center justify-center rounded-sm text-white transition-colors hover:bg-blue-600/30 hover:text-blue-300"
+                  aria-label={isPlaying ? "一時停止" : "再生"}
+                >
+                  {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="size-5" />}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">{isPlaying ? "Pause" : "Play"}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" onClick={() => stepFrame(1)} className={transportButtonClass} aria-label="次のフレーム">
+                  <ChevronRightIcon className="size-5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Next Frame</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" onClick={jumpToEnd} className={transportButtonClass} aria-label="末尾に移動">
+                  <SkipForwardIcon className="size-5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Jump to End</TooltipContent>
+            </Tooltip>
+            <div className="mx-1 h-6 w-px bg-white/10" />
+            <div className="flex min-w-36 items-center gap-1.5 font-mono text-base tabular-nums">
+              <span className="font-semibold text-blue-400">{formatTimecode(displayedCurrentTime, fps)}</span>
+              <span className="text-(--text-tertiary)">/</span>
+              <span className="text-(--text-secondary)">{formatTimecode(totalDuration, fps)}</span>
+            </div>
+          </div>
         </div>
       </div>
     </TooltipProvider>

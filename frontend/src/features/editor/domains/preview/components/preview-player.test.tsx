@@ -43,7 +43,7 @@ afterEach(() => {
   cleanup();
 });
 
-function renderPreviewPlayer() {
+function renderPreviewPlayer(overrides: Partial<React.ComponentProps<typeof PreviewPlayer>> = {}) {
   return render(
     <PreviewPlayer
       isPlaying={false}
@@ -62,9 +62,107 @@ function renderPreviewPlayer() {
       onZoomReset={vi.fn()}
       onToggleSafeGuides={vi.fn()}
       onToggleCinemaMode={vi.fn()}
+      {...overrides}
     />,
   );
 }
+
+describe("PreviewPlayer transport controls", () => {
+  it("プレビュー内に再生コントロールと現在時刻 / 全体尺を表示する", () => {
+    renderPreviewPlayer({ currentTime: 1.5, fps: 30, durationInFrames: 90 });
+
+    expect(screen.getByRole("button", { name: "再生" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "先頭に移動" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "前のフレーム" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "次のフレーム" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "末尾に移動" })).toBeTruthy();
+    expect(screen.getByText("00:01:15")).toBeTruthy();
+    expect(screen.getByText("00:03:00")).toBeTruthy();
+  });
+
+  it("再生 / 一時停止ボタンで既存の再生状態コールバックを呼ぶ", () => {
+    const onPlayStateChange = vi.fn();
+    const { rerender } = renderPreviewPlayer({ isPlaying: false, onPlayStateChange });
+
+    fireEvent.click(screen.getByRole("button", { name: "再生" }));
+    expect(onPlayStateChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <PreviewPlayer
+        isPlaying
+        currentTime={0}
+        timelineClips={[]}
+        tracks={[]}
+        mediaMap={{}}
+        playerZoom={1}
+        isSafeGuidesVisible={false}
+        compositionWidth={1920}
+        compositionHeight={1080}
+        fps={30}
+        durationInFrames={30}
+        onTimeChange={vi.fn()}
+        onPlayStateChange={onPlayStateChange}
+        onZoomReset={vi.fn()}
+        onToggleSafeGuides={vi.fn()}
+        onToggleCinemaMode={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "一時停止" }));
+    expect(onPlayStateChange).toHaveBeenCalledWith(false);
+  });
+
+  it("フレーム移動と先頭 / 末尾移動で Player と外部 currentTime を同期する", () => {
+    const onTimeChange = vi.fn();
+    playerApi.getCurrentFrame.mockReturnValue(15);
+    renderPreviewPlayer({ currentTime: 0.5, fps: 30, durationInFrames: 90, onTimeChange });
+
+    fireEvent.click(screen.getByRole("button", { name: "前のフレーム" }));
+    expect(playerApi.seekTo).toHaveBeenLastCalledWith(14);
+    expect(onTimeChange).toHaveBeenLastCalledWith(14 / 30);
+
+    fireEvent.click(screen.getByRole("button", { name: "次のフレーム" }));
+    expect(playerApi.seekTo).toHaveBeenLastCalledWith(16);
+    expect(onTimeChange).toHaveBeenLastCalledWith(16 / 30);
+
+    fireEvent.click(screen.getByRole("button", { name: "先頭に移動" }));
+    expect(playerApi.seekTo).toHaveBeenLastCalledWith(0);
+    expect(onTimeChange).toHaveBeenLastCalledWith(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "末尾に移動" }));
+    expect(playerApi.seekTo).toHaveBeenLastCalledWith(89);
+    expect(onTimeChange).toHaveBeenLastCalledWith(89 / 30);
+  });
+
+  it("既存の isPlaying / currentTime props 同期を維持する", () => {
+    const { rerender } = renderPreviewPlayer({ isPlaying: false, currentTime: 0 });
+
+    playerApi.isPlaying.mockReturnValue(false);
+    rerender(
+      <PreviewPlayer
+        isPlaying
+        currentTime={1}
+        timelineClips={[]}
+        tracks={[]}
+        mediaMap={{}}
+        playerZoom={1}
+        isSafeGuidesVisible={false}
+        compositionWidth={1920}
+        compositionHeight={1080}
+        fps={30}
+        durationInFrames={60}
+        onTimeChange={vi.fn()}
+        onPlayStateChange={vi.fn()}
+        onZoomReset={vi.fn()}
+        onToggleSafeGuides={vi.fn()}
+        onToggleCinemaMode={vi.fn()}
+      />,
+    );
+
+    expect(playerApi.play).toHaveBeenCalled();
+    expect(playerApi.seekTo).toHaveBeenCalledWith(30);
+  });
+});
 
 describe("PreviewPlayer master volume", () => {
   it("マウント時に保存済みモニタリング音量を Player に適用する", () => {

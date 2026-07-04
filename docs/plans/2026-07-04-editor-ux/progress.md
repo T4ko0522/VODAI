@@ -4,7 +4,7 @@
 
 ## P1
 
-- [ ] #1 プレビュー内トランスポート
+- [x] #1 プレビュー内トランスポート — PreviewPlayer 内に再生/一時停止、1フレーム移動、先頭/末尾ジャンプ、現在/全体 timecode 表示を追加し、シネマモード中も PlayerRef 経由で操作可能にした
 - [x] #2 スナップ設定 UI — 磁石トグル + DropdownMenu (スナップ対象チェック / グリッド間隔ラジオ) をツールバー右側に配線。use-timeline-snap の未使用 showSnapMenu 状態は撤去
 - [x] #3 Zoom to Fit の本実装 — getZoomToFit ユーティリティ (viewportWidth / maxClipEnd、ZOOM_CONFIGS min/max クランプ) を追加し、責務を timeline.tsx へ移動。適用後 scrollLeft を 0 に戻す
 - [x] #4 問題バッジの実数化 — hasErrors: boolean を errorCount: number に置換 (buildError 由来)。0 件時はバッジ非表示

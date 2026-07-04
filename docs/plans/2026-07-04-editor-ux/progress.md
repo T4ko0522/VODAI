@@ -15,13 +15,13 @@
 - [x] #6 提案 diff プレビュー — codegen 結果を即適用せず ChatMessage.proposal に保持し、チャット内にファイル別 action バッジと added/removed 行数を表示
 - [x] #7 accept / reject UI — pending 提案に適用/破棄ボタンを追加し、適用時のみ workspace 反映 + timeline 同期、決定は logEditorEvent で記録
 - [x] #8 コードのロールバック — user メッセージ送信時に workspace/timeline snapshot を対で保持し、巻き戻し時に workspace 復元後 timeline 復元 + 再同期するようにした
-- [ ] #9 チャット履歴の復元
+- [x] #9 チャット履歴の復元 — mount 時に最新 conversation の completed user/assistant メッセージを復元し、以後の送信で同じ conversation_id を再利用するようにした
 
 ## P3
 
 - [ ] #10 トラックヘッダ列
-- [ ] #11 フルスクリーン
-- [ ] #12 再生速度変更
+- [x] #11 フルスクリーン — プレビュー領域の requestFullscreen / exitFullscreen トグルをトランスポートバーへ追加し、fullscreenchange 購読で表示を同期
+- [x] #12 再生速度変更 — 0.25x / 0.5x / 1x / 1.5x / 2x の DropdownMenu を追加し、Remotion Player の playbackRate prop に反映
 - [ ] #13 マーカー永続化
 
 ## P4
@@ -34,3 +34,6 @@
 
 - #7: 嗜好学習 API の I/F 未確定のため logEditorEvent 発火まで
 - #8: リロードを跨ぐロールバック (スナップショット永続化) は未対応
+- #9: pending/streaming への SSE 再接続は未対応
+- #9: 復元メッセージの diff/proposal 再構築は未対応
+- #9: 複数会話がある場合は最新会話を採用 (選択仕様未定義)

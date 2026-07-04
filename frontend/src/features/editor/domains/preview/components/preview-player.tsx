@@ -4,7 +4,14 @@ import type { CallbackListener, PlayerRef } from "@remotion/player";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { Player } from "@remotion/player";
 import { Volume1, Volume2, VolumeX } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
@@ -16,6 +23,7 @@ import {
   ChevronRightIcon,
   Grid3x3Icon,
   MaximizeIcon,
+  MinimizeIcon,
   PauseIcon,
   PlayIcon,
   SkipBackIcon,
@@ -26,6 +34,9 @@ import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
 
 const MASTER_VOLUME_STORAGE_KEY = "vodai:editor:master-volume";
+const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
+
+type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 type MasterAudioSettings = {
   volume: number
@@ -75,6 +86,17 @@ function formatTimecode(seconds: number, frameRate: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
 }
 
+function formatPlaybackRate(rate: PlaybackRate): string {
+  return `${rate}x`;
+}
+
+function subscribeFullscreenChange(onStoreChange: () => void): () => void {
+  document.addEventListener("fullscreenchange", onStoreChange);
+  return () => {
+    document.removeEventListener("fullscreenchange", onStoreChange);
+  };
+}
+
 export type PreviewPlayerProps = {
   isPlaying: boolean
   currentTime: number
@@ -122,11 +144,18 @@ export const PreviewPlayer = memo(({
   onSelectClips,
   onClipUpdate,
 }: PreviewPlayerProps) => {
+  const previewContainerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
   const [masterAudioSettings, setMasterAudioSettings] = useState(readMasterAudioSettings);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const isFullscreen = useSyncExternalStore(
+    subscribeFullscreenChange,
+    () => document.fullscreenElement === previewContainerRef.current,
+    () => false,
+  );
   const lastPersistedMasterAudioSettingsRef = useRef<MasterAudioSettings | null>(masterAudioSettings);
   const masterAudioSettingsRef = useRef(masterAudioSettings);
   masterAudioSettingsRef.current = masterAudioSettings;
@@ -285,12 +314,27 @@ export const PreviewPlayer = memo(({
     emitSeekToFrame(durationInFrames - 1);
   }, [durationInFrames, emitSeekToFrame]);
 
+  const toggleFullscreen = useCallback(() => {
+    const previewContainer = previewContainerRef.current;
+    if (!previewContainer)
+      return;
+
+    if (document.fullscreenElement === previewContainer) {
+      void document.exitFullscreen?.();
+      return;
+    }
+
+    void previewContainer.requestFullscreen?.();
+  }, []);
+
   const transportButtonClass = "flex size-10 items-center justify-center rounded-sm text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)";
+  const fullscreenLabel = isFullscreen ? "フルスクリーンを終了" : "フルスクリーンにする";
 
   return (
     <TooltipProvider delayDuration={300}>
       {/* min-h-0: プレビューの実質最小高は use-editor-resize.ts の timeline maxH クランプ (window.innerHeight - 300) が保証する前提 */}
       <div
+        ref={previewContainerRef}
         className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-(--surface-1) p-4"
         role="region"
         aria-label="Video preview player"
@@ -393,6 +437,7 @@ export const PreviewPlayer = memo(({
             style={{ width: "100%", height: "100%" }}
             clickToPlay
             spaceKeyToPlayOrPause={false}
+            playbackRate={playbackRate}
             loop
             acknowledgeRemotionLicense
           />
@@ -473,6 +518,42 @@ export const PreviewPlayer = memo(({
               <span className="text-(--text-tertiary)">/</span>
               <span className="text-(--text-secondary)">{formatTimecode(totalDuration, fps)}</span>
             </div>
+            <div className="mx-1 h-6 w-px bg-white/10" />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-10 min-w-14 items-center justify-center rounded-sm px-3 text-base font-medium text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+                  aria-label={`再生速度 ${formatPlaybackRate(playbackRate)}`}
+                >
+                  {formatPlaybackRate(playbackRate)}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="w-28">
+                <DropdownMenuRadioGroup
+                  value={String(playbackRate)}
+                  onValueChange={(value) => {
+                    const nextPlaybackRate = Number(value) as PlaybackRate;
+                    if (PLAYBACK_RATES.includes(nextPlaybackRate))
+                      setPlaybackRate(nextPlaybackRate);
+                  }}
+                >
+                  {PLAYBACK_RATES.map(rate => (
+                    <DropdownMenuRadioItem key={rate} value={String(rate)} className="text-base">
+                      {formatPlaybackRate(rate)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" onClick={toggleFullscreen} className={transportButtonClass} aria-label={fullscreenLabel}>
+                  {isFullscreen ? <MinimizeIcon className="size-5" /> : <MaximizeIcon className="size-5" />}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       </div>

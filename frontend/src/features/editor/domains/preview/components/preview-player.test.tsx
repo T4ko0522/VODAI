@@ -18,9 +18,11 @@ const playerApi = {
   mute: vi.fn(),
   unmute: vi.fn(),
 };
+let latestPlayerProps: Record<string, unknown> | null = null;
 
 vi.mock("@remotion/player", () => ({
-  Player: React.forwardRef<PlayerRef>((_props, ref) => {
+  Player: React.forwardRef<PlayerRef>((props, ref) => {
+    latestPlayerProps = props;
     useImperativeHandle(ref, () => playerApi as unknown as PlayerRef);
     return <div data-testid="remotion-player" />;
   }),
@@ -36,6 +38,7 @@ vi.mock("./preview-overlay", () => ({
 
 beforeEach(() => {
   localStorage.clear();
+  latestPlayerProps = null;
   Object.values(playerApi).forEach(mock => mock.mockClear());
 });
 
@@ -172,6 +175,45 @@ describe("PreviewPlayer transport controls", () => {
 
     expect(playerApi.play).toHaveBeenCalled();
     expect(playerApi.seekTo).toHaveBeenCalledWith(30);
+  });
+
+  it("再生速度メニューで選択した速度を Player の playbackRate に反映する", () => {
+    renderPreviewPlayer();
+
+    expect(latestPlayerProps?.playbackRate).toBe(1);
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "再生速度 1x" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "1.5x" }));
+
+    expect(latestPlayerProps?.playbackRate).toBe(1.5);
+    expect(screen.getByRole("button", { name: "再生速度 1.5x" })).toBeTruthy();
+  });
+
+  it("フルスクリーンボタンでプレビュー領域の requestFullscreen を呼ぶ", () => {
+    const requestFullscreen = vi.fn();
+    renderPreviewPlayer();
+    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
+    Object.defineProperty(previewRegion, "requestFullscreen", {
+      configurable: true,
+      value: requestFullscreen,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
+
+    expect(requestFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it("fullscreenchange でフルスクリーントグルの表示を切り替える", () => {
+    renderPreviewPlayer();
+    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: previewRegion,
+    });
+
+    fireEvent(document, new Event("fullscreenchange"));
+
+    expect(screen.getByRole("button", { name: "フルスクリーンを終了" })).toBeTruthy();
   });
 });
 

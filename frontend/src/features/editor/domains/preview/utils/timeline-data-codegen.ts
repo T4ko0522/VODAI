@@ -174,11 +174,11 @@ export function clipFilePath(clipId: string): string {
 /**
  * Generate per-clip file content for a video clip.
  */
-function generateVideoClipFile(clip: TimelineClip): string {
+function generateVideoClipFile(clip: TimelineClip, effectiveVolume = clip.volume ?? 1): string {
   const props = {
     speed: clip.speed ?? 1,
     scale: clip.scale ?? 100,
-    volume: clip.volume ?? 1,
+    volume: effectiveVolume,
     freezeAt: clip.freezeAt ?? null,
   };
   return `// Clip: ${clip.id} | Type: video — LLM はこのファイルを編集できます
@@ -244,9 +244,9 @@ export const ClipRenderer = ({ src }) => {
 /**
  * Generate per-clip file content for an audio clip.
  */
-function generateAudioClipFile(clip: TimelineClip): string {
+function generateAudioClipFile(clip: TimelineClip, effectiveVolume = clip.volume ?? 1): string {
   const props = {
-    volume: clip.volume ?? 1,
+    volume: effectiveVolume,
   };
   return `// Clip: ${clip.id} | Type: audio — LLM はこのファイルを編集できます
 import { Audio } from "remotion";
@@ -339,16 +339,18 @@ export const ClipRenderer = () => {
 export function generateClipFile(
   clip: TimelineClip,
   media: MediaItem | undefined,
+  options: { isTrackMuted?: boolean } = {},
 ): string {
+  const effectiveVolume = options.isTrackMuted ? 0 : clip.volume ?? 1;
   if (clip.textOverlay)
     return generateTextClipFile(clip);
   if (!media)
-    return generateVideoClipFile(clip); // fallback
+    return generateVideoClipFile(clip, effectiveVolume); // fallback
   switch (media.type) {
-    case "video": return generateVideoClipFile(clip);
+    case "video": return generateVideoClipFile(clip, effectiveVolume);
     case "image": return generateImageClipFile(clip);
-    case "audio": return generateAudioClipFile(clip);
-    default: return generateVideoClipFile(clip);
+    case "audio": return generateAudioClipFile(clip, effectiveVolume);
+    default: return generateVideoClipFile(clip, effectiveVolume);
   }
 }
 
@@ -529,6 +531,38 @@ export function computeDataSignature(
       start: c.start,
       duration: c.duration,
       offset: c.offset,
+    })),
+  });
+}
+
+/**
+ * Compute a signature for timeline -> code writes.
+ * apply 側のループ防止 signature とは意図的に非対称:
+ * markers / track mute・lock・order は timeline-data.ts へ保存する必要があるが、
+ * workspace -> timeline apply の再入判定に含めると marker 復元だけで相互発火し得る。
+ */
+export function computeTimelineWriteSignature(
+  media: MediaItem[],
+  clips: TimelineClip[],
+  tracks: Track[],
+  markers: Marker[],
+): string {
+  const usedTrackIds = new Set(clips.map(c => c.trackId));
+  return JSON.stringify({
+    base: JSON.parse(computeDataSignature(media, clips)) as unknown,
+    tracks: tracks
+      .filter(t => usedTrackIds.has(t.id))
+      .map(t => ({
+        id: t.id,
+        order: t.order,
+        isMuted: t.isMuted === true,
+        isLocked: t.isLocked === true,
+      })),
+    markers: markers.map(m => ({
+      id: m.id,
+      time: m.time,
+      label: m.label,
+      color: m.color,
     })),
   });
 }

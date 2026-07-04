@@ -85,4 +85,16 @@ describe("Timeline track headers", () => {
     expect(onTrackUpdate).toHaveBeenCalledWith("track-1", { isMuted: true });
     expect(onTrackUpdate).toHaveBeenCalledWith("track-1", { isLocked: true });
   });
+
+  it("縦スクロールに合わせてトラックヘッダ列を移動する", () => {
+    renderTimeline({
+      tracks: Array.from({ length: 8 }, (_, i) => makeTrack({ id: `track-${i + 1}`, name: `Track ${i + 1}`, order: i })),
+      clips: Array.from({ length: 8 }, (_, i) => makeClip({ id: `clip-${i + 1}`, trackId: `track-${i + 1}` })),
+    });
+
+    const scrollContainer = document.querySelector("#timeline-wrapper [class*=\"overflow-y-auto\"]") as HTMLDivElement;
+    fireEvent.scroll(scrollContainer, { target: { scrollTop: 120 } });
+
+    expect(screen.getByLabelText("トラックヘッダ").style.transform).toBe("translateY(-120px)");
+  });
 });

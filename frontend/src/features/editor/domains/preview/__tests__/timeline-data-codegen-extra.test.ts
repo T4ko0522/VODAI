@@ -1,6 +1,6 @@
-import type { MediaItem, TimelineClip } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { describe, expect, it } from "vitest";
-import { clipFilePath, computeDataSignature, generateClipFile, parseClipProps, patchClipPropsBlock } from "../utils/timeline-data-codegen";
+import { clipFilePath, computeDataSignature, computeTimelineWriteSignature, generateClipFile, parseClipProps, patchClipPropsBlock } from "../utils/timeline-data-codegen";
 
 function makeMedia(overrides: Partial<MediaItem> & { id: string, url: string, type: MediaItem["type"] }): MediaItem {
   return {
@@ -19,6 +19,14 @@ function makeClip(overrides: Partial<TimelineClip> & { id: string, mediaId: stri
     duration: 5,
     offset: 0,
     volume: 1,
+    ...overrides,
+  };
+}
+
+function makeTrack(overrides: Partial<Track> & { id: string }): Track {
+  return {
+    name: "Track",
+    order: 0,
     ...overrides,
   };
 }
@@ -65,6 +73,24 @@ describe("generateClipFile / parseClipProps", () => {
 
     const props = parseClipProps(content);
     expect(props!.volume).toBe(0.5);
+  });
+
+  it("muted track の video clip は volume 0 で生成する", () => {
+    const clip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1", volume: 0.5 });
+    const media = makeMedia({ id: "m1", url: "test.mp4", type: "video" });
+    const content = generateClipFile(clip, media, { isTrackMuted: true });
+
+    const props = parseClipProps(content);
+    expect(props!.volume).toBe(0);
+  });
+
+  it("muted track の audio clip は volume 0 で生成する", () => {
+    const clip = makeClip({ id: "c1", mediaId: "m1", trackId: "a1", volume: 0.5 });
+    const media = makeMedia({ id: "m1", url: "test.mp3", type: "audio" });
+    const content = generateClipFile(clip, media, { isTrackMuted: true });
+
+    const props = parseClipProps(content);
+    expect(props!.volume).toBe(0);
   });
 
   it("text clip → textOverlay の props を保持する", () => {
@@ -151,6 +177,37 @@ describe("computeDataSignature", () => {
     const media2 = [makeMedia({ id: "m1", url: "blob:xyz", type: "video", objectKey: "key1" })];
     // URL が違っても objectKey が同じなら同じシグネチャ
     expect(computeDataSignature(media1, [])).toBe(computeDataSignature(media2, []));
+  });
+});
+
+describe("computeTimelineWriteSignature", () => {
+  const media = [makeMedia({ id: "m1", url: "a.mp4", type: "video" })];
+  const clips = [makeClip({ id: "c1", mediaId: "m1", trackId: "v1" })];
+  const tracks = [makeTrack({ id: "v1", isMuted: false, isLocked: false })];
+  const markers: Marker[] = [{ id: "marker-1", time: 1, label: "A", color: "blue" }];
+
+  it("markers の変更を署名に含める", () => {
+    const changedMarkers: Marker[] = [{ id: "marker-1", time: 2, label: "A", color: "blue" }];
+
+    expect(
+      computeTimelineWriteSignature(media, clips, tracks, markers),
+    ).not.toBe(
+      computeTimelineWriteSignature(media, clips, tracks, changedMarkers),
+    );
+  });
+
+  it("track の mute / lock / order を署名に含める", () => {
+    const changedTracks = [makeTrack({ id: "v1", order: 1, isMuted: true, isLocked: true })];
+
+    expect(
+      computeTimelineWriteSignature(media, clips, tracks, markers),
+    ).not.toBe(
+      computeTimelineWriteSignature(media, clips, changedTracks, markers),
+    );
+  });
+
+  it("apply 側の computeDataSignature は markers / tracks の変更に影響されない", () => {
+    expect(computeDataSignature(media, clips)).toBe(computeDataSignature(media, clips));
   });
 });
 

@@ -73,14 +73,15 @@ type TimelineProps = {
 
 type TrackHeaderColumnProps = {
   tracks: Track[]
+  scrollTop: number
   onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
 };
 
-const TrackHeaderColumn = memo(({ tracks, onTrackUpdate }: TrackHeaderColumnProps) => {
+const TrackHeaderColumn = memo(({ tracks, scrollTop, onTrackUpdate }: TrackHeaderColumnProps) => {
   return (
     <div
       className="sticky left-0 z-40 w-44 shrink-0 border-r border-(--border-subtle) bg-(--surface-1)"
-      style={{ width: TRACK_HEADER_WIDTH }}
+      style={{ width: TRACK_HEADER_WIDTH, transform: `translateY(${-scrollTop}px)` }}
       aria-label="トラックヘッダ"
     >
       {tracks.map(track => (
@@ -183,6 +184,7 @@ export const Timeline = memo(({
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [timelineScrollTop, setTimelineScrollTop] = useState(0);
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
   const previousZoomLevelRef = useRef(zoomLevel);
   const currentTimeRef = useRef(currentTime);
@@ -197,6 +199,10 @@ export const Timeline = memo(({
   isPlayingRef.current = isPlaying;
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
+
+  const handleTimelineScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    setTimelineScrollTop(e.currentTarget.scrollTop);
+  }, []);
 
   useLayoutEffect(() => {
     const previousZoomLevel = previousZoomLevelRef.current;
@@ -467,10 +473,13 @@ export const Timeline = memo(({
 
         {/* Scrollable Timeline */}
         <div className="flex min-h-0 flex-1 overflow-hidden bg-(--surface-0)">
-          <TrackHeaderColumn tracks={displayedTracks} onTrackUpdate={onTrackUpdate} />
+          <div className="w-44 shrink-0 overflow-hidden bg-(--surface-1)" style={{ width: TRACK_HEADER_WIDTH }}>
+            <TrackHeaderColumn tracks={displayedTracks} scrollTop={timelineScrollTop} onTrackUpdate={onTrackUpdate} />
+          </div>
           <div
             ref={scrollContainerRef}
             className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-(--surface-0) transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-(--accent-primary)/60 outline-dashed" : ""}`}
+            onScroll={handleTimelineScroll}
             onMouseDown={(e) => {
               const target = e.target as HTMLElement;
               if (!target.closest("[data-clip]")) {

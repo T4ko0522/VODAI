@@ -27,7 +27,12 @@ vi.mock("../../state/workspace-store", () => ({
 
 const mockClipFilePath = vi.fn((id: string) => `src/clips/${id}.tsx`);
 const mockComputeDataSignature = vi.fn(() => "sig-base");
-const mockGenerateClipFile = vi.fn((clip: TimelineClip) => `// ${clip.id} code`);
+const mockComputeTimelineWriteSignature = vi.fn(() => "sig-write");
+const mockGenerateClipFile = vi.fn((
+  clip: TimelineClip,
+  _media?: ReturnType<typeof makeMedia>,
+  _options?: { isTrackMuted?: boolean },
+) => `// ${clip.id} code`);
 const mockGenerateCompositionFile = vi.fn(() => "// composition");
 const mockGenerateTimelineDataFile = vi.fn((
   _clips?: TimelineClip[],
@@ -41,8 +46,9 @@ const mockPatchClipPropsBlock = vi.fn<(existing: string, generated: string) => s
 vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   clipFilePath: (id: string) => mockClipFilePath(id),
   computeDataSignature: () => mockComputeDataSignature(),
+  computeTimelineWriteSignature: () => mockComputeTimelineWriteSignature(),
   // eslint-disable-next-line ts/no-explicit-any -- vi.mock factory の型制約回避
-  generateClipFile: (clip: any) => mockGenerateClipFile(clip),
+  generateClipFile: (clip: any, media: any, options: any) => mockGenerateClipFile(clip, media, options),
   generateCompositionFile: () => mockGenerateCompositionFile(),
   generateTimelineDataFile: (
     clips: TimelineClip[],
@@ -81,6 +87,7 @@ function resetMocks() {
   });
   mockClipFilePath.mockReset().mockImplementation((id: string) => `src/clips/${id}.tsx`);
   mockComputeDataSignature.mockReset().mockReturnValue("sig-base");
+  mockComputeTimelineWriteSignature.mockReset().mockReturnValue("sig-write");
   mockGenerateClipFile.mockReset().mockImplementation((clip: TimelineClip) => `// ${clip.id} code`);
   mockGenerateCompositionFile.mockReset().mockReturnValue("// composition");
   mockGenerateTimelineDataFile.mockReset().mockReturnValue("// timeline-data");
@@ -244,6 +251,16 @@ describe("useTimelineToCodeSync", () => {
       content: "// clip-1 code",
       language: "typescript",
     });
+    mockFiles.set("src/timeline-data.ts", {
+      path: "src/timeline-data.ts",
+      content: "// timeline-data",
+      language: "typescript",
+    });
+    mockFiles.set("src/Composition.tsx", {
+      path: "src/Composition.tsx",
+      content: "// composition",
+      language: "typescriptreact",
+    });
     // fullSignature = "sig-base" + "// clip-1 code" = "sig-base// clip-1 code"
     const ref = makeRef("sig-base// clip-1 code");
     renderHook(() =>
@@ -316,6 +333,76 @@ describe("useTimelineToCodeSync", () => {
       30,
       markers,
     );
+  });
+
+  it("初回同期後に markers だけ変更された場合も timeline-data.ts を更新する", () => {
+    const markers: Marker[] = [
+      { id: "marker-1", time: 2, label: "Beat", color: "purple" },
+    ];
+    const clip = makeClip();
+    const track = makeTrack();
+    const media = makeMedia();
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// clip-1 code",
+      language: "typescript",
+    });
+    mockFiles.set("src/timeline-data.ts", {
+      path: "src/timeline-data.ts",
+      content: "// timeline-data without markers",
+      language: "typescript",
+    });
+    mockFiles.set("src/Composition.tsx", {
+      path: "src/Composition.tsx",
+      content: "// composition",
+      language: "typescriptreact",
+    });
+    mockGenerateTimelineDataFile.mockReturnValue("// timeline-data with markers");
+
+    syncTimelineToCode({
+      clips: [clip],
+      tracks: [track],
+      media: [media],
+      markers,
+      fps: 30,
+      lastAppliedSignatureRef: makeRef("sig-base// clip-1 code"),
+    });
+
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/timeline-data.ts", "// timeline-data with markers");
+    expect(mockGenerateTimelineDataFile).toHaveBeenCalledWith([clip], [track], [media], 30, markers);
+  });
+
+  it("初回同期後に track の mute だけ変更された場合も clipProps 更新へ進む", () => {
+    const clip = makeClip();
+    const track = makeTrack({ isMuted: true });
+    const media = makeMedia();
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// clip-1 code",
+      language: "typescript",
+    });
+    mockFiles.set("src/timeline-data.ts", {
+      path: "src/timeline-data.ts",
+      content: "// timeline-data without muted track",
+      language: "typescript",
+    });
+    mockFiles.set("src/Composition.tsx", {
+      path: "src/Composition.tsx",
+      content: "// composition",
+      language: "typescriptreact",
+    });
+
+    syncTimelineToCode({
+      clips: [clip],
+      tracks: [track],
+      media: [media],
+      markers: [],
+      fps: 30,
+      lastAppliedSignatureRef: makeRef("sig-base// clip-1 code"),
+    });
+
+    expect(mockGenerateClipFile).toHaveBeenCalledWith(clip, media, { isTrackMuted: true });
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/timeline-data.ts", "// timeline-data");
   });
 
   it("既存クリップに CLIP_PROPS マーカがある場合は patch 結果で update する", () => {

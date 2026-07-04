@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import {
   clipFilePath,
   computeDataSignature,
+  computeTimelineWriteSignature,
   generateClipFile,
   generateCompositionFile,
   generateTimelineDataFile,
@@ -83,12 +84,17 @@ export function syncTimelineToCode({
 
   const store = useWorkspaceStore.getState();
   const mediaMap = new Map(media.map(m => [m.id, m]));
+  const trackMap = new Map(tracks.map(t => [t.id, t]));
 
   // signature の clip 部分は applyWorkspaceToTimeline と揃えるため、
   // "テンプレ再生成結果" ではなく "ストア実体" を使う。テンプレ再生成は
   // patchClipPropsBlock 後の実体と必ずしも一致しないため、両者で揃わないと
   // useWorkspaceRemotionSync と useTimelineToCodeSync が互いを発火し続ける。
-  const newClipContents = clips.map(clip => generateClipFile(clip, mediaMap.get(clip.mediaId)));
+  const newClipContents = clips.map(clip =>
+    generateClipFile(clip, mediaMap.get(clip.mediaId), {
+      isTrackMuted: trackMap.get(clip.trackId)?.isMuted === true,
+    }),
+  );
 
   const computeStoreClipSignature = (): string => {
     const currentFiles = useWorkspaceStore.getState().files;
@@ -98,11 +104,22 @@ export function syncTimelineToCode({
     }).join("|");
   };
 
-  const baseSignature = computeDataSignature(media, clips);
-  if (lastAppliedSignatureRef.current === baseSignature + computeStoreClipSignature())
+  const nextTimelineData = generateTimelineDataFile(clips, tracks, media, fps, markers);
+  const nextComposition = generateCompositionFile(clips, media);
+  const currentClipSignature = computeStoreClipSignature();
+  const readSignature = computeDataSignature(media, clips) + currentClipSignature;
+  const writeSignature = computeTimelineWriteSignature(media, clips, tracks, markers) + currentClipSignature;
+  const structuredFilesAreCurrent
+    = store.files.get(DATA_PATH)?.content === nextTimelineData
+      && store.files.get(COMPOSITION_PATH)?.content === nextComposition;
+  if (
+    lastAppliedSignatureRef.current === writeSignature
+    || (lastAppliedSignatureRef.current === readSignature && structuredFilesAreCurrent)
+  ) {
     return;
+  }
 
-  writeFileOrCreate(store, DATA_PATH, generateTimelineDataFile(clips, tracks, media, fps, markers));
+  writeFileOrCreate(store, DATA_PATH, nextTimelineData);
 
   const activeClipPaths = new Set<string>();
   for (let i = 0; i < clips.length; i++) {
@@ -137,11 +154,12 @@ export function syncTimelineToCode({
     }
   }
 
-  writeFileOrCreate(store, COMPOSITION_PATH, generateCompositionFile(clips, media));
+  writeFileOrCreate(store, COMPOSITION_PATH, nextComposition);
 
-  // 書き込み後の実体から再計算して保存する。次回 effect 発火時に
-  // applyWorkspaceToTimeline 側と同じ値で照合できる。
-  lastAppliedSignatureRef.current = baseSignature + computeStoreClipSignature();
+  // 書き込み後の実体から再計算し、applyWorkspaceToTimeline 側と同じ
+  // media/clips + clip file signature を保存する。markers/tracks は上の
+  // 書き込み判定にのみ使い、workspace -> timeline の再 apply 判定には混ぜない。
+  lastAppliedSignatureRef.current = computeDataSignature(media, clips) + computeStoreClipSignature();
 }
 
 export function useTimelineToCodeSync({

@@ -40,6 +40,11 @@ export const PLAYBACK_CONSTANTS = {
   SEEK_STEP_LARGE: 1, // one second
 } as const;
 
+// プレビュー再生速度の選択肢。タイムラインツールバーの倍速メニューと
+// Remotion Player の playbackRate 双方で使用する
+export const PLAYBACK_RATE_OPTIONS = [0.25, 0.5, 1, 1.5, 2] as const;
+export type PlaybackRate = typeof PLAYBACK_RATE_OPTIONS[number];
+
 // Export
 export const EXPORT_CONSTANTS = {
   RESOLUTIONS: {

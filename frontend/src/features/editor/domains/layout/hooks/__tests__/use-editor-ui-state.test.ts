@@ -384,21 +384,20 @@ describe("useEditorUiState", () => {
   });
 
   describe("codegen SSE ストリームの projectId 隔離", () => {
-    it("onCode では即適用せず proposal を assistant メッセージに保持する", async () => {
+    it("onCode で applyChatCodeChanges と onApplyWorkspaceToTimeline を即時に呼び、explanation を assistant メッセージに追加する", async () => {
       const store = makeStoreState("proj-1");
-      store.files = new Map([
-        ["src/x.tsx", { path: "src/x.tsx", content: "const a = 1;\n", language: "typescript" }],
-      ]);
       getWorkspaceStateMock.mockReturnValue(store);
+      applyChatCodeChangesMock.mockReturnValueOnce(1);
       sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-proposal",
-        user_message_id: "user-proposal",
-        assistant_message_id: "asst-proposal",
-        job_id: "job-proposal",
+        conversation_id: "conv-apply",
+        user_message_id: "user-apply",
+        assistant_message_id: "asst-apply",
+        job_id: "job-apply",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
+      const onApplyWorkspaceToTimeline = vi.fn();
       const captured = captureStream();
-      const { result } = renderHook(() => useEditorUiState(makeParams()));
+      const { result } = renderHook(() => useEditorUiState(makeParams({ onApplyWorkspaceToTimeline })));
 
       await act(async () => {
         result.current.handleSendChatMessage("change something");
@@ -414,62 +413,11 @@ describe("useEditorUiState", () => {
         await Promise.resolve();
       });
 
-      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
-      const proposalMessage = result.current.chatMessages.find(m => m.role === "assistant" && m.proposal);
-      expect(proposalMessage?.proposal).toMatchObject({
-        explanation: "値を変更します",
-        status: "pending",
-        files: [
-          {
-            path: "src/x.tsx",
-            action: "update",
-            content: "const a = 2;\n",
-            addedLines: 1,
-            removedLines: 1,
-          },
-        ],
-      });
-      expect(result.current.isChatLoading).toBe(false);
-    });
-
-    it("accept で applyChatCodeChanges と onApplyWorkspaceToTimeline を呼ぶ", async () => {
-      const store = makeStoreState("proj-1");
-      getWorkspaceStateMock.mockReturnValue(store);
-      applyChatCodeChangesMock.mockReturnValueOnce(1);
-      sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-accept",
-        user_message_id: "user-accept",
-        assistant_message_id: "asst-accept",
-        job_id: "job-accept",
-      } as Awaited<ReturnType<typeof sendChatMessage>>);
-
-      const onApplyWorkspaceToTimeline = vi.fn();
-      const captured = captureStream();
-      const { result } = renderHook(() => useEditorUiState(makeParams({ onApplyWorkspaceToTimeline })));
-
-      await act(async () => {
-        result.current.handleSendChatMessage("change something");
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      await act(async () => {
-        captured.callbacks.onCode?.({
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
-        });
-        await Promise.resolve();
-      });
-
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-      act(() => {
-        result.current.handleAcceptProposal(proposalMessage.id);
-      });
-
       expect(applyChatCodeChangesMock).toHaveBeenCalledTimes(1);
       expect(applyChatCodeChangesMock).toHaveBeenCalledWith(
         {
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
+          files: [{ action: "update", path: "src/x.tsx", content: "const a = 2;\n" }],
+          explanation: "値を変更します",
         },
         {
           createFile: store.createFile,
@@ -478,52 +426,22 @@ describe("useEditorUiState", () => {
         },
       );
       expect(onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(1);
-      expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("accepted");
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        role: "assistant",
+        content: "値を変更します",
+      });
+      expect(result.current.isChatLoading).toBe(false);
     });
 
-    it("reject では applyChatCodeChanges を呼ばず rejected にする", async () => {
-      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
-      sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-reject",
-        user_message_id: "user-reject",
-        assistant_message_id: "asst-reject",
-        job_id: "job-reject",
-      } as Awaited<ReturnType<typeof sendChatMessage>>);
-
-      const captured = captureStream();
-      const { result } = renderHook(() => useEditorUiState(makeParams()));
-
-      await act(async () => {
-        result.current.handleSendChatMessage("change something");
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      await act(async () => {
-        captured.callbacks.onCode?.({
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
-        });
-        await Promise.resolve();
-      });
-
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-      act(() => {
-        result.current.handleRejectProposal(proposalMessage.id);
-      });
-
-      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
-      expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("rejected");
-    });
-
-    it("accept 決定後、proposalProjectIdsRef から該当 messageId のエントリが削除される", async () => {
+    it("onCode で explanation が空の場合は既定の適用メッセージを表示する", async () => {
       const store = makeStoreState("proj-1");
       getWorkspaceStateMock.mockReturnValue(store);
       applyChatCodeChangesMock.mockReturnValueOnce(1);
       sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-accept-delete",
-        user_message_id: "user-accept-delete",
-        assistant_message_id: "asst-accept-delete",
-        job_id: "job-accept-delete",
+        conversation_id: "conv-apply-default",
+        user_message_id: "user-apply-default",
+        assistant_message_id: "asst-apply-default",
+        job_id: "job-apply-default",
       } as Awaited<ReturnType<typeof sendChatMessage>>);
 
       const captured = captureStream();
@@ -534,105 +452,19 @@ describe("useEditorUiState", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
+
       await act(async () => {
         captured.callbacks.onCode?.({
           files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
+          explanation: "",
         });
         await Promise.resolve();
       });
 
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-      const deleteSpy = vi.spyOn(Map.prototype, "delete");
-
-      act(() => {
-        result.current.handleAcceptProposal(proposalMessage.id);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        role: "assistant",
+        content: "コード変更を適用しました。",
       });
-
-      expect(deleteSpy).toHaveBeenCalledWith(proposalMessage.id);
-      deleteSpy.mockRestore();
-    });
-
-    it("reject 決定後、proposalProjectIdsRef から該当 messageId のエントリが削除される", async () => {
-      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
-      sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-reject-delete",
-        user_message_id: "user-reject-delete",
-        assistant_message_id: "asst-reject-delete",
-        job_id: "job-reject-delete",
-      } as Awaited<ReturnType<typeof sendChatMessage>>);
-
-      const captured = captureStream();
-      const { result } = renderHook(() => useEditorUiState(makeParams()));
-
-      await act(async () => {
-        result.current.handleSendChatMessage("change something");
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      await act(async () => {
-        captured.callbacks.onCode?.({
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
-        });
-        await Promise.resolve();
-      });
-
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-      const deleteSpy = vi.spyOn(Map.prototype, "delete");
-
-      act(() => {
-        result.current.handleRejectProposal(proposalMessage.id);
-      });
-
-      expect(deleteSpy).toHaveBeenCalledWith(proposalMessage.id);
-      deleteSpy.mockRestore();
-    });
-
-    it("storageKey 変更（プロジェクト切替）後は保留 proposal の accept ガードエントリがクリアされ、accept が無効になる", async () => {
-      sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-clear-guard",
-        user_message_id: "user-clear-guard",
-        assistant_message_id: "asst-clear-guard",
-        job_id: "job-clear-guard",
-      } as Awaited<ReturnType<typeof sendChatMessage>>);
-
-      const captured = captureStream();
-      const { result, rerender } = renderHook(
-        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
-        { initialProps: makeParams() },
-      );
-
-      await act(async () => {
-        result.current.handleSendChatMessage("change something");
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      await act(async () => {
-        captured.callbacks.onCode?.({
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
-        });
-        await Promise.resolve();
-      });
-
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-
-      // storageKey が変わりプロジェクト切替が発生。workspace store 側の
-      // projectId 自体はモック上 proj-1 のままだが、切替ガード用 Map が
-      // clear() されるため、切替前に作られた proposal の accept は
-      // 「proposalProjectId 不明」として無効化されるべき。また、旧プロジェクト
-      // の chatMessages 自体もクリアされるため、対象メッセージはもう存在しない。
-      rerender(makeParams({ storageKey: "test-project-other" }));
-
-      expect(result.current.chatMessages).toEqual([]);
-
-      act(() => {
-        result.current.handleAcceptProposal(proposalMessage.id);
-      });
-
-      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
-      expect(result.current.chatMessages).toEqual([]);
     });
 
     it("storageKey 変更（プロジェクト切替）で旧プロジェクトの chatMessages がクリアされ、ガードに阻害されず新プロジェクトの履歴復元が実行される", async () => {
@@ -710,42 +542,6 @@ describe("useEditorUiState", () => {
           { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", role: "assistant", content: "proj-B の履歴" },
         ]);
       });
-    });
-
-    it("プロジェクト切替後の accept は無効で applyChatCodeChanges を呼ばない", async () => {
-      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
-      sendChatMessageMock.mockResolvedValueOnce({
-        conversation_id: "conv-guard",
-        user_message_id: "user-guard",
-        assistant_message_id: "asst-guard",
-        job_id: "job-guard",
-      } as Awaited<ReturnType<typeof sendChatMessage>>);
-
-      const captured = captureStream();
-      const { result } = renderHook(() => useEditorUiState(makeParams()));
-
-      await act(async () => {
-        result.current.handleSendChatMessage("change something");
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      await act(async () => {
-        captured.callbacks.onCode?.({
-          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
-          explanation: "変更案",
-        });
-        await Promise.resolve();
-      });
-
-      const proposalMessage = result.current.chatMessages.find(m => m.proposal)!;
-      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-2"));
-
-      act(() => {
-        result.current.handleAcceptProposal(proposalMessage.id);
-      });
-
-      expect(applyChatCodeChangesMock).not.toHaveBeenCalled();
-      expect(result.current.chatMessages.find(m => m.id === proposalMessage.id)?.proposal?.status).toBe("pending");
     });
 
     it("受信中にプロジェクトが切り替わったら onCode 内で applyChatCodeChanges を呼ばない", async () => {

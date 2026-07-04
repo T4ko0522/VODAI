@@ -60,6 +60,7 @@ function renderPreviewPlayer(overrides: Partial<React.ComponentProps<typeof Prev
       compositionHeight={1080}
       fps={30}
       durationInFrames={30}
+      playbackRate={1}
       onTimeChange={vi.fn()}
       onPlayStateChange={vi.fn()}
       onZoomReset={vi.fn()}
@@ -70,84 +71,7 @@ function renderPreviewPlayer(overrides: Partial<React.ComponentProps<typeof Prev
   );
 }
 
-describe("PreviewPlayer transport controls", () => {
-  it("プレビュー内に再生コントロールと現在時刻 / 全体尺を表示する", () => {
-    renderPreviewPlayer({ currentTime: 1.5, fps: 30, durationInFrames: 90 });
-
-    expect(screen.getByRole("button", { name: "再生" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "先頭に移動" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "前のフレーム" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "次のフレーム" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "末尾に移動" })).toBeTruthy();
-    expect(screen.getByText("00:01:15")).toBeTruthy();
-    expect(screen.getByText("00:03:00")).toBeTruthy();
-  });
-
-  it("浮動小数点誤差が出るフレーム位置でもタイムコードを正しく丸める", () => {
-    // frame32@fps30 = 32/30 秒 → IEEE754 誤差により floor 実装だと 1 フレーム手前 (00:01:01) にずれる
-    renderPreviewPlayer({ currentTime: 32 / 30, fps: 30, durationInFrames: 90 });
-    expect(screen.getByText("00:01:02")).toBeTruthy();
-
-    cleanup();
-    // frame88@fps30 = 88/30 秒 → 同様に 00:02:27 にずれる
-    renderPreviewPlayer({ currentTime: 88 / 30, fps: 30, durationInFrames: 90 });
-    expect(screen.getByText("00:02:28")).toBeTruthy();
-  });
-
-  it("再生 / 一時停止ボタンで既存の再生状態コールバックを呼ぶ", () => {
-    const onPlayStateChange = vi.fn();
-    const { rerender } = renderPreviewPlayer({ isPlaying: false, onPlayStateChange });
-
-    fireEvent.click(screen.getByRole("button", { name: "再生" }));
-    expect(onPlayStateChange).toHaveBeenCalledWith(true);
-
-    rerender(
-      <PreviewPlayer
-        isPlaying
-        currentTime={0}
-        timelineClips={[]}
-        tracks={[]}
-        mediaMap={{}}
-        playerZoom={1}
-        isSafeGuidesVisible={false}
-        compositionWidth={1920}
-        compositionHeight={1080}
-        fps={30}
-        durationInFrames={30}
-        onTimeChange={vi.fn()}
-        onPlayStateChange={onPlayStateChange}
-        onZoomReset={vi.fn()}
-        onToggleSafeGuides={vi.fn()}
-        onToggleCinemaMode={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "一時停止" }));
-    expect(onPlayStateChange).toHaveBeenCalledWith(false);
-  });
-
-  it("フレーム移動と先頭 / 末尾移動で Player と外部 currentTime を同期する", () => {
-    const onTimeChange = vi.fn();
-    playerApi.getCurrentFrame.mockReturnValue(15);
-    renderPreviewPlayer({ currentTime: 0.5, fps: 30, durationInFrames: 90, onTimeChange });
-
-    fireEvent.click(screen.getByRole("button", { name: "前のフレーム" }));
-    expect(playerApi.seekTo).toHaveBeenLastCalledWith(14);
-    expect(onTimeChange).toHaveBeenLastCalledWith(14 / 30);
-
-    fireEvent.click(screen.getByRole("button", { name: "次のフレーム" }));
-    expect(playerApi.seekTo).toHaveBeenLastCalledWith(16);
-    expect(onTimeChange).toHaveBeenLastCalledWith(16 / 30);
-
-    fireEvent.click(screen.getByRole("button", { name: "先頭に移動" }));
-    expect(playerApi.seekTo).toHaveBeenLastCalledWith(0);
-    expect(onTimeChange).toHaveBeenLastCalledWith(0);
-
-    fireEvent.click(screen.getByRole("button", { name: "末尾に移動" }));
-    expect(playerApi.seekTo).toHaveBeenLastCalledWith(89);
-    expect(onTimeChange).toHaveBeenLastCalledWith(89 / 30);
-  });
-
+describe("PreviewPlayer playback", () => {
   it("既存の isPlaying / currentTime props 同期を維持する", () => {
     const { rerender } = renderPreviewPlayer({ isPlaying: false, currentTime: 0 });
 
@@ -165,6 +89,7 @@ describe("PreviewPlayer transport controls", () => {
         compositionHeight={1080}
         fps={30}
         durationInFrames={60}
+        playbackRate={1}
         onTimeChange={vi.fn()}
         onPlayStateChange={vi.fn()}
         onZoomReset={vi.fn()}
@@ -177,89 +102,16 @@ describe("PreviewPlayer transport controls", () => {
     expect(playerApi.seekTo).toHaveBeenCalledWith(30);
   });
 
-  it("再生速度メニューで選択した速度を Player の playbackRate に反映する", () => {
-    renderPreviewPlayer();
-
-    expect(latestPlayerProps?.playbackRate).toBe(1);
-
-    fireEvent.pointerDown(screen.getByRole("button", { name: "再生速度 1x" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "1.5x" }));
-
+  it("playbackRate prop を Remotion Player に反映する", () => {
+    renderPreviewPlayer({ playbackRate: 1.5 });
     expect(latestPlayerProps?.playbackRate).toBe(1.5);
-    expect(screen.getByRole("button", { name: "再生速度 1.5x" })).toBeTruthy();
   });
 
-  it("フルスクリーンボタンでプレビュー領域の requestFullscreen を呼ぶ", () => {
-    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
-    renderPreviewPlayer();
-    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
-    Object.defineProperty(previewRegion, "requestFullscreen", {
-      configurable: true,
-      value: requestFullscreen,
-    });
+  it("fullscreenContainerRef がプレビュー領域のルート要素を参照する", () => {
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    renderPreviewPlayer({ fullscreenContainerRef: containerRef });
 
-    fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
-
-    expect(requestFullscreen).toHaveBeenCalledOnce();
-  });
-
-  it("requestFullscreen が reject してもエラーを送出せず UI が壊れない", async () => {
-    const requestFullscreen = vi.fn().mockRejectedValue(new DOMException("denied"));
-    renderPreviewPlayer();
-    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
-    Object.defineProperty(previewRegion, "requestFullscreen", {
-      configurable: true,
-      value: requestFullscreen,
-    });
-
-    expect(() => {
-      fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
-    }).not.toThrow();
-
-    expect(requestFullscreen).toHaveBeenCalledOnce();
-    await Promise.resolve();
-    expect(screen.getByRole("button", { name: "フルスクリーンにする" })).toBeTruthy();
-  });
-
-  it("exitFullscreen が reject してもエラーを送出せず UI が壊れない", async () => {
-    const exitFullscreen = vi.fn().mockRejectedValue(new DOMException("denied"));
-    renderPreviewPlayer();
-    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
-    Object.defineProperty(document, "fullscreenElement", {
-      configurable: true,
-      value: previewRegion,
-    });
-    Object.defineProperty(document, "exitFullscreen", {
-      configurable: true,
-      value: exitFullscreen,
-    });
-
-    expect(() => {
-      fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
-    }).not.toThrow();
-
-    expect(exitFullscreen).toHaveBeenCalledOnce();
-    await Promise.resolve();
-    expect(screen.getByRole("button", { name: "フルスクリーンにする" })).toBeTruthy();
-
-    Reflect.deleteProperty(document, "exitFullscreen");
-    Object.defineProperty(document, "fullscreenElement", {
-      configurable: true,
-      value: null,
-    });
-  });
-
-  it("fullscreenchange でフルスクリーントグルの表示を切り替える", () => {
-    renderPreviewPlayer();
-    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
-    Object.defineProperty(document, "fullscreenElement", {
-      configurable: true,
-      value: previewRegion,
-    });
-
-    fireEvent(document, new Event("fullscreenchange"));
-
-    expect(screen.getByRole("button", { name: "フルスクリーンを終了" })).toBeTruthy();
+    expect(containerRef.current).toBe(screen.getByRole("region", { name: "Video preview player" }));
   });
 });
 

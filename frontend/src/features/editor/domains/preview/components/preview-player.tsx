@@ -1,17 +1,11 @@
 "use client";
 
 import type { CallbackListener, PlayerRef } from "@remotion/player";
+import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { Player } from "@remotion/player";
 import { Volume1, Volume2, VolumeX } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -19,24 +13,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   Grid3x3Icon,
   MaximizeIcon,
-  MinimizeIcon,
-  PauseIcon,
-  PlayIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
   VideoIcon,
 } from "../../../shared/components/icons";
 import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
 
 const MASTER_VOLUME_STORAGE_KEY = "vodai:editor:master-volume";
-const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
-
-type PlaybackRate = typeof PLAYBACK_RATES[number];
 
 type MasterAudioSettings = {
   volume: number
@@ -75,28 +59,6 @@ function clampFrame(frame: number, durationInFrames: number): number {
   return Math.max(0, Math.min(Math.max(0, durationInFrames - 1), frame));
 }
 
-function formatTimecode(seconds: number, frameRate: number): string {
-  const safeSeconds = Math.max(0, seconds);
-  // 秒から直接 mins/secs/frames を導出すると IEEE754 の丸め誤差で 1 フレームずれることがあるため、
-  // 総フレーム数へ丸めてから分解する。
-  const totalFrames = Math.round(safeSeconds * frameRate);
-  const frames = totalFrames % frameRate;
-  const secs = Math.floor(totalFrames / frameRate) % 60;
-  const mins = Math.floor(totalFrames / frameRate / 60);
-  return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
-}
-
-function formatPlaybackRate(rate: PlaybackRate): string {
-  return `${rate}x`;
-}
-
-function subscribeFullscreenChange(onStoreChange: () => void): () => void {
-  document.addEventListener("fullscreenchange", onStoreChange);
-  return () => {
-    document.removeEventListener("fullscreenchange", onStoreChange);
-  };
-}
-
 export type PreviewPlayerProps = {
   isPlaying: boolean
   currentTime: number
@@ -109,6 +71,10 @@ export type PreviewPlayerProps = {
   compositionHeight: number
   fps: number
   durationInFrames: number
+  /** プレビュー再生速度。タイムラインツールバーの倍速メニューから制御される */
+  playbackRate: number
+  /** フルスクリーン対象となるプレビュー領域の ref (use-preview-fullscreen が管理) */
+  fullscreenContainerRef?: React.RefObject<HTMLDivElement | null>
   onTimeChange: (time: number) => void
   onPlayStateChange: (playing: boolean) => void
   onZoomReset: () => void
@@ -135,6 +101,8 @@ export const PreviewPlayer = memo(({
   compositionHeight,
   fps,
   durationInFrames,
+  playbackRate,
+  fullscreenContainerRef,
   onTimeChange,
   onPlayStateChange,
   onZoomReset,
@@ -144,25 +112,16 @@ export const PreviewPlayer = memo(({
   onSelectClips,
   onClipUpdate,
 }: PreviewPlayerProps) => {
-  const previewContainerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<PlayerRef>(null);
   const lastSyncedFrameRef = useRef<number | null>(null);
   const lastEmittedFrameRef = useRef<number | null>(null);
   const hasClips = timelineClips.length > 0;
   const [masterAudioSettings, setMasterAudioSettings] = useState(readMasterAudioSettings);
-  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
-  const isFullscreen = useSyncExternalStore(
-    subscribeFullscreenChange,
-    () => document.fullscreenElement === previewContainerRef.current,
-    () => false,
-  );
   const lastPersistedMasterAudioSettingsRef = useRef<MasterAudioSettings | null>(masterAudioSettings);
   const masterAudioSettingsRef = useRef(masterAudioSettings);
   masterAudioSettingsRef.current = masterAudioSettings;
   const { muted: isMuted, volume: masterVolume } = masterAudioSettings;
   const isMasterAudioEffectivelyMuted = isMuted || masterVolume === 0;
-  const totalDuration = durationInFrames / fps;
-  const displayedCurrentTime = Math.min(Math.max(0, currentTime), totalDuration);
 
   const compositionInputProps = useMemo(() => ({
     clips: timelineClips,
@@ -177,8 +136,6 @@ export const PreviewPlayer = memo(({
   onPlayStateChangeRef.current = onPlayStateChange;
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
-  const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
 
   // Player イベントリスナーの登録。
   // component は安定参照（MainComposition）なので Player は再マウントしない。
@@ -284,57 +241,11 @@ export const PreviewPlayer = memo(({
     setMasterAudioSettings(prev => ({ ...prev, muted: !prev.muted }));
   }, []);
 
-  const emitSeekToFrame = useCallback((frame: number) => {
-    const player = playerRef.current;
-    if (!player)
-      return;
-
-    const targetFrame = clampFrame(frame, durationInFrames);
-    lastSyncedFrameRef.current = targetFrame;
-    lastEmittedFrameRef.current = targetFrame;
-    player.seekTo(targetFrame);
-    onTimeChangeRef.current(targetFrame / fpsRef.current);
-  }, [durationInFrames]);
-
-  const togglePlayback = useCallback(() => {
-    onPlayStateChangeRef.current(!isPlayingRef.current);
-  }, []);
-
-  const stepFrame = useCallback((direction: 1 | -1) => {
-    const player = playerRef.current;
-    const currentFrame = player?.getCurrentFrame() ?? Math.round(currentTime * fpsRef.current);
-    emitSeekToFrame(currentFrame + direction);
-  }, [currentTime, emitSeekToFrame]);
-
-  const jumpToStart = useCallback(() => {
-    emitSeekToFrame(0);
-  }, [emitSeekToFrame]);
-
-  const jumpToEnd = useCallback(() => {
-    emitSeekToFrame(durationInFrames - 1);
-  }, [durationInFrames, emitSeekToFrame]);
-
-  const toggleFullscreen = useCallback(() => {
-    const previewContainer = previewContainerRef.current;
-    if (!previewContainer)
-      return;
-
-    if (document.fullscreenElement === previewContainer) {
-      document.exitFullscreen?.().catch(() => {});
-      return;
-    }
-
-    previewContainer.requestFullscreen?.().catch(() => {});
-  }, []);
-
-  const transportButtonClass = "flex size-10 items-center justify-center rounded-sm text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)";
-  const fullscreenLabel = isFullscreen ? "フルスクリーンを終了" : "フルスクリーンにする";
-
   return (
     <TooltipProvider delayDuration={300}>
       {/* min-h-0: プレビューの実質最小高は use-editor-resize.ts の timeline maxH クランプ (window.innerHeight - 300) が保証する前提 */}
       <div
-        ref={previewContainerRef}
+        ref={fullscreenContainerRef}
         className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-(--surface-1) p-4"
         role="region"
         aria-label="Video preview player"
@@ -465,97 +376,6 @@ export const PreviewPlayer = memo(({
           )}
         </div>
 
-        <div className="absolute inset-x-4 bottom-4 z-50 flex justify-center">
-          <div className="flex max-w-full items-center gap-2 rounded-lg border border-white/8 bg-black/75 px-3 py-2 text-base text-(--text-secondary) shadow-xl backdrop-blur-sm">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" onClick={jumpToStart} className={transportButtonClass} aria-label="先頭に移動">
-                  <SkipBackIcon className="size-5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Jump to Start</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" onClick={() => stepFrame(-1)} className={transportButtonClass} aria-label="前のフレーム">
-                  <ChevronLeftIcon className="size-5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Previous Frame</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={togglePlayback}
-                  className="flex size-11 items-center justify-center rounded-sm text-white transition-colors hover:bg-(--accent-primary)/30 hover:text-(--accent-hover)"
-                  aria-label={isPlaying ? "一時停止" : "再生"}
-                >
-                  {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="size-5" />}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">{isPlaying ? "Pause" : "Play"}</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" onClick={() => stepFrame(1)} className={transportButtonClass} aria-label="次のフレーム">
-                  <ChevronRightIcon className="size-5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Next Frame</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" onClick={jumpToEnd} className={transportButtonClass} aria-label="末尾に移動">
-                  <SkipForwardIcon className="size-5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Jump to End</TooltipContent>
-            </Tooltip>
-            <div className="mx-1 h-6 w-px bg-white/10" />
-            <div className="flex min-w-36 items-center gap-1.5 font-mono text-base tabular-nums">
-              <span className="font-semibold text-(--accent-primary)">{formatTimecode(displayedCurrentTime, fps)}</span>
-              <span className="text-(--text-tertiary)">/</span>
-              <span className="text-(--text-secondary)">{formatTimecode(totalDuration, fps)}</span>
-            </div>
-            <div className="mx-1 h-6 w-px bg-white/10" />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="flex h-10 min-w-14 items-center justify-center rounded-sm px-3 text-base font-medium text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
-                  aria-label={`再生速度 ${formatPlaybackRate(playbackRate)}`}
-                >
-                  {formatPlaybackRate(playbackRate)}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" side="top" className="w-28">
-                <DropdownMenuRadioGroup
-                  value={String(playbackRate)}
-                  onValueChange={(value) => {
-                    const nextPlaybackRate = Number(value) as PlaybackRate;
-                    if (PLAYBACK_RATES.includes(nextPlaybackRate))
-                      setPlaybackRate(nextPlaybackRate);
-                  }}
-                >
-                  {PLAYBACK_RATES.map(rate => (
-                    <DropdownMenuRadioItem key={rate} value={String(rate)} className="text-base">
-                      {formatPlaybackRate(rate)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" onClick={toggleFullscreen} className={transportButtonClass} aria-label={fullscreenLabel}>
-                  {isFullscreen ? <MinimizeIcon className="size-5" /> : <MaximizeIcon className="size-5" />}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
-            </Tooltip>
-          </div>
-        </div>
       </div>
     </TooltipProvider>
   );

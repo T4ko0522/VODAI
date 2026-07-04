@@ -32,6 +32,10 @@ function renderToolbar(overrides: Partial<React.ComponentProps<typeof TimelineTo
       selectedClipCount={0}
       historyCount={1}
       futureCount={1}
+      playbackRate={1}
+      isPreviewFullscreen={false}
+      onPlaybackRateChange={vi.fn()}
+      onTogglePreviewFullscreen={vi.fn()}
       snapConfig={defaultSnapConfig}
       onToggleSnapEnabled={vi.fn()}
       onToggleSnapOption={vi.fn()}
@@ -70,6 +74,10 @@ describe("timelineToolbar accessibility", () => {
         isLooping={false}
         zoomLevel={50}
         selectedClipCount={0}
+        playbackRate={1}
+        isPreviewFullscreen={false}
+        onPlaybackRateChange={vi.fn()}
+        onTogglePreviewFullscreen={vi.fn()}
         snapConfig={defaultSnapConfig}
         onToggleSnapEnabled={vi.fn()}
         onToggleSnapOption={vi.fn()}
@@ -117,6 +125,10 @@ describe("timelineToolbar snap controls", () => {
         isLooping={false}
         zoomLevel={50}
         selectedClipCount={0}
+        playbackRate={1}
+        isPreviewFullscreen={false}
+        onPlaybackRateChange={vi.fn()}
+        onTogglePreviewFullscreen={vi.fn()}
         snapConfig={{ ...defaultSnapConfig, enabled: false }}
         onToggleSnapEnabled={vi.fn()}
         onToggleSnapOption={vi.fn()}
@@ -163,5 +175,45 @@ describe("timelineToolbar error badge", () => {
   it("errorCount が 0 のときバッジを表示しない", () => {
     renderToolbar({ errorCount: 0 });
     expect(screen.queryByText("0")).toBeNull();
+  });
+});
+
+describe("timelineToolbar playback rate / fullscreen", () => {
+  it("再生速度メニューで選択した速度を onPlaybackRateChange に通知する", async () => {
+    const user = userEvent.setup();
+    const onPlaybackRateChange = vi.fn();
+    renderToolbar({ playbackRate: 1, onPlaybackRateChange });
+
+    await user.click(screen.getByRole("button", { name: "再生速度 1x" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "1.5x" }));
+
+    expect(onPlaybackRateChange).toHaveBeenCalledWith(1.5);
+  });
+
+  it("playbackRate prop が現在の速度表示に反映される", () => {
+    renderToolbar({ playbackRate: 0.5 });
+    expect(screen.getByRole("button", { name: "再生速度 0.5x" })).toBeTruthy();
+  });
+
+  it("フルスクリーンボタンで onTogglePreviewFullscreen が呼ばれ、状態に応じてラベルが変わる", () => {
+    const onTogglePreviewFullscreen = vi.fn();
+    renderToolbar({ isPreviewFullscreen: false, onTogglePreviewFullscreen });
+
+    fireEvent.click(screen.getByRole("button", { name: "プレビューをフルスクリーンにする" }));
+    expect(onTogglePreviewFullscreen).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    renderToolbar({ isPreviewFullscreen: true, onTogglePreviewFullscreen });
+    expect(screen.getByRole("button", { name: "フルスクリーンを終了" })).toBeTruthy();
+  });
+});
+
+describe("timelineToolbar timecode", () => {
+  it("浮動小数点誤差が出るフレーム位置でもタイムコードを正しく丸める", () => {
+    // frame32@fps30 = 32/30 秒 → IEEE754 誤差により floor 実装だと 1 フレーム手前 (00:01:01) にずれる
+    renderToolbar({ currentTime: 32 / 30, duration: 88 / 30 });
+    expect(screen.getByText("00:01:02")).toBeTruthy();
+    // frame88@fps30 = 88/30 秒 → 同様に 00:02:27 にずれる
+    expect(screen.getByText("00:02:28")).toBeTruthy();
   });
 });

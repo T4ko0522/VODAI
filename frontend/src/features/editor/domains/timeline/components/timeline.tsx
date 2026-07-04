@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import type { PlaybackRate } from "../../../constants";
 import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
 import { Lock, Unlock, Volume2, VolumeX } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +33,10 @@ type TimelineProps = {
   tool: "select" | "razor"
   isPlaying: boolean
   isLooping: boolean
+  playbackRate: number
+  isPreviewFullscreen: boolean
+  onPlaybackRateChange: (rate: PlaybackRate) => void
+  onTogglePreviewFullscreen: () => void
   onPlayPause: () => void
   onToggleLoop: () => void
   onSeek: (time: number) => void
@@ -141,6 +146,10 @@ export const Timeline = memo(({
   tool,
   isPlaying,
   isLooping,
+  playbackRate,
+  isPreviewFullscreen,
+  onPlaybackRateChange,
+  onTogglePreviewFullscreen,
   onPlayPause,
   onToggleLoop,
   onSeek,
@@ -436,6 +445,10 @@ export const Timeline = memo(({
         frameRate={frameRate}
         historyCount={historyCount}
         futureCount={futureCount}
+        playbackRate={playbackRate}
+        isPreviewFullscreen={isPreviewFullscreen}
+        onPlaybackRateChange={onPlaybackRateChange}
+        onTogglePreviewFullscreen={onTogglePreviewFullscreen}
         onToggleSnapEnabled={toggleSnapEnabled}
         onToggleSnapOption={toggleSnapOption}
         onGridIntervalChange={setGridInterval}

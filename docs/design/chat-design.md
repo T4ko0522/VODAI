@@ -94,11 +94,10 @@ Frontend (Next.js)
 - **Redis Pub/Sub**: 生成中のチャンクを SSE にブリッジするための短命チャネル。at-most-once 保証 (Last-Event-ID 非対応)。
 - **codegen 成果物は Pub/Sub に載せない**: 数十 KB の JSON ペイロードを Redis に載せないための設計判断。`event:done` 受信後に 1 回だけ `GET /jobs/{codegenJobId}/codegen` で取得する。これはポーリング廃止の対象外 (§9.4 参照)。
 
-#### フロント実装状況: codegen 提案の確認フロー
+#### フロント実装状況: codegen 成果物の即時適用
 
-`codegen_done` 後に取得した成果物は、フロントでは workspace へ即適用しない。`ChatMessage.proposal` に file content を含めて保持し、チャット内にファイル別 diff サマリを表示する。ユーザーが「適用」を選んだ場合のみ `applyChatCodeChanges` と timeline 同期を実行し、「破棄」では workspace を変更しない。
-
-codegen 結果は Redis 短期保存のため失効し得る。accept/reject の判断まで成果物を再取得に依存しないよう、提案 content はフロント state 側に保持する。
+`codegen_done` 後に取得した成果物は、受信時にプロジェクト ID の一致を確認した上で `applyChatCodeChanges` と timeline 同期を即時実行する。適用後は `explanation` を assistant メッセージとしてチャットに表示する。
+（accept/reject の確認フロー + diff サマリ表示は一度実装したが、UX 判断で廃止し即時適用へ戻した。適用前の状態へは各ユーザーメッセージの巻き戻し (snapshot 復元) で戻れる。）
 
 ### 2.4 リロード耐性
 
@@ -429,7 +428,7 @@ M1b 完了により廃止されたのは**状態のループ取得 (繰り返し
 
 エディタ mount 時に workspace の `projectId` が確定していれば、フロントは `GET /api/v1/conversations?project_id=...&limit=1` で最新会話を取得し、その会話 ID で `GET /api/v1/conversations/{id}/messages` を取得する。`status: "completed"` の `user` / `assistant` メッセージのみ `ChatMessage[]` に復元し、`conversationIdRef` に同じ会話 ID を設定するため、リロード後の次回送信でも履歴が分断されない。
 
-復元したメッセージには `proposal` / `timelineSnapshot` / `workspaceSnapshot` は付与しない。codegen 成果物や diff は短期保存・現在 workspace との差分に依存するため、リロード後の再構築は未対応。`pending` / `streaming` メッセージへの SSE 再接続も未対応で、現時点では completed 履歴のみを復元する。
+復元したメッセージには `timelineSnapshot` / `workspaceSnapshot` は付与しない。snapshot はフロント in-memory のみで保持しており、リロード後の巻き戻しは未対応。`pending` / `streaming` メッセージへの SSE 再接続も未対応で、現時点では completed 履歴のみを復元する。
 
 リロード時点の状態別の動作:
 

@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import type { PlaybackRate } from "../../../constants";
 import type { UploadSubDir } from "../../../services/artifact-storage";
 import type { HighlightRegion, Marker, MediaItem, TimelineClip } from "../../../types";
 import type { HighlightsResult } from "../../panels/services/analyze-api";
@@ -33,6 +34,7 @@ import { PanelPresets } from "../../panels/components/panel-presets";
 import { PanelText } from "../../panels/components/panel-text";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
+import { usePreviewFullscreen } from "../../preview/hooks/use-preview-fullscreen";
 import { resolveMediaItemUrl } from "../../preview/utils/resolve-media-urls";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
 import { useEditorProjectId } from "../../project/hooks/use-editor-project";
@@ -135,6 +137,12 @@ export const Editor: React.FC = () => {
   const fps = PLAYBACK_CONSTANTS.DEFAULT_FPS;
   const effectiveDuration = Math.max(timelineDuration, defaultDuration);
   const { currentTime, isPlaying, setCurrentTime, setIsPlaying, handleSeek } = useEditorPlayback(effectiveDuration);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const {
+    containerRef: previewFullscreenContainerRef,
+    isFullscreen: isPreviewFullscreen,
+    toggleFullscreen: togglePreviewFullscreen,
+  } = usePreviewFullscreen();
 
   const resetCurrentTime = useCallback(() => {
     setCurrentTime(0);
@@ -215,8 +223,6 @@ export const Editor: React.FC = () => {
     handleViewChange,
     handleTogglePanel,
     handleSendChatMessage,
-    handleAcceptProposal,
-    handleRejectProposal,
     handleRestoreSnapshot,
     handleAddMarker,
     handleMarkerClick,
@@ -711,6 +717,8 @@ export const Editor: React.FC = () => {
                           compositionHeight={compositionHeight}
                           fps={fps}
                           durationInFrames={durationInFrames}
+                          playbackRate={playbackRate}
+                          fullscreenContainerRef={previewFullscreenContainerRef}
                           selectedClipIds={selectedClipIds}
                           onSelectClips={handleSelectClips}
                           onClipUpdate={handleClipUpdate}
@@ -749,6 +757,10 @@ export const Editor: React.FC = () => {
                             tool={tool}
                             isPlaying={isPlaying}
                             isLooping={isLooping}
+                            playbackRate={playbackRate}
+                            isPreviewFullscreen={isPreviewFullscreen}
+                            onPlaybackRateChange={setPlaybackRate}
+                            onTogglePreviewFullscreen={togglePreviewFullscreen}
                             onPlayPause={() => setIsPlaying(p => !p)}
                             onToggleLoop={() => setIsLooping(l => !l)}
                             onSeek={handleSeek}
@@ -855,8 +867,6 @@ export const Editor: React.FC = () => {
                           messages={chatMessages}
                           onSendMessage={handleSendChatMessage}
                           onRestoreSnapshot={handleRestoreSnapshot}
-                          onAcceptProposal={handleAcceptProposal}
-                          onRejectProposal={handleRejectProposal}
                           isLoading={isChatLoading}
                         />
                       )}

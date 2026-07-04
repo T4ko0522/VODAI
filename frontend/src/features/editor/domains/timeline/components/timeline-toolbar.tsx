@@ -1,6 +1,8 @@
 "use client";
 
+import type { PlaybackRate } from "../../../constants";
 import type { SnapConfig, SnapOptionKey } from "../hooks/use-timeline-snap";
+import { Expand, Shrink } from "lucide-react";
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+import { PLAYBACK_RATE_OPTIONS } from "../../../constants";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -47,10 +50,18 @@ const SNAP_OPTION_ITEMS: { key: SnapOptionKey, label: string }[] = [
 ];
 
 function formatTimecode(seconds: number, frameRate = 30) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  const frames = Math.floor((seconds % 1) * frameRate);
+  const safeSeconds = Math.max(0, seconds);
+  // 秒から直接 mins/secs/frames を導出すると IEEE754 の丸め誤差で 1 フレームずれることがあるため、
+  // 総フレーム数へ丸めてから分解する。
+  const totalFrames = Math.round(safeSeconds * frameRate);
+  const frames = totalFrames % frameRate;
+  const secs = Math.floor(totalFrames / frameRate) % 60;
+  const mins = Math.floor(totalFrames / frameRate / 60);
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
+}
+
+function formatPlaybackRate(rate: number): string {
+  return `${rate}x`;
 }
 
 type TimelineToolbarProps = {
@@ -67,6 +78,10 @@ type TimelineToolbarProps = {
   frameRate?: number
   historyCount?: number
   futureCount?: number
+  playbackRate: number
+  isPreviewFullscreen: boolean
+  onPlaybackRateChange: (rate: PlaybackRate) => void
+  onTogglePreviewFullscreen: () => void
   onToggleSnapEnabled: () => void
   onToggleSnapOption: (key: SnapOptionKey) => void
   onGridIntervalChange: (interval: number) => void
@@ -93,6 +108,10 @@ export const TimelineToolbar = memo(({
   frameRate = 30,
   historyCount = 0,
   futureCount = 0,
+  playbackRate,
+  isPreviewFullscreen,
+  onPlaybackRateChange,
+  onTogglePreviewFullscreen,
   onToggleSnapEnabled,
   onToggleSnapOption,
   onGridIntervalChange,
@@ -279,6 +298,54 @@ export const TimelineToolbar = memo(({
             </span>
             <span className="text-(--text-faint)">/</span>
             <span className="text-(--text-muted) tabular-nums">{formatTimecode(duration, frameRate)}</span>
+          </div>
+
+          <div className="flex items-center gap-0.5 rounded-sm border border-(--border-default)/50 bg-(--surface-2)/50 p-0.5">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-6 min-w-9 items-center justify-center rounded-sm px-1.5 font-mono text-xs text-(--text-faint) transition-colors hover:bg-(--surface-3)/50 hover:text-white"
+                  aria-label={`再生速度 ${formatPlaybackRate(playbackRate)}`}
+                >
+                  {formatPlaybackRate(playbackRate)}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" className="w-24">
+                <DropdownMenuRadioGroup
+                  value={String(playbackRate)}
+                  onValueChange={(value) => {
+                    const nextRate = PLAYBACK_RATE_OPTIONS.find(rate => String(rate) === value);
+                    if (nextRate !== undefined)
+                      onPlaybackRateChange(nextRate);
+                  }}
+                >
+                  {PLAYBACK_RATE_OPTIONS.map(rate => (
+                    <DropdownMenuRadioItem
+                      key={rate}
+                      value={String(rate)}
+                      onSelect={e => e.preventDefault()}
+                    >
+                      {formatPlaybackRate(rate)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 text-(--text-faint) hover:bg-(--surface-3)/50 hover:text-white"
+                  onClick={onTogglePreviewFullscreen}
+                  aria-label={isPreviewFullscreen ? "フルスクリーンを終了" : "プレビューをフルスクリーンにする"}
+                >
+                  {isPreviewFullscreen ? <Shrink className="size-3.5" /> : <Expand className="size-3.5" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">{isPreviewFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
+            </Tooltip>
           </div>
         </div>
 

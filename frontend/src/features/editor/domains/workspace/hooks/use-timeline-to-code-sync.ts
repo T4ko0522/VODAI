@@ -12,6 +12,7 @@ import {
   generateClipFile,
   generateCompositionFile,
   generateTimelineDataFile,
+  migrateLegacyClipFile,
   patchClipPropsBlock,
 } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
@@ -135,6 +136,15 @@ export function syncTimelineToCode({
       continue;
     }
     if (existing.content === content) {
+      continue;
+    }
+    // volumeScale 導入前の既定テンプレートのまま (未カスタム) のファイルは
+    // 最新テンプレートへ全体移行する。旧テンプレートは volumeScale prop を
+    // 無視するため、移行しないと track mute がプレビュー / エクスポートに
+    // 反映されない。カスタムありのファイルは対象外 (下の props パッチのみ)。
+    const migrated = migrateLegacyClipFile(existing.content, content);
+    if (migrated !== null) {
+      store.updateFile(path, migrated);
       continue;
     }
     // 既存ファイルはレンダラ本体 (LLM やコードエディタが入れたカスタム部分) を

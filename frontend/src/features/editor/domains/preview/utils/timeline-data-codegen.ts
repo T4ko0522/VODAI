@@ -416,6 +416,50 @@ export function patchClipPropsBlock(
     + existingContent.slice(existingEnd + CLIP_PROPS_END.length);
 }
 
+/**
+ * CLIP_PROPS ブロックを取り除いた「レンダラ本体側」のテキストを返す。
+ * マーカが欠けている場合は null (フルカスタムファイル扱い)。
+ */
+function stripClipPropsBlock(content: string): string | null {
+  const begin = content.indexOf(CLIP_PROPS_BEGIN);
+  const end = content.indexOf(CLIP_PROPS_END);
+  if (begin < 0 || end < 0 || end <= begin)
+    return null;
+  return content.slice(0, begin) + content.slice(end + CLIP_PROPS_END.length);
+}
+
+/**
+ * volumeScale 導入前の既定テンプレートで生成されたクリップファイルを
+ * 最新テンプレートへ移行する。
+ *
+ * 旧テンプレートのレンダラは volumeScale prop を受け取らないため、
+ * Composition から volumeScale={0} を渡しても track mute が効かない。
+ * 既存ファイルの CLIP_PROPS 外側が「最新テンプレートから volumeScale を
+ * 取り除いた形 (= 旧テンプレート)」と完全一致する場合のみ未カスタムと
+ * みなし、newGeneratedContent (最新テンプレート全体) を返す。
+ * 一致しない場合はユーザー / LLM のカスタムありとみなして null を返し、
+ * 呼び出し側は従来どおり CLIP_PROPS のみのパッチへフォールバックする。
+ */
+export function migrateLegacyClipFile(
+  existingContent: string,
+  newGeneratedContent: string,
+): string | null {
+  const existingRenderer = stripClipPropsBlock(existingContent);
+  const newRenderer = stripClipPropsBlock(newGeneratedContent);
+  if (existingRenderer === null || newRenderer === null)
+    return null;
+
+  const legacyRenderer = newRenderer
+    .replace("({ src, startFrom, fps, volumeScale })", "({ src, startFrom, fps })")
+    .replace("({ src, startFrom, volumeScale })", "({ src, startFrom })")
+    .replace("volume={volume * (volumeScale ?? 1)}", "volume={volume}");
+  // volumeScale を含まないテンプレート (image / text) は移行対象外
+  if (legacyRenderer === newRenderer)
+    return null;
+
+  return existingRenderer === legacyRenderer ? newGeneratedContent : null;
+}
+
 // ---------------------------------------------------------------------------
 // Composition.tsx generation (per-clip import style)
 // ---------------------------------------------------------------------------

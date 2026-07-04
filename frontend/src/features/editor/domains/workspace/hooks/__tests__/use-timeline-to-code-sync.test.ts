@@ -41,6 +41,7 @@ const mockGenerateTimelineDataFile = vi.fn((
   _markers?: Marker[],
 ) => "// timeline-data");
 const mockPatchClipPropsBlock = vi.fn<(existing: string, generated: string) => string | null>();
+const mockMigrateLegacyClipFile = vi.fn<(existing: string, generated: string) => string | null>();
 
 vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   clipFilePath: (id: string) => mockClipFilePath(id),
@@ -56,6 +57,7 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
     fps: number,
     markers: Marker[],
   ) => mockGenerateTimelineDataFile(clips, tracks, media, fps, markers),
+  migrateLegacyClipFile: (existing: string, generated: string) => mockMigrateLegacyClipFile(existing, generated),
   patchClipPropsBlock: (existing: string, generated: string) => mockPatchClipPropsBlock(existing, generated),
 }));
 
@@ -92,6 +94,8 @@ function resetMocks() {
   mockGenerateTimelineDataFile.mockReset().mockReturnValue("// timeline-data");
   // デフォルトはマーカ無し扱い (null) → 既存ファイルは preserve される
   mockPatchClipPropsBlock.mockReset().mockReturnValue(null);
+  // デフォルトは旧テンプレート非該当 (null) → props パッチ経路へフォールバック
+  mockMigrateLegacyClipFile.mockReset().mockReturnValue(null);
 }
 
 beforeEach(() => {
@@ -403,6 +407,35 @@ describe("useTimelineToCodeSync", () => {
     // mute はクリップファイルへベイクせず timeline-data.ts (tracks) にのみ反映する
     expect(mockGenerateClipFile).toHaveBeenCalledWith(clip, media);
     expect(mockUpdateFile).toHaveBeenCalledWith("src/timeline-data.ts", "// timeline-data");
+  });
+
+  it("旧テンプレートのままの既存クリップは最新テンプレート全体で update する (migrate 経路)", () => {
+    mockFiles.set("src/clips/clip-1.tsx", {
+      path: "src/clips/clip-1.tsx",
+      content: "// legacy template without volumeScale",
+      language: "typescript",
+    });
+    mockMigrateLegacyClipFile.mockReturnValue("// clip-1 code");
+
+    const ref = makeRef();
+    renderHook(() =>
+      useTimelineToCodeSync({
+        clips: [makeClip()],
+        tracks: [makeTrack()],
+        media: [makeMedia()],
+        markers: [],
+        fps: 30,
+        lastAppliedSignatureRef: ref,
+        hydrationState: "ready",
+        enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
+      }),
+    );
+
+    expect(mockMigrateLegacyClipFile).toHaveBeenCalledWith("// legacy template without volumeScale", "// clip-1 code");
+    expect(mockUpdateFile).toHaveBeenCalledWith("src/clips/clip-1.tsx", "// clip-1 code");
+    // migrate ヒット時は props パッチ経路を通らない
+    expect(mockPatchClipPropsBlock).not.toHaveBeenCalled();
   });
 
   it("既存クリップに CLIP_PROPS マーカがある場合は patch 結果で update する", () => {

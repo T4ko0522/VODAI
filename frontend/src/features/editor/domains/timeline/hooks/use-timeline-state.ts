@@ -17,12 +17,20 @@ const MAX_HISTORY_SIZE = 100;
 
 const MAX_TRACKS = 50;
 
-const INITIAL_TRACKS: Track[] = Array.from({ length: MAX_TRACKS }, (_, i) => ({
-  id: `v${i + 1}`,
-  name: `Track ${i + 1}`,
-  volume: 1,
-  order: i,
-}));
+/**
+ * 初期トラック一式を生成する。useTimelineState の初期値のほか、
+ * プロジェクト切替時のリセット (editor.tsx) でも使う。
+ */
+export function createInitialTracks(): Track[] {
+  return Array.from({ length: MAX_TRACKS }, (_, i) => ({
+    id: `v${i + 1}`,
+    name: `Track ${i + 1}`,
+    volume: 1,
+    order: i,
+  }));
+}
+
+const INITIAL_TRACKS: Track[] = createInitialTracks();
 
 export type UseTimelineStateOptions = {
   initialMedia?: MediaItem[]

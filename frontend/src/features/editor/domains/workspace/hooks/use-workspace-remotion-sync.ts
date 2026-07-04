@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { Marker, MediaItem, TimelineClip } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
@@ -90,9 +90,39 @@ export type ApplyWorkspaceToTimelineParams = {
   setMedia: React.Dispatch<React.SetStateAction<MediaItem[]>>
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
   setMarkers?: React.Dispatch<React.SetStateAction<Marker[]>>
+  setTracks?: React.Dispatch<React.SetStateAction<Track[]>>
   resetCurrentTime: () => void
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
+
+/**
+ * timeline-data.ts に保存された tracks (isMuted / isLocked / order) を
+ * 現在の track state へ復元する。timeline の track は固定 ID (v1..v50) の
+ * 汎用コンテナなので、保存側と同じ ID の track にのみマージする。
+ *
+ * - 保存された track: isMuted / isLocked / order を復元する
+ * - 保存データに無い track: フルロードの意味論に合わせてフラグを外す
+ *   (保存対象はクリップが載っている track のみのため、空 track の mute は
+ *   保存されず、リロード後は初期状態へ戻るのが正)
+ */
+function restoreTracksFromSaved(prev: Track[], savedTracks: Track[]): Track[] {
+  const savedById = new Map(savedTracks.map(t => [t.id, t]));
+  return prev.map((track) => {
+    const saved = savedById.get(track.id);
+    const next: Track = { ...track };
+    delete next.isMuted;
+    delete next.isLocked;
+    if (!saved)
+      return next;
+    if (typeof saved.order === "number")
+      next.order = saved.order;
+    if (saved.isMuted === true)
+      next.isMuted = true;
+    if (saved.isLocked === true)
+      next.isLocked = true;
+    return next;
+  });
+}
 
 /**
  * workspace ファイルを parse して timeline state に反映する。
@@ -107,6 +137,7 @@ export async function applyWorkspaceToTimeline({
   setMedia,
   setTimelineClips,
   setMarkers,
+  setTracks,
   resetCurrentTime,
   lastAppliedSignatureRef,
 }: ApplyWorkspaceToTimelineParams): Promise<void> {
@@ -164,6 +195,10 @@ export async function applyWorkspaceToTimeline({
       setTimelineClips(mergedClips);
       setMedia(resolvedMedia);
       setMarkers?.(parsed.markers);
+      // tracks (isMuted / isLocked / order) も timeline へ復元する。
+      // apply 側の signature に tracks を含めない非対称設計は維持する
+      // (computeTimelineWriteSignature のコメント参照)。
+      setTracks?.(prev => restoreTracksFromSaved(prev, parsed.tracks));
       resetCurrentTime();
 
       // signature の確定は適用成功後。解決に失敗した場合は確定しないことで、
@@ -254,6 +289,7 @@ type UseWorkspaceRemotionSyncParams = {
   setMedia: React.Dispatch<React.SetStateAction<MediaItem[]>>
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
   setMarkers?: React.Dispatch<React.SetStateAction<Marker[]>>
+  setTracks?: React.Dispatch<React.SetStateAction<Track[]>>
   resetCurrentTime: () => void
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
@@ -270,6 +306,7 @@ export function useWorkspaceRemotionSync({
   setMedia,
   setTimelineClips,
   setMarkers,
+  setTracks,
   resetCurrentTime,
   lastAppliedSignatureRef,
 }: UseWorkspaceRemotionSyncParams): void {
@@ -280,6 +317,7 @@ export function useWorkspaceRemotionSync({
       setMedia,
       setTimelineClips,
       setMarkers,
+      setTracks,
       resetCurrentTime,
       lastAppliedSignatureRef,
     }).catch((error: unknown) => {
@@ -289,5 +327,5 @@ export function useWorkspaceRemotionSync({
         error: toErrorMessage(error),
       });
     });
-  }, [fps, resetCurrentTime, setMedia, setTimelineClips, setMarkers, workspaceFiles, lastAppliedSignatureRef]);
+  }, [fps, resetCurrentTime, setMedia, setTimelineClips, setMarkers, setTracks, workspaceFiles, lastAppliedSignatureRef]);
 }

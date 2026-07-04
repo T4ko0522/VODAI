@@ -366,4 +366,21 @@ describe("generateCompositionFile", () => {
     const code = generateCompositionFile([], []);
     expect(code).toContain("clipComponents");
   });
+
+  it("media クリップには track mute を実行時参照する volumeScale を渡す", () => {
+    const code = generateCompositionFile([videoClip], [videoMedia]);
+    // timelineData.tracks の isMuted を実行時に参照する
+    expect(code).toContain("t.isMuted === true");
+    expect(code).toContain("volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1}");
+  });
+
+  it("text のみの場合は volumeScale を渡さない (音声を持たない)", () => {
+    const code = generateCompositionFile([textClip], []);
+    expect(code).not.toContain("volumeScale=");
+  });
+
+  it("media + text 混在でも media クリップにのみ volumeScale を渡す", () => {
+    const code = generateCompositionFile([videoClip, textClip], [videoMedia]);
+    expect(code).toContain("volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1}");
+  });
 });

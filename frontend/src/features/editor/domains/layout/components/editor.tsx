@@ -40,7 +40,7 @@ import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineKeyboard } from "../../timeline/hooks/use-timeline-keyboard";
-import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { createInitialTracks, useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { getDefaultTextTrackId } from "../../timeline/utils/timeline-tracks";
 import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
@@ -97,7 +97,7 @@ export const Editor: React.FC = () => {
     setMedia,
     mediaMap,
     tracks,
-
+    setTracks,
     timelineClips,
     setTimelineClips,
     timelineDuration,
@@ -153,6 +153,7 @@ export const Editor: React.FC = () => {
       setMedia,
       setTimelineClips,
       setMarkers: setMarkersRef.current ?? undefined,
+      setTracks,
       resetCurrentTime,
       lastAppliedSignatureRef,
     }).catch((error: unknown) => {
@@ -162,7 +163,7 @@ export const Editor: React.FC = () => {
         error: toErrorMessage(error),
       });
     });
-  }, [fps, setMedia, setTimelineClips, resetCurrentTime, logProjectId]);
+  }, [fps, setMedia, setTimelineClips, setTracks, resetCurrentTime, logProjectId]);
 
   const handleSplitSelectedClipAtPlayhead = useCallback(() => {
     const selectedClip = timelineClips.find(
@@ -288,6 +289,7 @@ export const Editor: React.FC = () => {
     setPrevLogProjectId(logProjectId);
     setMedia([]);
     setTimelineClips([]);
+    setTracks(createInitialTracks());
     setMarkers([]);
     setHighlights([]);
     lastAppliedSignatureRef.current = null;
@@ -302,6 +304,7 @@ export const Editor: React.FC = () => {
     setMedia,
     setTimelineClips,
     setMarkers,
+    setTracks,
     resetCurrentTime,
     lastAppliedSignatureRef,
   });

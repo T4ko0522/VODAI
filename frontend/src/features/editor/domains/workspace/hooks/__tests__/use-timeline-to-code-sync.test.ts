@@ -31,7 +31,6 @@ const mockComputeTimelineWriteSignature = vi.fn(() => "sig-write");
 const mockGenerateClipFile = vi.fn((
   clip: TimelineClip,
   _media?: ReturnType<typeof makeMedia>,
-  _options?: { isTrackMuted?: boolean },
 ) => `// ${clip.id} code`);
 const mockGenerateCompositionFile = vi.fn(() => "// composition");
 const mockGenerateTimelineDataFile = vi.fn((
@@ -48,7 +47,7 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   computeDataSignature: () => mockComputeDataSignature(),
   computeTimelineWriteSignature: () => mockComputeTimelineWriteSignature(),
   // eslint-disable-next-line ts/no-explicit-any -- vi.mock factory の型制約回避
-  generateClipFile: (clip: any, media: any, options: any) => mockGenerateClipFile(clip, media, options),
+  generateClipFile: (clip: any, media: any) => mockGenerateClipFile(clip, media),
   generateCompositionFile: () => mockGenerateCompositionFile(),
   generateTimelineDataFile: (
     clips: TimelineClip[],
@@ -372,7 +371,7 @@ describe("useTimelineToCodeSync", () => {
     expect(mockGenerateTimelineDataFile).toHaveBeenCalledWith([clip], [track], [media], 30, markers);
   });
 
-  it("初回同期後に track の mute だけ変更された場合も clipProps 更新へ進む", () => {
+  it("初回同期後に track の mute だけ変更された場合も timeline-data 更新へ進む", () => {
     const clip = makeClip();
     const track = makeTrack({ isMuted: true });
     const media = makeMedia();
@@ -401,7 +400,8 @@ describe("useTimelineToCodeSync", () => {
       lastAppliedSignatureRef: makeRef("sig-base// clip-1 code"),
     });
 
-    expect(mockGenerateClipFile).toHaveBeenCalledWith(clip, media, { isTrackMuted: true });
+    // mute はクリップファイルへベイクせず timeline-data.ts (tracks) にのみ反映する
+    expect(mockGenerateClipFile).toHaveBeenCalledWith(clip, media);
     expect(mockUpdateFile).toHaveBeenCalledWith("src/timeline-data.ts", "// timeline-data");
   });
 

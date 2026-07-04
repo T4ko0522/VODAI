@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia } from "@/__test-utils__/editor-factories";
-import { useTimelineState } from "../use-timeline-state";
+import { createInitialTracks, useTimelineState } from "../use-timeline-state";
 
 vi.mock("../use-blob-url-lifecycle", () => ({
   useBlobUrlLifecycle: vi.fn(),
@@ -14,6 +14,23 @@ vi.mock("../use-blob-url-lifecycle", () => ({
 function setup(opts: Parameters<typeof useTimelineState>[0] = {}) {
   return renderHook(() => useTimelineState(opts));
 }
+
+// ---------------------------------------------------------------------------
+// 0. createInitialTracks (プロジェクト切替リセット用)
+// ---------------------------------------------------------------------------
+describe("createInitialTracks", () => {
+  it("mute / lock されていない初期トラック 50 本を毎回新しく生成する", () => {
+    const tracks = createInitialTracks();
+    expect(tracks).toHaveLength(50);
+    expect(tracks[0]).toMatchObject({ id: "v1", order: 0 });
+    for (const track of tracks) {
+      expect(track.isMuted).toBeUndefined();
+      expect(track.isLocked).toBeUndefined();
+    }
+    // プロジェクト切替リセットで前プロジェクトの状態を共有しない
+    expect(createInitialTracks()).not.toBe(tracks);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // 1. Initial state

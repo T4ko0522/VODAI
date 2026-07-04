@@ -84,16 +84,15 @@ export function syncTimelineToCode({
 
   const store = useWorkspaceStore.getState();
   const mediaMap = new Map(media.map(m => [m.id, m]));
-  const trackMap = new Map(tracks.map(t => [t.id, t]));
 
   // signature の clip 部分は applyWorkspaceToTimeline と揃えるため、
   // "テンプレ再生成結果" ではなく "ストア実体" を使う。テンプレ再生成は
   // patchClipPropsBlock 後の実体と必ずしも一致しないため、両者で揃わないと
   // useWorkspaceRemotionSync と useTimelineToCodeSync が互いを発火し続ける。
+  // track mute はクリップファイルへベイクせず、timeline-data.ts (tracks) と
+  // 生成 Composition の volumeScale で表現する (timeline-data-codegen.ts 参照)。
   const newClipContents = clips.map(clip =>
-    generateClipFile(clip, mediaMap.get(clip.mediaId), {
-      isTrackMuted: trackMap.get(clip.trackId)?.isMuted === true,
-    }),
+    generateClipFile(clip, mediaMap.get(clip.mediaId)),
   );
 
   const computeStoreClipSignature = (): string => {

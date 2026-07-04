@@ -1,11 +1,13 @@
-import type { Marker, MediaItem, TimelineClip } from "../../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../../types";
 import type { WorkspaceFile } from "../../state/workspace-store";
 
 import { describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia, makeTrack } from "@/__test-utils__/editor-factories";
 
 import {
+  clipFilePath,
   computeDataSignature,
+  generateClipFile,
   generateTimelineDataFile,
 } from "../../../preview/utils/timeline-data-codegen";
 import { applyWorkspaceToTimeline } from "../use-workspace-remotion-sync";
@@ -132,6 +134,61 @@ describe("applyWorkspaceToTimeline", () => {
     expect(appliedClips).toHaveLength(1);
     expect(appliedClips[0]?.id).toBe(clip.id);
     expect(resetCurrentTime).toHaveBeenCalledTimes(1);
+  });
+
+  it("timeline-data の tracks (isMuted/isLocked/order) を timeline へ復元する", async () => {
+    const media = makeMedia();
+    const clip = makeClip({ mediaId: media.id, trackId: "v1" });
+    const savedTrack = makeTrack({ id: "v1", order: 3, isMuted: true, isLocked: true });
+    const dataContent = generateTimelineDataFile([clip], [savedTrack], [media], 30);
+    const setTracks = vi.fn();
+
+    await applyWorkspaceToTimeline(makeApplyParams({
+      workspaceFiles: makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]),
+      setTracks,
+    }));
+
+    expect(setTracks).toHaveBeenCalledTimes(1);
+    const updater = setTracks.mock.calls[0]?.[0] as (prev: Track[]) => Track[];
+    const prev: Track[] = [
+      makeTrack({ id: "v1", order: 0 }),
+      makeTrack({ id: "v2", order: 1, isMuted: true, isLocked: true }),
+    ];
+    const next = updater(prev);
+    // 保存された track は isMuted/isLocked/order が復元される
+    expect(next[0]).toMatchObject({ id: "v1", order: 3, isMuted: true, isLocked: true });
+    // 保存データに無い track のフラグはリセットされる (フルロードの意味論)
+    expect(next[1]?.isMuted).not.toBe(true);
+    expect(next[1]?.isLocked).not.toBe(true);
+  });
+
+  it("round-trip: mute → 保存 → apply で track.isMuted が復元され clip.volume は 0 に固定されない", async () => {
+    const media = makeMedia();
+    const clip = makeClip({ mediaId: media.id, trackId: "v1", volume: 0.5 });
+    const mutedTrack = makeTrack({ id: "v1", isMuted: true });
+    // 保存側の生成: timeline-data.ts + per-clip ファイル (mute はベイクしない)
+    const dataContent = generateTimelineDataFile([clip], [mutedTrack], [media], 30);
+    const clipContent = generateClipFile(clip, media);
+    const setTimelineClips = vi.fn();
+    const setTracks = vi.fn();
+
+    await applyWorkspaceToTimeline(makeApplyParams({
+      workspaceFiles: makeWorkspaceFiles([
+        ["src/timeline-data.ts", dataContent],
+        [clipFilePath(clip.id), clipContent],
+      ]),
+      setTimelineClips,
+      setTracks,
+    }));
+
+    // clip.volume は本来の値のまま → track の mute 解除で音量が元に戻る
+    const appliedClips = setTimelineClips.mock.calls[0]?.[0] as TimelineClip[];
+    expect(appliedClips[0]?.volume).toBe(0.5);
+
+    // track.isMuted が復元される
+    const updater = setTracks.mock.calls[0]?.[0] as (prev: Track[]) => Track[];
+    const next = updater([makeTrack({ id: "v1", order: 0 })]);
+    expect(next[0]?.isMuted).toBe(true);
   });
 
   it("timeline-data の markers を復元する", async () => {

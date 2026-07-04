@@ -173,12 +173,16 @@ export function clipFilePath(clipId: string): string {
 
 /**
  * Generate per-clip file content for a video clip.
+ *
+ * clipProps.volume は clip 本来の音量のみを保持する (track mute はベイクしない)。
+ * track mute は Composition.tsx が timelineData.tracks を実行時に参照して
+ * volumeScale prop (muted なら 0) として渡し、最終音量に掛け合わせる。
  */
-function generateVideoClipFile(clip: TimelineClip, effectiveVolume = clip.volume ?? 1): string {
+function generateVideoClipFile(clip: TimelineClip): string {
   const props = {
     speed: clip.speed ?? 1,
     scale: clip.scale ?? 100,
-    volume: effectiveVolume,
+    volume: clip.volume ?? 1,
     freezeAt: clip.freezeAt ?? null,
   };
   return `// Clip: ${clip.id} | Type: video — LLM はこのファイルを編集できます
@@ -188,7 +192,7 @@ ${CLIP_PROPS_BEGIN}
 export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
-export const ClipRenderer = ({ src, startFrom, fps }) => {
+export const ClipRenderer = ({ src, startFrom, fps, volumeScale }) => {
   const { speed, scale, volume, freezeAt } = clipProps;
   const scaleValue = scale / 100;
   const style = {
@@ -198,7 +202,7 @@ export const ClipRenderer = ({ src, startFrom, fps }) => {
     ...(scaleValue !== 1 ? { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" } : {}),
   };
   const video = (
-    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={style} />
+    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume * (volumeScale ?? 1)} style={style} />
   );
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
@@ -243,10 +247,13 @@ export const ClipRenderer = ({ src }) => {
 
 /**
  * Generate per-clip file content for an audio clip.
+ *
+ * clipProps.volume は clip 本来の音量のみを保持する (track mute はベイクしない)。
+ * track mute は Composition.tsx から渡される volumeScale で実行時に掛ける。
  */
-function generateAudioClipFile(clip: TimelineClip, effectiveVolume = clip.volume ?? 1): string {
+function generateAudioClipFile(clip: TimelineClip): string {
   const props = {
-    volume: effectiveVolume,
+    volume: clip.volume ?? 1,
   };
   return `// Clip: ${clip.id} | Type: audio — LLM はこのファイルを編集できます
 import { Audio } from "remotion";
@@ -255,9 +262,9 @@ ${CLIP_PROPS_BEGIN}
 export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
-export const ClipRenderer = ({ src, startFrom }) => {
+export const ClipRenderer = ({ src, startFrom, volumeScale }) => {
   const { volume } = clipProps;
-  return <Audio src={src} startFrom={startFrom} volume={volume} />;
+  return <Audio src={src} startFrom={startFrom} volume={volume * (volumeScale ?? 1)} />;
 };
 `;
 }
@@ -339,18 +346,16 @@ export const ClipRenderer = () => {
 export function generateClipFile(
   clip: TimelineClip,
   media: MediaItem | undefined,
-  options: { isTrackMuted?: boolean } = {},
 ): string {
-  const effectiveVolume = options.isTrackMuted ? 0 : clip.volume ?? 1;
   if (clip.textOverlay)
     return generateTextClipFile(clip);
   if (!media)
-    return generateVideoClipFile(clip, effectiveVolume); // fallback
+    return generateVideoClipFile(clip); // fallback
   switch (media.type) {
-    case "video": return generateVideoClipFile(clip, effectiveVolume);
+    case "video": return generateVideoClipFile(clip);
     case "image": return generateImageClipFile(clip);
-    case "audio": return generateAudioClipFile(clip, effectiveVolume);
-    default: return generateVideoClipFile(clip, effectiveVolume);
+    case "audio": return generateAudioClipFile(clip);
+    default: return generateVideoClipFile(clip);
   }
 }
 
@@ -435,6 +440,8 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
   const hasText = clips.some(c => !!c.textOverlay);
   const hasMedia = clips.some(c => !c.textOverlay && mediaMap.has(c.mediaId));
 
+  // track mute は clipProps へベイクせず、timelineData.tracks の isMuted を
+  // 実行時に参照して volumeScale (muted なら 0) として ClipRenderer に渡す。
   let renderBody = "";
   if (hasMedia && hasText) {
     renderBody = `        const Comp = clipComponents[clip.id];
@@ -451,7 +458,7 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
         const startFrom = Math.round((clip.offset ?? 0) * fps);
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            <Comp src={m.url} startFrom={startFrom} fps={fps} />
+            <Comp src={m.url} startFrom={startFrom} fps={fps} volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1} />
           </Sequence>
         );`;
   }
@@ -472,7 +479,7 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
         const startFrom = Math.round((clip.offset ?? 0) * fps);
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            <Comp src={m.url} startFrom={startFrom} fps={fps} />
+            <Comp src={m.url} startFrom={startFrom} fps={fps} volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1} />
           </Sequence>
         );`;
   }
@@ -490,6 +497,7 @@ ${mapEntries.join("\n")}
 export const MainComposition = () => {
   const { clips, tracks, media, fps } = timelineData;
   const mediaMap = new Map(media.map((m) => [m.id, m]));
+  const mutedTrackIds = new Set(tracks.filter((t) => t.isMuted === true).map((t) => t.id));
 
   const trackOrder = new Map(tracks.map((t) => [t.id, t.order ?? 0]));
   const sorted = [...clips].sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));

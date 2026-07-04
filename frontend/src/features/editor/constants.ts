@@ -119,67 +119,16 @@ export const MEDIA_CONSTANTS = {
   THUMBNAIL_HEIGHT: 90,
 } as const;
 
-const CLIP_COLOR_TOKENS = {
-  video: {
-    bg: "indigo-700",
-    hover: "indigo-600",
-    border: "indigo-400/40",
-    bar: "indigo-500",
-  },
-  image: {
-    bg: "teal-700",
-    hover: "teal-600",
-    border: "teal-400/40",
-    bar: "teal-500",
-  },
-  audio: {
-    bg: "green-800",
-    hover: "green-700",
-    border: "green-500/40",
-    bar: "green-500",
-  },
-  text: {
-    bg: "pink-800",
-    hover: "pink-700",
-    border: "pink-400/40",
-    bar: "pink-500",
-  },
-  effect: {
-    bg: "violet-700",
-    hover: "violet-600",
-    border: "violet-400/40",
-    bar: "violet-500",
-  },
-} as const;
-
-const CLIP_BAR_HEX = {
-  "indigo-500": "#6366f1",
-  "teal-500": "#14b8a6",
-  "green-500": "#22c55e",
-  "pink-500": "#ec4899",
-  "violet-500": "#8b5cf6",
-} as const satisfies Record<(typeof CLIP_COLOR_TOKENS)[keyof typeof CLIP_COLOR_TOKENS]["bar"], string>;
-
-function clipColorClasses(type: keyof typeof CLIP_COLOR_TOKENS) {
-  const color = CLIP_COLOR_TOKENS[type];
-
-  return {
-    bg: `bg-${color.bg}`,
-    hover: `hover:bg-${color.hover}`,
-    border: `border-${color.border}`,
-    bar: CLIP_BAR_HEX[color.bar],
-  };
-}
-
 // Colors (Premiere Pro inspired palette)
 export const EDITOR_COLORS = {
   // Clip colors — Premiere-style: video=indigo/purple, audio=green, image=teal, text=pink
+  // bar は Tailwind の -500 系トークンに対応する hex 値 (インラインスタイルで使用)
   clip: {
-    video: clipColorClasses("video"),
-    image: clipColorClasses("image"),
-    audio: clipColorClasses("audio"),
-    text: clipColorClasses("text"),
-    effect: clipColorClasses("effect"),
+    video: { bar: "#6366f1" }, // indigo-500
+    image: { bar: "#14b8a6" }, // teal-500
+    audio: { bar: "#22c55e" }, // green-500
+    text: { bar: "#ec4899" }, // pink-500
+    effect: { bar: "#8b5cf6" }, // violet-500
   },
   // Theme-based selection (uses CSS variables)
   selection: {

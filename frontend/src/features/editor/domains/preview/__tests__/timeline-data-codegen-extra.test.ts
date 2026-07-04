@@ -75,22 +75,25 @@ describe("generateClipFile / parseClipProps", () => {
     expect(props!.volume).toBe(0.5);
   });
 
-  it("muted track の video clip は volume 0 で生成する", () => {
+  it("video clip の clipProps には track mute をベイクせず clip 本来の volume を保持する", () => {
     const clip = makeClip({ id: "c1", mediaId: "m1", trackId: "v1", volume: 0.5 });
     const media = makeMedia({ id: "m1", url: "test.mp4", type: "video" });
-    const content = generateClipFile(clip, media, { isTrackMuted: true });
+    const content = generateClipFile(clip, media);
 
     const props = parseClipProps(content);
-    expect(props!.volume).toBe(0);
+    expect(props!.volume).toBe(0.5);
+    // track mute は Composition から渡される volumeScale で実行時に掛ける
+    expect(content).toContain("volumeScale ?? 1");
   });
 
-  it("muted track の audio clip は volume 0 で生成する", () => {
+  it("audio clip の clipProps には track mute をベイクせず clip 本来の volume を保持する", () => {
     const clip = makeClip({ id: "c1", mediaId: "m1", trackId: "a1", volume: 0.5 });
     const media = makeMedia({ id: "m1", url: "test.mp3", type: "audio" });
-    const content = generateClipFile(clip, media, { isTrackMuted: true });
+    const content = generateClipFile(clip, media);
 
     const props = parseClipProps(content);
-    expect(props!.volume).toBe(0);
+    expect(props!.volume).toBe(0.5);
+    expect(content).toContain("volumeScale ?? 1");
   });
 
   it("text clip → textOverlay の props を保持する", () => {

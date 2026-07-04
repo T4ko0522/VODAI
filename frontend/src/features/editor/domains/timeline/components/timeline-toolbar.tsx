@@ -346,6 +346,7 @@ export const TimelineToolbar = memo(({
           </div>
           <div className="flex items-center gap-2 rounded-md border border-neutral-700 bg-neutral-800/50 p-1">
             <button
+              type="button"
               onClick={() => onZoomChange(getPrevZoom(zoomLevel))}
               className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
               aria-label="ズームアウト"
@@ -355,14 +356,15 @@ export const TimelineToolbar = memo(({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
+                  type="button"
                   onClick={onZoomToFit}
                   className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
-                  aria-label="タイムラインをフィット表示 (Shift+Z)"
+                  aria-label="タイムラインをフィット表示"
                 >
                   <MaximizeIcon className="size-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">Zoom to Fit (Shift+Z)</TooltipContent>
+              <TooltipContent side="top" className="text-xs">Zoom to Fit</TooltipContent>
             </Tooltip>
             <div className="flex w-20 items-center justify-center border-x border-neutral-700 px-2">
               <span className="font-mono text-[10px] text-neutral-500">
@@ -371,6 +373,7 @@ export const TimelineToolbar = memo(({
               </span>
             </div>
             <button
+              type="button"
               onClick={() => onZoomChange(getNextZoom(zoomLevel))}
               className="rounded-sm p-1 text-neutral-500 hover:bg-white/6 hover:text-neutral-200"
               aria-label="ズームイン"

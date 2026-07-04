@@ -92,7 +92,7 @@ describe("timelineToolbar accessibility", () => {
     expect(screen.getByRole("button", { name: "次のフレーム (.)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "ズームアウト" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "ズームイン" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "タイムラインをフィット表示 (Shift+Z)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "タイムラインをフィット表示" })).toBeTruthy();
   });
 
   it("exposes an accessible name for loop toggle that reflects state", () => {

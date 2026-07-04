@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import type { HydrationState } from "../state/workspace-store";
 
 import { useEffect } from "react";
@@ -23,6 +23,7 @@ type SyncTimelineToCodeParams = {
   clips: TimelineClip[]
   tracks: Track[]
   media: MediaItem[]
+  markers: Marker[]
   fps: number
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
   /**
@@ -72,6 +73,7 @@ export function syncTimelineToCode({
   clips,
   tracks,
   media,
+  markers,
   fps,
   lastAppliedSignatureRef,
   allowEmpty = false,
@@ -100,7 +102,7 @@ export function syncTimelineToCode({
   if (lastAppliedSignatureRef.current === baseSignature + computeStoreClipSignature())
     return;
 
-  writeFileOrCreate(store, DATA_PATH, generateTimelineDataFile(clips, tracks, media, fps));
+  writeFileOrCreate(store, DATA_PATH, generateTimelineDataFile(clips, tracks, media, fps, markers));
 
   const activeClipPaths = new Set<string>();
   for (let i = 0; i < clips.length; i++) {
@@ -146,6 +148,7 @@ export function useTimelineToCodeSync({
   clips,
   tracks,
   media,
+  markers,
   fps,
   lastAppliedSignatureRef,
   hydrationState,
@@ -174,9 +177,10 @@ export function useTimelineToCodeSync({
       clips,
       tracks,
       media,
+      markers,
       fps,
       lastAppliedSignatureRef,
       allowEmpty: hasSyncedNonEmptyRef.current,
     });
-  }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState, enabled, hasSyncedNonEmptyRef]);
+  }, [clips, tracks, media, markers, fps, lastAppliedSignatureRef, hydrationState, enabled, hasSyncedNonEmptyRef]);
 }

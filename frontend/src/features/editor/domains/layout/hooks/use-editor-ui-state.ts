@@ -127,6 +127,7 @@ type UseEditorUiStateResult = {
   chatMessages: ChatMessage[]
   isChatLoading: boolean
   markers: Marker[]
+  setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>
   showAddMarkerDialog: boolean
   setShowAddMarkerDialog: React.Dispatch<React.SetStateAction<boolean>>
   handleViewChange: (view: SidebarView) => void
@@ -216,6 +217,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+    setMarkers([]);
   }, [storageKey]);
 
   useEffect(() => {
@@ -581,6 +584,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     chatMessages,
     isChatLoading,
     markers,
+    setMarkers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,
     handleViewChange,

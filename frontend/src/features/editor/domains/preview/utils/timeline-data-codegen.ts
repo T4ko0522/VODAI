@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { DEFAULT_PADDING_EM } from "../../../constants";
@@ -14,6 +14,7 @@ export type TimelineDataPayload = {
   media: MediaItem[]
   tracks: Track[]
   clips: TimelineClip[]
+  markers: Marker[]
 };
 
 const timelineDataSchema = z.object({
@@ -36,6 +37,12 @@ const timelineDataSchema = z.object({
     duration: z.number(),
     offset: z.number(),
   }).passthrough()),
+  markers: z.array(z.object({
+    id: z.string(),
+    time: z.number(),
+    label: z.string(),
+    color: z.enum(["red", "orange", "yellow", "green", "blue", "purple", "pink"]),
+  })).default([]),
 });
 
 /**
@@ -73,12 +80,13 @@ export function generateTimelineDataFile(
   tracks: Track[],
   media: MediaItem[],
   fps: number,
+  markers: Marker[] = [],
 ): string {
   const sanitizedMedia = media.map(sanitizeMediaUrl);
   const usedTrackIds = new Set(clips.map(c => c.trackId));
   const usedTracks = tracks.filter(t => usedTrackIds.has(t.id));
   const structuralClips = clips.map(toStructuralClip);
-  const payload = { fps, media: sanitizedMedia, tracks: usedTracks, clips: structuralClips };
+  const payload = { fps, media: sanitizedMedia, tracks: usedTracks, clips: structuralClips, markers };
   const json = JSON.stringify(payload, null, 2);
 
   return [

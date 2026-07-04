@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { UploadSubDir } from "../../../services/artifact-storage";
-import type { HighlightRegion, MediaItem, TimelineClip } from "../../../types";
+import type { HighlightRegion, Marker, MediaItem, TimelineClip } from "../../../types";
 import type { HighlightsResult } from "../../panels/services/analyze-api";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -111,6 +111,7 @@ export const Editor: React.FC = () => {
     redo,
     commitTimelineChange,
     handleClipUpdate,
+    handleTrackUpdate,
 
     handleSelectClips,
     handleZoomChange,
@@ -139,6 +140,7 @@ export const Editor: React.FC = () => {
     setCurrentTime(0);
   }, [setCurrentTime]);
   const lastAppliedSignatureRef = useRef<string | null>(null);
+  const setMarkersRef = useRef<React.Dispatch<React.SetStateAction<Marker[]>> | null>(null);
   // useTimelineToCodeSync が「非空の clips を一度でも観測したか」を追跡する専用 ref。
   // 「初期化中の空 timeline」と「ユーザーが全クリップを削除した空」を区別するために
   // 使う (詳細は use-timeline-to-code-sync.ts の型コメント参照)。
@@ -150,6 +152,7 @@ export const Editor: React.FC = () => {
       fps,
       setMedia,
       setTimelineClips,
+      setMarkers: setMarkersRef.current ?? undefined,
       resetCurrentTime,
       lastAppliedSignatureRef,
     }).catch((error: unknown) => {
@@ -205,6 +208,7 @@ export const Editor: React.FC = () => {
     chatMessages,
     isChatLoading,
     markers,
+    setMarkers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,
     handleViewChange,
@@ -224,6 +228,7 @@ export const Editor: React.FC = () => {
     restoreTimelineClips: (clips: TimelineClip[]) => commitTimelineChange(() => clips),
     onApplyWorkspaceToTimeline: handleApplyWorkspaceToTimeline,
   });
+  setMarkersRef.current = setMarkers;
   const {
     buildError,
     isBuilding,
@@ -283,6 +288,7 @@ export const Editor: React.FC = () => {
     setPrevLogProjectId(logProjectId);
     setMedia([]);
     setTimelineClips([]);
+    setMarkers([]);
     setHighlights([]);
     lastAppliedSignatureRef.current = null;
     hasSyncedNonEmptyRef.current = false;
@@ -295,6 +301,7 @@ export const Editor: React.FC = () => {
     fps,
     setMedia,
     setTimelineClips,
+    setMarkers,
     resetCurrentTime,
     lastAppliedSignatureRef,
   });
@@ -307,6 +314,7 @@ export const Editor: React.FC = () => {
     clips: timelineClips,
     tracks,
     media,
+    markers,
     fps,
     lastAppliedSignatureRef,
     hydrationState,
@@ -318,6 +326,7 @@ export const Editor: React.FC = () => {
     clips: timelineClips,
     tracks,
     media,
+    markers,
     fps,
     lastAppliedSignatureRef,
   });
@@ -744,6 +753,7 @@ export const Editor: React.FC = () => {
                             onToolChange={setTool}
                             onSelectClips={handleSelectClips}
                             onClipUpdate={handleClipUpdate}
+                            onTrackUpdate={handleTrackUpdate}
                             showWaveforms={projectSettings.showWaveforms}
 
                             onSplitClip={handleSplitClip}

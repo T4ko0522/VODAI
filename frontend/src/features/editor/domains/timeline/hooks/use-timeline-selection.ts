@@ -114,6 +114,10 @@ export function useTimelineSelection({
       let currentTrackY = 0;
 
       tracksRef.current.forEach((track) => {
+        if (track.isLocked) {
+          currentTrackY += TIMELINE_TRACK_HEIGHT;
+          return;
+        }
         const trackTop = currentTrackY;
         const trackBottom = trackTop + TIMELINE_TRACK_HEIGHT;
 

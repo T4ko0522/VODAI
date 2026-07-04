@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip } from "../../../../types";
+import type { Marker, MediaItem, TimelineClip } from "../../../../types";
 import type { WorkspaceFile } from "../../state/workspace-store";
 
 import { describe, expect, it, vi } from "vitest";
@@ -132,5 +132,22 @@ describe("applyWorkspaceToTimeline", () => {
     expect(appliedClips).toHaveLength(1);
     expect(appliedClips[0]?.id).toBe(clip.id);
     expect(resetCurrentTime).toHaveBeenCalledTimes(1);
+  });
+
+  it("timeline-data の markers を復元する", async () => {
+    const media = makeMedia();
+    const clip = makeClip({ mediaId: media.id });
+    const markers: Marker[] = [
+      { id: "marker-1", time: 1.25, label: "Intro", color: "green" },
+    ];
+    const dataContent = generateTimelineDataFile([clip], [makeTrack()], [media], 30, markers);
+    const setMarkers = vi.fn();
+
+    await applyWorkspaceToTimeline(makeApplyParams({
+      workspaceFiles: makeWorkspaceFiles([["src/timeline-data.ts", dataContent]]),
+      setMarkers,
+    }));
+
+    expect(setMarkers).toHaveBeenCalledWith(markers);
   });
 });

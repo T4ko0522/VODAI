@@ -119,12 +119,13 @@ function TextOverlayRenderer({ overlay, durationInFrames, fps }: { overlay: Text
   );
 }
 
-export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track, mediaMap, fps }) => {
+export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track, mediaMap, fps }) => {
   const fromFrame = Math.round(clip.start * fps);
   const durationFrames = Math.max(1, Math.round(clip.duration * fps));
   const offsetFrame = Math.max(0, Math.round(clip.offset * fps));
   const media = mediaMap[clip.mediaId];
   const freezeFrame = clip.freezeAt != null ? Math.round(clip.freezeAt * fps) : null;
+  const effectiveVolume = track.isMuted ? 0 : clip.volume ?? 1;
 
   const scaleValue = (clip.scale ?? 100) / 100;
   const mediaStyle: React.CSSProperties = {
@@ -145,7 +146,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
                     src={media.url}
                     startFrom={offsetFrame}
                     playbackRate={clip.speed}
-                    volume={clip.volume ?? 1}
+                    volume={effectiveVolume}
                     style={mediaStyle}
                   />
                 </Freeze>
@@ -155,7 +156,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
                   src={media.url}
                   startFrom={offsetFrame}
                   playbackRate={clip.speed}
-                  volume={clip.volume ?? 1}
+                  volume={effectiveVolume}
                   style={mediaStyle}
                 />
               )}
@@ -170,7 +171,7 @@ export const ClipSequence: React.FC<ClipSequenceProps> = ({ clip, track: _track,
         </AbsoluteFill>
       )}
       {media?.type === "audio" && !clip.textOverlay && (
-        <Audio src={media.url} startFrom={offsetFrame} volume={clip.volume ?? 1} />
+        <Audio src={media.url} startFrom={offsetFrame} volume={effectiveVolume} />
       )}
       {clip.textOverlay && (
         <AbsoluteFill data-vodai-text-overlay>

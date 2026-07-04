@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TEXT_BOX_PADDING, TEXT_LAYER_TYPOGRAPHY } from "../utils/text-overlay-styles";
 import { generateClipFile, generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
@@ -75,6 +75,19 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
       expect(typeof pc.duration).toBe("number");
       expect(typeof pc.offset).toBe("number");
     }
+  });
+
+  it("markers を timeline-data.ts に含めて round-trip できる", () => {
+    const markers: Marker[] = [
+      { id: "marker-1", time: 1.5, label: "Intro", color: "blue" },
+      { id: "marker-2", time: 4, label: "Cut", color: "red" },
+    ];
+
+    const content = generateTimelineDataFile([], [], [], FPS, markers);
+    const parsed = parseTimelineDataFile(content);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.markers).toEqual(markers);
   });
 
   it("timeline-data.ts にはプロパティ情報（textOverlay, speed, effects 等）が含まれない", () => {

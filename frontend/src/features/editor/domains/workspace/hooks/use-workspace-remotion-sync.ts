@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip } from "../../../types";
+import type { Marker, MediaItem, TimelineClip } from "../../../types";
 import type { WorkspaceFile } from "../state/workspace-store";
 
 import { useEffect } from "react";
@@ -89,6 +89,7 @@ export type ApplyWorkspaceToTimelineParams = {
   fps: number
   setMedia: React.Dispatch<React.SetStateAction<MediaItem[]>>
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
+  setMarkers?: React.Dispatch<React.SetStateAction<Marker[]>>
   resetCurrentTime: () => void
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
@@ -105,6 +106,7 @@ export async function applyWorkspaceToTimeline({
   fps,
   setMedia,
   setTimelineClips,
+  setMarkers,
   resetCurrentTime,
   lastAppliedSignatureRef,
 }: ApplyWorkspaceToTimelineParams): Promise<void> {
@@ -161,6 +163,7 @@ export async function applyWorkspaceToTimeline({
 
       setTimelineClips(mergedClips);
       setMedia(resolvedMedia);
+      setMarkers?.(parsed.markers);
       resetCurrentTime();
 
       // signature の確定は適用成功後。解決に失敗した場合は確定しないことで、
@@ -196,6 +199,7 @@ export async function applyWorkspaceToTimeline({
       // setTimelineClips / resetCurrentTime は呼ばない: clips はマウント時点で
       // 空であり、編集途中の適用でユーザー操作を巻き戻さないため。
       setMedia(resolvedMedia);
+      setMarkers?.(parsed.markers);
 
       // signature の確定は適用成功後。解決に失敗した場合は確定せず、
       // 次の workspaceFiles 変化時にバッチ再試行が走る (非空パスと同じ方針)。
@@ -249,6 +253,7 @@ type UseWorkspaceRemotionSyncParams = {
   fps: number
   setMedia: React.Dispatch<React.SetStateAction<MediaItem[]>>
   setTimelineClips: React.Dispatch<React.SetStateAction<TimelineClip[]>>
+  setMarkers?: React.Dispatch<React.SetStateAction<Marker[]>>
   resetCurrentTime: () => void
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
@@ -264,6 +269,7 @@ export function useWorkspaceRemotionSync({
   fps,
   setMedia,
   setTimelineClips,
+  setMarkers,
   resetCurrentTime,
   lastAppliedSignatureRef,
 }: UseWorkspaceRemotionSyncParams): void {
@@ -273,6 +279,7 @@ export function useWorkspaceRemotionSync({
       fps,
       setMedia,
       setTimelineClips,
+      setMarkers,
       resetCurrentTime,
       lastAppliedSignatureRef,
     }).catch((error: unknown) => {
@@ -282,5 +289,5 @@ export function useWorkspaceRemotionSync({
         error: toErrorMessage(error),
       });
     });
-  }, [fps, resetCurrentTime, setMedia, setTimelineClips, workspaceFiles, lastAppliedSignatureRef]);
+  }, [fps, resetCurrentTime, setMedia, setTimelineClips, setMarkers, workspaceFiles, lastAppliedSignatureRef]);
 }

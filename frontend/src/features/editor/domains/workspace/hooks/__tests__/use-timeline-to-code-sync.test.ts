@@ -1,4 +1,4 @@
-import type { TimelineClip } from "../../../../types";
+import type { Marker, TimelineClip } from "../../../../types";
 import type { WorkspaceFile } from "../../state/workspace-store";
 
 import { renderHook } from "@testing-library/react";
@@ -29,7 +29,13 @@ const mockClipFilePath = vi.fn((id: string) => `src/clips/${id}.tsx`);
 const mockComputeDataSignature = vi.fn(() => "sig-base");
 const mockGenerateClipFile = vi.fn((clip: TimelineClip) => `// ${clip.id} code`);
 const mockGenerateCompositionFile = vi.fn(() => "// composition");
-const mockGenerateTimelineDataFile = vi.fn(() => "// timeline-data");
+const mockGenerateTimelineDataFile = vi.fn((
+  _clips?: TimelineClip[],
+  _tracks?: ReturnType<typeof makeTrack>[],
+  _media?: ReturnType<typeof makeMedia>[],
+  _fps?: number,
+  _markers?: Marker[],
+) => "// timeline-data");
 const mockPatchClipPropsBlock = vi.fn<(existing: string, generated: string) => string | null>();
 
 vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
@@ -38,7 +44,13 @@ vi.mock("../../../preview/utils/timeline-data-codegen", () => ({
   // eslint-disable-next-line ts/no-explicit-any -- vi.mock factory の型制約回避
   generateClipFile: (clip: any) => mockGenerateClipFile(clip),
   generateCompositionFile: () => mockGenerateCompositionFile(),
-  generateTimelineDataFile: () => mockGenerateTimelineDataFile(),
+  generateTimelineDataFile: (
+    clips: TimelineClip[],
+    tracks: ReturnType<typeof makeTrack>[],
+    media: ReturnType<typeof makeMedia>[],
+    fps: number,
+    markers: Marker[],
+  ) => mockGenerateTimelineDataFile(clips, tracks, media, fps, markers),
   patchClipPropsBlock: (existing: string, generated: string) => mockPatchClipPropsBlock(existing, generated),
 }));
 
@@ -90,6 +102,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "loading",
@@ -111,6 +124,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -131,6 +145,7 @@ describe("useTimelineToCodeSync", () => {
     const baseProps = {
       tracks: [makeTrack()],
       media: [makeMedia()],
+      markers: [],
       fps: 30,
       lastAppliedSignatureRef: ref,
       hydrationState: "ready" as const,
@@ -175,6 +190,7 @@ describe("useTimelineToCodeSync", () => {
       clips: [],
       tracks: [makeTrack()],
       media: [makeMedia()],
+      markers: [],
       fps: 30,
       lastAppliedSignatureRef: ref,
     });
@@ -191,6 +207,7 @@ describe("useTimelineToCodeSync", () => {
     const baseProps = {
       tracks: [makeTrack()],
       media: [makeMedia()],
+      markers: [],
       fps: 30,
       lastAppliedSignatureRef: ref,
       hydrationState: "ready" as const,
@@ -234,6 +251,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -254,6 +272,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -268,6 +287,35 @@ describe("useTimelineToCodeSync", () => {
     expect(mockCreateFile).toHaveBeenCalledWith("src/clips/clip-1.tsx", "// clip-1 code");
     // Composition.tsx の作成
     expect(mockCreateFile).toHaveBeenCalledWith("src/Composition.tsx", "// composition");
+  });
+
+  it("markers を timeline-data 生成へ渡す", () => {
+    const markers: Marker[] = [
+      { id: "marker-1", time: 2, label: "Beat", color: "purple" },
+    ];
+    const ref = makeRef();
+
+    renderHook(() =>
+      useTimelineToCodeSync({
+        clips: [makeClip()],
+        tracks: [makeTrack()],
+        media: [makeMedia()],
+        markers,
+        fps: 30,
+        lastAppliedSignatureRef: ref,
+        hydrationState: "ready",
+        enabled: true,
+        hasSyncedNonEmptyRef: makeSyncedRef(),
+      }),
+    );
+
+    expect(mockGenerateTimelineDataFile).toHaveBeenCalledWith(
+      [makeClip()],
+      [makeTrack()],
+      [makeMedia()],
+      30,
+      markers,
+    );
   });
 
   it("既存クリップに CLIP_PROPS マーカがある場合は patch 結果で update する", () => {
@@ -286,6 +334,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -317,6 +366,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -350,6 +400,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [makeClip()],
         tracks: [makeTrack()],
         media: [makeMedia()],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",
@@ -373,6 +424,7 @@ describe("useTimelineToCodeSync", () => {
       clips: [makeClip()],
       tracks: [makeTrack()],
       media: [makeMedia()],
+      markers: [],
       fps: 30,
       lastAppliedSignatureRef: ref,
       hydrationState: "ready" as const,
@@ -413,6 +465,7 @@ describe("useTimelineToCodeSync", () => {
         clips: [clip1, clip2],
         tracks: [makeTrack()],
         media: [media1, media2],
+        markers: [],
         fps: 30,
         lastAppliedSignatureRef: ref,
         hydrationState: "ready",

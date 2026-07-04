@@ -223,6 +223,14 @@ export function useTimelineState({
     onPreviewStale?.();
   }, [onPreviewStale]);
 
+  const isTrackLocked = useCallback((trackId: string): boolean => {
+    return tracks.some(track => track.id === trackId && track.isLocked);
+  }, [tracks]);
+
+  const isClipEditLocked = useCallback((clip: TimelineClip): boolean => {
+    return clip.isLocked === true || isTrackLocked(clip.trackId);
+  }, [isTrackLocked]);
+
   const commitTimelineChange = useCallback((updater: (prev: TimelineClip[]) => TimelineClip[]) => {
     setTimelineClips((prev) => {
       const next = updater(prev);
@@ -311,6 +319,9 @@ export function useTimelineState({
   const handleClipUpdate = useCallback(
     (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => {
       setTimelineClips((prev) => {
+        const current = prev.find(c => c.id === id);
+        if (!current || isClipEditLocked(current) || (chg.trackId && isTrackLocked(chg.trackId)))
+          return prev;
         const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
         if (opts?.resolveOverlaps === false)
           return updated;
@@ -318,7 +329,7 @@ export function useTimelineState({
       });
       markPreviewStale();
     },
-    [markPreviewStale],
+    [isClipEditLocked, isTrackLocked, markPreviewStale],
   );
 
   const handleTrackUpdate = useCallback((id: string, chg: Partial<Track>) => {
@@ -348,6 +359,8 @@ export function useTimelineState({
   const handleAddToTimeline = useCallback(
     (item: MediaItem) => {
       const trackId = getDefaultTrackIdForMediaItem(item, tracks);
+      if (isTrackLocked(trackId))
+        return;
       const clipsOnTrack = timelineClips.filter(c => c.trackId === trackId);
       const start = clipsOnTrack.length > 0 ? Math.max(...clipsOnTrack.map(c => c.start + c.duration)) : 0;
       const newClip: TimelineClip = {
@@ -364,11 +377,13 @@ export function useTimelineState({
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [commitTimelineChange, tracks, timelineClips, markPreviewStale],
+    [commitTimelineChange, isTrackLocked, tracks, timelineClips, markPreviewStale],
   );
 
   const handleAddToTimelineAt = useCallback(
     (item: MediaItem, trackId: string, start: number) => {
+      if (isTrackLocked(trackId))
+        return;
       const newClip: TimelineClip = {
         speed: 1,
         id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -383,7 +398,7 @@ export function useTimelineState({
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [commitTimelineChange, markPreviewStale],
+    [commitTimelineChange, isTrackLocked, markPreviewStale],
   );
 
   const isMediaUsedInTimeline = useCallback(
@@ -407,7 +422,7 @@ export function useTimelineState({
   const handleSplitClip = useCallback(
     (clipId: string, splitTime: number) => {
       const clip = timelineClips.find(c => c.id === clipId);
-      if (!clip)
+      if (!clip || isClipEditLocked(clip))
         return;
       const relativeSplit = splitTime - clip.start;
       const firstDuration = relativeSplit;
@@ -426,13 +441,13 @@ export function useTimelineState({
       commitTimelineChange(prev => prev.map(c => (c.id === clipId ? clip1 : c)).concat(clip2));
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, timelineClips, markPreviewStale],
   );
 
   const handleDetachAudio = useCallback(
     (clipId: string) => {
       const clip = timelineClips.find(c => c.id === clipId);
-      if (!clip)
+      if (!clip || isClipEditLocked(clip))
         return;
       // クリップと衝突しない最初のトラックを探す（現在のトラックを除く）
       const targetTrackId
@@ -461,26 +476,34 @@ export function useTimelineState({
       ]);
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, tracks, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, timelineClips, tracks, markPreviewStale],
   );
 
   const handleDeleteClip = useCallback(
     (clipIds: string[]) => {
-      commitTimelineChange(prev => prev.filter(c => !clipIds.includes(c.id)));
+      const requestedIds = new Set(clipIds);
+      const lockedIds = new Set(timelineClips.filter(c => requestedIds.has(c.id) && isClipEditLocked(c)).map(c => c.id));
+      const deletableIds = clipIds.filter(id => !lockedIds.has(id));
+      if (deletableIds.length === 0)
+        return;
+      commitTimelineChange(prev => prev.filter(c => !deletableIds.includes(c.id)));
       setSelectedClipIds([]);
       markPreviewStale();
     },
-    [commitTimelineChange, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, timelineClips, markPreviewStale],
   );
 
   const handleRippleDeleteClip = useCallback(
     (clipIds: string[]) => {
       if (clipIds.length === 0)
         return;
-      const clipsToDelete = timelineClips.filter(c => clipIds.includes(c.id));
+      const clipsToDelete = timelineClips.filter(c => clipIds.includes(c.id) && !isClipEditLocked(c));
+      if (clipsToDelete.length === 0)
+        return;
+      const deletableIds = clipsToDelete.map(c => c.id);
       const tracksAffected = new Set(clipsToDelete.map(c => c.trackId));
       commitTimelineChange((prev) => {
-        let current = prev.filter(c => !clipIds.includes(c.id));
+        let current = prev.filter(c => !deletableIds.includes(c.id));
         tracksAffected.forEach((tid) => {
           const deletedOnTrack = clipsToDelete.filter(c => c.trackId === tid).sort((a, b) => b.start - a.start);
           deletedOnTrack.forEach((dc) => {
@@ -497,7 +520,7 @@ export function useTimelineState({
       setSelectedClipIds([]);
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, timelineClips, markPreviewStale],
   );
 
   const handleDuplicateClip = useCallback(
@@ -505,7 +528,9 @@ export function useTimelineState({
       if (clipIds.length === 0)
         return;
       const newClips: TimelineClip[] = [];
-      const clipsToDuplicate = timelineClips.filter(c => clipIds.includes(c.id));
+      const clipsToDuplicate = timelineClips.filter(c => clipIds.includes(c.id) && !isClipEditLocked(c));
+      if (clipsToDuplicate.length === 0)
+        return;
       clipsToDuplicate.forEach((clip) => {
         const insertPoint = clip.start + clip.duration;
         newClips.push({
@@ -520,7 +545,7 @@ export function useTimelineState({
       commitTimelineChange(prev => resolveTrackOverlaps([...prev, ...newClips], newIds));
       markPreviewStale();
     },
-    [commitTimelineChange, timelineClips, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, timelineClips, markPreviewStale],
   );
 
   const pasteClips = useCallback(
@@ -530,23 +555,28 @@ export function useTimelineState({
 
       const minStart = Math.min(...clipboard.map(c => c.start));
       const trackIds = new Set(tracks.map(t => t.id));
-      const fallbackTrackId = tracks[tracks.length - 1]?.id ?? "v1";
+      const unlockedTracks = tracks.filter(track => !track.isLocked);
+      const fallbackTrackId = unlockedTracks[unlockedTracks.length - 1]?.id ?? "v1";
       const timestamp = Date.now();
-      const newClips = clipboard.map((clip, index): TimelineClip => ({
-        ...clip,
-        id: `clip-${timestamp}-${index}-${Math.random().toString(36).slice(2, 6)}`,
-        trackId: trackIds.has(clip.trackId) ? clip.trackId : fallbackTrackId,
-        start: atTime + (clip.start - minStart),
-        transition: undefined,
-        volume: clip.volume ?? 1,
-      }));
+      const newClips = clipboard
+        .map((clip, index): TimelineClip => ({
+          ...clip,
+          id: `clip-${timestamp}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+          trackId: trackIds.has(clip.trackId) && !isTrackLocked(clip.trackId) ? clip.trackId : fallbackTrackId,
+          start: atTime + (clip.start - minStart),
+          transition: undefined,
+          volume: clip.volume ?? 1,
+        }))
+        .filter(clip => !isTrackLocked(clip.trackId));
+      if (newClips.length === 0)
+        return;
       const newIds = new Set(newClips.map(c => c.id));
 
       commitTimelineChange(prev => resolveTrackOverlaps([...prev, ...newClips], newIds));
       setSelectedClipIds(newClips.map(c => c.id));
       markPreviewStale();
     },
-    [commitTimelineChange, markPreviewStale, tracks],
+    [commitTimelineChange, isTrackLocked, markPreviewStale, tracks],
   );
 
   const handleCopySelectedClips = useCallback(() => {
@@ -554,13 +584,13 @@ export function useTimelineState({
       return false;
 
     const selectedIdSet = new Set(selectedClipIds);
-    const selectedClips = timelineClips.filter(c => selectedIdSet.has(c.id));
+    const selectedClips = timelineClips.filter(c => selectedIdSet.has(c.id) && !isClipEditLocked(c));
     if (selectedClips.length === 0)
       return false;
 
     clipboardRef.current = structuredClone(selectedClips);
     return true;
-  }, [selectedClipIds, timelineClips]);
+  }, [isClipEditLocked, selectedClipIds, timelineClips]);
 
   const handleCutSelectedClips = useCallback(() => {
     if (handleCopySelectedClips()) {
@@ -677,6 +707,8 @@ export function useTimelineState({
 
   const handleAddTextClip = useCallback(
     (trackId: string, start: number, initialOverlay?: Partial<TextOverlayStyle>) => {
+      if (isTrackLocked(trackId))
+        return;
       const textOverlay: TextOverlayStyle = {
         ...defaultTextOverlay,
         ...initialOverlay,
@@ -697,7 +729,7 @@ export function useTimelineState({
       setSelectedClipIds([newClip.id]);
       markPreviewStale();
     },
-    [commitTimelineChange, markPreviewStale],
+    [commitTimelineChange, isTrackLocked, markPreviewStale],
   );
 
   const onToolChange = useCallback((newTool: "select" | "razor") => {

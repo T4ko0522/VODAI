@@ -19,10 +19,10 @@
 
 ## P3
 
-- [ ] #10 トラックヘッダ列
+- [x] #10 トラックヘッダ列 — タイムライン左端に固定ヘッダ列を追加し、既存 Track.isMuted/isLocked を UI 配線。mute はプレビュー音声、lock はドラッグ/トリム/選択/追加/削除系操作の入口で抑止
 - [x] #11 フルスクリーン — プレビュー領域の requestFullscreen / exitFullscreen トグルをトランスポートバーへ追加し、fullscreenchange 購読で表示を同期
 - [x] #12 再生速度変更 — 0.25x / 0.5x / 1x / 1.5x / 2x の DropdownMenu を追加し、Remotion Player の playbackRate prop に反映
-- [ ] #13 マーカー永続化
+- [x] #13 マーカー永続化 — markers を `src/timeline-data.ts` に含め、既存 workspace 自動保存/復元経路に相乗りしてプロジェクト単位で永続化
 
 ## P4
 
@@ -37,3 +37,4 @@
 - #9: pending/streaming への SSE 再接続は未対応
 - #9: 復元メッセージの diff/proposal 再構築は未対応
 - #9: 複数会話がある場合は最新会話を採用 (選択仕様未定義)
+- #10: Track lock は UI 操作入口の抑止まで。既存カスタム Remotion コード内で独自実装された編集 UI や将来追加される別経路の操作は、追加時に同じ lock 契約へ接続する

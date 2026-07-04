@@ -30,10 +30,11 @@ type UsageRecorder interface {
 }
 
 // Observability bundles the optional recorders threaded into Process. A zero
-// value (both nil) is valid and disables all recording.
+// value (all nil) is valid and disables all recording.
 type Observability struct {
 	Metrics RenderMetrics
 	Usage   UsageRecorder
+	Audit   AuditRecorder
 }
 
 // Process は queued の render job を 1 件取り出し、ワークスペース再構成→
@@ -52,7 +53,7 @@ func Process(
 	policy SandboxPolicy,
 	obs Observability,
 ) (bool, error) {
-	job, found, err := repo.PickRenderJob(ctx, cfg.WorkerID)
+	job, found, err := repo.PickRenderJob(ctx, cfg.WorkerID, cfg.SandboxMaxRunningPerUser)
 	if err != nil {
 		return false, fmt.Errorf("pick job: %w", err)
 	}
@@ -65,9 +66,21 @@ func Process(
 	jobLog.Info("processing job")
 
 	var input RenderJobInput
+
+	// recordAudit はジョブの終端遷移 (done / failed / dlq) の直後に audit_logs へ
+	// 監査レコードを書く (best-effort、nil なら無効)。input はこの時点より後で
+	// パースされるため、closure から参照して manifest key を遅延解決する。
+	recordAudit := func(action, errorCode string) {
+		if obs.Audit == nil {
+			return
+		}
+		obs.Audit.Record(ctx, buildRenderAuditLog(job, policy, action, errorCode, input.ArtifactManifestKey))
+	}
+
 	if err := json.Unmarshal(job.Input, &input); err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkDLQ(ctx, job.ID, ErrPermanentManifest, msg)
+		recordAudit(auditActionRenderDLQ, ErrPermanentManifest)
 		jobLog.Error("invalid job input", "error", err)
 		return true, nil
 	}
@@ -91,6 +104,7 @@ func Process(
 	if _, err := ReconstructWorkspace(ctx, mc, cfg.MinIOBucket, input.ArtifactManifestKey, inputDir); err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkDLQ(ctx, job.ID, ErrPermanentManifest, msg)
+		recordAudit(auditActionRenderDLQ, ErrPermanentManifest)
 		jobLog.Error("reconstruct workspace failed", "error", err)
 		return true, nil
 	}
@@ -100,6 +114,7 @@ func Process(
 	if err := RewriteMediaToSignedURLs(ctx, mcSandbox, cfg.MinIOBucket, inputDir); err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkFailed(ctx, job.ID, ErrTransientNetwork, msg)
+		recordAudit(auditActionRenderFailed, ErrTransientNetwork)
 		jobLog.Error("rewrite media URLs failed", "error", err)
 		return true, nil
 	}
@@ -108,6 +123,7 @@ func Process(
 	if err := CreateRemotionEntry(inputDir, input.CompositionID, input.Width, input.Height, input.FPS); err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkDLQ(ctx, job.ID, ErrPermanentManifest, msg)
+		recordAudit(auditActionRenderDLQ, ErrPermanentManifest)
 		jobLog.Error("create remotion entry failed", "error", err)
 		return true, nil
 	}
@@ -129,6 +145,7 @@ func Process(
 	if err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkFailed(ctx, job.ID, ErrTransientContainer, msg)
+		recordAudit(auditActionRenderFailed, ErrTransientContainer)
 		jobLog.Error("sandbox execution failed", "error", err)
 		return true, nil
 	}
@@ -153,8 +170,10 @@ func Process(
 		sanitized := SanitizeLogForUser(classified.Message)
 		if IsPermanent(classified.Code) {
 			_ = repo.MarkDLQ(ctx, job.ID, classified.Code, sanitized)
+			recordAudit(auditActionRenderDLQ, classified.Code)
 		} else {
 			_ = repo.MarkFailed(ctx, job.ID, classified.Code, sanitized)
+			recordAudit(auditActionRenderFailed, classified.Code)
 		}
 		jobLog.Error("sandbox failed", "code", classified.Code, "message", sanitized)
 		// LOG_LEVEL=debug のときだけサニタイズ前の生 stderr/stdout を出す。
@@ -171,8 +190,15 @@ func Process(
 	inspection, err := InspectArtifact(outputDir, "output.mp4")
 	if err != nil {
 		_ = repo.MarkDLQ(ctx, job.ID, ErrPermanentArtifact, err.Error())
+		recordAudit(auditActionRenderDLQ, ErrPermanentArtifact)
 		jobLog.Error("artifact inspection failed", "error", err)
 		return true, nil
+	}
+
+	// 6.5. Compute integrity hash (アップロード前に算出し render_outputs へ保存する)
+	artifactSHA256, err := FileSHA256(inspection.OutputPath)
+	if err != nil {
+		return true, fmt.Errorf("hash output: %w", err)
 	}
 
 	// 7. Upload to MinIO
@@ -196,13 +222,17 @@ func Process(
 	if err != nil {
 		msg := SanitizeLogForUser(err.Error())
 		_ = repo.MarkFailed(ctx, job.ID, ErrTransientNetwork, msg)
+		recordAudit(auditActionRenderFailed, ErrTransientNetwork)
 		jobLog.Error("upload failed", "error", err)
 		return true, nil
 	}
 
 	// 8. Insert render_outputs
 	outputID := uuid.New().String()
-	if err := repo.InsertRenderOutput(ctx, outputID, job.UserID, job.ProjectID, job.ID, "mp4", outputKey, inspection.Bytes, nil); err != nil {
+	if err := repo.InsertRenderOutput(
+		ctx, outputID, job.UserID, job.ProjectID, job.ID,
+		"mp4", outputKey, inspection.Bytes, nil, artifactSHA256,
+	); err != nil {
 		return true, fmt.Errorf("insert render output: %w", err)
 	}
 
@@ -210,6 +240,7 @@ func Process(
 	if err := repo.MarkDone(ctx, job.ID); err != nil {
 		return true, fmt.Errorf("mark done: %w", err)
 	}
+	recordAudit(auditActionRenderDone, "")
 
 	// Observability: record render duration + usage_events (best-effort).
 	// Recording happens after the job is durably "done" so a metric/usage

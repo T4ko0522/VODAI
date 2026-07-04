@@ -84,12 +84,15 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Observability: metrics + best-effort usage_events writer for render.
+	// Observability: metrics + best-effort usage_events / audit_logs writers.
 	mtr := metrics.New()
 	usageWriter := meteringuc.NewUsageWriter(postgres.NewUsageEventRepository(db))
 	usageWriter.Start(logpkg.WithLogger(ctx, log))
 	defer usageWriter.Stop()
-	obs := renderworker.Observability{Metrics: mtr, Usage: usageWriter}
+	auditWriter := meteringuc.NewAuditWriter(postgres.NewAuditLogRepository(db))
+	auditWriter.Start(logpkg.WithLogger(ctx, log))
+	defer auditWriter.Stop()
+	obs := renderworker.Observability{Metrics: mtr, Usage: usageWriter, Audit: auditWriter}
 
 	if cfg.MetricsPort != "" {
 		mmux := http.NewServeMux()

@@ -75,6 +75,18 @@ func RunSandbox(
 	cfg := &container.Config{
 		Image: policy.Image,
 		User:  "1000:1000",
+		// 再現性 (同一入力→同一出力) のための環境固定。イメージ側
+		// (backend/sandbox/Dockerfile) にも同値を焼いてあるが、イメージ差し替えや
+		// 手動ビルドで欠落しないよう実行時にも明示する。
+		// SOURCE_DATE_EPOCH はジョブ作成時刻ではなく 0 (1970-01-01T00:00:00Z) の
+		// 固定値とする。ジョブ時刻を使うと同一入力でも実行のたびに成果物へ
+		// 埋め込まれるタイムスタンプが変わり、bit-for-bit 再現性が壊れるため。
+		Env: []string{
+			"TZ=UTC",
+			"LANG=C.UTF-8",
+			"LC_ALL=C.UTF-8",
+			"SOURCE_DATE_EPOCH=0",
+		},
 	}
 
 	hostCfg := &container.HostConfig{

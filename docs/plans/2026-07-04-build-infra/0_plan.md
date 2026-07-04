@@ -21,11 +21,11 @@ Opus による現状調査 (2026-07-04) に基づく。output.md の設計項目
 
 | # | 項目 | 内容 | 配置 |
 |---|------|------|------|
-| B1 | 成果物検査の網羅化 | /output 全走査: パストラバーサル (`..`/絶対パス)・hardlink・特殊ファイル・想定外ファイルの拒否、合計サイズ上限。検査は期待ファイル単体 → 出力ディレクトリ全体へ | `inspect.go` |
-| B2 | render 監査ログ | ジョブ単位で `input_hash` (workspace manifest の hash)、`builder_image` (digest 解決値)、`policy_version`、リソース上限、終了理由カテゴリを audit_logs へ記録。既存 `audit_writer` に相乗り | `processor.go` + `usecase/metering` |
-| B3 | 成果物 integrity | render_outputs に `sha256` カラムを追加し、アップロード前に算出・保存 (署名/KMS は保留、まず integrity のみ) | migration + `render_repository.go` |
-| B4 | 再現性の環境固定 | サンドボックス実行時に `TZ=UTC` / `LANG=C.UTF-8` / `SOURCE_DATE_EPOCH` を Env で固定。イメージ参照を digest 指定可能に (config で `SANDBOX_IMAGE` に digest を渡せることを確認・ドキュメント化) | `sandbox.go` / `Dockerfile` / config |
-| B5 | ユーザー単位の同時実行制御 | PickRenderJob で同一 user の running ジョブ数が上限以上ならスキップ (SQL 側条件)。異常頻発ユーザーの自動隔離は保留 | `render_repository.go` |
+| B1 | 成果物検査の網羅化 | /output 全走査: パストラバーサル (`..`/絶対パス)・hardlink・特殊ファイル・想定外ファイルの拒否、合計サイズ上限。検査は期待ファイル単体 → 出力ディレクトリ全体へ | `internal/renderworker/inspect.go` / `inspect_nlink_unix.go` (新規) / `inspect_nlink_other.go` (新規) / `inspect_test.go` / `inspect_unix_test.go` (新規) |
+| B2 | render 監査ログ | ジョブ単位で `input_hash` (render_jobs.input 生バイト列の sha256)、`builder_image`、`policy_version` (v1)、リソース上限、終了理由カテゴリを audit_logs.diff へ記録。既存 `AuditWriter` に相乗り | `internal/renderworker/audit.go` (新規) / `audit_test.go` (新規) / `processor.go` / `cmd/renderworker/main.go` |
+| B3 | 成果物 integrity | render_outputs に `sha256` カラムを追加し、アップロード前に算出・保存 (署名/KMS は保留、まず integrity のみ) | `supabase/migrations/00033_render_outputs_sha256.sql` (+down、新規) / `internal/renderworker/inspect.go` (FileSHA256) / `repository.go` / `internal/infra/db/postgres/render_repository.go` |
+| B4 | 再現性の環境固定 | サンドボックス実行時に `TZ=UTC` / `LANG=C.UTF-8` / `LC_ALL=C.UTF-8` / `SOURCE_DATE_EPOCH=0` (固定値、ジョブ時刻非依存) を Env で固定。`SANDBOX_IMAGE` は digest 形式 (`repo@sha256:...`) を受け付けることを config コメントに明記 | `internal/renderworker/sandbox.go` / `backend/sandbox/Dockerfile` / `internal/config/renderworker.go` |
+| B5 | ユーザー単位の同時実行制御 | PickRenderJob で同一 user の running/uploading ジョブ数が上限 (`SANDBOX_MAX_RUNNING_PER_USER`、既定 2) 以上ならスキップ (SQL 側条件)。異常頻発ユーザーの自動隔離は保留 | `internal/infra/db/postgres/render_repository.go` / `internal/config/renderworker.go` / `internal/renderworker/repository.go` / `processor.go` |
 | B6 | 設計書の正式化 | output.md の内容を実態に合わせて `docs/design/render-sandbox.md` として正式化 (実装済み/今回実装/保留を明記)。product-design.md との整合。docs/todos/output.md は完了として削除 | docs |
 
 ## 保留 (設計判断が必要、正式化ドキュメントに明記)

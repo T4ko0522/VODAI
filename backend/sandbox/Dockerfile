@@ -22,6 +22,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV CHROMIUM_PATH=/usr/bin/chromium
 
+# 再現性 (同一入力→同一出力) のための環境固定。
+# Orchestrator (internal/renderworker/sandbox.go) も実行時に同値を Env で渡すが、
+# 手動実行 (開発用途) でも同じ環境になるようイメージ側にも焼いておく。
+# SOURCE_DATE_EPOCH=0 はジョブ実行時刻に依存させないための固定値
+# (1970-01-01T00:00:00Z)。詳細は sandbox.go のコメントを参照。
+ENV TZ=UTC \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    SOURCE_DATE_EPOCH=0
+
 WORKDIR /app
 
 # 依存インストール (lockfile 固定)

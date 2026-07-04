@@ -18,9 +18,11 @@ const playerApi = {
   mute: vi.fn(),
   unmute: vi.fn(),
 };
+let latestPlayerProps: Record<string, unknown> | null = null;
 
 vi.mock("@remotion/player", () => ({
-  Player: React.forwardRef<PlayerRef>((_props, ref) => {
+  Player: React.forwardRef<PlayerRef>((props, ref) => {
+    latestPlayerProps = props;
     useImperativeHandle(ref, () => playerApi as unknown as PlayerRef);
     return <div data-testid="remotion-player" />;
   }),
@@ -36,6 +38,7 @@ vi.mock("./preview-overlay", () => ({
 
 beforeEach(() => {
   localStorage.clear();
+  latestPlayerProps = null;
   Object.values(playerApi).forEach(mock => mock.mockClear());
 });
 
@@ -43,7 +46,7 @@ afterEach(() => {
   cleanup();
 });
 
-function renderPreviewPlayer() {
+function renderPreviewPlayer(overrides: Partial<React.ComponentProps<typeof PreviewPlayer>> = {}) {
   return render(
     <PreviewPlayer
       isPlaying={false}
@@ -57,14 +60,60 @@ function renderPreviewPlayer() {
       compositionHeight={1080}
       fps={30}
       durationInFrames={30}
+      playbackRate={1}
       onTimeChange={vi.fn()}
       onPlayStateChange={vi.fn()}
       onZoomReset={vi.fn()}
       onToggleSafeGuides={vi.fn()}
       onToggleCinemaMode={vi.fn()}
+      {...overrides}
     />,
   );
 }
+
+describe("PreviewPlayer playback", () => {
+  it("既存の isPlaying / currentTime props 同期を維持する", () => {
+    const { rerender } = renderPreviewPlayer({ isPlaying: false, currentTime: 0 });
+
+    playerApi.isPlaying.mockReturnValue(false);
+    rerender(
+      <PreviewPlayer
+        isPlaying
+        currentTime={1}
+        timelineClips={[]}
+        tracks={[]}
+        mediaMap={{}}
+        playerZoom={1}
+        isSafeGuidesVisible={false}
+        compositionWidth={1920}
+        compositionHeight={1080}
+        fps={30}
+        durationInFrames={60}
+        playbackRate={1}
+        onTimeChange={vi.fn()}
+        onPlayStateChange={vi.fn()}
+        onZoomReset={vi.fn()}
+        onToggleSafeGuides={vi.fn()}
+        onToggleCinemaMode={vi.fn()}
+      />,
+    );
+
+    expect(playerApi.play).toHaveBeenCalled();
+    expect(playerApi.seekTo).toHaveBeenCalledWith(30);
+  });
+
+  it("playbackRate prop を Remotion Player に反映する", () => {
+    renderPreviewPlayer({ playbackRate: 1.5 });
+    expect(latestPlayerProps?.playbackRate).toBe(1.5);
+  });
+
+  it("fullscreenContainerRef がプレビュー領域のルート要素を参照する", () => {
+    const containerRef: React.RefObject<HTMLDivElement | null> = { current: null };
+    renderPreviewPlayer({ fullscreenContainerRef: containerRef });
+
+    expect(containerRef.current).toBe(screen.getByRole("region", { name: "Video preview player" }));
+  });
+});
 
 describe("PreviewPlayer master volume", () => {
   it("マウント時に保存済みモニタリング音量を Player に適用する", () => {

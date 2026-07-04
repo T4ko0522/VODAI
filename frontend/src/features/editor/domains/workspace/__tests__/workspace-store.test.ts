@@ -26,6 +26,8 @@ function resetStore() {
     remoteSaveState: "idle",
     lastRemoteSavedAt: null,
     remoteSaveError: null,
+    retryCount: 0,
+    nextRetryAt: null,
   });
 }
 
@@ -172,5 +174,64 @@ describe("hydrateWorkspace — legacy public entries", () => {
     expect(files.has("public/fonts/old.woff2")).toBe(false);
     expect(files.has("public/remotion.png")).toBe(false);
     expect(files.has("public/vodai.png")).toBe(false);
+  });
+});
+
+describe("snapshotFiles / restoreFiles", () => {
+  it("create/update/delete 後に snapshot の files と directories へ戻し dirty 化する", () => {
+    const store = useWorkspaceStore.getState();
+    store.createFile("src/App.tsx", "export const App = () => null;\n");
+    store.createFile("src/components/Button.tsx", "export const Button = () => null;\n");
+    store.createDirectory("notes/drafts");
+    useWorkspaceStore.setState({ remoteSaveState: "success", remoteSaveError: "previous error" });
+
+    const snapshot = useWorkspaceStore.getState().snapshotFiles();
+
+    store.updateFile("src/App.tsx", "export const App = () => <div />;\n");
+    store.deleteFile("src/components/Button.tsx");
+    store.createFile("src/generated/NewFile.ts", "export const NewFile = 1;\n");
+    store.createDirectory("tmp/manual");
+    useWorkspaceStore.setState({ activeFilePath: "src/generated/NewFile.ts" });
+
+    useWorkspaceStore.getState().restoreFiles(snapshot);
+
+    const state = useWorkspaceStore.getState();
+    expect([...state.files.keys()].sort()).toEqual([
+      "src/App.tsx",
+      "src/components/Button.tsx",
+    ]);
+    expect(state.files.get("src/App.tsx")?.content).toBe("export const App = () => null;\n");
+    expect(state.files.get("src/components/Button.tsx")?.content).toBe("export const Button = () => null;\n");
+    expect(state.directories.has("src")).toBe(true);
+    expect(state.directories.has("src/components")).toBe(true);
+    expect(state.directories.has("notes")).toBe(true);
+    expect(state.directories.has("notes/drafts")).toBe(true);
+    expect(state.directories.has("src/generated")).toBe(false);
+    expect(state.directories.has("tmp/manual")).toBe(false);
+    expect(state.activeFilePath).toBeNull();
+    expect(state.remoteSaveState).toBe("dirty");
+    expect(state.remoteSaveError).toBeNull();
+  });
+
+  it("dataUrl を持つバイナリファイルは snapshot と restore 後で参照を共有する", () => {
+    const file = {
+      path: "assets/logo.png",
+      content: "",
+      language: "binary",
+      dataUrl: "data:image/png;base64,AAAA",
+      mimeType: "image/png",
+    };
+    useWorkspaceStore.setState({
+      files: new Map([[file.path, file]]),
+      directories: new Set(["assets"]),
+      remoteSaveState: "success",
+    });
+
+    const snapshot = useWorkspaceStore.getState().snapshotFiles();
+    useWorkspaceStore.getState().deleteFile("assets/logo.png");
+    useWorkspaceStore.getState().restoreFiles(snapshot);
+
+    expect(snapshot.files.get("assets/logo.png")).toBe(file);
+    expect(useWorkspaceStore.getState().files.get("assets/logo.png")).toBe(file);
   });
 });

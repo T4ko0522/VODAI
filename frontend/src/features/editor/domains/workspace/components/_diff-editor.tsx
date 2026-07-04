@@ -21,7 +21,7 @@ function WorkspaceDiffEditorComponent({
 }: WorkspaceDiffEditorProps) {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-neutral-800 bg-(--surface-1) px-3">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-(--border-subtle) bg-(--surface-1) px-3">
         <div className="flex items-center gap-2 text-xs text-(--text-secondary)">
           <span className="text-(--text-muted)">リモート</span>
           <span>↔</span>

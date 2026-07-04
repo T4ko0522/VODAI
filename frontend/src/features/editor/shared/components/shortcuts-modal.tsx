@@ -20,7 +20,7 @@ const Kbd = memo(({ children }: { children: string }) => {
     return <span className="mx-0.5 text-(--text-muted)">+</span>;
   }
   return (
-    <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-sm border border-(--border-default) bg-(--surface-1) px-1.5 font-mono text-[11px] text-(--text-secondary) shadow-sm">
+    <kbd className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-sm border border-(--border-default) bg-(--surface-1) px-1.5 font-mono text-xs text-(--text-secondary) shadow-sm">
       {children}
     </kbd>
   );

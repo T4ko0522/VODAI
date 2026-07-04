@@ -3,22 +3,26 @@
 import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { getClipColors } from "../../../constants";
 import { LockIcon, MuteIcon, VolumeIcon } from "../../../shared/components/icons";
 import { useWaveformPeaks } from "../hooks/use-waveform-peaks";
 
-/** Premiere-style clip color bar hex */
 function getClipBarColor(media: MediaItem | undefined, isText: boolean): string {
   if (isText)
-    return "#ec4899"; // pink-500
+    return getClipColors("text").bar;
   if (!media)
-    return "#6366f1"; // indigo-500
+    return getClipColors("video").bar;
   switch (media.type) {
-    case "video": return "#6366f1"; // indigo-500
-    case "audio": return "#22c55e"; // green-500
-    case "image": return "#14b8a6"; // teal-500
-    default: return "#6366f1";
+    case "video": return getClipColors("video").bar;
+    case "audio": return getClipColors("audio").bar;
+    case "image": return getClipColors("image").bar;
+    default: return getClipColors("video").bar;
   }
 }
+
+// インライン音量スライダーの固定幅とクリップ端からの余白 (px)
+const VOLUME_SLIDER_WIDTH = 160;
+const VOLUME_SLIDER_MARGIN = 8;
 
 type TimelineClipItemProps = {
   clip: TimelineClip
@@ -27,6 +31,11 @@ type TimelineClipItemProps = {
   zoomLevel: number
   isSelected: boolean
   tool: "select" | "razor"
+  /**
+   * タイムライン可視域の左端 (コンテンツ座標)。選択中クリップにのみ渡され、
+   * 音量スライダーをズームレベルに関わらず可視域内へ寄せるために使う
+   */
+  viewportScrollLeft?: number
   onMouseDown: (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => void
   onClipUpdate?: (clipId: string, changes: Partial<TimelineClip>) => void
   onToggleMute?: (clipId: string) => void
@@ -44,6 +53,7 @@ export const TimelineClipItem = memo(
     zoomLevel,
     isSelected,
     tool,
+    viewportScrollLeft,
     onClipUpdate,
     onToggleMute,
     showWaveforms = true,
@@ -71,6 +81,20 @@ export const TimelineClipItem = memo(
       onClipUpdate?.(clip.id, { volume });
       setIsVolumeEditing(false);
     }, [clip.id, onClipUpdate]);
+    // 音量スライダーはクリップ全幅に伸ばさず固定幅にし、ズームイン中でも
+    // 可視域 (viewportScrollLeft 以降) に寄せて配置する。クリップ全幅に
+    // 引き伸ばすと、長いクリップではハンドルが画面外に出てしまい、
+    // ズームアウトしないと操作できなくなるため。
+    const clipLeft = clip.start * zoomLevel;
+    const sliderWidth = Math.min(VOLUME_SLIDER_WIDTH, clipWidth - VOLUME_SLIDER_MARGIN * 2);
+    const maxSliderLeft = clipWidth - sliderWidth - VOLUME_SLIDER_MARGIN;
+    const volumeSliderStyle = {
+      left: Math.min(
+        Math.max(VOLUME_SLIDER_MARGIN, (viewportScrollLeft ?? 0) - clipLeft + VOLUME_SLIDER_MARGIN),
+        Math.max(VOLUME_SLIDER_MARGIN, maxSliderLeft),
+      ),
+      width: sliderWidth,
+    };
 
     useEffect(() => {
       const canvas = waveformCanvasRef.current;
@@ -159,7 +183,7 @@ export const TimelineClipItem = memo(
         data-clip-item="true"
         data-timeline-clip="true"
         data-clip-id={clip.id}
-        className={`group/item absolute inset-y-1 flex flex-col overflow-hidden rounded-[3px] ${cursorClass} ${bodyBg} ${borderClass} ${lockedClass} transition-[background,box-shadow] duration-100 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${isSelected ? "z-20" : "z-10"}`}
+        className={`group/item absolute inset-y-1 flex flex-col overflow-hidden rounded-[3px] ${cursorClass} ${bodyBg} ${borderClass} ${lockedClass} transition-[background,box-shadow] duration-100 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) focus-visible:ring-offset-1 focus-visible:ring-offset-(--surface-0) ${isSelected ? "z-20" : "z-10"}`}
         style={{
           left: `${clip.start * zoomLevel}px`,
           width: `${clip.duration * zoomLevel}px`,
@@ -187,13 +211,13 @@ export const TimelineClipItem = memo(
           >
             {clip.volume === 0
               ? <MuteIcon className="size-3 text-red-400" />
-              : <VolumeIcon className="size-3 text-neutral-400" />}
+              : <VolumeIcon className="size-3 text-(--text-muted)" />}
           </button>
         )}
 
         {isLocked && (
           <div className="absolute top-1.5 right-1 z-40 rounded-sm bg-black/60 p-0.5" title="Clip is locked">
-            <LockIcon className="size-3 text-neutral-400" />
+            <LockIcon className="size-3 text-(--text-muted)" />
           </div>
         )}
 
@@ -276,7 +300,7 @@ export const TimelineClipItem = memo(
           {/* Text clip */}
           {isText && clip.textOverlay && (
             <div className="relative z-10 flex items-center gap-1.5">
-              <span className="truncate text-[10px] font-medium text-pink-200 drop-shadow-sm">
+              <span className="truncate text-xs font-medium text-pink-200 drop-shadow-sm">
                 {clip.textOverlay.text}
               </span>
             </div>
@@ -317,7 +341,7 @@ export const TimelineClipItem = memo(
               {/* Premiere-style: small colored dot + label */}
               <div className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: barColor }} />
               <span
-                className={`truncate text-[10px] font-medium drop-shadow-sm ${isAudio ? "text-green-200" : "text-neutral-200"}`}
+                className={`truncate text-xs font-medium drop-shadow-sm ${isAudio ? "text-green-200" : "text-(--text-secondary)"}`}
               >
                 {media?.prompt || "Untitled"}
               </span>
@@ -327,7 +351,8 @@ export const TimelineClipItem = memo(
 
         {canShowInlineVolume && (
           <div
-            className="absolute right-2 bottom-1 left-6 z-50 flex h-5 items-center"
+            className="absolute bottom-1 z-50 flex h-5 items-center rounded-md bg-black/45 px-1.5 backdrop-blur-sm"
+            style={volumeSliderStyle}
             onMouseDown={e => e.stopPropagation()}
             onPointerDown={(e) => {
               e.stopPropagation();

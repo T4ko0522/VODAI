@@ -40,6 +40,11 @@ export const PLAYBACK_CONSTANTS = {
   SEEK_STEP_LARGE: 1, // one second
 } as const;
 
+// プレビュー再生速度の選択肢。タイムラインツールバーの倍速メニューと
+// Remotion Player の playbackRate 双方で使用する
+export const PLAYBACK_RATE_OPTIONS = [0.25, 0.5, 1, 1.5, 2] as const;
+export type PlaybackRate = typeof PLAYBACK_RATE_OPTIONS[number];
+
 // Export
 export const EXPORT_CONSTANTS = {
   RESOLUTIONS: {
@@ -122,37 +127,13 @@ export const MEDIA_CONSTANTS = {
 // Colors (Premiere Pro inspired palette)
 export const EDITOR_COLORS = {
   // Clip colors — Premiere-style: video=indigo/purple, audio=green, image=teal, text=pink
+  // bar は Tailwind の -500 系トークンに対応する hex 値 (インラインスタイルで使用)
   clip: {
-    video: {
-      bg: "bg-indigo-700",
-      hover: "hover:bg-indigo-600",
-      border: "border-indigo-400/40",
-      bar: "#6366f1", // indigo-500
-    },
-    image: {
-      bg: "bg-teal-700",
-      hover: "hover:bg-teal-600",
-      border: "border-teal-400/40",
-      bar: "#14b8a6", // teal-500
-    },
-    audio: {
-      bg: "bg-green-800",
-      hover: "hover:bg-green-700",
-      border: "border-green-500/40",
-      bar: "#22c55e", // green-500
-    },
-    text: {
-      bg: "bg-pink-800",
-      hover: "hover:bg-pink-700",
-      border: "border-pink-400/40",
-      bar: "#ec4899", // pink-500
-    },
-    effect: {
-      bg: "bg-violet-700",
-      hover: "hover:bg-violet-600",
-      border: "border-violet-400/40",
-      bar: "#8b5cf6", // violet-500
-    },
+    video: { bar: "#6366f1" }, // indigo-500
+    image: { bar: "#14b8a6" }, // teal-500
+    audio: { bar: "#22c55e" }, // green-500
+    text: { bar: "#ec4899" }, // pink-500
+    effect: { bar: "#8b5cf6" }, // violet-500
   },
   // Theme-based selection (uses CSS variables)
   selection: {
@@ -162,9 +143,9 @@ export const EDITOR_COLORS = {
   },
   // Playhead — Premiere blue
   playhead: {
-    line: "bg-blue-500",
-    handle: "bg-blue-500 border-blue-400",
-    shadow: "shadow-blue-500/50",
+    line: "bg-(--accent-primary)",
+    handle: "bg-(--accent-primary) border-(--accent-hover)",
+    shadow: "shadow-(--accent-primary)/50",
   },
   snapLine: {
     line: "bg-yellow-400",

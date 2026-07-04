@@ -266,7 +266,7 @@ const ExplorerRow = memo(({
         <Lock className="size-3 shrink-0 text-(--text-muted)" />
       )}
       {secondary != null && (
-        <span className="shrink-0 truncate text-[10px] text-(--text-muted)" title={secondary}>
+        <span className="shrink-0 truncate text-xs text-(--text-muted)" title={secondary}>
           {secondary}
         </span>
       )}

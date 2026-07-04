@@ -89,14 +89,14 @@ export const SettingsPanel = memo(({
         {/* Project Info Section */}
         <PanelSectionBordered title="プロジェクト" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
           <div className="space-y-1.5">
-            <label htmlFor={projectNameInputId} className="text-xs text-neutral-400">プロジェクト名</label>
+            <label htmlFor={projectNameInputId} className="text-xs text-(--text-muted)">プロジェクト名</label>
             <input
               id={projectNameInputId}
               type="text"
               value={displayProjectName}
               onChange={e => setLocalProjectNameEdit(e.target.value || null)}
               onBlur={saveProjectName}
-              className="w-full rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2 text-sm text-neutral-200 focus:border-(--accent-primary) focus:outline-none"
+              className="w-full rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2 text-sm text-(--text-secondary) focus:border-(--accent-primary) focus:outline-none"
               placeholder="プロジェクト名を入力"
             />
           </div>
@@ -158,8 +158,8 @@ export const SettingsPanel = memo(({
               { keys: "J / K / L", action: "巻き戻し / 一時停止 / 早送り" },
             ].map(shortcut => (
               <div key={shortcut.action} className="flex items-center justify-between py-1">
-                <span className="text-xs text-neutral-400">{shortcut.action}</span>
-                <kbd className="rounded-sm border border-(--border-default) bg-(--hover-overlay) px-2 py-0.5 font-mono text-[10px] text-neutral-300">
+                <span className="text-xs text-(--text-muted)">{shortcut.action}</span>
+                <kbd className="rounded-sm border border-(--border-default) bg-(--hover-overlay) px-2 py-0.5 font-mono text-xs text-(--text-tertiary)">
                   {shortcut.keys}
                 </kbd>
               </div>
@@ -169,7 +169,7 @@ export const SettingsPanel = memo(({
 
         <PanelSectionBordered title="タイムライン" icon={<SettingsIcon className="size-4 text-(--accent-text)" />}>
           <label className="flex items-center justify-between gap-3 rounded-lg border border-(--border-default) bg-(--surface-0) px-3 py-2">
-            <span className="text-sm text-neutral-300">波形を表示</span>
+            <span className="text-sm text-(--text-tertiary)">波形を表示</span>
             <Switch
               checked={showWaveforms}
               onCheckedChange={checked => onSettingsChange?.({ ...settings, showWaveforms: checked })}

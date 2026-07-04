@@ -1,8 +1,9 @@
 "use client";
 
 import type * as React from "react";
+import type { PlaybackRate } from "../../../constants";
 import type { UploadSubDir } from "../../../services/artifact-storage";
-import type { HighlightRegion, MediaItem, TimelineClip } from "../../../types";
+import type { HighlightRegion, Marker, MediaItem, TimelineClip } from "../../../types";
 import type { HighlightsResult } from "../../panels/services/analyze-api";
 import { Info, MessageSquare } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -33,6 +34,7 @@ import { PanelPresets } from "../../panels/components/panel-presets";
 import { PanelText } from "../../panels/components/panel-text";
 import { SettingsPanel } from "../../panels/components/settings-panel";
 import { PreviewPlayer } from "../../preview/components/preview-player";
+import { usePreviewFullscreen } from "../../preview/hooks/use-preview-fullscreen";
 import { resolveMediaItemUrl } from "../../preview/utils/resolve-media-urls";
 import { useEditorPlayback } from "../../project/hooks/use-editor-playback";
 import { useEditorProjectId } from "../../project/hooks/use-editor-project";
@@ -40,7 +42,7 @@ import { toEditorProjectId } from "../../project/utils/project-id";
 import { AddMarkerDialog } from "../../timeline/components/add-marker-dialog";
 import { Timeline } from "../../timeline/components/timeline";
 import { useTimelineKeyboard } from "../../timeline/hooks/use-timeline-keyboard";
-import { useTimelineState } from "../../timeline/hooks/use-timeline-state";
+import { createInitialTracks, useTimelineState } from "../../timeline/hooks/use-timeline-state";
 import { getDefaultTextTrackId } from "../../timeline/utils/timeline-tracks";
 import { useAutosave } from "../../workspace/hooks/use-autosave";
 import { useEditorRuntime } from "../../workspace/hooks/use-editor-runtime";
@@ -97,13 +99,12 @@ export const Editor: React.FC = () => {
     setMedia,
     mediaMap,
     tracks,
-
+    setTracks,
     timelineClips,
     setTimelineClips,
     timelineDuration,
     selectedClipIds,
     zoomLevel,
-    setZoomLevel,
     tool,
     setTool,
     history,
@@ -135,11 +136,18 @@ export const Editor: React.FC = () => {
   const fps = PLAYBACK_CONSTANTS.DEFAULT_FPS;
   const effectiveDuration = Math.max(timelineDuration, defaultDuration);
   const { currentTime, isPlaying, setCurrentTime, setIsPlaying, handleSeek } = useEditorPlayback(effectiveDuration);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const {
+    containerRef: previewFullscreenContainerRef,
+    isFullscreen: isPreviewFullscreen,
+    toggleFullscreen: togglePreviewFullscreen,
+  } = usePreviewFullscreen();
 
   const resetCurrentTime = useCallback(() => {
     setCurrentTime(0);
   }, [setCurrentTime]);
   const lastAppliedSignatureRef = useRef<string | null>(null);
+  const setMarkersRef = useRef<React.Dispatch<React.SetStateAction<Marker[]>> | null>(null);
   // useTimelineToCodeSync が「非空の clips を一度でも観測したか」を追跡する専用 ref。
   // 「初期化中の空 timeline」と「ユーザーが全クリップを削除した空」を区別するために
   // 使う (詳細は use-timeline-to-code-sync.ts の型コメント参照)。
@@ -151,6 +159,8 @@ export const Editor: React.FC = () => {
       fps,
       setMedia,
       setTimelineClips,
+      setMarkers: setMarkersRef.current ?? undefined,
+      setTracks,
       resetCurrentTime,
       lastAppliedSignatureRef,
     }).catch((error: unknown) => {
@@ -160,7 +170,7 @@ export const Editor: React.FC = () => {
         error: toErrorMessage(error),
       });
     });
-  }, [fps, setMedia, setTimelineClips, resetCurrentTime, logProjectId]);
+  }, [fps, setMedia, setTimelineClips, setTracks, resetCurrentTime, logProjectId]);
 
   const handleSplitSelectedClipAtPlayhead = useCallback(() => {
     const selectedClip = timelineClips.find(
@@ -206,6 +216,7 @@ export const Editor: React.FC = () => {
     chatMessages,
     isChatLoading,
     markers,
+    setMarkers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,
     handleViewChange,
@@ -223,6 +234,7 @@ export const Editor: React.FC = () => {
     restoreTimelineClips: (clips: TimelineClip[]) => commitTimelineChange(() => clips),
     onApplyWorkspaceToTimeline: handleApplyWorkspaceToTimeline,
   });
+  setMarkersRef.current = setMarkers;
   const {
     buildError,
     isBuilding,
@@ -282,6 +294,8 @@ export const Editor: React.FC = () => {
     setPrevLogProjectId(logProjectId);
     setMedia([]);
     setTimelineClips([]);
+    setTracks(createInitialTracks());
+    setMarkers([]);
     setHighlights([]);
     lastAppliedSignatureRef.current = null;
     hasSyncedNonEmptyRef.current = false;
@@ -294,6 +308,8 @@ export const Editor: React.FC = () => {
     fps,
     setMedia,
     setTimelineClips,
+    setMarkers,
+    setTracks,
     resetCurrentTime,
     lastAppliedSignatureRef,
   });
@@ -306,6 +322,7 @@ export const Editor: React.FC = () => {
     clips: timelineClips,
     tracks,
     media,
+    markers,
     fps,
     lastAppliedSignatureRef,
     hydrationState,
@@ -317,6 +334,7 @@ export const Editor: React.FC = () => {
     clips: timelineClips,
     tracks,
     media,
+    markers,
     fps,
     lastAppliedSignatureRef,
   });
@@ -436,10 +454,6 @@ export const Editor: React.FC = () => {
     }
   }, [media, handleAddToTimelineAt]);
 
-  const handleZoomToFit = useCallback(() => {
-    setZoomLevel(40);
-  }, [setZoomLevel]);
-
   const [removeMediaTarget, setRemoveMediaTarget] = useState<MediaItem | null>(null);
 
   const handleRemoveMediaRequest = useCallback(
@@ -496,7 +510,7 @@ export const Editor: React.FC = () => {
         } as React.CSSProperties
       }
     >
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-(--surface-0) font-sans text-neutral-200 selection:bg-(--accent-muted)">
+      <div className="flex h-screen w-screen flex-col overflow-hidden bg-(--surface-0) font-sans text-(--text-secondary) selection:bg-(--accent-muted)">
         {/* Main editor row */}
         <div className="flex min-h-0 flex-1">
           {/* Modals */}
@@ -627,11 +641,11 @@ export const Editor: React.FC = () => {
               >
                 {/* Tab bar (only when a file is active) */}
                 {activeFilePath && (
-                  <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
+                  <div className="flex h-9 shrink-0 items-center gap-0 border-b border-(--border-subtle) bg-(--surface-0)">
                     <button
                       type="button"
                       onClick={() => setEditorTab("code")}
-                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                      className={`h-full px-4 text-xs font-medium transition-colors ${
                         editorTab === "code"
                           ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
                           : "text-(--text-secondary) hover:text-(--text-primary)"
@@ -642,7 +656,7 @@ export const Editor: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setEditorTab("preview")}
-                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                      className={`h-full px-4 text-xs font-medium transition-colors ${
                         editorTab === "preview"
                           ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
                           : "text-(--text-secondary) hover:text-(--text-primary)"
@@ -702,6 +716,8 @@ export const Editor: React.FC = () => {
                           compositionHeight={compositionHeight}
                           fps={fps}
                           durationInFrames={durationInFrames}
+                          playbackRate={playbackRate}
+                          fullscreenContainerRef={previewFullscreenContainerRef}
                           selectedClipIds={selectedClipIds}
                           onSelectClips={handleSelectClips}
                           onClipUpdate={handleClipUpdate}
@@ -726,7 +742,7 @@ export const Editor: React.FC = () => {
                         minSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MIN_SIZE}
                         maxSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MAX_SIZE}
                         defaultSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_DEFAULT_SIZE}
-                        className="flex flex-col border-t border-neutral-800"
+                        className="flex flex-col border-t border-(--border-subtle)"
                       >
                         <PanelErrorBoundary fallbackTitle="Timeline Error" componentName="Timeline" projectId={logProjectId}>
                           <Timeline
@@ -740,6 +756,10 @@ export const Editor: React.FC = () => {
                             tool={tool}
                             isPlaying={isPlaying}
                             isLooping={isLooping}
+                            playbackRate={playbackRate}
+                            isPreviewFullscreen={isPreviewFullscreen}
+                            onPlaybackRateChange={setPlaybackRate}
+                            onTogglePreviewFullscreen={togglePreviewFullscreen}
                             onPlayPause={() => setIsPlaying(p => !p)}
                             onToggleLoop={() => setIsLooping(l => !l)}
                             onSeek={handleSeek}
@@ -765,7 +785,6 @@ export const Editor: React.FC = () => {
                             onMarkerDelete={handleMarkerDelete}
                             onMarkerUpdate={handleMarkerUpdate}
                             highlights={highlights}
-                            onZoomToFit={handleZoomToFit}
                             onOverwriteClips={handleOverwriteClips}
                             onDropFiles={handleDropFilesToTimeline}
                             onDropMedia={handleDropMediaToTimeline}
@@ -775,7 +794,7 @@ export const Editor: React.FC = () => {
                             onOpenInspector={() => setRightPanelTab("inspector")}
                             activeTab={bottomPanelTab}
                             onTabChange={v => setBottomPanelTab(v)}
-                            hasErrors={!!buildError?.trim()}
+                            errorCount={buildError?.trim() ? 1 : 0}
                           >
                             {bottomPanelTab === "errors" && (
                               <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />
@@ -814,8 +833,8 @@ export const Editor: React.FC = () => {
                         onClick={() => setRightPanelTab("chat")}
                         className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
                           rightPanelTab === "chat"
-                            ? "bg-neutral-800 text-white"
-                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                            ? "bg-(--surface-2) text-white"
+                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
                         }`}
                       >
                         <MessageSquare className="size-3.5" aria-hidden />
@@ -826,14 +845,14 @@ export const Editor: React.FC = () => {
                         onClick={() => setRightPanelTab("inspector")}
                         className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
                           rightPanelTab === "inspector"
-                            ? "bg-neutral-800 text-white"
-                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                            ? "bg-(--surface-2) text-white"
+                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
                         }`}
                       >
                         <Info className="size-3.5" aria-hidden />
                         詳細
                         {selectedClipIds.length > 0 && (
-                          <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-[10px] font-semibold text-(--accent-primary)">
+                          <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-xs font-semibold text-(--accent-primary)">
                             {selectedClipIds.length}
                           </span>
                         )}

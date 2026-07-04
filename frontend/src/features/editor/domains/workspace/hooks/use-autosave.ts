@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import {
@@ -16,6 +16,7 @@ type UseAutosaveParams = {
   clips: TimelineClip[]
   tracks: Track[]
   media: MediaItem[]
+  markers: Marker[]
   fps: number
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
 };
@@ -33,12 +34,13 @@ export function useAutosave({
   clips,
   tracks,
   media,
+  markers,
   fps,
   lastAppliedSignatureRef,
 }: UseAutosaveParams): void {
-  const depsRef = useRef({ clips, tracks, media, fps, lastAppliedSignatureRef });
+  const depsRef = useRef({ clips, tracks, media, markers, fps, lastAppliedSignatureRef });
   useLayoutEffect(() => {
-    depsRef.current = { clips, tracks, media, fps, lastAppliedSignatureRef };
+    depsRef.current = { clips, tracks, media, markers, fps, lastAppliedSignatureRef };
   });
 
   useEffect(() => {
@@ -49,6 +51,7 @@ export function useAutosave({
           clips: d.clips,
           tracks: d.tracks,
           media: d.media,
+          markers: d.markers,
           fps: d.fps,
           lastAppliedSignatureRef: d.lastAppliedSignatureRef,
         });

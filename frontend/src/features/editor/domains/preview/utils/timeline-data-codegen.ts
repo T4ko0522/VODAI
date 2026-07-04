@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { z } from "zod";
 import { encodeTextOverlay } from "../../../codecs/text-overlay-codec";
 import { DEFAULT_PADDING_EM } from "../../../constants";
@@ -14,6 +14,7 @@ export type TimelineDataPayload = {
   media: MediaItem[]
   tracks: Track[]
   clips: TimelineClip[]
+  markers: Marker[]
 };
 
 const timelineDataSchema = z.object({
@@ -36,6 +37,12 @@ const timelineDataSchema = z.object({
     duration: z.number(),
     offset: z.number(),
   }).passthrough()),
+  markers: z.array(z.object({
+    id: z.string(),
+    time: z.number(),
+    label: z.string(),
+    color: z.enum(["red", "orange", "yellow", "green", "blue", "purple", "pink"]),
+  })).default([]),
 });
 
 /**
@@ -73,12 +80,13 @@ export function generateTimelineDataFile(
   tracks: Track[],
   media: MediaItem[],
   fps: number,
+  markers: Marker[] = [],
 ): string {
   const sanitizedMedia = media.map(sanitizeMediaUrl);
   const usedTrackIds = new Set(clips.map(c => c.trackId));
   const usedTracks = tracks.filter(t => usedTrackIds.has(t.id));
   const structuralClips = clips.map(toStructuralClip);
-  const payload = { fps, media: sanitizedMedia, tracks: usedTracks, clips: structuralClips };
+  const payload = { fps, media: sanitizedMedia, tracks: usedTracks, clips: structuralClips, markers };
   const json = JSON.stringify(payload, null, 2);
 
   return [
@@ -165,6 +173,10 @@ export function clipFilePath(clipId: string): string {
 
 /**
  * Generate per-clip file content for a video clip.
+ *
+ * clipProps.volume は clip 本来の音量のみを保持する (track mute はベイクしない)。
+ * track mute は Composition.tsx が timelineData.tracks を実行時に参照して
+ * volumeScale prop (muted なら 0) として渡し、最終音量に掛け合わせる。
  */
 function generateVideoClipFile(clip: TimelineClip): string {
   const props = {
@@ -180,7 +192,7 @@ ${CLIP_PROPS_BEGIN}
 export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
-export const ClipRenderer = ({ src, startFrom, fps }) => {
+export const ClipRenderer = ({ src, startFrom, fps, volumeScale }) => {
   const { speed, scale, volume, freezeAt } = clipProps;
   const scaleValue = scale / 100;
   const style = {
@@ -190,7 +202,7 @@ export const ClipRenderer = ({ src, startFrom, fps }) => {
     ...(scaleValue !== 1 ? { transform: "scale(" + scaleValue + ")", transformOrigin: "center center" } : {}),
   };
   const video = (
-    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume} style={style} />
+    <OffthreadVideo src={src} startFrom={startFrom} playbackRate={speed} volume={volume * (volumeScale ?? 1)} style={style} />
   );
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
@@ -235,6 +247,9 @@ export const ClipRenderer = ({ src }) => {
 
 /**
  * Generate per-clip file content for an audio clip.
+ *
+ * clipProps.volume は clip 本来の音量のみを保持する (track mute はベイクしない)。
+ * track mute は Composition.tsx から渡される volumeScale で実行時に掛ける。
  */
 function generateAudioClipFile(clip: TimelineClip): string {
   const props = {
@@ -247,9 +262,9 @@ ${CLIP_PROPS_BEGIN}
 export const clipProps = ${JSON.stringify(props, null, 2)};
 ${CLIP_PROPS_END}
 
-export const ClipRenderer = ({ src, startFrom }) => {
+export const ClipRenderer = ({ src, startFrom, volumeScale }) => {
   const { volume } = clipProps;
-  return <Audio src={src} startFrom={startFrom} volume={volume} />;
+  return <Audio src={src} startFrom={startFrom} volume={volume * (volumeScale ?? 1)} />;
 };
 `;
 }
@@ -401,6 +416,50 @@ export function patchClipPropsBlock(
     + existingContent.slice(existingEnd + CLIP_PROPS_END.length);
 }
 
+/**
+ * CLIP_PROPS ブロックを取り除いた「レンダラ本体側」のテキストを返す。
+ * マーカが欠けている場合は null (フルカスタムファイル扱い)。
+ */
+function stripClipPropsBlock(content: string): string | null {
+  const begin = content.indexOf(CLIP_PROPS_BEGIN);
+  const end = content.indexOf(CLIP_PROPS_END);
+  if (begin < 0 || end < 0 || end <= begin)
+    return null;
+  return content.slice(0, begin) + content.slice(end + CLIP_PROPS_END.length);
+}
+
+/**
+ * volumeScale 導入前の既定テンプレートで生成されたクリップファイルを
+ * 最新テンプレートへ移行する。
+ *
+ * 旧テンプレートのレンダラは volumeScale prop を受け取らないため、
+ * Composition から volumeScale={0} を渡しても track mute が効かない。
+ * 既存ファイルの CLIP_PROPS 外側が「最新テンプレートから volumeScale を
+ * 取り除いた形 (= 旧テンプレート)」と完全一致する場合のみ未カスタムと
+ * みなし、newGeneratedContent (最新テンプレート全体) を返す。
+ * 一致しない場合はユーザー / LLM のカスタムありとみなして null を返し、
+ * 呼び出し側は従来どおり CLIP_PROPS のみのパッチへフォールバックする。
+ */
+export function migrateLegacyClipFile(
+  existingContent: string,
+  newGeneratedContent: string,
+): string | null {
+  const existingRenderer = stripClipPropsBlock(existingContent);
+  const newRenderer = stripClipPropsBlock(newGeneratedContent);
+  if (existingRenderer === null || newRenderer === null)
+    return null;
+
+  const legacyRenderer = newRenderer
+    .replace("({ src, startFrom, fps, volumeScale })", "({ src, startFrom, fps })")
+    .replace("({ src, startFrom, volumeScale })", "({ src, startFrom })")
+    .replace("volume={volume * (volumeScale ?? 1)}", "volume={volume}");
+  // volumeScale を含まないテンプレート (image / text) は移行対象外
+  if (legacyRenderer === newRenderer)
+    return null;
+
+  return existingRenderer === legacyRenderer ? newGeneratedContent : null;
+}
+
 // ---------------------------------------------------------------------------
 // Composition.tsx generation (per-clip import style)
 // ---------------------------------------------------------------------------
@@ -425,6 +484,8 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
   const hasText = clips.some(c => !!c.textOverlay);
   const hasMedia = clips.some(c => !c.textOverlay && mediaMap.has(c.mediaId));
 
+  // track mute は clipProps へベイクせず、timelineData.tracks の isMuted を
+  // 実行時に参照して volumeScale (muted なら 0) として ClipRenderer に渡す。
   let renderBody = "";
   if (hasMedia && hasText) {
     renderBody = `        const Comp = clipComponents[clip.id];
@@ -441,7 +502,7 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
         const startFrom = Math.round((clip.offset ?? 0) * fps);
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            <Comp src={m.url} startFrom={startFrom} fps={fps} />
+            <Comp src={m.url} startFrom={startFrom} fps={fps} volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1} />
           </Sequence>
         );`;
   }
@@ -462,7 +523,7 @@ export function generateCompositionFile(clips: TimelineClip[], media: MediaItem[
         const startFrom = Math.round((clip.offset ?? 0) * fps);
         return (
           <Sequence key={clip.id} from={from} durationInFrames={dur}>
-            <Comp src={m.url} startFrom={startFrom} fps={fps} />
+            <Comp src={m.url} startFrom={startFrom} fps={fps} volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1} />
           </Sequence>
         );`;
   }
@@ -480,6 +541,7 @@ ${mapEntries.join("\n")}
 export const MainComposition = () => {
   const { clips, tracks, media, fps } = timelineData;
   const mediaMap = new Map(media.map((m) => [m.id, m]));
+  const mutedTrackIds = new Set(tracks.filter((t) => t.isMuted === true).map((t) => t.id));
 
   const trackOrder = new Map(tracks.map((t) => [t.id, t.order ?? 0]));
   const sorted = [...clips].sort((a, b) => (trackOrder.get(a.trackId) ?? 0) - (trackOrder.get(b.trackId) ?? 0));
@@ -521,6 +583,38 @@ export function computeDataSignature(
       start: c.start,
       duration: c.duration,
       offset: c.offset,
+    })),
+  });
+}
+
+/**
+ * Compute a signature for timeline -> code writes.
+ * apply 側のループ防止 signature とは意図的に非対称:
+ * markers / track mute・lock・order は timeline-data.ts へ保存する必要があるが、
+ * workspace -> timeline apply の再入判定に含めると marker 復元だけで相互発火し得る。
+ */
+export function computeTimelineWriteSignature(
+  media: MediaItem[],
+  clips: TimelineClip[],
+  tracks: Track[],
+  markers: Marker[],
+): string {
+  const usedTrackIds = new Set(clips.map(c => c.trackId));
+  return JSON.stringify({
+    base: JSON.parse(computeDataSignature(media, clips)) as unknown,
+    tracks: tracks
+      .filter(t => usedTrackIds.has(t.id))
+      .map(t => ({
+        id: t.id,
+        order: t.order,
+        isMuted: t.isMuted === true,
+        isLocked: t.isLocked === true,
+      })),
+    markers: markers.map(m => ({
+      id: m.id,
+      time: m.time,
+      label: m.label,
+      color: m.color,
     })),
   });
 }

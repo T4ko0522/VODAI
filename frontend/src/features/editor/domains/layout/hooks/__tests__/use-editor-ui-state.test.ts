@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyChatCodeChanges,
   createConversation,
+  listConversationMessages,
+  listConversations,
   sendChatMessage,
   streamChatMessage,
 } from "../../../workspace/services/chat-api";
@@ -31,6 +33,8 @@ vi.mock("../../../workspace/services/chat-api", () => ({
   sendChatMessage: vi.fn(),
   applyChatCodeChanges: vi.fn(),
   streamChatMessage: vi.fn(),
+  listConversations: vi.fn(),
+  listConversationMessages: vi.fn(),
 }));
 
 vi.mock("../../../workspace/state/workspace-store", () => ({
@@ -40,6 +44,8 @@ vi.mock("../../../workspace/state/workspace-store", () => ({
 }));
 
 const createConversationMock = vi.mocked(createConversation);
+const listConversationsMock = vi.mocked(listConversations);
+const listConversationMessagesMock = vi.mocked(listConversationMessages);
 const sendChatMessageMock = vi.mocked(sendChatMessage);
 const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
 const streamChatMessageMock = vi.mocked(streamChatMessage);
@@ -85,6 +91,8 @@ function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWork
     getFile: vi.fn(),
     getFilesByDirectory: vi.fn(() => []),
     setPackageDependencies: vi.fn(),
+    snapshotFiles: vi.fn(() => ({ files: new Map(), directories: new Set<string>() })),
+    restoreFiles: vi.fn(),
     saveWorkspaceToServer: vi.fn(async () => true),
     onApplyToTimeline: null,
     setOnApplyToTimeline: vi.fn(),
@@ -110,6 +118,8 @@ describe("useEditorUiState", () => {
     getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
     // デフォルト: 会話作成は常に成功し、固定の ID を返す
     createConversationMock.mockResolvedValue("conv-default");
+    listConversationsMock.mockResolvedValue([]);
+    listConversationMessagesMock.mockResolvedValue([]);
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -240,6 +250,65 @@ describe("useEditorUiState", () => {
     expect(params.onSeek).toHaveBeenCalledWith(7.5);
   });
 
+  it("送信時に timeline と workspace の snapshot を user メッセージへ保持する", async () => {
+    const workspaceSnapshot = { files: new Map(), directories: new Set<string>(["src"]) };
+    const store = makeStoreState("proj-1");
+    store.snapshotFiles = vi.fn(() => workspaceSnapshot);
+    getWorkspaceStateMock.mockReturnValue(store);
+    sendChatMessageMock.mockResolvedValueOnce({
+      conversation_id: "conv-snapshot",
+      user_message_id: "user-snapshot",
+      assistant_message_id: "asst-snapshot",
+      job_id: "job-snapshot",
+    } as Awaited<ReturnType<typeof sendChatMessage>>);
+    captureStream();
+    const timelineSnapshot = [{ id: "clip-1" }] as never;
+    const { result } = renderHook(() => useEditorUiState(makeParams({
+      getTimelineClips: vi.fn(() => timelineSnapshot),
+    })));
+
+    await act(async () => {
+      result.current.handleSendChatMessage("変更して");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(store.snapshotFiles).toHaveBeenCalledTimes(1);
+    expect(result.current.chatMessages[0]).toMatchObject({
+      role: "user",
+      content: "変更して",
+      timelineSnapshot,
+      workspaceSnapshot,
+    });
+  });
+
+  it("handleRestoreSnapshot は workspace 復元、timeline 復元、workspace→timeline 反映の順で実行する", () => {
+    const calls: string[] = [];
+    const workspaceSnapshot = { files: new Map(), directories: new Set<string>(["src"]) };
+    const timelineSnapshot = [{ id: "clip-restore" }] as never;
+    const store = makeStoreState("proj-1");
+    store.restoreFiles = vi.fn(() => calls.push("workspace"));
+    getWorkspaceStateMock.mockReturnValue(store);
+    const restoreTimelineClips = vi.fn(() => calls.push("timeline"));
+    const onApplyWorkspaceToTimeline = vi.fn(() => calls.push("apply"));
+    const { result } = renderHook(() => useEditorUiState(makeParams({
+      restoreTimelineClips,
+      onApplyWorkspaceToTimeline,
+    })));
+
+    act(() => {
+      result.current.handleRestoreSnapshot({
+        timelineSnapshot,
+        workspaceSnapshot,
+      });
+    });
+
+    expect(store.restoreFiles).toHaveBeenCalledWith(workspaceSnapshot);
+    expect(restoreTimelineClips).toHaveBeenCalledWith(timelineSnapshot);
+    expect(onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["workspace", "timeline", "apply"]);
+  });
+
   describe("chat_reply / onerror ハンドリング", () => {
     it("onDone(chat_reply) で assistant メッセージが chatMessages に追加される (MUST-3)", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
@@ -315,6 +384,166 @@ describe("useEditorUiState", () => {
   });
 
   describe("codegen SSE ストリームの projectId 隔離", () => {
+    it("onCode で applyChatCodeChanges と onApplyWorkspaceToTimeline を即時に呼び、explanation を assistant メッセージに追加する", async () => {
+      const store = makeStoreState("proj-1");
+      getWorkspaceStateMock.mockReturnValue(store);
+      applyChatCodeChangesMock.mockReturnValueOnce(1);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-apply",
+        user_message_id: "user-apply",
+        assistant_message_id: "asst-apply",
+        job_id: "job-apply",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const onApplyWorkspaceToTimeline = vi.fn();
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams({ onApplyWorkspaceToTimeline })));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "const a = 2;\n" }],
+          explanation: "値を変更します",
+        });
+        await Promise.resolve();
+      });
+
+      expect(applyChatCodeChangesMock).toHaveBeenCalledTimes(1);
+      expect(applyChatCodeChangesMock).toHaveBeenCalledWith(
+        {
+          files: [{ action: "update", path: "src/x.tsx", content: "const a = 2;\n" }],
+          explanation: "値を変更します",
+        },
+        {
+          createFile: store.createFile,
+          updateFile: store.updateFile,
+          deleteFile: store.deleteFile,
+        },
+      );
+      expect(onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(1);
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        role: "assistant",
+        content: "値を変更します",
+      });
+      expect(result.current.isChatLoading).toBe(false);
+    });
+
+    it("onCode で explanation が空の場合は既定の適用メッセージを表示する", async () => {
+      const store = makeStoreState("proj-1");
+      getWorkspaceStateMock.mockReturnValue(store);
+      applyChatCodeChangesMock.mockReturnValueOnce(1);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: "conv-apply-default",
+        user_message_id: "user-apply-default",
+        assistant_message_id: "asst-apply-default",
+        job_id: "job-apply-default",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+
+      const captured = captureStream();
+      const { result } = renderHook(() => useEditorUiState(makeParams()));
+
+      await act(async () => {
+        result.current.handleSendChatMessage("change something");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        captured.callbacks.onCode?.({
+          files: [{ action: "update", path: "src/x.tsx", content: "// changed" }],
+          explanation: "",
+        });
+        await Promise.resolve();
+      });
+
+      expect(result.current.chatMessages.at(-1)).toMatchObject({
+        role: "assistant",
+        content: "コード変更を適用しました。",
+      });
+    });
+
+    it("storageKey 変更（プロジェクト切替）で旧プロジェクトの chatMessages がクリアされ、ガードに阻害されず新プロジェクトの履歴復元が実行される", async () => {
+      listConversationsMock
+        .mockResolvedValueOnce([
+          {
+            id: "conv-a",
+            user_id: "11111111-1111-4111-8111-111111111111",
+            project_id: "proj-A",
+            title: "",
+            message_count: 1,
+            last_message_at: "2026-07-04T00:00:01.000Z",
+            created_at: "2026-07-04T00:00:00.000Z",
+            updated_at: "2026-07-04T00:00:01.000Z",
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "conv-b",
+            user_id: "11111111-1111-4111-8111-111111111111",
+            project_id: "proj-B",
+            title: "",
+            message_count: 1,
+            last_message_at: "2026-07-04T00:00:02.000Z",
+            created_at: "2026-07-04T00:00:00.000Z",
+            updated_at: "2026-07-04T00:00:02.000Z",
+          },
+        ]);
+      listConversationMessagesMock
+        .mockResolvedValueOnce([
+          {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            role: "assistant",
+            status: "completed",
+            content: "proj-A の履歴",
+            created_at: "2026-07-04T00:00:00.500Z",
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            role: "assistant",
+            status: "completed",
+            content: "proj-B の履歴",
+            created_at: "2026-07-04T00:00:01.500Z",
+          },
+        ]);
+
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-A"));
+
+      const { result, rerender } = renderHook(
+        (p: ReturnType<typeof makeParams>) => useEditorUiState(p),
+        { initialProps: makeParams({ storageKey: "proj-A" }) },
+      );
+
+      // proj-A の履歴復元が完了し、chatMessages に proj-A のメッセージが残っている
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", role: "assistant", content: "proj-A の履歴" },
+        ]);
+      });
+
+      // /editor/proj-A → /editor/proj-B への in-place 遷移を模する
+      // （Editor 自体は再マウントされず、storageKey と store.projectId だけが変わる）
+      getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-B"));
+      rerender(makeParams({ storageKey: "proj-B" }));
+
+      // 切替直後、旧プロジェクト (proj-A) のチャットは残らずクリアされる
+      expect(result.current.chatMessages).toEqual([]);
+
+      // chatMessagesRef が旧メッセージで埋まったままだと復元ガードで
+      // スキップされてしまうが、クリアされているため proj-B の履歴復元が実行される
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", role: "assistant", content: "proj-B の履歴" },
+        ]);
+      });
+    });
+
     it("受信中にプロジェクトが切り替わったら onCode 内で applyChatCodeChanges を呼ばない", async () => {
       sendChatMessageMock.mockResolvedValueOnce({
         conversation_id: "conv-1",
@@ -465,6 +694,86 @@ describe("useEditorUiState", () => {
   });
 
   describe("conversation_id 管理", () => {
+    it("mount 時に最新会話の completed メッセージを復元し、その conversation_id を次回送信で再利用する", async () => {
+      const convId = "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6";
+      listConversationsMock.mockResolvedValueOnce([
+        {
+          id: convId,
+          user_id: "11111111-1111-4111-8111-111111111111",
+          project_id: "proj-1",
+          title: "",
+          message_count: 2,
+          last_message_at: "2026-07-04T00:00:02.000Z",
+          created_at: "2026-07-04T00:00:00.000Z",
+          updated_at: "2026-07-04T00:00:02.000Z",
+        },
+      ]);
+      listConversationMessagesMock.mockResolvedValueOnce([
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          role: "user",
+          status: "completed",
+          content: "前の指示",
+          created_at: "2026-07-04T00:00:01.000Z",
+        },
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          role: "assistant",
+          status: "completed",
+          content: "前の返答",
+          created_at: "2026-07-04T00:00:02.000Z",
+        },
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          role: "assistant",
+          status: "streaming",
+          content: "未完了",
+          created_at: "2026-07-04T00:00:03.000Z",
+        },
+      ]);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: convId,
+        user_message_id: "user-after-restore",
+        assistant_message_id: "asst-after-restore",
+        job_id: "job-after-restore",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+      captureStream();
+
+      const { result } = renderHook(() => useEditorUiState(makeParams({ storageKey: "proj-1" })));
+
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "22222222-2222-4222-8222-222222222222", role: "user", content: "前の指示" },
+          { id: "33333333-3333-4333-8333-333333333333", role: "assistant", content: "前の返答" },
+        ]);
+      });
+      expect(result.current.isChatLoading).toBe(false);
+
+      await act(async () => {
+        result.current.handleSendChatMessage("続き");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(createConversationMock).not.toHaveBeenCalled();
+      expect(sendChatMessageMock).toHaveBeenCalledWith("proj-1", convId, "続き", expect.anything());
+    });
+
+    it("mount 時に会話がない場合は何もしない", async () => {
+      listConversationsMock.mockResolvedValueOnce([]);
+
+      const { result } = renderHook(() => useEditorUiState(makeParams({ storageKey: "proj-1" })));
+
+      await vi.waitFor(() => {
+        expect(listConversationsMock).toHaveBeenCalledWith("proj-1");
+      });
+      await vi.waitFor(() => {
+        expect(result.current.isChatLoading).toBe(false);
+      });
+      expect(listConversationMessagesMock).not.toHaveBeenCalled();
+      expect(result.current.chatMessages).toEqual([]);
+    });
+
     it("初回送信時に createConversation が呼ばれ、conversation_id が sendChatMessage に渡される", async () => {
       const convId = "conv-new-123";
       createConversationMock.mockResolvedValueOnce(convId);

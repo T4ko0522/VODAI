@@ -214,11 +214,11 @@ function BinaryPreview({ file }: { file: WorkspaceFile }) {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-(--surface-1)">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-neutral-800 px-3">
-        <span className="truncate text-[11px] text-(--text-secondary)">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-(--border-subtle) px-3">
+        <span className="truncate text-xs text-(--text-secondary)">
           {file.path}
         </span>
-        <span className="shrink-0 rounded-sm bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+        <span className="shrink-0 rounded-sm bg-(--surface-3)/60 px-1.5 py-0.5 text-xs text-(--text-muted)">
           {ext}
         </span>
       </div>
@@ -280,7 +280,7 @@ function ApplyToTimelineButton() {
     <button
       type="button"
       onClick={onApplyToTimeline}
-      className="flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+      className="flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
       title="コードの変更をプレビューに反映"
     >
       <Play className="size-3" />
@@ -381,12 +381,12 @@ function CodeEditorInner() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-(--surface-1)">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-neutral-800 px-3">
-        <span className="truncate text-[11px] text-(--text-secondary)">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-(--border-subtle) px-3">
+        <span className="truncate text-xs text-(--text-secondary)">
           {file.path}
         </span>
         {isReadOnly && (
-          <span className="flex shrink-0 items-center gap-1 rounded-sm bg-neutral-700/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+          <span className="flex shrink-0 items-center gap-1 rounded-sm bg-(--surface-3)/60 px-1.5 py-0.5 text-xs text-(--text-muted)">
             <Lock className="size-3" />
             読み取り専用
           </span>

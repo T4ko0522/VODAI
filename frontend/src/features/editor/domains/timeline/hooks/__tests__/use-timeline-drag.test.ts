@@ -215,6 +215,34 @@ describe("useTimelineDrag", () => {
     expect(result.current.dragState.mode).toBe("none");
   });
 
+  it("handleMouseDownClip - ロックされたトラック上のクリップは無視される", () => {
+    const scrollContainer = createScrollContainer();
+    const callbacks = createMockCallbacks();
+    const clip = makeClip({ id: "clip-1", trackId: "track-1", start: 0, duration: 5 });
+    const track = makeTrack({ id: "track-1", isLocked: true });
+
+    const { result } = renderHook(() =>
+      useTimelineDrag({
+        clips: [clip],
+        tracks: [track],
+        selectedClipIds: [],
+        zoomLevel: 100,
+        tool: "select",
+        snapEnabled: false,
+        scrollContainerRef: { current: scrollContainer } as React.RefObject<HTMLDivElement | null>,
+        ...callbacks,
+      }),
+    );
+
+    act(() => {
+      result.current.handleMouseDownClip(createMouseEvent(), clip, "move");
+    });
+
+    expect(callbacks.onSelectClips).not.toHaveBeenCalled();
+    expect(callbacks.onDragStart).not.toHaveBeenCalled();
+    expect(result.current.dragState.mode).toBe("none");
+  });
+
   it("handleDragMove - move モードでクリップが水平移動する", () => {
     const scrollContainer = createScrollContainer();
     const callbacks = createMockCallbacks();

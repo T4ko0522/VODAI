@@ -15,6 +15,27 @@ export const ZOOM_CONFIGS: ZoomConfig[] = [
   { pixelsPerSecond: 320, majorInterval: 0.5, minorDivisions: 5 }, // ~320px/s: Show 0.5s, ticks every 0.1s
 ];
 
+export const MIN_TIMELINE_ZOOM = ZOOM_CONFIGS[0]!.pixelsPerSecond;
+export const MAX_TIMELINE_ZOOM = ZOOM_CONFIGS[ZOOM_CONFIGS.length - 1]!.pixelsPerSecond;
+
+type GetZoomToFitParams = {
+  /** タイムライン上のコンテンツ全長 (秒)。全クリップの最大 end 時刻 */
+  contentDuration: number
+  /** タイムライン表示領域の幅 (px) */
+  viewportWidth: number
+};
+
+/**
+ * コンテンツ全体が表示領域に収まる px/秒 を返す。
+ * コンテンツが空、または表示幅が取れない場合は null (fit 不能)。
+ */
+export function getZoomToFit({ contentDuration, viewportWidth }: GetZoomToFitParams): number | null {
+  if (contentDuration <= 0 || viewportWidth <= 0)
+    return null;
+  const rawZoom = viewportWidth / contentDuration;
+  return Math.min(MAX_TIMELINE_ZOOM, Math.max(MIN_TIMELINE_ZOOM, rawZoom));
+}
+
 export function getZoomConfig(zoom: number): ZoomConfig {
   // Find the configuration that closest matches the current zoom level
   return ZOOM_CONFIGS.reduce((prev, curr) =>

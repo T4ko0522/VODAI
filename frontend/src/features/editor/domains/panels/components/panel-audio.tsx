@@ -58,9 +58,9 @@ const AudioItem = memo(({
   }, [item.id]);
 
   const cardClass = isSelected
-    ? "border-neutral-700 bg-(--surface-2) ring-1 ring-neutral-700 ring-inset"
+    ? "border-(--border-default) bg-(--surface-2) ring-1 ring-(--border-default) ring-inset"
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
-  const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
+  const labelClass = isSelected ? "text-white" : "text-(--text-muted) group-hover:text-(--text-secondary)";
 
   const isUploading = item.status === "uploading" || item.status === "generating";
   const isError = item.status === "error";
@@ -74,26 +74,26 @@ const AudioItem = memo(({
     >
       <div className="relative flex size-12 shrink-0 items-center justify-center rounded-sm border border-(--border-default) bg-(--surface-1)">
         {isUploading
-          ? <Loader2 className="size-5 animate-spin text-neutral-400" />
+          ? <Loader2 className="size-5 animate-spin text-(--text-muted)" />
           : isError
             ? <AlertCircle className="size-5 text-red-400" />
-            : <Volume2 className="size-5 text-neutral-500" />}
+            : <Volume2 className="size-5 text-(--text-faint)" />}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-        <p className={`truncate text-[11px] leading-tight font-medium ${labelClass}`}>
+        <p className={`truncate text-xs/tight font-medium ${labelClass}`}>
           {item.prompt || "Audio Track"}
         </p>
 
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[9px] text-neutral-600">
+          <span className="font-mono text-[9px] text-(--text-faint)">
             {item.duration > 0 ? `${item.duration.toFixed(1)}s` : "—"}
           </span>
 
           <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
             <button
               type="button"
-              className="transform rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
+              className="transform rounded-sm p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
               aria-label="ライブラリから削除"
               title="ライブラリから削除"
               onClick={handleRemove}
@@ -102,7 +102,7 @@ const AudioItem = memo(({
             </button>
             <button
               type="button"
-              className="transform rounded-sm bg-neutral-800 p-1.5 text-neutral-500 transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
+              className="transform rounded-sm bg-(--surface-2) p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
               aria-label="タイムラインに追加"
               title="タイムラインに追加"
               onClick={handleAdd}
@@ -159,10 +159,10 @@ export const PanelAudio = memo(({
       <div className="flex-1 space-y-1 overflow-y-auto p-2">
         {audioItems.length === 0
           ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-xs text-neutral-500">
-                <Frown className="size-10 text-neutral-500" aria-hidden />
-                <p className="text-center text-neutral-400">オーディオが存在しません</p>
-                <p className="text-center text-neutral-400">
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-xs text-(--text-faint)">
+                <Frown className="size-10 text-(--text-faint)" aria-hidden />
+                <p className="text-center text-(--text-muted)">オーディオが存在しません</p>
+                <p className="text-center text-(--text-muted)">
                   デバイスからのドラッグアンドドロップで
                   <br />
                   オーディオをインポートできます
@@ -170,7 +170,7 @@ export const PanelAudio = memo(({
                 <button
                   type="button"
                   onClick={trigger}
-                  className="rounded-lg bg-(--hover-overlay) px-4 py-2 font-medium text-neutral-300 transition-colors hover:bg-(--active-overlay) hover:text-white"
+                  className="rounded-lg bg-(--hover-overlay) px-4 py-2 font-medium text-(--text-tertiary) transition-colors hover:bg-(--active-overlay) hover:text-white"
                 >
                   オーディオをインポート
                 </button>

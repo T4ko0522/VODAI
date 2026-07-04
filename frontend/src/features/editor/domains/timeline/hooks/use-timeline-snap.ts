@@ -13,6 +13,8 @@ export type SnapConfig = {
   gridInterval: number
 };
 
+export type SnapOptionKey = "toGrid" | "toClips" | "toPlayhead";
+
 type UseTimelineSnapOptions = {
   clips: TimelineClip[]
   currentTime: number
@@ -28,7 +30,6 @@ export function useTimelineSnap({ clips, currentTime, zoomLevel, isDraggingPlayh
     toPlayhead: true,
     gridInterval: 0.5,
   });
-  const [showSnapMenu, setShowSnapMenu] = useState(false);
 
   // Refs for callbacks
   const clipsRef = useRef(clips);
@@ -90,7 +91,7 @@ export function useTimelineSnap({ clips, currentTime, zoomLevel, isDraggingPlayh
     setSnapConfig(prev => ({ ...prev, enabled: !prev.enabled }));
   }, []);
 
-  const toggleSnapOption = useCallback((key: keyof SnapConfig) => {
+  const toggleSnapOption = useCallback((key: SnapOptionKey) => {
     setSnapConfig(prev => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
@@ -100,8 +101,6 @@ export function useTimelineSnap({ clips, currentTime, zoomLevel, isDraggingPlayh
 
   return {
     snapConfig,
-    showSnapMenu,
-    setShowSnapMenu,
     getSnapTime,
     toggleSnapEnabled,
     toggleSnapOption,

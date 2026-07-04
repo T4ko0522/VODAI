@@ -320,11 +320,11 @@ export const PreviewPlayer = memo(({
       return;
 
     if (document.fullscreenElement === previewContainer) {
-      void document.exitFullscreen?.();
+      document.exitFullscreen?.().catch(() => {});
       return;
     }
 
-    void previewContainer.requestFullscreen?.();
+    previewContainer.requestFullscreen?.().catch(() => {});
   }, []);
 
   const transportButtonClass = "flex size-10 items-center justify-center rounded-sm text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)";

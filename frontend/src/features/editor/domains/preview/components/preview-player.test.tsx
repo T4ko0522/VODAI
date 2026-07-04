@@ -190,7 +190,7 @@ describe("PreviewPlayer transport controls", () => {
   });
 
   it("フルスクリーンボタンでプレビュー領域の requestFullscreen を呼ぶ", () => {
-    const requestFullscreen = vi.fn();
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
     renderPreviewPlayer();
     const previewRegion = screen.getByRole("region", { name: "Video preview player" });
     Object.defineProperty(previewRegion, "requestFullscreen", {
@@ -201,6 +201,52 @@ describe("PreviewPlayer transport controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
 
     expect(requestFullscreen).toHaveBeenCalledOnce();
+  });
+
+  it("requestFullscreen が reject してもエラーを送出せず UI が壊れない", async () => {
+    const requestFullscreen = vi.fn().mockRejectedValue(new DOMException("denied"));
+    renderPreviewPlayer();
+    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
+    Object.defineProperty(previewRegion, "requestFullscreen", {
+      configurable: true,
+      value: requestFullscreen,
+    });
+
+    expect(() => {
+      fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
+    }).not.toThrow();
+
+    expect(requestFullscreen).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: "フルスクリーンにする" })).toBeTruthy();
+  });
+
+  it("exitFullscreen が reject してもエラーを送出せず UI が壊れない", async () => {
+    const exitFullscreen = vi.fn().mockRejectedValue(new DOMException("denied"));
+    renderPreviewPlayer();
+    const previewRegion = screen.getByRole("region", { name: "Video preview player" });
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: previewRegion,
+    });
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitFullscreen,
+    });
+
+    expect(() => {
+      fireEvent.click(screen.getByRole("button", { name: "フルスクリーンにする" }));
+    }).not.toThrow();
+
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: "フルスクリーンにする" })).toBeTruthy();
+
+    Reflect.deleteProperty(document, "exitFullscreen");
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: null,
+    });
   });
 
   it("fullscreenchange でフルスクリーントグルの表示を切り替える", () => {

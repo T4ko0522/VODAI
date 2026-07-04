@@ -120,7 +120,7 @@ function SidebarNavItem({
             isActive={isActive}
             aria-label={label}
             className={cn(
-              "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-[10px] leading-tight font-semibold",
+              "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-xs/tight font-semibold",
               "hover:bg-transparent focus:bg-transparent active:bg-transparent data-[active=true]:bg-transparent",
               isDragOver && "rounded-lg ring-2 ring-(--accent-primary) ring-inset",
             )}

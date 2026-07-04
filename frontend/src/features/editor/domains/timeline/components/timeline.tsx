@@ -79,14 +79,14 @@ type TrackHeaderColumnProps = {
 const TrackHeaderColumn = memo(({ tracks, onTrackUpdate }: TrackHeaderColumnProps) => {
   return (
     <div
-      className="sticky left-0 z-40 w-44 shrink-0 border-r border-neutral-800 bg-neutral-900"
+      className="sticky left-0 z-40 w-44 shrink-0 border-r border-(--border-subtle) bg-(--surface-1)"
       style={{ width: TRACK_HEADER_WIDTH }}
       aria-label="トラックヘッダ"
     >
       {tracks.map(track => (
         <div
           key={track.id}
-          className="flex h-20 items-center justify-between gap-3 border-b border-neutral-700/40 px-3 text-base"
+          className="flex h-20 items-center justify-between gap-3 border-b border-(--border-default)/40 px-3 text-base"
           data-track-header={track.id}
         >
           <div className="min-w-0">
@@ -409,7 +409,7 @@ export const Timeline = memo(({
 
   return (
     <div
-      className={`${className || ""} relative z-10 flex flex-1 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
+      className={`${className || ""} relative z-10 flex flex-1 flex-col overflow-hidden bg-(--surface-0) transition-none select-none`}
       style={style}
       role="region"
       aria-label="Video timeline"
@@ -455,8 +455,8 @@ export const Timeline = memo(({
         style={{ display: activeTab === "timeline" ? undefined : "none" }}
       >
 
-        <div className="flex h-8 shrink-0 border-b border-neutral-800 bg-neutral-900">
-          <div className="sticky left-0 z-40 w-44 shrink-0 border-r border-neutral-800 bg-neutral-900" style={{ width: TRACK_HEADER_WIDTH }} />
+        <div className="flex h-8 shrink-0 border-b border-(--border-subtle) bg-(--surface-1)">
+          <div className="sticky left-0 z-40 w-44 shrink-0 border-r border-(--border-subtle) bg-(--surface-1)" style={{ width: TRACK_HEADER_WIDTH }} />
           <TimelineRuler
             duration={duration}
             zoomLevel={zoomLevel}
@@ -466,11 +466,11 @@ export const Timeline = memo(({
         </div>
 
         {/* Scrollable Timeline */}
-        <div className="flex min-h-0 flex-1 overflow-hidden bg-neutral-950">
+        <div className="flex min-h-0 flex-1 overflow-hidden bg-(--surface-0)">
           <TrackHeaderColumn tracks={displayedTracks} onTrackUpdate={onTrackUpdate} />
           <div
             ref={scrollContainerRef}
-            className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
+            className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-(--surface-0) transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-(--accent-primary)/60 outline-dashed" : ""}`}
             onMouseDown={(e) => {
               const target = e.target as HTMLElement;
               if (!target.closest("[data-clip]")) {
@@ -607,15 +607,15 @@ export const Timeline = memo(({
                 {/* Visual Line — Premiere blue */}
                 <div
                   className={`pointer-events-none absolute left-0 h-full w-px ${
-                    isDraggingPlayhead ? "bg-blue-300 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-blue-500"
+                    isDraggingPlayhead ? "bg-(--accent-hover) shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-(--accent-primary)"
                   }`}
                 />
                 {/* Head/Handle — Premiere inverted triangle */}
                 <div
                   className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
                     isDraggingPlayhead
-                      ? "border-t-blue-300"
-                      : "border-t-blue-500 group-hover/playhead:border-t-blue-400"
+                      ? "border-t-(--accent-hover)"
+                      : "border-t-(--accent-primary) group-hover/playhead:border-t-(--accent-hover)"
                   }`}
                 />
               </div>
@@ -631,7 +631,7 @@ export const Timeline = memo(({
               {/* Marquee Selection Box */}
               {selectionBox && (
                 <div
-                  className="pointer-events-none absolute z-60 border border-blue-400/40 bg-blue-500/15"
+                  className="pointer-events-none absolute z-60 border border-(--accent-primary)/40 bg-(--accent-primary)/15"
                   style={{
                     left: selectionBox.x,
                     top: selectionBox.y,
@@ -648,7 +648,7 @@ export const Timeline = memo(({
                 return (
                   <div
                     key={track.id}
-                    className="group/track relative h-20 border-b border-neutral-700/40 bg-neutral-950"
+                    className="group/track relative h-20 border-b border-(--border-default)/40 bg-(--surface-0)"
                   >
                     {/* Premiere-style subtle grid lines */}
                     <div

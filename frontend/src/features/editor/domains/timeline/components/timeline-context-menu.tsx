@@ -65,11 +65,11 @@ export const TimelineContextMenu = memo(({
 
   return (
     <div
-      className="fixed z-100 w-48 animate-in rounded-sm border border-neutral-700 bg-neutral-900 py-1 shadow-2xl duration-75 zoom-in-95 fade-in"
+      className="fixed z-100 w-48 animate-in rounded-sm border border-(--border-default) bg-(--surface-1) py-1 shadow-2xl duration-75 zoom-in-95 fade-in"
       style={{ left: x, top: y }}
       onClick={e => e.stopPropagation()}
     >
-      <div className="mb-1 border-b border-neutral-700/60 px-3 py-1.5 text-[10px] font-bold tracking-wider text-neutral-500 uppercase">
+      <div className="mb-1 border-b border-(--border-default)/60 px-3 py-1.5 text-xs font-bold tracking-wider text-(--text-faint) uppercase">
         Clip Actions
       </div>
 
@@ -79,9 +79,9 @@ export const TimelineContextMenu = memo(({
           onSplitClip(clipId, currentTime);
           onClose();
         }}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-(--text-secondary) hover:bg-(--surface-2)"
       >
-        <SplitIcon className="size-3.5 text-neutral-500" />
+        <SplitIcon className="size-3.5 text-(--text-faint)" />
         {" "}
         Split at Playhead
       </button>
@@ -92,9 +92,9 @@ export const TimelineContextMenu = memo(({
           onDuplicateClip([clipId]);
           onClose();
         }}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-(--text-secondary) hover:bg-(--surface-2)"
       >
-        <CopyIcon className="size-3.5 text-neutral-500" />
+        <CopyIcon className="size-3.5 text-(--text-faint)" />
         {" "}
         Duplicate
       </button>
@@ -106,9 +106,9 @@ export const TimelineContextMenu = memo(({
             onDetachAudio(clipId);
             onClose();
           }}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-(--text-secondary) hover:bg-(--surface-2)"
         >
-          <MusicIcon className="size-3.5 text-neutral-500" />
+          <MusicIcon className="size-3.5 text-(--text-faint)" />
           {" "}
           Detach Audio
         </button>
@@ -121,14 +121,14 @@ export const TimelineContextMenu = memo(({
             onExportAudio(audioClipsToExport);
             onClose();
           }}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-(--text-secondary) hover:bg-(--surface-2)"
         >
-          <DownloadIcon className="size-3.5 text-neutral-500" />
+          <DownloadIcon className="size-3.5 text-(--text-faint)" />
           {hasMultipleAudioClips ? `Export ${audioClipsToExport.length} Audio Clips` : "Export Audio"}
         </button>
       )}
 
-      <div className="my-1 h-px bg-neutral-700/60" />
+      <div className="my-1 h-px bg-(--surface-3)/60" />
 
       <button
         type="button"
@@ -136,7 +136,7 @@ export const TimelineContextMenu = memo(({
           onRippleDeleteClip([clipId]);
           onClose();
         }}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-amber-400 hover:bg-neutral-800"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-amber-400 hover:bg-(--surface-2)"
       >
         <LayoutIcon className="size-3.5 text-amber-600" />
         {" "}
@@ -149,7 +149,7 @@ export const TimelineContextMenu = memo(({
           onDeleteClip([clipId]);
           onClose();
         }}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-red-400 hover:bg-neutral-800"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-red-400 hover:bg-(--surface-2)"
       >
         <TrashIcon className="size-3.5 text-red-500" />
         {" "}

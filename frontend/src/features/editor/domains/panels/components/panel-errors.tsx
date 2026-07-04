@@ -19,12 +19,12 @@ export const PanelErrors = memo(({ buildError, isBuilding = false, onStopBuild }
   return (
     <div className="flex size-full min-h-0 flex-col bg-(--bg-secondary)">
       <div className="flex shrink-0 items-center justify-between border-b border-(--border-default) px-3 py-2">
-        <h3 className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">エラー</h3>
+        <h3 className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">エラー</h3>
         {isBuilding && (
           <button
             type="button"
             onClick={() => onStopBuild?.()}
-            className="rounded-sm border border-red-500/40 px-2 py-1 text-[11px] text-red-300 transition-colors hover:bg-red-500/10"
+            className="rounded-sm border border-red-500/40 px-2 py-1 text-xs text-red-300 transition-colors hover:bg-red-500/10"
           >
             緊急停止
           </button>

@@ -147,7 +147,7 @@ export const PanelPresets = memo(({
   return (
     <div className="relative flex h-full flex-col">
       <div className="flex shrink-0 items-center justify-center border-b border-(--border-default) p-3">
-        <span className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+        <span className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
           プリセット
         </span>
       </div>

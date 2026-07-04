@@ -88,9 +88,9 @@ const LibraryItem = memo(({
   }, [item, onSelect]);
 
   const cardClass = isSelected
-    ? "border-neutral-700 bg-(--surface-2) ring-1 ring-neutral-700 ring-inset"
+    ? "border-(--border-default) bg-(--surface-2) ring-1 ring-(--border-default) ring-inset"
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
-  const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
+  const labelClass = isSelected ? "text-white" : "text-(--text-muted) group-hover:text-(--text-secondary)";
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
     e.dataTransfer.setData("application/vnd.vodai.media-id", item.id);
@@ -144,17 +144,17 @@ const LibraryItem = memo(({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-        <p className={`truncate text-[11px] leading-tight font-medium ${labelClass}`}>
+        <p className={`truncate text-xs/tight font-medium ${labelClass}`}>
           {item.prompt || (item.type === "audio" ? "Audio Track" : "Untitled Media")}
         </p>
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[9px] text-neutral-600">
+            <span className="font-mono text-[9px] text-(--text-faint)">
               {item.duration.toFixed(1)}
               s
             </span>
-            <span className="rounded-sm border border-(--border-default) bg-neutral-900 px-1 text-[9px] text-neutral-600 uppercase">
+            <span className="rounded-sm border border-(--border-default) bg-(--surface-1) px-1 text-[9px] text-(--text-faint) uppercase">
               {item.type}
             </span>
           </div>
@@ -166,7 +166,7 @@ const LibraryItem = memo(({
                 className={`rounded-sm p-1.5 transition-all hover:scale-110 ${
                   isFavorite
                     ? "text-amber-500 hover:bg-amber-500/20 hover:text-amber-400"
-                    : "text-neutral-600 hover:bg-amber-500/20 hover:text-amber-400"
+                    : "text-(--text-faint) hover:bg-amber-500/20 hover:text-amber-400"
                 }`}
                 aria-label={isFavorite ? "お気に入りから外す" : "お気に入りに追加"}
                 title={isFavorite ? "お気に入りから外す" : "お気に入りに追加"}
@@ -177,7 +177,7 @@ const LibraryItem = memo(({
             )}
             <button
               type="button"
-              className="transform rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
+              className="transform rounded-sm p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
               aria-label="ライブラリから削除"
               title="ライブラリから削除"
               onClick={handleRemove}
@@ -186,7 +186,7 @@ const LibraryItem = memo(({
             </button>
             <button
               type="button"
-              className="transform rounded-sm bg-neutral-800 p-1.5 text-neutral-500 transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
+              className="transform rounded-sm bg-(--surface-2) p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
               aria-label="タイムラインに追加"
               title="タイムラインに追加"
               onClick={handleAddToTimeline}
@@ -245,10 +245,10 @@ function MediaFilterBar({
           key={value}
           type="button"
           onClick={() => onFilterChange(value)}
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
             activeFilter === value
               ? "bg-(--accent-primary)/20 text-(--accent-primary)"
-              : "text-neutral-500 hover:bg-(--hover-overlay) hover:text-neutral-300"
+              : "text-(--text-faint) hover:bg-(--hover-overlay) hover:text-(--text-tertiary)"
           }`}
         >
           <Icon className="size-3" aria-hidden />
@@ -297,10 +297,10 @@ function PanelMediaHeader({
 
 function MediaEmptyState({ onImportClick }: { onImportClick: () => void }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-xs text-neutral-500">
-      <Frown className="size-10 text-neutral-500" aria-hidden />
-      <p className="text-center text-neutral-400">メディアが存在しません</p>
-      <p className="text-center text-neutral-400">
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-xs text-(--text-faint)">
+      <Frown className="size-10 text-(--text-faint)" aria-hidden />
+      <p className="text-center text-(--text-muted)">メディアが存在しません</p>
+      <p className="text-center text-(--text-muted)">
         デバイスからのドラッグアンドドロップで
         <br />
         メディアをインポートできます
@@ -308,7 +308,7 @@ function MediaEmptyState({ onImportClick }: { onImportClick: () => void }) {
       <button
         type="button"
         onClick={onImportClick}
-        className="rounded-lg bg-(--hover-overlay) px-4 py-2 font-medium text-neutral-300 transition-colors hover:bg-(--active-overlay) hover:text-white"
+        className="rounded-lg bg-(--hover-overlay) px-4 py-2 font-medium text-(--text-tertiary) transition-colors hover:bg-(--active-overlay) hover:text-white"
       >
         メディアをインポート
       </button>
@@ -356,8 +356,8 @@ export const PanelMedia = memo(({
           ? <MediaEmptyState onImportClick={trigger} />
           : filteredMedia.length === 0
             ? (
-                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-xs text-neutral-500">
-                  <p className="text-center text-neutral-400">
+                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-xs text-(--text-faint)">
+                  <p className="text-center text-(--text-muted)">
                     該当するメディアがありません
                   </p>
                 </div>

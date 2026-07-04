@@ -153,7 +153,7 @@ export const TimelineRuler: React.FC<TimelineRulerProps> = ({ duration, zoomLeve
   };
 
   return (
-    <div className="pointer-events-auto h-8 min-w-0 flex-1 overflow-hidden bg-neutral-900">
+    <div className="pointer-events-auto h-8 min-w-0 flex-1 overflow-hidden bg-(--surface-1)">
       <canvas ref={canvasRef} className="block size-full cursor-pointer" onClick={handleCanvasClick} />
     </div>
   );

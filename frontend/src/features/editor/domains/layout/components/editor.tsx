@@ -502,7 +502,7 @@ export const Editor: React.FC = () => {
         } as React.CSSProperties
       }
     >
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-(--surface-0) font-sans text-neutral-200 selection:bg-(--accent-muted)">
+      <div className="flex h-screen w-screen flex-col overflow-hidden bg-(--surface-0) font-sans text-(--text-secondary) selection:bg-(--accent-muted)">
         {/* Main editor row */}
         <div className="flex min-h-0 flex-1">
           {/* Modals */}
@@ -633,11 +633,11 @@ export const Editor: React.FC = () => {
               >
                 {/* Tab bar (only when a file is active) */}
                 {activeFilePath && (
-                  <div className="flex h-9 shrink-0 items-center gap-0 border-b border-neutral-800 bg-(--surface-0)">
+                  <div className="flex h-9 shrink-0 items-center gap-0 border-b border-(--border-subtle) bg-(--surface-0)">
                     <button
                       type="button"
                       onClick={() => setEditorTab("code")}
-                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                      className={`h-full px-4 text-xs font-medium transition-colors ${
                         editorTab === "code"
                           ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
                           : "text-(--text-secondary) hover:text-(--text-primary)"
@@ -648,7 +648,7 @@ export const Editor: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setEditorTab("preview")}
-                      className={`h-full px-4 text-[11px] font-medium transition-colors ${
+                      className={`h-full px-4 text-xs font-medium transition-colors ${
                         editorTab === "preview"
                           ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
                           : "text-(--text-secondary) hover:text-(--text-primary)"
@@ -732,7 +732,7 @@ export const Editor: React.FC = () => {
                         minSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MIN_SIZE}
                         maxSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_MAX_SIZE}
                         defaultSize={PANEL_LAYOUT_CONSTANTS.TIMELINE_DEFAULT_SIZE}
-                        className="flex flex-col border-t border-neutral-800"
+                        className="flex flex-col border-t border-(--border-subtle)"
                       >
                         <PanelErrorBoundary fallbackTitle="Timeline Error" componentName="Timeline" projectId={logProjectId}>
                           <Timeline
@@ -820,8 +820,8 @@ export const Editor: React.FC = () => {
                         onClick={() => setRightPanelTab("chat")}
                         className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
                           rightPanelTab === "chat"
-                            ? "bg-neutral-800 text-white"
-                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                            ? "bg-(--surface-2) text-white"
+                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
                         }`}
                       >
                         <MessageSquare className="size-3.5" aria-hidden />
@@ -832,14 +832,14 @@ export const Editor: React.FC = () => {
                         onClick={() => setRightPanelTab("inspector")}
                         className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
                           rightPanelTab === "inspector"
-                            ? "bg-neutral-800 text-white"
-                            : "text-(--text-tertiary) hover:bg-neutral-800/50 hover:text-(--text-secondary)"
+                            ? "bg-(--surface-2) text-white"
+                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
                         }`}
                       >
                         <Info className="size-3.5" aria-hidden />
                         詳細
                         {selectedClipIds.length > 0 && (
-                          <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-[10px] font-semibold text-(--accent-primary)">
+                          <span className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-(--accent-primary)/20 text-xs font-semibold text-(--accent-primary)">
                             {selectedClipIds.length}
                           </span>
                         )}

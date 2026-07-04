@@ -382,7 +382,7 @@ export const PreviewPlayer = memo(({
           <button
             type="button"
             onClick={onZoomReset}
-            className="rounded-sm px-2 py-1 text-[10px] text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+            className="rounded-sm px-2 py-1 text-xs text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
           >
             Fit
           </button>
@@ -488,7 +488,7 @@ export const PreviewPlayer = memo(({
                 <button
                   type="button"
                   onClick={togglePlayback}
-                  className="flex size-11 items-center justify-center rounded-sm text-white transition-colors hover:bg-blue-600/30 hover:text-blue-300"
+                  className="flex size-11 items-center justify-center rounded-sm text-white transition-colors hover:bg-(--accent-primary)/30 hover:text-(--accent-hover)"
                   aria-label={isPlaying ? "一時停止" : "再生"}
                 >
                   {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="size-5" />}
@@ -514,7 +514,7 @@ export const PreviewPlayer = memo(({
             </Tooltip>
             <div className="mx-1 h-6 w-px bg-white/10" />
             <div className="flex min-w-36 items-center gap-1.5 font-mono text-base tabular-nums">
-              <span className="font-semibold text-blue-400">{formatTimecode(displayedCurrentTime, fps)}</span>
+              <span className="font-semibold text-(--accent-primary)">{formatTimecode(displayedCurrentTime, fps)}</span>
               <span className="text-(--text-tertiary)">/</span>
               <span className="text-(--text-secondary)">{formatTimecode(totalDuration, fps)}</span>
             </div>

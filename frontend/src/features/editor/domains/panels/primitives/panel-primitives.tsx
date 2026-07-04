@@ -19,7 +19,7 @@ export const PanelHeader = memo(({
 }) => {
   return (
     <div className="flex h-14 shrink-0 items-center justify-between border-b border-(--border-default) px-4">
-      <h2 className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">{title}</h2>
+      <h2 className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">{title}</h2>
       <div className="flex items-center gap-2">
         {children}
         <button
@@ -105,7 +105,7 @@ export const PanelSection = memo(({
         className="group flex items-center justify-between py-2"
       >
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold text-(--text-secondary) uppercase transition-colors group-hover:text-(--text-tertiary)">
+          <span className="text-xs font-bold text-(--text-secondary) uppercase transition-colors group-hover:text-(--text-tertiary)">
             {title}
           </span>
           {badge}
@@ -322,7 +322,7 @@ export const ActionButton = memo(({
       }`}
     >
       {icon}
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-xs font-medium">{label}</span>
     </button>
   );
 });

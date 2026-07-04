@@ -26,9 +26,9 @@
 
 ## P4
 
-- [ ] #14 カラートークン統一
-- [ ] #15 タイポスケール定義
-- [ ] #16 クリップ色の一重定義
+- [x] #14 カラートークン統一 — editor 配下の neutral/blue 直値 Tailwind クラスを既存 editor CSS 変数トークンへ置換し、新規トークン追加なしで統一
+- [x] #15 タイポスケール定義 — editor 配下の text-[10px] / text-[11px] を text-xs へ寄せ、frontend 規約に text-base/text-sm/text-xs の使い分けを追記
+- [x] #16 クリップ色の一重定義 — クリップ色を CLIP_COLOR_TOKENS 起点にし、Tailwind class と bar hex を同じトークンから導出
 
 ## TODO / 未決事項
 

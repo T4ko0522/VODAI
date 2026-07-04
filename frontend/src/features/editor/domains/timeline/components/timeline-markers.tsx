@@ -106,14 +106,14 @@ export const TimelineMarkers = memo(({
                           setEditingMarkerId(null);
                       }}
                       autoFocus
-                      className="w-32 rounded-sm border border-neutral-600 bg-neutral-900 px-2 py-1 text-xs text-white focus:border-(--accent-primary) focus:outline-none"
+                      className="w-32 rounded-sm border border-(--border-strong) bg-(--surface-1) px-2 py-1 text-xs text-white focus:border-(--accent-primary) focus:outline-none"
                     />
                   </div>
                 )
               : marker.label
                 ? (
                     <div
-                      className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 rounded-sm px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100"
+                      className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap opacity-0 transition-opacity group-hover:opacity-100"
                       style={{ backgroundColor: color, color: "white" }}
                     >
                       {marker.label}

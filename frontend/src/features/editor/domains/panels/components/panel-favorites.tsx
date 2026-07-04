@@ -71,9 +71,9 @@ const FavoriteItem = memo(({
   }, [item, onSelect]);
 
   const cardClass = isSelected
-    ? "border-neutral-700 bg-(--surface-2) ring-1 ring-neutral-700 ring-inset"
+    ? "border-(--border-default) bg-(--surface-2) ring-1 ring-(--border-default) ring-inset"
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
-  const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
+  const labelClass = isSelected ? "text-white" : "text-(--text-muted) group-hover:text-(--text-secondary)";
 
   return (
     <div
@@ -90,17 +90,17 @@ const FavoriteItem = memo(({
       />
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-        <p className={`truncate text-[11px] leading-tight font-medium ${labelClass}`}>
+        <p className={`truncate text-xs/tight font-medium ${labelClass}`}>
           {item.prompt || (item.type === "audio" ? "Audio Track" : "Untitled Media")}
         </p>
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[9px] text-neutral-600">
+            <span className="font-mono text-[9px] text-(--text-faint)">
               {item.duration.toFixed(1)}
               s
             </span>
-            <span className="rounded-sm border border-(--border-default) bg-neutral-900 px-1 text-[9px] text-neutral-600 uppercase">
+            <span className="rounded-sm border border-(--border-default) bg-(--surface-1) px-1 text-[9px] text-(--text-faint) uppercase">
               {item.type}
             </span>
           </div>
@@ -118,7 +118,7 @@ const FavoriteItem = memo(({
             {onRemove && (
               <button
                 type="button"
-                className="rounded-sm p-1.5 text-neutral-600 transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
+                className="rounded-sm p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-red-900/30 hover:text-red-400"
                 aria-label="ライブラリから削除"
                 title="ライブラリから削除"
                 onClick={handleRemove}
@@ -128,7 +128,7 @@ const FavoriteItem = memo(({
             )}
             <button
               type="button"
-              className="rounded-sm bg-neutral-800 p-1.5 text-neutral-500 transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
+              className="rounded-sm bg-(--surface-2) p-1.5 text-(--text-faint) transition-all hover:scale-110 hover:bg-(--accent-primary) hover:text-white"
               aria-label="タイムラインに追加"
               title="タイムラインに追加"
               onClick={handleAddToTimeline}
@@ -148,7 +148,7 @@ function FavoritesEmptyState() {
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
       <Star className="size-12 text-amber-500/50" aria-hidden />
       <p className="text-xs font-medium text-(--text-secondary)">お気に入りはまだありません</p>
-      <p className="text-[11px] text-(--text-muted)">
+      <p className="text-xs text-(--text-muted)">
         メディアパネルで
         <br />
         スターをクリックして追加できます

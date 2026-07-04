@@ -157,12 +157,12 @@ export const ClipPropertyPopover = memo(({
       ref={popoverRef}
       role="dialog"
       aria-label="クリッププロパティ"
-      className="absolute z-60 w-64 animate-in rounded-lg border border-neutral-700 bg-neutral-900/95 shadow-2xl backdrop-blur-sm duration-100 zoom-in-95 fade-in"
+      className="absolute z-60 w-64 animate-in rounded-lg border border-(--border-default) bg-(--surface-1)/95 shadow-2xl backdrop-blur-sm duration-100 zoom-in-95 fade-in"
       style={{ left: -9999, top: -9999, visibility: "hidden" }}
     >
       {/* ヘッダー: クリップ名 + インスペクタリンク */}
-      <div className="flex items-center justify-between border-b border-neutral-700/60 px-3 py-2">
-        <span className="max-w-[140px] truncate text-xs font-medium text-neutral-200">
+      <div className="flex items-center justify-between border-b border-(--border-default)/60 px-3 py-2">
+        <span className="max-w-[140px] truncate text-xs font-medium text-(--text-secondary)">
           {isTextClip
             ? (clip.textOverlay?.text || "テキスト")
             : (media?.prompt || "Untitled")}
@@ -170,7 +170,7 @@ export const ClipPropertyPopover = memo(({
         <button
           type="button"
           onClick={onOpenInspector}
-          className="rounded-sm px-2 py-0.5 text-[10px] font-medium text-(--accent-primary) transition-colors hover:bg-(--accent-primary)/15 hover:text-(--accent-primary)"
+          className="rounded-sm px-2 py-0.5 text-xs font-medium text-(--accent-primary) transition-colors hover:bg-(--accent-primary)/15 hover:text-(--accent-primary)"
         >
           詳細
         </button>
@@ -181,9 +181,9 @@ export const ClipPropertyPopover = memo(({
         {!isTextClip && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5">
-              <Zap className="size-3 text-neutral-500" />
-              <span className="text-[10px] font-medium text-neutral-400">速度</span>
-              <span className="ml-auto font-mono text-[10px] text-neutral-300">
+              <Zap className="size-3 text-(--text-faint)" />
+              <span className="text-xs font-medium text-(--text-muted)">速度</span>
+              <span className="ml-auto font-mono text-xs text-(--text-tertiary)">
                 {currentSpeed.toFixed(1)}
                 x
               </span>
@@ -195,10 +195,10 @@ export const ClipPropertyPopover = memo(({
                   type="button"
                   onClick={() => handleSpeedChange(speed)}
                   disabled={isLocked}
-                  className={`flex-1 rounded-sm py-1 text-[10px] font-medium transition-all ${
+                  className={`flex-1 rounded-sm py-1 text-xs font-medium transition-all ${
                     currentSpeed === speed
-                      ? "bg-blue-500 text-white"
-                      : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200"
+                      ? "bg-(--accent-primary) text-white"
+                      : "bg-(--surface-2) text-(--text-muted) hover:bg-(--surface-3) hover:text-(--text-secondary)"
                   } ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                 >
                   {speed}
@@ -217,15 +217,15 @@ export const ClipPropertyPopover = memo(({
                 type="button"
                 onClick={handleToggleMute}
                 disabled={isLocked}
-                className={`rounded-sm p-0.5 transition-colors hover:bg-neutral-800 ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
+                className={`rounded-sm p-0.5 transition-colors hover:bg-(--surface-2) ${isLocked ? "cursor-not-allowed opacity-40" : ""}`}
                 aria-label={isMuted ? "ミュート解除" : "ミュート"}
               >
                 {isMuted
                   ? <MuteIcon className="size-3 text-red-400" />
-                  : <VolumeIcon className="size-3 text-neutral-500" />}
+                  : <VolumeIcon className="size-3 text-(--text-faint)" />}
               </button>
-              <span className="text-[10px] font-medium text-neutral-400">音量</span>
-              <span className="ml-auto font-mono text-[10px] text-neutral-300">
+              <span className="text-xs font-medium text-(--text-muted)">音量</span>
+              <span className="ml-auto font-mono text-xs text-(--text-tertiary)">
                 {Math.round(currentVolume * 100)}
                 %
               </span>
@@ -238,18 +238,18 @@ export const ClipPropertyPopover = memo(({
               value={currentVolume}
               onChange={handleVolumeChange}
               disabled={isLocked}
-              className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-neutral-800 [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md"
+              className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-(--surface-2) [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md"
             />
           </div>
         )}
 
         {/* クイックアクション */}
-        <div className="flex gap-1 border-t border-neutral-700/60 pt-2">
+        <div className="flex gap-1 border-t border-(--border-default)/60 pt-2">
           <button
             type="button"
             onClick={() => onSplitClip(clip.id, currentTime)}
             disabled={isLocked || currentTime <= clip.start || currentTime >= clip.start + clip.duration}
-            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-xs text-(--text-muted) transition-colors hover:bg-(--surface-2) hover:text-(--text-secondary) disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="再生位置でカット"
           >
             <Scissors className="size-3" />
@@ -258,7 +258,7 @@ export const ClipPropertyPopover = memo(({
           <button
             type="button"
             onClick={() => onDuplicateClip([clip.id])}
-            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-xs text-(--text-muted) transition-colors hover:bg-(--surface-2) hover:text-(--text-secondary)"
             aria-label="クリップを複製"
           >
             <Copy className="size-3" />
@@ -267,7 +267,7 @@ export const ClipPropertyPopover = memo(({
           <button
             type="button"
             onClick={handleToggleLock}
-            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-xs text-(--text-muted) transition-colors hover:bg-(--surface-2) hover:text-(--text-secondary)"
             aria-label={isLocked ? "ロック解除" : "ロック"}
           >
             {isLocked
@@ -279,7 +279,7 @@ export const ClipPropertyPopover = memo(({
             type="button"
             onClick={() => onDeleteClip([clip.id])}
             disabled={isLocked}
-            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-[10px] text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex flex-1 items-center justify-center gap-1 rounded-sm py-1.5 text-xs text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="クリップを削除"
           >
             <Trash2 className="size-3" />

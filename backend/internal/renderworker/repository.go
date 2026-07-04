@@ -17,6 +17,10 @@ type JobRepository interface {
 	// PickRenderJob は queued の render ジョブを 1 件取り出す。
 	// maxRunningPerUser は同一ユーザーの同時実行上限で、running/uploading の
 	// ジョブ数が上限に達しているユーザーのジョブは候補から除外される。
+	// 上限判定は MVCC スナップショット上のカウントであり、複数ワーカーが
+	// 同時に pick すると互いの未コミット遷移が見えないため、ワーカー横断では
+	// ソフトリミット (最大でワーカー数ぶん超過し得る)。厳密な保証が必要に
+	// なったら advisory lock 等の導入を検討する。
 	PickRenderJob(ctx context.Context, workerID string, maxRunningPerUser int) (job.Job, bool, error)
 	MarkUploading(ctx context.Context, id string) error
 	MarkDone(ctx context.Context, id string) error

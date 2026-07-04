@@ -30,6 +30,9 @@ import (
 // ロックを保持したままの uploading も含む) が上限に達しているユーザーの
 // queued ジョブは候補から除外する。1 ユーザーがサンドボックス実行枠を
 // 占有する DoS を防ぐ。
+// 注意: カウントは相関サブクエリの MVCC スナップショットで行うため、複数
+// ワーカーの同時 pick では互いの未コミット running 遷移が見えず、ワーカー
+// 横断ではソフトリミットになる (単一ワーカー内では厳密)。
 func (r *JobRepository) PickRenderJob(ctx context.Context, workerID string, maxRunningPerUser int) (job.Job, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {

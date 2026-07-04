@@ -103,7 +103,6 @@ export const Editor: React.FC = () => {
     timelineDuration,
     selectedClipIds,
     zoomLevel,
-    setZoomLevel,
     tool,
     setTool,
     history,
@@ -436,10 +435,6 @@ export const Editor: React.FC = () => {
     }
   }, [media, handleAddToTimelineAt]);
 
-  const handleZoomToFit = useCallback(() => {
-    setZoomLevel(40);
-  }, [setZoomLevel]);
-
   const [removeMediaTarget, setRemoveMediaTarget] = useState<MediaItem | null>(null);
 
   const handleRemoveMediaRequest = useCallback(
@@ -765,7 +760,6 @@ export const Editor: React.FC = () => {
                             onMarkerDelete={handleMarkerDelete}
                             onMarkerUpdate={handleMarkerUpdate}
                             highlights={highlights}
-                            onZoomToFit={handleZoomToFit}
                             onOverwriteClips={handleOverwriteClips}
                             onDropFiles={handleDropFilesToTimeline}
                             onDropMedia={handleDropMediaToTimeline}
@@ -775,7 +769,7 @@ export const Editor: React.FC = () => {
                             onOpenInspector={() => setRightPanelTab("inspector")}
                             activeTab={bottomPanelTab}
                             onTabChange={v => setBottomPanelTab(v)}
-                            hasErrors={!!buildError?.trim()}
+                            errorCount={buildError?.trim() ? 1 : 0}
                           >
                             {bottomPanelTab === "errors" && (
                               <PanelErrors buildError={buildError} isBuilding={isBuilding} onStopBuild={stopBuild} />

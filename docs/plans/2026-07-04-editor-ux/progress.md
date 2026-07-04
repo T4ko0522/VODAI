@@ -1,0 +1,35 @@
+# 進捗チェックリスト
+
+0_policy.md のバックログ対応状況。完了時にチェックし、1 行サマリを追記する。
+
+## P1
+
+- [ ] #1 プレビュー内トランスポート
+- [x] #2 スナップ設定 UI — 磁石トグル + DropdownMenu (スナップ対象チェック / グリッド間隔ラジオ) をツールバー右側に配線。use-timeline-snap の未使用 showSnapMenu 状態は撤去
+- [x] #3 Zoom to Fit の本実装 — getZoomToFit ユーティリティ (viewportWidth / maxClipEnd、ZOOM_CONFIGS min/max クランプ) を追加し、責務を timeline.tsx へ移動。適用後 scrollLeft を 0 に戻す
+- [x] #4 問題バッジの実数化 — hasErrors: boolean を errorCount: number に置換 (buildError 由来)。0 件時はバッジ非表示
+- [x] #5 デッドコード撤去 — レンダープレビュー UI と関連 props/型を toolbar/timeline から削除。マーカー dblclick は timeline-markers 内部で既にラベル編集 UI が配線済みだったため冗長な onMarkerDoubleClick prop を削除
+
+## P2
+
+- [ ] #6 提案 diff プレビュー
+- [ ] #7 accept / reject UI
+- [ ] #8 コードのロールバック
+- [ ] #9 チャット履歴の復元
+
+## P3
+
+- [ ] #10 トラックヘッダ列
+- [ ] #11 フルスクリーン
+- [ ] #12 再生速度変更
+- [ ] #13 マーカー永続化
+
+## P4
+
+- [ ] #14 カラートークン統一
+- [ ] #15 タイポスケール定義
+- [ ] #16 クリップ色の一重定義
+
+## TODO / 未決事項
+
+(なし)

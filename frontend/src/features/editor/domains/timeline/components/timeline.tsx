@@ -2,13 +2,13 @@
 
 import type * as React from "react";
 import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
-import { getTimelineContentWidth, getZoomAnchoredScrollLeft } from "../utils/timeline-scale";
+import { getTimelineContentWidth, getZoomAnchoredScrollLeft, getZoomToFit } from "../utils/timeline-scale";
 import { getVisibleTracks, TIMELINE_TRACK_HEIGHT } from "../utils/timeline-tracks";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineHighlights } from "./timeline-highlights";
@@ -44,14 +44,6 @@ type TimelineProps = {
   onDragStart: () => void
   onDragEnd?: () => void
   onAddTextClip?: (trackId: string, start: number) => void
-  isRendering?: boolean
-  renderProgress?: number
-  renderedPreviewUrl?: string | null
-  isPreviewStale?: boolean
-  onRenderPreview?: () => void
-  onCancelRender?: () => void
-  isPreviewPlayback?: boolean
-  onTogglePreviewPlayback?: () => void
   frameRate?: number
   historyCount?: number
   futureCount?: number
@@ -64,7 +56,6 @@ type TimelineProps = {
   onMarkerDelete?: (markerId: string) => void
   onMarkerUpdate?: (markerId: string, changes: Partial<Marker>) => void
   highlights?: HighlightRegion[]
-  onZoomToFit?: () => void
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
@@ -72,7 +63,7 @@ type TimelineProps = {
   onOpenInspector?: () => void
   activeTab: "timeline" | "errors"
   onTabChange: (tab: "timeline" | "errors") => void
-  hasErrors: boolean
+  errorCount: number
   children?: React.ReactNode
 };
 
@@ -105,14 +96,6 @@ export const Timeline = memo(({
   onDragEnd,
 
   onAddTextClip: _onAddTextClip,
-  isRendering = false,
-  renderProgress = 0,
-  renderedPreviewUrl = null,
-  isPreviewStale = false,
-  onRenderPreview,
-  onCancelRender,
-  isPreviewPlayback = false,
-  onTogglePreviewPlayback,
   frameRate = 30,
   historyCount = 0,
   futureCount = 0,
@@ -125,7 +108,6 @@ export const Timeline = memo(({
   onMarkerDelete,
   onMarkerUpdate,
   highlights = [],
-  onZoomToFit,
   onOverwriteClips,
   onDropFiles,
   onDropMedia,
@@ -133,7 +115,7 @@ export const Timeline = memo(({
   onOpenInspector,
   activeTab,
   onTabChange,
-  hasErrors,
+  errorCount,
   children,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -146,6 +128,8 @@ export const Timeline = memo(({
   const durationRef = useRef(duration);
   const maxClipEndRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
+  // Zoom to Fit 直後に scrollLeft を 0 に戻すためのフラグ (アンカー補正より優先)。
+  const pendingFitScrollResetRef = useRef(false);
 
   currentTimeRef.current = currentTime;
   durationRef.current = duration;
@@ -163,6 +147,13 @@ export const Timeline = memo(({
     const container = scrollContainerRef.current;
     if (!container)
       return;
+
+    // Zoom to Fit 直後は全体を先頭から表示する (アンカー補正より優先)。
+    if (pendingFitScrollResetRef.current) {
+      pendingFitScrollResetRef.current = false;
+      container.scrollLeft = 0;
+      return;
+    }
 
     // 再生中の追従は playback effect が責務を持つため、ズーム時のアンカー補正は行わない。
     if (isPlayingRef.current)
@@ -230,13 +221,11 @@ export const Timeline = memo(({
   }, [duration, maxClipEnd, zoomLevel]);
 
   const {
-    snapConfig: _snapConfig,
-    showSnapMenu: _showSnapMenu,
-    setShowSnapMenu: _setShowSnapMenu,
+    snapConfig,
     getSnapTime,
-    toggleSnapEnabled: _toggleSnapEnabled,
-    toggleSnapOption: _toggleSnapOption,
-    setGridInterval: _setGridInterval,
+    toggleSnapEnabled,
+    toggleSnapOption,
+    setGridInterval,
   } = useTimelineSnap({
     clips,
     currentTime,
@@ -244,13 +233,35 @@ export const Timeline = memo(({
     isDraggingPlayhead,
   });
 
+  // Zoom to Fit: コンテンツ全長 (全クリップの最大 end 時刻) が表示領域に収まる
+  // px/秒 を計算して適用する。表示幅の実体 (scrollContainerRef) がこのコンポーネント
+  // にあるため、責務をここに置く。適用後は先頭からの全体表示にするため scrollLeft を
+  // 0 に戻す (ズーム変更時のアンカー補正 useLayoutEffect より優先する)。
+  const handleZoomToFit = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container)
+      return;
+    const fitZoom = getZoomToFit({
+      contentDuration: maxClipEndRef.current,
+      viewportWidth: container.clientWidth,
+    });
+    if (fitZoom === null)
+      return;
+    if (fitZoom === zoomLevel) {
+      container.scrollLeft = 0;
+      return;
+    }
+    pendingFitScrollResetRef.current = true;
+    onZoomChange(fitZoom);
+  }, [zoomLevel, onZoomChange]);
+
   const { dragState, snapIndicator, handleMouseDownClip, handleDragMove, handleDragEnd } = useTimelineDrag({
     clips,
     tracks: displayedTracks,
     selectedClipIds,
     zoomLevel,
     tool,
-    snapEnabled: _snapConfig.enabled,
+    snapEnabled: snapConfig.enabled,
     getSnapTime,
     onClipUpdate,
     onSelectClips,
@@ -347,31 +358,27 @@ export const Timeline = memo(({
       <TimelineToolbar
         activeTab={activeTab}
         onTabChange={onTabChange}
-        hasErrors={hasErrors}
+        errorCount={errorCount}
         currentTime={currentTime}
         duration={duration}
         isPlaying={isPlaying}
         isLooping={isLooping}
         zoomLevel={zoomLevel}
         selectedClipCount={selectedClipIds.length}
-        isRendering={isRendering}
-        renderProgress={renderProgress}
-        renderedPreviewUrl={renderedPreviewUrl}
-        isPreviewStale={isPreviewStale}
-        isPreviewPlayback={isPreviewPlayback}
+        snapConfig={snapConfig}
         frameRate={frameRate}
         historyCount={historyCount}
         futureCount={futureCount}
+        onToggleSnapEnabled={toggleSnapEnabled}
+        onToggleSnapOption={toggleSnapOption}
+        onGridIntervalChange={setGridInterval}
         onUndo={onUndo}
         onRedo={onRedo}
         onPlayPause={onPlayPause}
         onSeek={onSeek}
         onToggleLoop={onToggleLoop}
         onZoomChange={onZoomChange}
-        onRenderPreview={onRenderPreview}
-        onCancelRender={onCancelRender}
-        onTogglePreviewPlayback={onTogglePreviewPlayback}
-        onZoomToFit={onZoomToFit}
+        onZoomToFit={handleZoomToFit}
       />
 
       {activeTab === "errors" && children
@@ -495,7 +502,6 @@ export const Timeline = memo(({
               scrollLeft={scrollLeft}
               viewportWidth={viewportWidth}
               onMarkerClick={onMarkerClick}
-              onMarkerDoubleClick={marker => onMarkerUpdate(marker.id, {})}
               onMarkerDelete={onMarkerDelete}
               onMarkerUpdate={onMarkerUpdate}
             />

@@ -10,7 +10,6 @@ type TimelineMarkersProps = {
   scrollLeft: number
   viewportWidth: number
   onMarkerClick: (marker: Marker) => void
-  onMarkerDoubleClick: (marker: Marker) => void
   onMarkerDelete: (markerId: string) => void
   onMarkerUpdate: (markerId: string, changes: Partial<Marker>) => void
 };
@@ -31,7 +30,6 @@ export const TimelineMarkers = memo(({
   scrollLeft,
   viewportWidth,
   onMarkerClick,
-  onMarkerDoubleClick: _onMarkerDoubleClick, // FIXME: unused
   onMarkerDelete,
   onMarkerUpdate,
 }: TimelineMarkersProps) => {

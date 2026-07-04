@@ -3,7 +3,6 @@
 import type * as React from "react";
 import type { PlaybackRate } from "../../../constants";
 import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { Lock, Unlock, Volume2, VolumeX } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
@@ -17,8 +16,6 @@ import { TimelineHighlights } from "./timeline-highlights";
 import { TimelineMarkers } from "./timeline-markers";
 import { TimelineRuler } from "./timeline-ruler";
 import { TimelineToolbar } from "./timeline-toolbar";
-
-const TRACK_HEADER_WIDTH = 176;
 
 type TimelineProps = {
   tracks: Track[]
@@ -43,7 +40,6 @@ type TimelineProps = {
   onSelectClips: (clipIds: string[]) => void
   onZoomChange: (zoom: number) => void
   onClipUpdate: (clipId: string, changes: Partial<TimelineClip>) => void
-  onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
   showWaveforms?: boolean
 
   onSplitClip: (clipId: string, splitTime: number) => void
@@ -76,63 +72,6 @@ type TimelineProps = {
   children?: React.ReactNode
 };
 
-type TrackHeaderColumnProps = {
-  tracks: Track[]
-  scrollTop: number
-  onTrackUpdate: (trackId: string, changes: Partial<Track>) => void
-};
-
-const TrackHeaderColumn = memo(({ tracks, scrollTop, onTrackUpdate }: TrackHeaderColumnProps) => {
-  return (
-    <div
-      className="sticky left-0 z-40 w-44 shrink-0 border-r border-(--border-subtle) bg-(--surface-1)"
-      style={{ width: TRACK_HEADER_WIDTH, transform: `translateY(${-scrollTop}px)` }}
-      aria-label="トラックヘッダ"
-    >
-      {tracks.map(track => (
-        <div
-          key={track.id}
-          className="flex h-20 items-center justify-between gap-3 border-b border-(--border-default)/40 px-3 text-base"
-          data-track-header={track.id}
-        >
-          <div className="min-w-0">
-            <div className="truncate font-medium text-(--text-primary)" title={track.name}>{track.name}</div>
-            <div className="mt-0.5 text-xs text-(--text-tertiary)">{track.id}</div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              aria-label={track.isMuted ? `${track.name} のミュートを解除` : `${track.name} をミュート`}
-              aria-pressed={track.isMuted === true}
-              className={`flex size-9 items-center justify-center rounded-sm transition-colors ${
-                track.isMuted
-                  ? "bg-(--accent-muted) text-(--accent-text)"
-                  : "text-(--text-secondary) hover:bg-white/10 hover:text-(--text-primary)"
-              }`}
-              onClick={() => onTrackUpdate(track.id, { isMuted: !track.isMuted })}
-            >
-              {track.isMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-            </button>
-            <button
-              type="button"
-              aria-label={track.isLocked ? `${track.name} のロックを解除` : `${track.name} をロック`}
-              aria-pressed={track.isLocked === true}
-              className={`flex size-9 items-center justify-center rounded-sm transition-colors ${
-                track.isLocked
-                  ? "bg-(--accent-muted) text-(--accent-text)"
-                  : "text-(--text-secondary) hover:bg-white/10 hover:text-(--text-primary)"
-              }`}
-              onClick={() => onTrackUpdate(track.id, { isLocked: !track.isLocked })}
-            >
-              {track.isLocked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-});
-
 export const Timeline = memo(({
   tracks,
   clips,
@@ -156,7 +95,6 @@ export const Timeline = memo(({
   onSelectClips,
   onZoomChange,
   onClipUpdate,
-  onTrackUpdate,
   showWaveforms = true,
 
   onSplitClip,
@@ -193,7 +131,6 @@ export const Timeline = memo(({
 
   const [isDraggingPlayhead, setIsDraggingPlayhead] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [timelineScrollTop, setTimelineScrollTop] = useState(0);
   const timelineWrapperRef = useRef<HTMLDivElement>(null);
   const previousZoomLevelRef = useRef(zoomLevel);
   const currentTimeRef = useRef(currentTime);
@@ -208,10 +145,6 @@ export const Timeline = memo(({
   isPlayingRef.current = isPlaying;
 
   const { scrollLeft, viewportWidth } = useScrollPosition(scrollContainerRef);
-
-  const handleTimelineScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setTimelineScrollTop(e.currentTarget.scrollTop);
-  }, []);
 
   useLayoutEffect(() => {
     const previousZoomLevel = previousZoomLevelRef.current;
@@ -475,7 +408,6 @@ export const Timeline = memo(({
       >
 
         <div className="flex h-8 shrink-0 border-b border-(--border-subtle) bg-(--surface-1)">
-          <div className="sticky left-0 z-40 w-44 shrink-0 border-r border-(--border-subtle) bg-(--surface-1)" style={{ width: TRACK_HEADER_WIDTH }} />
           <TimelineRuler
             duration={duration}
             zoomLevel={zoomLevel}
@@ -486,13 +418,9 @@ export const Timeline = memo(({
 
         {/* Scrollable Timeline */}
         <div className="flex min-h-0 flex-1 overflow-hidden bg-(--surface-0)">
-          <div className="w-44 shrink-0 overflow-hidden bg-(--surface-1)" style={{ width: TRACK_HEADER_WIDTH }}>
-            <TrackHeaderColumn tracks={displayedTracks} scrollTop={timelineScrollTop} onTrackUpdate={onTrackUpdate} />
-          </div>
           <div
             ref={scrollContainerRef}
             className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-(--surface-0) transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-(--accent-primary)/60 outline-dashed" : ""}`}
-            onScroll={handleTimelineScroll}
             onMouseDown={(e) => {
               const target = e.target as HTMLElement;
               if (!target.closest("[data-clip]")) {
@@ -691,6 +619,7 @@ export const Timeline = memo(({
                           zoomLevel={zoomLevel}
                           isSelected={isSelected}
                           tool={tool}
+                          viewportScrollLeft={isSelected ? scrollLeft : undefined}
                           showWaveforms={showWaveforms}
                           onClipUpdate={onClipUpdate}
                           onToggleMute={(clipId) => {

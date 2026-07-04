@@ -113,7 +113,6 @@ export const Editor: React.FC = () => {
     redo,
     commitTimelineChange,
     handleClipUpdate,
-    handleTrackUpdate,
 
     handleSelectClips,
     handleZoomChange,
@@ -768,7 +767,6 @@ export const Editor: React.FC = () => {
                             onToolChange={setTool}
                             onSelectClips={handleSelectClips}
                             onClipUpdate={handleClipUpdate}
-                            onTrackUpdate={handleTrackUpdate}
                             showWaveforms={projectSettings.showWaveforms}
 
                             onSplitClip={handleSplitClip}

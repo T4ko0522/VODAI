@@ -20,6 +20,10 @@ function getClipBarColor(media: MediaItem | undefined, isText: boolean): string 
   }
 }
 
+// インライン音量スライダーの固定幅とクリップ端からの余白 (px)
+const VOLUME_SLIDER_WIDTH = 160;
+const VOLUME_SLIDER_MARGIN = 8;
+
 type TimelineClipItemProps = {
   clip: TimelineClip
   media: MediaItem | undefined
@@ -27,6 +31,11 @@ type TimelineClipItemProps = {
   zoomLevel: number
   isSelected: boolean
   tool: "select" | "razor"
+  /**
+   * タイムライン可視域の左端 (コンテンツ座標)。選択中クリップにのみ渡され、
+   * 音量スライダーをズームレベルに関わらず可視域内へ寄せるために使う
+   */
+  viewportScrollLeft?: number
   onMouseDown: (e: React.MouseEvent, mode: "move" | "trim-start" | "trim-end") => void
   onClipUpdate?: (clipId: string, changes: Partial<TimelineClip>) => void
   onToggleMute?: (clipId: string) => void
@@ -44,6 +53,7 @@ export const TimelineClipItem = memo(
     zoomLevel,
     isSelected,
     tool,
+    viewportScrollLeft,
     onClipUpdate,
     onToggleMute,
     showWaveforms = true,
@@ -71,6 +81,20 @@ export const TimelineClipItem = memo(
       onClipUpdate?.(clip.id, { volume });
       setIsVolumeEditing(false);
     }, [clip.id, onClipUpdate]);
+    // 音量スライダーはクリップ全幅に伸ばさず固定幅にし、ズームイン中でも
+    // 可視域 (viewportScrollLeft 以降) に寄せて配置する。クリップ全幅に
+    // 引き伸ばすと、長いクリップではハンドルが画面外に出てしまい、
+    // ズームアウトしないと操作できなくなるため。
+    const clipLeft = clip.start * zoomLevel;
+    const sliderWidth = Math.min(VOLUME_SLIDER_WIDTH, clipWidth - VOLUME_SLIDER_MARGIN * 2);
+    const maxSliderLeft = clipWidth - sliderWidth - VOLUME_SLIDER_MARGIN;
+    const volumeSliderStyle = {
+      left: Math.min(
+        Math.max(VOLUME_SLIDER_MARGIN, (viewportScrollLeft ?? 0) - clipLeft + VOLUME_SLIDER_MARGIN),
+        Math.max(VOLUME_SLIDER_MARGIN, maxSliderLeft),
+      ),
+      width: sliderWidth,
+    };
 
     useEffect(() => {
       const canvas = waveformCanvasRef.current;
@@ -327,7 +351,8 @@ export const TimelineClipItem = memo(
 
         {canShowInlineVolume && (
           <div
-            className="absolute right-2 bottom-1 left-6 z-50 flex h-5 items-center"
+            className="absolute bottom-1 z-50 flex h-5 items-center rounded-md bg-black/45 px-1.5 backdrop-blur-sm"
+            style={volumeSliderStyle}
             onMouseDown={e => e.stopPropagation()}
             onPointerDown={(e) => {
               e.stopPropagation();

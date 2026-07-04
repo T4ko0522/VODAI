@@ -353,6 +353,44 @@ describe("useTimelineState", () => {
   });
 
   // ---------------------------------------------------------------------------
+  // 7.5 handleDetachAudio
+  // ---------------------------------------------------------------------------
+  describe("handleDetachAudio", () => {
+    it("ロック中トラックをデタッチ先の候補から除外する", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 });
+      const { result } = setup({ initialClips: [clip] });
+
+      // 衝突なしで最初に見つかる v2 をロックしておく
+      act(() => {
+        result.current.setTracks(prev => prev.map(t => (t.id === "v2" ? { ...t, isLocked: true } : t)));
+      });
+      act(() => {
+        result.current.handleDetachAudio("c1");
+      });
+
+      const audioClip = result.current.timelineClips.find(c => c.id !== "c1");
+      expect(audioClip).toBeTruthy();
+      expect(audioClip!.trackId).not.toBe("v2");
+      expect(result.current.timelineClips.find(c => c.id === "c1")!.isAudioDetached).toBe(true);
+    });
+
+    it("デタッチ先が全てロックされている場合は何もしない", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setTracks(prev => prev.map(t => (t.id === "v1" ? t : { ...t, isLocked: true })));
+      });
+      act(() => {
+        result.current.handleDetachAudio("c1");
+      });
+
+      expect(result.current.timelineClips).toHaveLength(1);
+      expect(result.current.timelineClips[0]!.isAudioDetached).toBeUndefined();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // 8. handleClipUpdate
   // ---------------------------------------------------------------------------
   describe("handleClipUpdate", () => {

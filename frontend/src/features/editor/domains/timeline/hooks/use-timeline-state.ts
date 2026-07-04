@@ -466,17 +466,21 @@ export function useTimelineState({
       const clip = timelineClips.find(c => c.id === clipId);
       if (!clip || isClipEditLocked(clip))
         return;
-      // クリップと衝突しない最初のトラックを探す（現在のトラックを除く）
+      // クリップと衝突しない最初のトラックを探す（現在のトラックを除く）。
+      // ロック中トラックへ新規クリップを作るとロック保護をバイパスするため、
+      // デタッチ先の候補からも除外する。移動先が無ければ何もしない。
+      const candidateTracks = tracks.filter(t => t.id !== clip.trackId && !isTrackLocked(t.id));
       const targetTrackId
-        = tracks
-          .filter(t => t.id !== clip.trackId)
+        = candidateTracks
           .find((t) => {
             const collisions = timelineClips.filter(
               c => c.trackId === t.id && !(c.start >= clip.start + clip.duration || c.start + c.duration <= clip.start),
             );
             return collisions.length === 0;
           })
-          ?.id ?? tracks[1]?.id ?? tracks[0]?.id ?? "v2";
+          ?.id ?? candidateTracks[0]?.id;
+      if (!targetTrackId)
+        return;
       const audioClip: TimelineClip = {
         speed: 1,
         id: `audio-${Date.now()}`,
@@ -493,7 +497,7 @@ export function useTimelineState({
       ]);
       markPreviewStale();
     },
-    [commitTimelineChange, isClipEditLocked, timelineClips, tracks, markPreviewStale],
+    [commitTimelineChange, isClipEditLocked, isTrackLocked, timelineClips, tracks, markPreviewStale],
   );
 
   const handleDeleteClip = useCallback(

@@ -392,6 +392,48 @@ describe("useTimelineState", () => {
       expect(c2.start).toBe(1);
     });
 
+    it("ロック済みクリップの通常プロパティ更新はブロックされる", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.handleClipUpdate("c1", { start: 5 });
+      });
+
+      expect(result.current.timelineClips[0]!.start).toBe(0);
+    });
+
+    it("ロック済みクリップでも isLocked 単独更新（ロック解除）は適用される", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.handleClipUpdate("c1", { isLocked: false });
+      });
+
+      expect(result.current.timelineClips[0]!.isLocked).toBe(false);
+
+      // 解除後は通常の更新も通る
+      act(() => {
+        result.current.handleClipUpdate("c1", { start: 5 });
+      });
+      expect(result.current.timelineClips[0]!.start).toBe(5);
+    });
+
+    it("ロック中トラック上のクリップは isLocked 単独更新もブロックされる", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.setTracks(prev => prev.map(track => (track.id === "v1" ? { ...track, isLocked: true } : track)));
+      });
+      act(() => {
+        result.current.handleClipUpdate("c1", { isLocked: false });
+      });
+
+      expect(result.current.timelineClips[0]!.isLocked).toBe(true);
+    });
+
     it("ドラッグ確定時に一括でオーバーラップを解消し、undo で開始前へ戻る", () => {
       const clips = [
         makeClip({ id: "left", trackId: "v1", start: 0, duration: 3 }),

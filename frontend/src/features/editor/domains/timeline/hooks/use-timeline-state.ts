@@ -328,7 +328,16 @@ export function useTimelineState({
     (id: string, chg: Partial<TimelineClip>, opts?: TimelineClipUpdateOptions) => {
       setTimelineClips((prev) => {
         const current = prev.find(c => c.id === id);
-        if (!current || isClipEditLocked(current) || (chg.trackId && isTrackLocked(chg.trackId)))
+        if (!current)
+          return prev;
+        // isLocked 単独の更新（ロック解除操作）はクリップ自身のロックの例外とする。
+        // 例外にしないと、ロック済みクリップを UI から二度と解除できなくなる。
+        // トラックロックは解除操作も含めて全操作をブロックする（トラック単位の凍結を優先）。
+        const isLockToggleOnly = Object.keys(chg).length === 1 && Object.hasOwn(chg, "isLocked");
+        const isBlocked = isLockToggleOnly
+          ? isTrackLocked(current.trackId)
+          : isClipEditLocked(current) || (!!chg.trackId && isTrackLocked(chg.trackId));
+        if (isBlocked)
           return prev;
         const updated = prev.map(c => (c.id === id ? { ...c, ...chg } : c));
         if (opts?.resolveOverlaps === false)

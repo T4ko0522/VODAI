@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import type { TimelineClip } from "../../../types";
+import type { WorkspaceFileSnapshot } from "../../workspace/state/workspace-store";
 
 import { ArrowUp, Bot, Check, FilePlus, FileX, Pencil, RotateCcw, User, X } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -29,13 +30,19 @@ export type ChatMessage = {
   role: "user" | "assistant"
   content: string
   timelineSnapshot?: TimelineClip[]
+  workspaceSnapshot?: WorkspaceFileSnapshot
   proposal?: ChatProposal
+};
+
+export type ChatRestoreSnapshot = {
+  timelineSnapshot: TimelineClip[]
+  workspaceSnapshot?: WorkspaceFileSnapshot
 };
 
 export type EditorChatProps = {
   messages: ChatMessage[]
   onSendMessage: (content: string) => void
-  onRestoreSnapshot?: (snapshot: TimelineClip[]) => void
+  onRestoreSnapshot?: (snapshot: ChatRestoreSnapshot) => void
   onAcceptProposal?: (messageId: string) => void
   onRejectProposal?: (messageId: string) => void
   isLoading?: boolean
@@ -144,7 +151,7 @@ export const EditorChat = memo(({
   isLoading = false,
 }: EditorChatProps) => {
   const [input, setInput] = useState("");
-  const [revertTarget, setRevertTarget] = useState<TimelineClip[] | null>(null);
+  const [revertTarget, setRevertTarget] = useState<ChatRestoreSnapshot | null>(null);
   // SSR (Suspense fallback) と CSR で値が一致するよう false で初期化し、
   // mount 後に localStorage から読み出す（hydration mismatch 防止）
   const [skipConfirm, setSkipConfirm] = useState(false);
@@ -157,7 +164,7 @@ export const EditorChat = memo(({
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const handleRevertClick = useCallback((snapshot: TimelineClip[]) => {
+  const handleRevertClick = useCallback((snapshot: ChatRestoreSnapshot) => {
     if (skipConfirm) {
       onRestoreSnapshot?.(snapshot);
     }
@@ -272,9 +279,12 @@ export const EditorChat = memo(({
                 {msg.role === "user" && msg.timelineSnapshot && onRestoreSnapshot && (
                   <button
                     type="button"
-                    onClick={() => handleRevertClick(msg.timelineSnapshot!)}
+                    onClick={() => handleRevertClick({
+                      timelineSnapshot: msg.timelineSnapshot!,
+                      workspaceSnapshot: msg.workspaceSnapshot,
+                    })}
                     className="shrink-0 rounded-md p-1 text-(--text-muted) opacity-0 transition-opacity group-hover/msg:opacity-100 hover:bg-(--surface-2) hover:text-(--text-primary)"
-                    aria-label="この時点のタイムラインに戻す"
+                    aria-label="この時点の編集状態に戻す"
                   >
                     <RotateCcw className="size-3.5" aria-hidden />
                   </button>
@@ -335,9 +345,9 @@ export const EditorChat = memo(({
       <Dialog open={revertTarget !== null} onOpenChange={open => !open && setRevertTarget(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>タイムラインを復元</DialogTitle>
+            <DialogTitle>編集状態を復元</DialogTitle>
             <DialogDescription>
-              この時点のタイムライン状態に戻しますか？現在の状態は Undo (Ctrl+Z) で復元できます。
+              この時点の編集状態に戻しますか？現在の状態は Undo (Ctrl+Z) で復元できます。
             </DialogDescription>
           </DialogHeader>
           <label className="flex items-center gap-2 text-sm text-(--text-muted)">

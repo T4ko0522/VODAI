@@ -85,6 +85,8 @@ function makeStoreState(projectId: string = "proj-1"): ReturnType<typeof useWork
     getFile: vi.fn(),
     getFilesByDirectory: vi.fn(() => []),
     setPackageDependencies: vi.fn(),
+    snapshotFiles: vi.fn(() => ({ files: new Map(), directories: new Set<string>() })),
+    restoreFiles: vi.fn(),
     saveWorkspaceToServer: vi.fn(async () => true),
     onApplyToTimeline: null,
     setOnApplyToTimeline: vi.fn(),
@@ -238,6 +240,65 @@ describe("useEditorUiState", () => {
     });
 
     expect(params.onSeek).toHaveBeenCalledWith(7.5);
+  });
+
+  it("送信時に timeline と workspace の snapshot を user メッセージへ保持する", async () => {
+    const workspaceSnapshot = { files: new Map(), directories: new Set<string>(["src"]) };
+    const store = makeStoreState("proj-1");
+    store.snapshotFiles = vi.fn(() => workspaceSnapshot);
+    getWorkspaceStateMock.mockReturnValue(store);
+    sendChatMessageMock.mockResolvedValueOnce({
+      conversation_id: "conv-snapshot",
+      user_message_id: "user-snapshot",
+      assistant_message_id: "asst-snapshot",
+      job_id: "job-snapshot",
+    } as Awaited<ReturnType<typeof sendChatMessage>>);
+    captureStream();
+    const timelineSnapshot = [{ id: "clip-1" }] as never;
+    const { result } = renderHook(() => useEditorUiState(makeParams({
+      getTimelineClips: vi.fn(() => timelineSnapshot),
+    })));
+
+    await act(async () => {
+      result.current.handleSendChatMessage("変更して");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(store.snapshotFiles).toHaveBeenCalledTimes(1);
+    expect(result.current.chatMessages[0]).toMatchObject({
+      role: "user",
+      content: "変更して",
+      timelineSnapshot,
+      workspaceSnapshot,
+    });
+  });
+
+  it("handleRestoreSnapshot は workspace 復元、timeline 復元、workspace→timeline 反映の順で実行する", () => {
+    const calls: string[] = [];
+    const workspaceSnapshot = { files: new Map(), directories: new Set<string>(["src"]) };
+    const timelineSnapshot = [{ id: "clip-restore" }] as never;
+    const store = makeStoreState("proj-1");
+    store.restoreFiles = vi.fn(() => calls.push("workspace"));
+    getWorkspaceStateMock.mockReturnValue(store);
+    const restoreTimelineClips = vi.fn(() => calls.push("timeline"));
+    const onApplyWorkspaceToTimeline = vi.fn(() => calls.push("apply"));
+    const { result } = renderHook(() => useEditorUiState(makeParams({
+      restoreTimelineClips,
+      onApplyWorkspaceToTimeline,
+    })));
+
+    act(() => {
+      result.current.handleRestoreSnapshot({
+        timelineSnapshot,
+        workspaceSnapshot,
+      });
+    });
+
+    expect(store.restoreFiles).toHaveBeenCalledWith(workspaceSnapshot);
+    expect(restoreTimelineClips).toHaveBeenCalledWith(timelineSnapshot);
+    expect(onApplyWorkspaceToTimeline).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["workspace", "timeline", "apply"]);
   });
 
   describe("chat_reply / onerror ハンドリング", () => {

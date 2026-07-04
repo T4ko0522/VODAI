@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import type { Marker, TimelineClip } from "../../../types";
-import type { ChatMessage, ChatProposal } from "../../panels/components/editor-chat";
+import type { ChatMessage, ChatProposal, ChatRestoreSnapshot } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 import type { ChatCodeResponse } from "@/app/api/v1/chat/messages/schema";
 
@@ -131,7 +131,7 @@ type UseEditorUiStateResult = {
   handleSendChatMessage: (content: string) => void
   handleAcceptProposal: (messageId: string) => void
   handleRejectProposal: (messageId: string) => void
-  handleRestoreSnapshot: (snapshot: TimelineClip[]) => void
+  handleRestoreSnapshot: (snapshot: ChatRestoreSnapshot) => void
   handleAddMarker: (marker: Omit<Marker, "id">) => void
   handleMarkerClick: (marker: Marker) => void
   handleMarkerDelete: (markerId: string) => void
@@ -260,11 +260,12 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     if (!projectId)
       return;
 
-    const snapshot = structuredClone(getTimelineClipsRef.current());
+    const timelineSnapshot = structuredClone(getTimelineClipsRef.current());
+    const workspaceSnapshot = useWorkspaceStore.getState().snapshotFiles();
 
     setChatMessages(prev => [
       ...prev,
-      { id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "user", content, timelineSnapshot: snapshot },
+      { id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "user", content, timelineSnapshot, workspaceSnapshot },
     ]);
     setIsChatLoading(true);
 
@@ -434,8 +435,12 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     // TODO(#7): 嗜好学習 API の I/F 確定後、この決定イベントを API 呼び出しへ接続する。
   }, []);
 
-  const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
-    restoreTimelineClipsRef.current(structuredClone(snapshot));
+  const handleRestoreSnapshot = useCallback((snapshot: ChatRestoreSnapshot) => {
+    if (snapshot.workspaceSnapshot) {
+      useWorkspaceStore.getState().restoreFiles(snapshot.workspaceSnapshot);
+    }
+    restoreTimelineClipsRef.current(structuredClone(snapshot.timelineSnapshot));
+    onApplyWorkspaceToTimelineRef.current();
   }, []);
 
   const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {

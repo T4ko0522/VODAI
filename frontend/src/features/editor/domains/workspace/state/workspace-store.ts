@@ -17,6 +17,11 @@ export type WorkspaceFile = {
   storageObjectKey?: string
 };
 
+export type WorkspaceFileSnapshot = {
+  files: Map<string, WorkspaceFile>
+  directories: Set<string>
+};
+
 export type HydrationState = "idle" | "loading" | "ready" | "error";
 
 export type RemoteSaveState
@@ -53,6 +58,8 @@ type WorkspaceState = {
   deleteDirectory: (path: string) => void
   renameDirectory: (oldPath: string, newPath: string) => void
   movePath: (oldPath: string, newPath: string) => void
+  snapshotFiles: () => WorkspaceFileSnapshot
+  restoreFiles: (snapshot: WorkspaceFileSnapshot) => void
   setActiveFile: (path: string | null) => void
   getFile: (path: string) => WorkspaceFile | undefined
   getFilesByDirectory: (dir: string) => WorkspaceFile[]
@@ -193,6 +200,15 @@ function inferLanguage(path: string): string {
     default:
       return "plaintext";
   }
+}
+
+function cloneFileForSnapshot(file: WorkspaceFile): WorkspaceFile {
+  if (file.dataUrl) {
+    // dataUrl 付きバイナリは base64 等で大きくなりやすい。store は immutable 更新で
+    // file object を差し替えるため、snapshot では同一参照を保持してメモリ増加を避ける。
+    return file;
+  }
+  return { ...file };
 }
 
 let currentHydrateVersion = 0;
@@ -482,6 +498,36 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return;
     }
     state.renameDirectory(normalizedOldPath, normalizedNewPath);
+  },
+
+  snapshotFiles: () => {
+    const state = get();
+    const files = new Map<string, WorkspaceFile>();
+    for (const [path, file] of state.files) {
+      files.set(path, cloneFileForSnapshot(file));
+    }
+    return {
+      files,
+      directories: new Set(state.directories),
+    };
+  },
+
+  restoreFiles: (snapshot) => {
+    set((state) => {
+      const files = new Map<string, WorkspaceFile>();
+      for (const [path, file] of snapshot.files) {
+        files.set(path, cloneFileForSnapshot(file));
+      }
+      const activeFilePath = state.activeFilePath && files.has(state.activeFilePath)
+        ? state.activeFilePath
+        : null;
+      return {
+        files,
+        directories: rebuildDirectorySet(files, snapshot.directories),
+        activeFilePath,
+        ...buildRemoteDirtyPatch(state),
+      };
+    });
   },
 
   setActiveFile: (path) => {

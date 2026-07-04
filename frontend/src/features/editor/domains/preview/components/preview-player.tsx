@@ -66,9 +66,12 @@ function clampFrame(frame: number, durationInFrames: number): number {
 
 function formatTimecode(seconds: number, frameRate: number): string {
   const safeSeconds = Math.max(0, seconds);
-  const mins = Math.floor(safeSeconds / 60);
-  const secs = Math.floor(safeSeconds % 60);
-  const frames = Math.floor((safeSeconds % 1) * frameRate);
+  // 秒から直接 mins/secs/frames を導出すると IEEE754 の丸め誤差で 1 フレームずれることがあるため、
+  // 総フレーム数へ丸めてから分解する。
+  const totalFrames = Math.round(safeSeconds * frameRate);
+  const frames = totalFrames % frameRate;
+  const secs = Math.floor(totalFrames / frameRate) % 60;
+  const mins = Math.floor(totalFrames / frameRate / 60);
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
 }
 

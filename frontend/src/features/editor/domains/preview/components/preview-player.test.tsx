@@ -80,6 +80,17 @@ describe("PreviewPlayer transport controls", () => {
     expect(screen.getByText("00:03:00")).toBeTruthy();
   });
 
+  it("浮動小数点誤差が出るフレーム位置でもタイムコードを正しく丸める", () => {
+    // frame32@fps30 = 32/30 秒 → IEEE754 誤差により floor 実装だと 1 フレーム手前 (00:01:01) にずれる
+    renderPreviewPlayer({ currentTime: 32 / 30, fps: 30, durationInFrames: 90 });
+    expect(screen.getByText("00:01:02")).toBeTruthy();
+
+    cleanup();
+    // frame88@fps30 = 88/30 秒 → 同様に 00:02:27 にずれる
+    renderPreviewPlayer({ currentTime: 88 / 30, fps: 30, durationInFrames: 90 });
+    expect(screen.getByText("00:02:28")).toBeTruthy();
+  });
+
   it("再生 / 一時停止ボタンで既存の再生状態コールバックを呼ぶ", () => {
     const onPlayStateChange = vi.fn();
     const { rerender } = renderPreviewPlayer({ isPlaying: false, onPlayStateChange });

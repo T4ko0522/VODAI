@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyChatCodeChanges,
   createConversation,
+  listConversationMessages,
+  listConversations,
   sendChatMessage,
   streamChatMessage,
 } from "../../../workspace/services/chat-api";
@@ -31,6 +33,8 @@ vi.mock("../../../workspace/services/chat-api", () => ({
   sendChatMessage: vi.fn(),
   applyChatCodeChanges: vi.fn(),
   streamChatMessage: vi.fn(),
+  listConversations: vi.fn(),
+  listConversationMessages: vi.fn(),
 }));
 
 vi.mock("../../../workspace/state/workspace-store", () => ({
@@ -40,6 +44,8 @@ vi.mock("../../../workspace/state/workspace-store", () => ({
 }));
 
 const createConversationMock = vi.mocked(createConversation);
+const listConversationsMock = vi.mocked(listConversations);
+const listConversationMessagesMock = vi.mocked(listConversationMessages);
 const sendChatMessageMock = vi.mocked(sendChatMessage);
 const applyChatCodeChangesMock = vi.mocked(applyChatCodeChanges);
 const streamChatMessageMock = vi.mocked(streamChatMessage);
@@ -112,6 +118,8 @@ describe("useEditorUiState", () => {
     getWorkspaceStateMock.mockReturnValue(makeStoreState("proj-1"));
     // デフォルト: 会話作成は常に成功し、固定の ID を返す
     createConversationMock.mockResolvedValue("conv-default");
+    listConversationsMock.mockResolvedValue([]);
+    listConversationMessagesMock.mockResolvedValue([]);
   });
 
   it("初期状態: isPanelOpen=true, activeView='media'", () => {
@@ -810,6 +818,86 @@ describe("useEditorUiState", () => {
   });
 
   describe("conversation_id 管理", () => {
+    it("mount 時に最新会話の completed メッセージを復元し、その conversation_id を次回送信で再利用する", async () => {
+      const convId = "72e5f82b-2dd0-4d1e-a5b8-7ce95eb601b6";
+      listConversationsMock.mockResolvedValueOnce([
+        {
+          id: convId,
+          user_id: "11111111-1111-4111-8111-111111111111",
+          project_id: "proj-1",
+          title: "",
+          message_count: 2,
+          last_message_at: "2026-07-04T00:00:02.000Z",
+          created_at: "2026-07-04T00:00:00.000Z",
+          updated_at: "2026-07-04T00:00:02.000Z",
+        },
+      ]);
+      listConversationMessagesMock.mockResolvedValueOnce([
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          role: "user",
+          status: "completed",
+          content: "前の指示",
+          created_at: "2026-07-04T00:00:01.000Z",
+        },
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          role: "assistant",
+          status: "completed",
+          content: "前の返答",
+          created_at: "2026-07-04T00:00:02.000Z",
+        },
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          role: "assistant",
+          status: "streaming",
+          content: "未完了",
+          created_at: "2026-07-04T00:00:03.000Z",
+        },
+      ]);
+      sendChatMessageMock.mockResolvedValueOnce({
+        conversation_id: convId,
+        user_message_id: "user-after-restore",
+        assistant_message_id: "asst-after-restore",
+        job_id: "job-after-restore",
+      } as Awaited<ReturnType<typeof sendChatMessage>>);
+      captureStream();
+
+      const { result } = renderHook(() => useEditorUiState(makeParams({ storageKey: "proj-1" })));
+
+      await vi.waitFor(() => {
+        expect(result.current.chatMessages).toEqual([
+          { id: "22222222-2222-4222-8222-222222222222", role: "user", content: "前の指示" },
+          { id: "33333333-3333-4333-8333-333333333333", role: "assistant", content: "前の返答" },
+        ]);
+      });
+      expect(result.current.isChatLoading).toBe(false);
+
+      await act(async () => {
+        result.current.handleSendChatMessage("続き");
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(createConversationMock).not.toHaveBeenCalled();
+      expect(sendChatMessageMock).toHaveBeenCalledWith("proj-1", convId, "続き", expect.anything());
+    });
+
+    it("mount 時に会話がない場合は何もしない", async () => {
+      listConversationsMock.mockResolvedValueOnce([]);
+
+      const { result } = renderHook(() => useEditorUiState(makeParams({ storageKey: "proj-1" })));
+
+      await vi.waitFor(() => {
+        expect(listConversationsMock).toHaveBeenCalledWith("proj-1");
+      });
+      await vi.waitFor(() => {
+        expect(result.current.isChatLoading).toBe(false);
+      });
+      expect(listConversationMessagesMock).not.toHaveBeenCalled();
+      expect(result.current.chatMessages).toEqual([]);
+    });
+
     it("初回送信時に createConversation が呼ばれ、conversation_id が sendChatMessage に渡される", async () => {
       const convId = "conv-new-123";
       createConversationMock.mockResolvedValueOnce(convId);

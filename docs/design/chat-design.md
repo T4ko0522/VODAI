@@ -425,6 +425,12 @@ M1b 完了により廃止されたのは**状態のループ取得 (繰り返し
 
 リロードしても進行中の assistant message に再接続できる。フロントは同じ endpoint (`GET /api/v1/chat/messages/{assistantMessageId}/stream`) に再接続するだけでよく、サーバ側の recheck マシンが DB 状態を確認して適切なレスポンスを返す。
 
+#### フロント実装状況: completed 履歴の復元
+
+エディタ mount 時に workspace の `projectId` が確定していれば、フロントは `GET /api/v1/conversations?project_id=...&limit=1` で最新会話を取得し、その会話 ID で `GET /api/v1/conversations/{id}/messages` を取得する。`status: "completed"` の `user` / `assistant` メッセージのみ `ChatMessage[]` に復元し、`conversationIdRef` に同じ会話 ID を設定するため、リロード後の次回送信でも履歴が分断されない。
+
+復元したメッセージには `proposal` / `timelineSnapshot` / `workspaceSnapshot` は付与しない。codegen 成果物や diff は短期保存・現在 workspace との差分に依存するため、リロード後の再構築は未対応。`pending` / `streaming` メッセージへの SSE 再接続も未対応で、現時点では completed 履歴のみを復元する。
+
 リロード時点の状態別の動作:
 
 | リロード時点のチャット状態 | codegen 状態 | ユーザーに見える動作 |

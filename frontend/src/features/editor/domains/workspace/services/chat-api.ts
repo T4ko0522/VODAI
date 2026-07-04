@@ -3,12 +3,17 @@ import type {
   ChatCodeResponse,
   ChatMessageResponse,
 } from "@/app/api/v1/chat/messages/schema";
+import type { Conversation, ConversationMessage } from "@/app/api/v1/conversations/schema";
 import { z } from "zod";
 import {
   ChatCodeResponseSchema,
   ChatMessageResponseSchema,
 } from "@/app/api/v1/chat/messages/schema";
-import { CreateConversationResponseSchema } from "@/app/api/v1/conversations/schema";
+import {
+  CreateConversationResponseSchema,
+  ListConversationsResponseSchema,
+  ListMessagesResponseSchema,
+} from "@/app/api/v1/conversations/schema";
 import { logEditorEvent } from "../../../shared/utils/editor-logger";
 
 // ---------------------------------------------------------------------------
@@ -160,6 +165,42 @@ export async function createConversation(projectId: string): Promise<string> {
     throw new Error("会話作成レスポンスのスキーマが不正です");
   }
   return parsed.data.conversation.id;
+}
+
+export async function listConversations(projectId: string): Promise<Conversation[]> {
+  const params = new URLSearchParams({
+    project_id: projectId,
+    limit: "1",
+  });
+  const response = await fetch(`/api/v1/conversations?${params.toString()}`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, `会話一覧の取得に失敗しました (${response.status})`));
+  }
+  const raw: unknown = await response.json();
+  const parsed = ListConversationsResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("会話一覧レスポンスのスキーマが不正です");
+  }
+  return parsed.data.conversations;
+}
+
+export async function listConversationMessages(conversationId: string): Promise<ConversationMessage[]> {
+  const response = await fetch(`/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, `メッセージ一覧の取得に失敗しました (${response.status})`));
+  }
+  const raw: unknown = await response.json();
+  const parsed = ListMessagesResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("メッセージ一覧レスポンスのスキーマが不正です");
+  }
+  return parsed.data.messages;
 }
 
 /**
@@ -386,8 +427,7 @@ export function applyChatCodeChanges(
   return applied;
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
-  const fallback = `チャットリクエストに失敗しました (${response.status})`;
+async function readErrorMessage(response: Response, fallback = `チャットリクエストに失敗しました (${response.status})`): Promise<string> {
   try {
     const data = (await response.json()) as { message?: unknown };
     if (typeof data?.message === "string" && data.message)

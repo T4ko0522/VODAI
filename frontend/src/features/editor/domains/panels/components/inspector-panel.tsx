@@ -934,8 +934,8 @@ export const InspectorPanel = memo(({
       <PanelContent>
         {!clip
           ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
-                <InfoIcon className="size-8 text-(--text-muted)" />
+              <div className="flex flex-col items-center justify-center gap-2 py-16 opacity-50">
+                <InfoIcon className="size-7 text-(--text-muted)" />
                 <p className="text-xs text-(--text-tertiary)">クリップを選択してプロパティを表示</p>
               </div>
             )
@@ -943,15 +943,15 @@ export const InspectorPanel = memo(({
             ? (
                 <>
                   {/* テキストクリップ ヘッダー */}
-                  <div className="flex items-center gap-3 border-b border-(--border-default) pb-3">
-                    <div className="flex size-10 items-center justify-center rounded-lg bg-(--tertiary-muted)">
-                      <TypeIcon className="size-5 text-(--tertiary)" />
+                  <div className="flex items-center gap-2.5 border-b border-(--border-subtle) pb-2.5">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-(--tertiary-muted)">
+                      <TypeIcon className="size-4 text-(--tertiary)" />
                     </div>
                     <div className="flex min-w-0 flex-col">
                       <h3 className="truncate text-sm font-semibold text-(--text-primary)">
                         {clip.textOverlay?.text || "テキスト"}
                       </h3>
-                      <span className="font-mono text-xs text-(--text-tertiary)">{clip.id}</span>
+                      <span className="truncate font-mono text-[11px] text-(--text-tertiary)">{clip.id}</span>
                     </div>
                   </div>
 
@@ -1069,16 +1069,16 @@ export const InspectorPanel = memo(({
               )
             : !media
                 ? (
-                    <div className="flex flex-col items-center justify-center gap-3 py-20 opacity-50">
-                      <InfoIcon className="size-8 text-(--text-muted)" />
+                    <div className="flex flex-col items-center justify-center gap-2 py-16 opacity-50">
+                      <InfoIcon className="size-7 text-(--text-muted)" />
                       <p className="text-xs text-(--text-tertiary)">メディアが見つかりません</p>
                     </div>
                   )
                 : (
                     <>
                       {/* メディア プレビュー */}
-                      <div className="flex flex-col gap-3">
-                        <div className="group relative aspect-video overflow-hidden rounded-lg border border-(--border-default) bg-black">
+                      <div className="flex flex-col gap-2">
+                        <div className="group relative aspect-video overflow-hidden rounded-md border border-(--border-default) bg-black">
                           {media.type === "video"
                             ? (
                                 <>
@@ -1103,22 +1103,22 @@ export const InspectorPanel = memo(({
                                     className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100"
                                   >
                                     {isPreviewPlaying
-                                      ? <PauseIcon className="size-10 text-white/80" />
-                                      : <PlayIcon className="size-10 text-white/80" />}
+                                      ? <PauseIcon className="size-9 text-white/80" />
+                                      : <PlayIcon className="size-9 text-white/80" />}
                                   </button>
                                 </>
                               )
                             : (
                                 <div className="flex size-full items-center justify-center">
-                                  <MusicIcon className="size-12 text-(--text-muted)" />
+                                  <MusicIcon className="size-10 text-(--text-muted)" />
                                 </div>
                               )}
                         </div>
-                        <div className="flex flex-col gap-1">
+                        <div className="flex min-w-0 flex-col gap-0.5">
                           <h3 className="truncate text-sm font-semibold text-(--text-primary)" title={media.prompt}>
                             {media.prompt || "無題のクリップ"}
                           </h3>
-                          <span className="font-mono text-xs text-(--text-tertiary)">{clip.id}</span>
+                          <span className="truncate font-mono text-[11px] text-(--text-tertiary)">{clip.id}</span>
                         </div>
                       </div>
 

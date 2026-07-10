@@ -826,15 +826,15 @@ export const Editor: React.FC = () => {
               >
                 <PanelErrorBoundary fallbackTitle="Right Panel Error" componentName="RightPanel" projectId={logProjectId}>
                   <div className="flex h-full flex-col">
-                    {/* Tab bar — Timeline toolbar 統一スタイル */}
-                    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-(--border-default) bg-(--surface-0) px-2">
+                    {/* Tab bar — 中央の code/preview タブと同じ下線スタイルで統一 */}
+                    <div className="flex h-9 shrink-0 items-center gap-0 border-b border-(--border-subtle) bg-(--surface-0)">
                       <button
                         type="button"
                         onClick={() => setRightPanelTab("chat")}
-                        className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex h-full items-center gap-1.5 px-4 text-xs font-medium transition-colors ${
                           rightPanelTab === "chat"
-                            ? "bg-(--surface-2) text-white"
-                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
+                            ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
+                            : "text-(--text-secondary) hover:text-(--text-primary)"
                         }`}
                       >
                         <MessageSquare className="size-3.5" aria-hidden />
@@ -843,10 +843,10 @@ export const Editor: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setRightPanelTab("inspector")}
-                        className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex h-full items-center gap-1.5 px-4 text-xs font-medium transition-colors ${
                           rightPanelTab === "inspector"
-                            ? "bg-(--surface-2) text-white"
-                            : "text-(--text-tertiary) hover:bg-(--surface-2)/50 hover:text-(--text-secondary)"
+                            ? "border-b-2 border-(--accent-primary) text-(--text-primary)"
+                            : "text-(--text-secondary) hover:text-(--text-primary)"
                         }`}
                       >
                         <Info className="size-3.5" aria-hidden />

@@ -28,7 +28,6 @@ import { InspectorPanel } from "../../panels/components/inspector-panel";
 import { PanelAnalysis } from "../../panels/components/panel-analysis";
 import { PanelAudio } from "../../panels/components/panel-audio";
 import { PanelErrors } from "../../panels/components/panel-errors";
-import { PanelFavorites } from "../../panels/components/panel-favorites";
 import { PanelMedia } from "../../panels/components/panel-media";
 import { PanelPresets } from "../../panels/components/panel-presets";
 import { PanelText } from "../../panels/components/panel-text";
@@ -592,20 +591,6 @@ export const Editor: React.FC = () => {
                           const trackId = getDefaultTextTrackId(timeline.tracks);
                           timeline.handleAddTextClip(trackId, currentTime, preset.overlay);
                         }}
-                      />
-                    </PanelErrorBoundary>
-                  )}
-                  {activeView === "favorites" && (
-                    <PanelErrorBoundary fallbackTitle="Favorites Error" componentName="PanelFavorites" projectId={logProjectId}>
-                      <PanelFavorites
-                        media={media}
-                        favoriteMediaIds={favoriteMediaIds}
-                        selectedId={selectedClipIds[0] ?? null}
-                        onSelect={() => {}}
-                        onAddToTimeline={handleAddToTimeline}
-                        onRemoveFromFavorites={item => toggleFavoriteMedia(item.id)}
-                        onRemove={handleRemoveMediaRequest}
-                        onClose={() => setIsPanelOpen(false)}
                       />
                     </PanelErrorBoundary>
                   )}

@@ -222,13 +222,14 @@ const LibraryItem = memo(({
 });
 LibraryItem.displayName = "LibraryItem";
 
-type MediaFilterType = "all" | "video" | "image" | "audio";
+type MediaFilterType = "all" | "video" | "image" | "audio" | "favorites";
 
 const MEDIA_FILTERS: { value: MediaFilterType, label: string, icon: React.FC<{ className?: string }> }[] = [
   { value: "all", label: "すべて", icon: ImagePlus },
   { value: "video", label: "動画", icon: Film },
   { value: "image", label: "画像", icon: Image },
   { value: "audio", label: "音声", icon: Music },
+  { value: "favorites", label: "お気に入り", icon: Star },
 ];
 
 function MediaFilterBar({
@@ -240,21 +241,24 @@ function MediaFilterBar({
 }) {
   return (
     <div className="flex gap-1 px-3 pt-2 pb-1">
-      {MEDIA_FILTERS.map(({ value, label, icon: Icon }) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => onFilterChange(value)}
-          className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-            activeFilter === value
-              ? "bg-(--accent-primary)/20 text-(--accent-primary)"
-              : "text-(--text-faint) hover:bg-(--hover-overlay) hover:text-(--text-tertiary)"
-          }`}
-        >
-          <Icon className="size-3" aria-hidden />
-          {label}
-        </button>
-      ))}
+      {MEDIA_FILTERS.map(({ value, label, icon: Icon }) => {
+        const isActive = activeFilter === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onFilterChange(value)}
+            className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+              isActive
+                ? "bg-(--accent-primary)/20 text-(--accent-primary)"
+                : "text-(--text-faint) hover:bg-(--hover-overlay) hover:text-(--text-tertiary)"
+            }`}
+          >
+            <Icon className={`size-3 ${value === "favorites" && isActive ? "fill-current" : ""}`} aria-hidden />
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -334,8 +338,12 @@ export const PanelMedia = memo(({
   const filteredMedia = useMemo(() => {
     if (activeFilter === "all")
       return media;
+    if (activeFilter === "favorites") {
+      const ids = favoriteMediaIds ?? [];
+      return media.filter(m => ids.includes(m.id));
+    }
     return media.filter(m => m.type === activeFilter);
-  }, [media, activeFilter]);
+  }, [media, activeFilter, favoriteMediaIds]);
 
   return (
     <div

@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { AutoThumbnail } from "@/features/projects/AutoThumbnail";
 import {
   getFetchErrorMessage,
   useCreateProjectMutation,
@@ -114,24 +115,7 @@ function ProjectCard({
         aria-label={`${project.title}を開く`}
       >
         <div className="relative aspect-video w-full overflow-hidden rounded-t-xl bg-muted">
-          {project.thumbnail_url
-            ? (
-                <Image
-                  src={project.thumbnail_url}
-                  alt=""
-                  fill
-                  className="object-cover"
-                  unoptimized
-                />
-              )
-            : (
-                <div className="flex size-full items-center justify-center text-muted-foreground">
-                  <div className="flex items-center gap-2 text-sm">
-                    <ImageIcon className="size-4" aria-hidden />
-                    サムネイル未設定
-                  </div>
-                </div>
-              )}
+          <AutoThumbnail project={project} />
         </div>
         <CardHeader className="space-y-2 pt-4 transition-opacity">
           <div className="flex items-center justify-between gap-2">

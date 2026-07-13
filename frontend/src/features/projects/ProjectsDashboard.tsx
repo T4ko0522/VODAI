@@ -44,6 +44,7 @@ import {
   useUpdateProjectMutation,
   useUploadThumbnailMutation,
 } from "@/features/projects/projectsApi";
+import { deleteAutoThumbnail } from "@/features/projects/services/auto-thumbnail-storage";
 import {
   openEditDialog,
   selectProjectsUi,
@@ -315,6 +316,9 @@ export function ProjectsDashboard() {
         projectId: projectToTrash.id,
         body: { status: "trash" },
       }).unwrap();
+      await deleteAutoThumbnail(projectToTrash.id).catch(() => {
+        // 端末側キャッシュの削除失敗でゴミ箱移動を失敗扱いにしない。
+      });
       await refetch();
       dispatch(setProjectToTrashId(null));
     }

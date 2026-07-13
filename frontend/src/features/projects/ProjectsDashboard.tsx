@@ -44,7 +44,6 @@ import {
   useUpdateProjectMutation,
   useUploadThumbnailMutation,
 } from "@/features/projects/projectsApi";
-import { deleteAutoThumbnail } from "@/features/projects/services/auto-thumbnail-storage";
 import {
   openEditDialog,
   selectProjectsUi,
@@ -61,6 +60,7 @@ import {
   setProjectToTrashId,
   setThumbnailError,
 } from "@/features/projects/projectsSlice";
+import { deleteAutoThumbnail } from "@/features/projects/services/auto-thumbnail-storage";
 import { ThumbnailCropDialog } from "@/features/projects/ThumbnailCropDialog";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 

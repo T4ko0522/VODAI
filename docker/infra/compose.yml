@@ -43,12 +43,15 @@ networks:
     driver: bridge
   # sandbox 専用ネットワーク（renderworker が使い捨て sandbox コンテナを
   # この network に繋ぐ）。MinIO はこの network にも所属することで
-  # sandbox から到達可能になる。internal にして sandbox から外部ネットワーク
-  # へ出られないようにする。
+  # sandbox から到達可能になる。
+  # 外部インターネット到達を許可: Remotion bundler が workspace の
+  # global.css に埋め込まれた `@import url(fonts.googleapis.com/...)` を
+  # 解決するため fonts.googleapis.com / fonts.gstatic.com への DNS + HTTP が必要。
+  # sandbox コンテナ側では ReadonlyRootfs / CapDrop:ALL / no-new-privileges /
+  # user 1000:1000 / cgroup 制限で任意コード実行のリスクは抑えている。
   vodai-sandbox:
     name: vodai-sandbox
     driver: bridge
-    internal: true
 
 volumes:
   redis-data:

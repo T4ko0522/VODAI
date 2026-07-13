@@ -43,7 +43,7 @@ services:
 networks:
   vodai-internal:
     external: true
-  # サンドボックス専用ネットワーク: MinIO のみ到達可能
+  # サンドボックス専用ネットワーク: MinIO と Google Fonts CDN 経由の外部到達を許可
+  # (workspace global.css の `@import url(fonts.googleapis.com/...)` 解決のため)
   vodai-sandbox:
     driver: bridge
-    internal: true

@@ -81,8 +81,12 @@ async function main(): Promise<void> {
     // ワークスペースの public/ を静的ファイルとして提供
     publicDir: join(INPUT_DIR, "public"),
     // Tailwind v4 を有効化する。加えて以下2点を調整:
-    // 1. webpack の file-system cache を無効化（read-only rootfs で
-    //    node_modules/.cache に書けず警告が出るため）
+    // 1. webpack の cache を memory に明示（read-only rootfs で
+    //    node_modules/.cache に書けず EROFS になるため、filesystem cache を
+    //    完全に排除する。`cache: false` では enableTailwind 側 or Remotion
+    //    bundler が後から filesystem cache を復元するケースがあり、
+    //    `{ type: 'memory' }` を明示することで PackFileCacheStrategy を
+    //    確実に無効化する）
     // 2. resolve.modules に /app/node_modules を追加。Remotion bundler は
     //    entryPoint である /input/src/index.tsx 基点で node_modules を
     //    探索するが、ユーザー workspace には node_modules が無いので
@@ -91,7 +95,7 @@ async function main(): Promise<void> {
       const tailwindEnabled = enableTailwind(currentConfiguration);
       return {
         ...tailwindEnabled,
-        cache: false,
+        cache: { type: "memory" },
         resolve: {
           ...tailwindEnabled.resolve,
           modules: [

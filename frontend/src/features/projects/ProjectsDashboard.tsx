@@ -118,7 +118,7 @@ function ProjectCard({
         <CardHeader className="space-y-2 pt-4 transition-opacity">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base">{project.title}</CardTitle>
-            <Badge variant={project.status === "trash" ? "warning" : "success"}>
+            <Badge variant={project.status === "trash" ? "destructive" : "success"}>
               {statusLabel}
             </Badge>
           </div>
@@ -156,7 +156,7 @@ function ProjectCard({
                   </Button>
                 )
               : (
-                  <Button type="button" size="icon-sm" variant="warning" onClick={() => onTrash(project)} disabled={trashing} aria-label="ゴミ箱に移動">
+                  <Button type="button" size="icon-sm" variant="destructive" onClick={() => onTrash(project)} disabled={trashing} aria-label="ゴミ箱に移動">
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
                 )}

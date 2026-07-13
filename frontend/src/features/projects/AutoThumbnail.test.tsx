@@ -7,6 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeStore } from "@/store";
 import { AutoThumbnail } from "./AutoThumbnail";
 
+const storageMocks = vi.hoisted(() => ({
+  getAutoThumbnail: vi.fn().mockResolvedValue(null),
+  saveAutoThumbnail: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./services/auto-thumbnail-storage", () => storageMocks);
+
 vi.mock("next/image", () => ({
   default: ({ src, alt, className }: { src: string, alt: string, className?: string }) => (
     // eslint-disable-next-line next/no-img-element
@@ -116,6 +123,22 @@ describe("AutoThumbnail", () => {
       await Promise.resolve();
       expect(fetchMock).not.toHaveBeenCalled();
       expect(window.sessionStorage.getItem(`vodai:auto-thumb-attempted:${project.id}`)).toBeNull();
+    });
+
+    it("IndexedDB に保存済みなら動画取得せず、保存済み画像を表示する", async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      storageMocks.getAutoThumbnail.mockResolvedValueOnce(new Blob(["thumbnail"], { type: "image/jpeg" }));
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:local-thumbnail");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+      const { findByTestId } = render(withStore(<AutoThumbnail project={BASE_PROJECT} />));
+
+      const image = await findByTestId("next-image") as HTMLImageElement;
+      expect(image.src).toContain("blob:local-thumbnail");
+      expect(storageMocks.getAutoThumbnail).toHaveBeenCalledWith(BASE_PROJECT.id);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storageMocks.saveAutoThumbnail).not.toHaveBeenCalled();
     });
   });
 

@@ -4,8 +4,8 @@ import type { FirstVideoResponse } from "@/app/api/v1/projects/[projectId]/first
 import type { Project } from "@/app/api/v1/projects/schema";
 import { ImageIcon } from "lucide-react";
 import Image from "next/image";
-import { useEffect } from "react";
-import { useUploadThumbnailMutation } from "@/features/projects/projectsApi";
+import { useEffect, useState } from "react";
+import { getAutoThumbnail, saveAutoThumbnail } from "@/features/projects/services/auto-thumbnail-storage";
 
 // 同一セッション内で 1 プロジェクトあたり 1 回だけ試行するためのフラグ Key。
 // - 成否にかかわらず attempted としてマーク → 失敗時の連続リトライを防ぐ。
@@ -141,7 +141,7 @@ export type AutoThumbnailProps = {
 };
 
 export function AutoThumbnail({ project }: AutoThumbnailProps) {
-  const [uploadThumbnail] = useUploadThumbnailMutation();
+  const [localThumbnailUrl, setLocalThumbnailUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (project.thumbnail_url) {
@@ -151,29 +151,32 @@ export function AutoThumbnail({ project }: AutoThumbnailProps) {
     if (typeof window === "undefined") {
       return;
     }
-    // 同セッション内での再試行を抑止。
-    try {
-      if (window.sessionStorage.getItem(attemptedFlagKey(project.id))) {
-        return;
-      }
-    }
-    catch {
-      // sessionStorage が使えない環境ではフラグ管理をスキップし、そのまま試行する。
-    }
-
     const abort = new AbortController();
     let cancelled = false;
+    let objectUrl: string | null = null;
 
-    const task = async () => {
-      if (cancelled)
+    const showThumbnail = (blob: Blob) => {
+      const nextObjectUrl = URL.createObjectURL(blob);
+      if (cancelled) {
+        URL.revokeObjectURL(nextObjectUrl);
         return;
-      // 開始直前にフラグを立てる。以降アンマウント / 失敗しても再試行しない。
+      }
+      objectUrl = nextObjectUrl;
+      setLocalThumbnailUrl(nextObjectUrl);
+    };
+
+    const markAttempted = () => {
       try {
         window.sessionStorage.setItem(attemptedFlagKey(project.id), "1");
       }
       catch {
         // ignore
       }
+    };
+
+    const task = async () => {
+      if (cancelled)
+        return;
 
       let firstVideo: FirstVideoResponse;
       try {
@@ -205,30 +208,74 @@ export function AutoThumbnail({ project }: AutoThumbnailProps) {
       if (cancelled)
         return;
 
-      const file = new File([blob], `auto-thumbnail-${project.id}.jpg`, {
-        type: "image/jpeg",
-      });
       try {
-        await uploadThumbnail({ projectId: project.id, file }).unwrap();
-        // 成功時は RTK Query の invalidatesTags が Projects/LIST を無効化するので一覧が再取得される。
+        await saveAutoThumbnail(project.id, blob);
+        showThumbnail(blob);
       }
       catch {
-        // アップロード失敗は静かに握りつぶす (プレースホルダのままで UX 上は許容)。
+        // IndexedDB が利用できない場合はプレースホルダのままにする。
       }
     };
 
-    enqueueGeneration(task);
+    const loadOrGenerate = async () => {
+      try {
+        const localThumbnail = await getAutoThumbnail(project.id);
+        if (localThumbnail) {
+          markAttempted();
+          showThumbnail(localThumbnail);
+          return;
+        }
+      }
+      catch {
+        // IndexedDB が利用できない場合は生成だけ試行する。
+      }
+
+      if (cancelled)
+        return;
+
+      // 同セッション内での再試行を抑止。
+      try {
+        if (window.sessionStorage.getItem(attemptedFlagKey(project.id))) {
+          return;
+        }
+      }
+      catch {
+        // sessionStorage が使えない環境ではフラグ管理をスキップし、そのまま試行する。
+      }
+
+      // 開始直前にフラグを立てる。以降アンマウント / 失敗しても再試行しない。
+      markAttempted();
+      enqueueGeneration(task);
+    };
+
+    void loadOrGenerate();
 
     return () => {
       cancelled = true;
       abort.abort();
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+      setLocalThumbnailUrl(null);
     };
-  }, [project.id, project.thumbnail_url, uploadThumbnail]);
+  }, [project.id, project.thumbnail_url]);
 
   if (project.thumbnail_url) {
     return (
       <Image
         src={project.thumbnail_url}
+        alt=""
+        fill
+        className="object-cover"
+        unoptimized
+      />
+    );
+  }
+
+  if (localThumbnailUrl) {
+    return (
+      <Image
+        src={localThumbnailUrl}
         alt=""
         fill
         className="object-cover"

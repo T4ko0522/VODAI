@@ -2,7 +2,6 @@ import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import type {
   PatchProjectRequest,
   PostProjectRequest,
-  Project,
   ProjectOrder,
   ProjectResponse,
   ProjectsListResponse,
@@ -21,10 +20,6 @@ export type ProjectsListQuery = {
 type UpdateProjectRequest = {
   projectId: string
   body: PatchProjectRequest
-};
-
-type DeleteProjectResponse = {
-  project: Project
 };
 
 export const projectsApi = createApi({
@@ -85,16 +80,6 @@ export const projectsApi = createApi({
         { type: "Projects", id: "LIST" },
       ],
     }),
-    deleteProject: builder.mutation<DeleteProjectResponse, string>({
-      query: projectId => ({
-        url: `projects/${projectId}`,
-        method: "DELETE",
-      }),
-      invalidatesTags: (_result, _error, projectId) => [
-        { type: "Projects", id: projectId },
-        { type: "Projects", id: "LIST" },
-      ],
-    }),
     uploadThumbnail: builder.mutation<ProjectResponse, { projectId: string, file: File }>({
       query: ({ projectId, file }) => {
         const formData = new FormData();
@@ -139,7 +124,6 @@ export const {
   useGetProjectQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
-  useDeleteProjectMutation,
   useUploadThumbnailMutation,
   useDeleteThumbnailMutation,
 } = projectsApi;

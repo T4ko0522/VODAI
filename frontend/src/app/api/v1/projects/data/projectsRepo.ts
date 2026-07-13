@@ -6,7 +6,7 @@ export type ProjectRow = {
   id: string
   title: string
   description: string | null
-  status: "active" | "archived"
+  status: "active" | "trash"
   thumbnail_object_key: string | null
   created_at: string
   updated_at: string
@@ -30,7 +30,7 @@ export type ProjectCreateInput = {
 export type ProjectUpdateInput = Partial<{
   title: string
   description: string | null
-  status: "active" | "archived"
+  status: "active" | "trash"
   thumbnail_object_key: string | null
   deleted_at: string | null
 }>;
@@ -64,8 +64,8 @@ export async function listProjects(params: ProjectListParams) {
   if (params.status === "active") {
     query = query.eq("status", "active").is("deleted_at", null);
   }
-  else if (params.status === "archived") {
-    query = query.eq("status", "archived").not("deleted_at", "is", null);
+  else if (params.status === "trash") {
+    query = query.eq("status", "trash").not("deleted_at", "is", null);
   }
 
   if (params.q) {
@@ -91,14 +91,23 @@ export async function listProjects(params: ProjectListParams) {
   };
 }
 
-export async function getProjectById(userId: string, projectId: string) {
+export async function getProjectById(
+  userId: string,
+  projectId: string,
+  options: { includeTrash?: boolean } = {},
+) {
   const supabase = supabaseAdmin();
-  const { data, error } = await supabase
+  let query = supabase
     .from("projects")
     .select(PROJECT_SELECT)
     .eq("id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
+
+  if (!options.includeTrash) {
+    query = query.is("deleted_at", null);
+  }
+
+  const { data, error } = await query.maybeSingle();
 
   if (error) {
     throw error;
@@ -135,23 +144,6 @@ export async function updateProject(
   const { data, error } = await supabase
     .from("projects")
     .update(payload)
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .select(PROJECT_SELECT)
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  return data as ProjectRow;
-}
-
-export async function deleteProject(userId: string, projectId: string) {
-  const supabase = supabaseAdmin();
-  const { data, error } = await supabase
-    .from("projects")
-    .delete()
     .eq("id", projectId)
     .eq("user_id", userId)
     .select(PROJECT_SELECT)

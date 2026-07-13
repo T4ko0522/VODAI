@@ -130,9 +130,9 @@ describe("GET /projects", () => {
 
     it("listProjects に userId と status が渡される", async () => {
       mocks.listProjects.mockResolvedValueOnce({ items: [] });
-      await GET(makeGetReq(undefined, { status: "archived" }));
+      await GET(makeGetReq(undefined, { status: "trash" }));
       expect(mocks.listProjects).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: USER_ID, status: "archived" }),
+        expect.objectContaining({ userId: USER_ID, status: "trash" }),
       );
     });
   });

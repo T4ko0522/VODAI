@@ -4,7 +4,6 @@ import { verifyBearer } from "@v1/(lib)/auth";
 import { getToken } from "@v1/(lib)/storage";
 import { ErrResp } from "@v1/(schema)/ErrorResponseSchema";
 import {
-  deleteProject,
   getProjectById,
   mapProject,
   updateProject,
@@ -32,8 +31,7 @@ function isRestorable(deletedAt: string | null) {
   if (Number.isNaN(base.getTime())) {
     return false;
   }
-  const limit = new Date(base);
-  limit.setDate(limit.getDate() + 30);
+  const limit = new Date(base.getTime() + 7 * 24 * 60 * 60 * 1000);
   return limit.getTime() >= Date.now();
 }
 
@@ -164,7 +162,7 @@ export async function PATCH(
       );
     }
 
-    const current = await getProjectById(userId, projectId);
+    const current = await getProjectById(userId, projectId, { includeTrash: true });
     if (!current) {
       return AppResponse(
         ...ErrResp.parse({ code: 404, message: "Not Found" }),
@@ -196,14 +194,14 @@ export async function PATCH(
 
     if (payload.status !== undefined) {
       const nowIso = new Date().toISOString();
-      if (payload.status === "archived") {
-        updatePayload.status = "archived";
+      if (payload.status === "trash") {
+        updatePayload.status = "trash";
         updatePayload.deleted_at = nowIso;
       }
       else {
-        if (current.status === "archived" && !isRestorable(current.deleted_at)) {
+        if (current.status === "trash" && !isRestorable(current.deleted_at)) {
           return AppResponse(
-            ...ErrResp.parse({ code: 400, message: "アーカイブからの復元は30日以内のみ可能です" }),
+            ...ErrResp.parse({ code: 400, message: "ゴミ箱からの復元は7日以内のみ可能です" }),
             { requestId, userId },
           );
         }
@@ -223,67 +221,6 @@ export async function PATCH(
 
     return AppResponse(
       { project: await mapProject(updated) },
-      undefined,
-      { requestId, userId },
-    );
-  }
-  catch (error) {
-    return AppResponse(
-      ...ErrResp.parse({ code: 500, message: "Internal Server Error" }),
-      { error },
-    );
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ projectId: string }> },
-) {
-  const { AppResponse } = apiLogger(request);
-  const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
-
-  try {
-    const { projectId } = await params;
-    const token = getToken(request);
-    if (!token) {
-      return AppResponse(
-        ...ErrResp.parse({ code: 401, message: "Unauthorized" }),
-        { requestId },
-      );
-    }
-
-    let userId: string;
-    try {
-      const { user } = await verifyBearer(token);
-      userId = user.id;
-    }
-    catch {
-      return AppResponse(
-        ...ErrResp.parse({ code: 401, message: "Unauthorized" }),
-        { requestId },
-      );
-    }
-
-    const idParsed = ProjectIdSchema.safeParse(projectId);
-    if (!idParsed.success) {
-      return AppResponse(
-        ...ErrResp.parse({ code: 400, message: idParsed.error.flatten().formErrors[0] ?? "projectId が不正です" }),
-        { requestId, userId },
-      );
-    }
-
-    const current = await getProjectById(userId, projectId);
-    if (!current) {
-      return AppResponse(
-        ...ErrResp.parse({ code: 404, message: "Not Found" }),
-        { requestId, userId },
-      );
-    }
-
-    const deleted = await deleteProject(userId, projectId);
-
-    return AppResponse(
-      { project: await mapProject(deleted) },
       undefined,
       { requestId, userId },
     );

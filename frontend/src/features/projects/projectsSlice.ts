@@ -20,8 +20,7 @@ type ProjectsUiState = {
   createError: string | null
   editError: string | null
   thumbnailError: string | null
-  projectToDeleteId: string | null
-  projectToArchiveId: string | null
+  projectToTrashId: string | null
 };
 
 const INITIAL_FORM: ProjectFormState = {
@@ -41,8 +40,7 @@ const initialState: ProjectsUiState = {
   createError: null,
   editError: null,
   thumbnailError: null,
-  projectToDeleteId: null,
-  projectToArchiveId: null,
+  projectToTrashId: null,
 };
 
 const projectsSlice = createSlice({
@@ -104,11 +102,8 @@ const projectsSlice = createSlice({
     setActiveProjectId(state, action: PayloadAction<string | null>) {
       state.activeProjectId = action.payload;
     },
-    setProjectToDeleteId(state, action: PayloadAction<string | null>) {
-      state.projectToDeleteId = action.payload;
-    },
-    setProjectToArchiveId(state, action: PayloadAction<string | null>) {
-      state.projectToArchiveId = action.payload;
+    setProjectToTrashId(state, action: PayloadAction<string | null>) {
+      state.projectToTrashId = action.payload;
     },
   },
 });
@@ -128,8 +123,7 @@ export const {
   setEditError,
   setThumbnailError,
   setActiveProjectId,
-  setProjectToDeleteId,
-  setProjectToArchiveId,
+  setProjectToTrashId,
 } = projectsSlice.actions;
 
 export default projectsSlice.reducer;

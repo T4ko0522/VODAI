@@ -195,3 +195,43 @@
   - master HEAD: 32eb95b (minio-init で app user 作成)
   - マージ済 PR: #92 (Phase 2/3), #93 (uv tag), #94 (minio-init list 形式)
   - ローカル laptop の未 push ブランチ: fix/minio-init-app-user に 1fdbdbc (audit_logs jsonb fix) のみ未マージ
+
+  ## 13. 認証情報の入手経路
+
+  原則: **実値はこの資料に書かない**。後任は下記の一次ソースから取得する。キーの正は各サービスの `.env.example`。`<記入>` は保管先 (1Password 等の Vault 名 / 権限者アカウント) を埋める。
+
+  ### 13.1 保管場所（3系統）
+
+  | 系統 | 場所 | 入手方法 | 権限者 / 要確認 |
+  |---|---|---|---|
+  | Backend / Worker | R640: `/srv/vodai/.env.prod` (chmod 600) | R640 に SSH し sudo で閲覧 | SSH / sudo 権限者: `<記入>` |
+  | Frontend | Vercel > vodai > Settings > Environment Variables | ダッシュボードで参照。変更後は Redeploy 必須 | Vercel チーム / オーナー: `<記入>` |
+  | GCP SA JSON | `worker/gcp_service-account.json` (ファイル) | `GOOGLE_APPLICATION_CREDENTIALS` が指すパス。git 管理外 | GCP プロジェクト管理者: `<記入>` |
+
+  ### 13.2 発行元一覧（キーは `.env.example` が正）
+
+  | シークレット | 使用サービス | 発行元 / 一次ソース | 権限者: `<記入>` |
+  |---|---|---|---|
+  | `DATABASE_URL` (Supabase pooler) | backend / frontend | Supabase > Project Settings > Database | Supabase org オーナー |
+  | `SUPABASE_JWT_SECRET` | backend | Supabase > Project Settings > API (JWT Secret) | 同上 |
+  | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | frontend | Supabase > Project Settings > API | 同上 |
+  | `GO_SERVICE_TOKEN` | backend / frontend | 自前生成の共有シークレット (両系統で同値) | インフラ担当 |
+  | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` (+ ルート認証) | backend / frontend / worker | MinIO (R640 上)。`.env.prod` が源泉 | インフラ担当 |
+  | `REDIS_PASSWORD` | backend / worker | Redis (R640 上)。`.env.prod` が源泉 | インフラ担当 |
+  | `LLM_CODE_API_KEY` (コード生成 LLM) | backend | LLM プロバイダのコンソール | LLM アカウント |
+  | `MISTRAL_API_KEY` (Voxtral ASR) | worker | https://console.mistral.ai | Mistral アカウント |
+  | `HF_TOKEN` | worker | https://huggingface.co/settings/tokens (Read) | Hugging Face アカウント |
+  | `GOOGLE_APPLICATION_CREDENTIALS` (SA JSON) | worker | GCP コンソール > IAM > サービスアカウント鍵 | GCP プロジェクト管理者 |
+  | `RESEND_API_KEY` | frontend | https://resend.com/api-keys | Resend アカウント |
+  | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | frontend | GitHub > Developer settings > OAuth Apps | GitHub オーナー |
+  | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | frontend | GCP コンソール > APIs & Services > 認証情報 (OAuth) | GCP プロジェクト管理者 |
+  | `E2E_EMAIL` / `E2E_PASSWORD` | frontend (テスト) | E2E 用テストアカウント。本番資格情報とは分離 | QA / テスト担当 |
+  | Cloudflare Tunnel 資格情報 (`vodai-prod`) | infra | Cloudflare Zero Trust > Networks > Tunnels | Cloudflare アカウント |
+  | GitHub リポジトリアクセス | infra | https://github.com/T4ko0522/VODAI (collaborator 追加) | オーナー: T4ko0522 |
+
+  ### 13.3 取り扱い注意
+
+  - **キー名の正は `.env.example`**。本文 6 章の `LLM_API_KEY` は現行 env に存在しない旧称なので、backend は `LLM_CODE_API_KEY`、worker (ASR) は `MISTRAL_API_KEY` を参照すること。
+  - **ローテーション推奨**: 引き継ぎ時に `GO_SERVICE_TOKEN` / MinIO キー / `REDIS_PASSWORD` / `HF_TOKEN` / `MISTRAL_API_KEY` / `LLM_CODE_API_KEY` / OAuth secret / `RESEND_API_KEY` を再発行する (前任者の手元に残るため)。更新後は `.env.prod` と Vercel env の両方を反映し、Vercel は Redeploy する。
+  - `.env.prod` / `gcp_service-account.json` は git 管理外 (`.gitignore` 済を確認)。この資料にも実値を貼らない。
+  - 完全な必須キー一覧は各サービスの `.env.example` (backend / frontend / worker) を正とする。

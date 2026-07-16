@@ -142,7 +142,7 @@ export const TimelineToolbar = memo(({
             <button
               type="button"
               onClick={() => onTabChange("timeline")}
-              className={`rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-sm px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                 activeTab === "timeline"
                   ? "bg-(--surface-2) text-white"
                   : "text-(--text-faint) hover:text-(--text-tertiary)"
@@ -153,7 +153,7 @@ export const TimelineToolbar = memo(({
             <button
               type="button"
               onClick={() => onTabChange("errors")}
-              className={`flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                 activeTab === "errors"
                   ? "bg-(--surface-2) text-white"
                   : "text-(--text-faint) hover:text-(--text-tertiary)"

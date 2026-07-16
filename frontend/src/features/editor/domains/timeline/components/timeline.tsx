@@ -538,6 +538,15 @@ export const Timeline = memo(({
               />
             )}
 
+            {/* Empty state hint (クリップなし時のみ。ドロップ/クリック操作を妨げない) */}
+            {clips.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+                <p className="px-4 text-center text-sm text-(--text-muted)">
+                  メディアやテキストをここにドラッグ、または左のパネルからクリックで追加できます
+                </p>
+              </div>
+            )}
+
             {/* Tracks Render */}
             <div className="relative min-w-full" style={{ width: `${totalWidth}px` }}>
               {/* Playhead Line (Interactive) */}

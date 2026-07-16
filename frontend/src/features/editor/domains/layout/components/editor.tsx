@@ -877,7 +877,7 @@ export const Editor: React.FC = () => {
         <StatusBar
           totalDuration={effectiveDuration}
           clipCount={timelineClips.length}
-          trackCount={tracks.length}
+          trackCount={new Set(timelineClips.map(clip => clip.trackId)).size}
           zoomLevel={zoomLevel}
           uploadingCount={media.filter(m => m.status === "uploading").length}
           saveState={remoteSaveState}

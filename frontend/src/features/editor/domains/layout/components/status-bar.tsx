@@ -145,8 +145,9 @@ export const StatusBar = memo(({
         )}
         <span>
           Zoom:
-          {Math.round(zoomLevel * 10)}
-          %
+          {" "}
+          {Math.round(zoomLevel)}
+          px/s
         </span>
         <span className="text-white/10">|</span>
         <span>

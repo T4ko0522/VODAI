@@ -38,12 +38,21 @@ type RenderWorkerConfig struct {
 	WorkerID       string
 	PollIntervalMs int
 
+	// SandboxImage は sandbox コンテナのイメージ参照。タグ形式
+	// ("vodai-render-sandbox:latest") に加えて digest 形式
+	// ("repo@sha256:...") もそのまま Docker API に渡るため利用できる。
+	// 再現性 (同一入力→同一出力) が必要な環境ではタグの中身が動かないよう
+	// digest 指定を推奨する。
 	SandboxImage       string
 	SandboxTimeoutMs   int
 	SandboxMemoryBytes int64
 	SandboxNanoCPUs    int64
 	SandboxPidsLimit   int64
 	SandboxNetwork     string
+	// SandboxMaxRunningPerUser は同一ユーザーが同時に実行できる render ジョブ数の
+	// 上限。PickRenderJob が SQL 側で running/uploading をカウントし、上限に達した
+	// ユーザーの queued ジョブを候補から除外する。
+	SandboxMaxRunningPerUser int
 }
 
 // LoadRenderWorker loads render worker configuration from environment variables.
@@ -76,6 +85,13 @@ func LoadRenderWorker() (*RenderWorkerConfig, error) {
 		// するケースがあるため 1024 をデフォルトとする。
 		SandboxPidsLimit: getenvInt64("SANDBOX_PIDS_LIMIT", 1024),
 		SandboxNetwork:   getenvOrDefault("SANDBOX_NETWORK", "vodai-sandbox"),
+		// render は 1 ジョブでサンドボックス 1 台 (メモリ 4GiB / CPU 2 コア相当) を
+		// 占有する重い処理のため、既定は 2 に抑える。
+		SandboxMaxRunningPerUser: getenvInt("SANDBOX_MAX_RUNNING_PER_USER", 2),
+	}
+	// 0 以下だとどのジョブも永遠に pick されなくなるため 1 に矯正する。
+	if cfg.SandboxMaxRunningPerUser < 1 {
+		cfg.SandboxMaxRunningPerUser = 1
 	}
 
 	missing := make([]string, 0, 5)
@@ -113,5 +129,6 @@ func (c *RenderWorkerConfig) LogSafe() []any {
 		"sandbox_nano_cpus", c.SandboxNanoCPUs,
 		"sandbox_pids_limit", c.SandboxPidsLimit,
 		"sandbox_network", c.SandboxNetwork,
+		"sandbox_max_running_per_user", c.SandboxMaxRunningPerUser,
 	}
 }

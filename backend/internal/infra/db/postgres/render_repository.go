@@ -25,7 +25,15 @@ import (
 //   - attempt をインクリメントしない。render は MarkFailed → re-queue 経由で
 //     attempt を進める設計（retry ループは backoff 込みで scheduler 側）。
 //     ClaimQueuedJob は worker 側でクレーム時に attempt を進める。
-func (r *JobRepository) PickRenderJob(ctx context.Context, workerID string) (job.Job, bool, error) {
+//
+// maxRunningPerUser: 同一 user_id のアクティブジョブ数 (running に加えて、
+// ロックを保持したままの uploading も含む) が上限に達しているユーザーの
+// queued ジョブは候補から除外する。1 ユーザーがサンドボックス実行枠を
+// 占有する DoS を防ぐ。
+// 注意: カウントは相関サブクエリの MVCC スナップショットで行うため、複数
+// ワーカーの同時 pick では互いの未コミット running 遷移が見えず、ワーカー
+// 横断ではソフトリミットになる (単一ワーカー内では厳密)。
+func (r *JobRepository) PickRenderJob(ctx context.Context, workerID string, maxRunningPerUser int) (job.Job, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return job.Job{}, false, fmt.Errorf("begin tx: %w", err)
@@ -41,11 +49,18 @@ FROM render_jobs
 WHERE type = 'render'
   AND status = 'queued'
   AND next_run_at <= now()
+  AND (
+    SELECT count(*)
+    FROM render_jobs active
+    WHERE active.user_id = render_jobs.user_id
+      AND active.type = 'render'
+      AND active.status IN ('running', 'uploading')
+  ) < $1
 ORDER BY priority DESC, next_run_at ASC
 LIMIT 1
 FOR UPDATE SKIP LOCKED
 `
-	picked, err := scanJob(tx.QueryRowContext(ctx, pickQ))
+	picked, err := scanJob(tx.QueryRowContext(ctx, pickQ, maxRunningPerUser))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return job.Job{}, false, nil
@@ -194,17 +209,20 @@ func (r *JobRepository) GetJobStatus(ctx context.Context, id string) (job.Status
 }
 
 // InsertRenderOutput は render_outputs にレコードを挿入する。
+// sha256Hex は成果物 integrity 用の SHA-256 (hex)。空文字は NULL として保存する
+// (通常経路では renderworker が必ず算出して渡す)。
 func (r *JobRepository) InsertRenderOutput(
 	ctx context.Context,
 	id, userID, projectID, jobID, kind, objectKey string,
 	bytes int64,
 	durationMs *int,
+	sha256Hex string,
 ) error {
 	const q = `
-INSERT INTO render_outputs (id, user_id, project_id, job_id, kind, object_key, bytes, duration_ms)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO render_outputs (id, user_id, project_id, job_id, kind, object_key, bytes, duration_ms, sha256)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
-	_, err := r.db.ExecContext(ctx, q, id, userID, projectID, jobID, kind, objectKey, bytes, durationMs)
+	_, err := r.db.ExecContext(ctx, q, id, userID, projectID, jobID, kind, objectKey, bytes, durationMs, nullIfEmpty(sha256Hex))
 	if err != nil {
 		return fmt.Errorf("insert render output: %w", err)
 	}

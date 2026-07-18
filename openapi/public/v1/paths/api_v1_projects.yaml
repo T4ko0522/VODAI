@@ -10,7 +10,7 @@ get:
         type: string
         enum:
           - active
-          - archived
+          - trash
           - all
       required: false
       name: status
@@ -71,7 +71,7 @@ get:
                       type: string
                       enum:
                         - active
-                        - archived
+                        - trash
                     thumbnail_object_key:
                       type:
                         - string
@@ -204,7 +204,7 @@ post:
                     type: string
                     enum:
                       - active
-                      - archived
+                      - trash
                   thumbnail_object_key:
                     type:
                       - string

@@ -1,6 +1,7 @@
 "use client";
 
 import type { CallbackListener, PlayerRef } from "@remotion/player";
+import type * as React from "react";
 import type { MediaItem, TimelineClip, Track } from "../../../types";
 import { Player } from "@remotion/player";
 import { Volume1, Volume2, VolumeX } from "lucide-react";
@@ -11,7 +12,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Grid3x3Icon, MaximizeIcon, VideoIcon } from "../../../shared/components/icons";
+import {
+  Grid3x3Icon,
+  MaximizeIcon,
+  VideoIcon,
+} from "../../../shared/components/icons";
 import { MainComposition } from "../compositions/main-composition";
 import { PreviewOverlay } from "./preview-overlay";
 
@@ -50,6 +55,10 @@ function applyMasterAudioSettings(player: PlayerRef, { volume, muted }: MasterAu
     player.unmute();
 }
 
+function clampFrame(frame: number, durationInFrames: number): number {
+  return Math.max(0, Math.min(Math.max(0, durationInFrames - 1), frame));
+}
+
 export type PreviewPlayerProps = {
   isPlaying: boolean
   currentTime: number
@@ -62,6 +71,10 @@ export type PreviewPlayerProps = {
   compositionHeight: number
   fps: number
   durationInFrames: number
+  /** プレビュー再生速度。タイムラインツールバーの倍速メニューから制御される */
+  playbackRate: number
+  /** フルスクリーン対象となるプレビュー領域の ref (use-preview-fullscreen が管理) */
+  fullscreenContainerRef?: React.RefObject<HTMLDivElement | null>
   onTimeChange: (time: number) => void
   onPlayStateChange: (playing: boolean) => void
   onZoomReset: () => void
@@ -88,6 +101,8 @@ export const PreviewPlayer = memo(({
   compositionHeight,
   fps,
   durationInFrames,
+  playbackRate,
+  fullscreenContainerRef,
   onTimeChange,
   onPlayStateChange,
   onZoomReset,
@@ -121,8 +136,6 @@ export const PreviewPlayer = memo(({
   onPlayStateChangeRef.current = onPlayStateChange;
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
-  const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
 
   // Player イベントリスナーの登録。
   // component は安定参照（MainComposition）なので Player は再マウントしない。
@@ -185,14 +198,14 @@ export const PreviewPlayer = memo(({
     if (!player)
       return;
 
-    const targetFrame = Math.max(0, Math.round(time * fpsRef.current));
+    const targetFrame = clampFrame(Math.round(time * fpsRef.current), durationInFrames);
     const currentFrame = lastSyncedFrameRef.current ?? player.getCurrentFrame();
     if (Math.abs(targetFrame - currentFrame) <= 1)
       return;
 
     lastSyncedFrameRef.current = targetFrame;
     player.seekTo(targetFrame);
-  }, []);
+  }, [durationInFrames]);
 
   useEffect(() => {
     seekToTime(currentTime);
@@ -232,6 +245,7 @@ export const PreviewPlayer = memo(({
     <TooltipProvider delayDuration={300}>
       {/* min-h-0: プレビューの実質最小高は use-editor-resize.ts の timeline maxH クランプ (window.innerHeight - 300) が保証する前提 */}
       <div
+        ref={fullscreenContainerRef}
         className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden bg-(--surface-1) p-4"
         role="region"
         aria-label="Video preview player"
@@ -279,7 +293,7 @@ export const PreviewPlayer = memo(({
           <button
             type="button"
             onClick={onZoomReset}
-            className="rounded-sm px-2 py-1 text-[10px] text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
+            className="rounded-sm px-2 py-1 text-xs text-(--text-secondary) transition-colors hover:bg-white/10 hover:text-(--text-primary)"
           >
             Fit
           </button>
@@ -334,6 +348,7 @@ export const PreviewPlayer = memo(({
             style={{ width: "100%", height: "100%" }}
             clickToPlay
             spaceKeyToPlayOrPause={false}
+            playbackRate={playbackRate}
             loop
             acknowledgeRemotionLicense
           />
@@ -360,6 +375,7 @@ export const PreviewPlayer = memo(({
             </div>
           )}
         </div>
+
       </div>
     </TooltipProvider>
   );

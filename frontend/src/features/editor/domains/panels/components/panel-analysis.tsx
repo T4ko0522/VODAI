@@ -71,7 +71,7 @@ const SOURCE_BADGE: Record<HighlightSource, { label: string, className: string }
 function HighlightsSummary({ data }: { data: HighlightsResult }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-(--text-secondary)">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--text-secondary)">
         <span>
           arousal μ
           {" "}
@@ -98,7 +98,7 @@ function HighlightsSummary({ data }: { data: HighlightsResult }) {
       </div>
       {data.highlights.length === 0
         ? (
-            <p className="text-[11px] text-(--text-tertiary)">盛り上がり区間は検出されませんでした。</p>
+            <p className="text-xs text-(--text-tertiary)">盛り上がり区間は検出されませんでした。</p>
           )
         : (
             <ul className="flex flex-col gap-1.5">
@@ -110,19 +110,19 @@ function HighlightsSummary({ data }: { data: HighlightsResult }) {
                     className="flex items-center gap-3 rounded-md border border-(--border-default) bg-(--surface-1) px-2 py-1.5"
                   >
                     <Sparkles className="size-3.5 text-amber-400" aria-hidden />
-                    <span className={`rounded-sm border px-1.5 py-px text-[10px] font-medium ${badge.className}`}>
+                    <span className={`rounded-sm border px-1.5 py-px text-xs font-medium ${badge.className}`}>
                       {badge.label}
                     </span>
-                    <span className="flex-1 font-mono text-[11px] text-(--text-primary)">
+                    <span className="flex-1 font-mono text-xs text-(--text-primary)">
                       {formatMs(h.start_ms)}
                       {" → "}
                       {formatMs(h.end_ms)}
                     </span>
-                    <span className="font-mono text-[10px] text-(--text-tertiary)">
+                    <span className="font-mono text-xs text-(--text-tertiary)">
                       z=
                       {h.z_score_max.toFixed(2)}
                     </span>
-                    <span className="font-mono text-[10px] text-(--text-tertiary)">
+                    <span className="font-mono text-xs text-(--text-tertiary)">
                       max=
                       {h.metric_max.toFixed(2)}
                     </span>
@@ -275,7 +275,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
           : (
               <>
                 <section>
-                  <h3 className="mb-2 text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+                  <h3 className="mb-2 text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
                     メディアを選んで分析
                   </h3>
                   {analyzableMedia.length === 0
@@ -294,7 +294,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
                               <span className="flex-1 truncate text-xs text-(--text-primary)">
                                 {item.prompt || "Untitled"}
                               </span>
-                              <span className="font-mono text-[10px] text-(--text-tertiary)">
+                              <span className="font-mono text-xs text-(--text-tertiary)">
                                 {item.duration.toFixed(1)}
                                 s
                               </span>
@@ -318,7 +318,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
 
                 {jobs.length > 0 && (
                   <section>
-                    <h3 className="mb-2 text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+                    <h3 className="mb-2 text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
                       ジョブ一覧
                     </h3>
                     <ul className="flex flex-col gap-1.5">
@@ -332,7 +332,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
                             <span className="flex-1 truncate text-xs text-(--text-primary)">
                               {job.mediaLabel}
                             </span>
-                            <span className="font-mono text-[10px] text-(--text-tertiary)">
+                            <span className="font-mono text-xs text-(--text-tertiary)">
                               {job.status}
                             </span>
                             {job.status === "done" && (
@@ -347,7 +347,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
                             )}
                           </div>
                           {job.error && (
-                            <p className="ml-6 text-[10px] text-red-400">{job.error}</p>
+                            <p className="ml-6 text-xs text-red-400">{job.error}</p>
                           )}
                         </li>
                       ))}
@@ -357,7 +357,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
 
                 {selectedJobId && (
                   <section>
-                    <h3 className="mb-2 flex items-center gap-2 text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+                    <h3 className="mb-2 flex items-center gap-2 text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
                       <Sparkles className="size-3 text-amber-400" aria-hidden />
                       盛り上がりポイント
                     </h3>
@@ -368,7 +368,7 @@ export const PanelAnalysis = memo(({ media, projectId, onClose, onHighlightsLoad
                       </div>
                     )}
                     {highlightsError && (
-                      <p className="text-[11px] text-red-400">{highlightsError}</p>
+                      <p className="text-xs text-red-400">{highlightsError}</p>
                     )}
                     {highlights && <HighlightsSummary data={highlights} />}
                   </section>

@@ -221,7 +221,7 @@ function InlineTextEditor({
         e.stopPropagation();
       }}
       onClick={e => e.stopPropagation()}
-      className="rounded-sm border-2 border-blue-500 bg-black/80 px-2 py-1 text-center text-white outline-none"
+      className="rounded-sm border-2 border-(--accent-primary) bg-black/80 px-2 py-1 text-center text-white outline-none"
       style={{
         fontSize,
         fontFamily: overlay.fontFamily,
@@ -405,13 +405,13 @@ function PreviewOverlayInner({
           <>
             {xSnapped && (
               <div
-                className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-blue-400/50"
+                className="pointer-events-none absolute inset-y-0 w-px border-l border-dashed border-(--accent-primary)/50"
                 style={{ left: `${pos.x}%` }}
               />
             )}
             {ySnapped && (
               <div
-                className="pointer-events-none absolute inset-x-0 h-px border-t border-dashed border-blue-400/50"
+                className="pointer-events-none absolute inset-x-0 h-px border-t border-dashed border-(--accent-primary)/50"
                 style={{ top: `${pos.y}%` }}
               />
             )}
@@ -464,7 +464,7 @@ function PreviewOverlayInner({
                   <div
                     className={`cursor-move rounded-sm select-none ${
                       isSelected
-                        ? "bg-blue-500/10 ring-2 ring-blue-500"
+                        ? "bg-(--accent-bg-subtle) ring-2 ring-(--accent-primary)"
                         : "hover:ring-2 hover:ring-white/30"
                     }`}
                     style={{ filter: filterValue }}
@@ -538,7 +538,7 @@ function PreviewOverlayInner({
                   return (
                     <div
                       key={mode}
-                      className="absolute z-30 rounded-full border-2 border-blue-500 bg-white"
+                      className="absolute z-30 rounded-full border-2 border-(--accent-primary) bg-white"
                       style={{
                         width: HANDLE_SIZE,
                         height: HANDLE_SIZE,
@@ -559,21 +559,21 @@ function PreviewOverlayInner({
                   style={{ bottom: "100%", marginBottom: 4 }}
                 >
                   <div
-                    className="flex size-5 cursor-grab items-center justify-center rounded-full border-2 border-blue-500 bg-white active:cursor-grabbing"
+                    className="flex size-5 cursor-grab items-center justify-center rounded-full border-2 border-(--accent-primary) bg-white active:cursor-grabbing"
                     onPointerDown={e => handlePointerDown(e, clip.id, "rotate")}
                     title="回転"
                   >
-                    <svg viewBox="0 0 16 16" className="size-3 text-blue-500" fill="currentColor">
+                    <svg viewBox="0 0 16 16" className="size-3 text-(--accent-primary)" fill="currentColor">
                       <path d="M8 1a7 7 0 0 1 7 7h-2a5 5 0 0 0-5-5V1zm0 14a7 7 0 0 1-7-7h2a5 5 0 0 0 5 5v2z" />
                       <path d="M8 0l3 3-3 3V0zM8 16l-3-3 3-3v6z" />
                     </svg>
                   </div>
-                  <div className="h-3 w-px bg-blue-500" />
+                  <div className="h-3 w-px bg-(--accent-primary)" />
                 </div>
 
                 {/* Info badge */}
                 <div
-                  className="absolute left-0 z-30 rounded-sm bg-blue-500 px-1.5 py-0.5 font-mono text-[9px] whitespace-nowrap text-white"
+                  className="absolute left-0 z-30 rounded-sm bg-(--accent-primary) px-1.5 py-0.5 font-mono text-[9px] whitespace-nowrap text-white"
                   style={{ top: "100%", marginTop: 4 }}
                 >
                   {Math.round(overlay.fontSize)}

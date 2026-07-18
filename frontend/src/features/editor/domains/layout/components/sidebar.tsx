@@ -2,7 +2,7 @@
 
 import type { ComponentType, DragEvent } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { Activity, FolderClosed, LayoutList, Music, Settings, Star, Type } from "lucide-react";
+import { Activity, FolderClosed, LayoutList, Music, Settings, Type } from "lucide-react";
 import Link from "next/link";
 import { memo, useCallback, useState } from "react";
 import { LogoIcon } from "@/components/icons";
@@ -25,7 +25,6 @@ export type SidebarView
     | "audio"
     | "text"
     | "presets"
-    | "favorites"
     | "analysis"
     | "settings";
 
@@ -53,9 +52,8 @@ const SIDEBAR_NAV_ITEMS: NavItemConfig[] = [
   { id: "audio", icon: Music, label: "オーディオ", shortcut: "2" },
   { id: "text", icon: Type, label: "フォント", shortcut: "3" },
   { id: "presets", icon: LayoutList, label: "プリセット", shortcut: "4" },
-  { id: "favorites", icon: Star, label: "お気に入り", shortcut: "5" },
-  { id: "analysis", icon: Activity, label: "分析", shortcut: "6" },
-  { id: "settings", icon: Settings, label: "設定", shortcut: "7" },
+  { id: "analysis", icon: Activity, label: "分析", shortcut: "5" },
+  { id: "settings", icon: Settings, label: "設定", shortcut: "6" },
 ];
 
 // --- Presentational: 1 nav item (no state, click via onSelect) ---
@@ -120,7 +118,7 @@ function SidebarNavItem({
             isActive={isActive}
             aria-label={label}
             className={cn(
-              "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-[10px] leading-tight font-semibold",
+              "group/sidebar-item flex h-auto flex-col items-center justify-center gap-0.5 rounded-md py-2 text-xs/tight font-semibold",
               "hover:bg-transparent focus:bg-transparent active:bg-transparent data-[active=true]:bg-transparent",
               isDragOver && "rounded-lg ring-2 ring-(--accent-primary) ring-inset",
             )}

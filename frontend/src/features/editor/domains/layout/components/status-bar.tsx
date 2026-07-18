@@ -94,13 +94,13 @@ export const StatusBar = memo(({
 
   return (
     <div
-      className="relative z-20 flex h-7 shrink-0 items-center justify-between border-t border-(--border-default) bg-(--surface-0) px-4 text-[11px] text-neutral-500 select-none"
+      className="relative z-20 flex h-7 shrink-0 items-center justify-between border-t border-(--border-default) bg-(--surface-0) px-4 text-xs text-(--text-faint) select-none"
       role="status"
       aria-live="polite"
     >
       {/* Left - Project info */}
       <div className="flex items-center gap-3">
-        <span className="max-w-[150px] truncate font-medium text-neutral-300" title={projectName}>
+        <span className="max-w-[150px] truncate font-medium text-(--text-tertiary)" title={projectName}>
           {projectName}
         </span>
         <span className="text-white/10">|</span>
@@ -122,11 +122,11 @@ export const StatusBar = memo(({
       {/* Center - Activity indicators */}
       <div className="flex items-center gap-3">
         {hasActivity && (
-          <div className="flex items-center gap-2 text-[10px]">
+          <div className="flex items-center gap-2 text-xs">
             {isSaveError
               ? <AlertTriangle className="size-3 text-red-400" aria-hidden />
-              : <Loader2 className="size-3 animate-spin text-blue-400" aria-hidden />}
-            <span className={cn(isSaveError ? "text-red-400" : "text-blue-400")}>
+              : <Loader2 className="size-3 animate-spin text-(--accent-primary)" aria-hidden />}
+            <span className={cn(isSaveError ? "text-red-400" : "text-(--accent-primary)")}>
               {activityLabel}
             </span>
           </div>
@@ -137,7 +137,7 @@ export const StatusBar = memo(({
       <div className="flex items-center gap-3 font-mono">
         {saveLabel && (
           <>
-            <span className={cn(isDirty ? "text-amber-400" : "text-neutral-400")} title={lastSavedAt ?? undefined}>
+            <span className={cn(isDirty ? "text-amber-400" : "text-(--text-muted)")} title={lastSavedAt ?? undefined}>
               {saveLabel}
             </span>
             <span className="text-white/10">|</span>
@@ -145,8 +145,9 @@ export const StatusBar = memo(({
         )}
         <span>
           Zoom:
-          {Math.round(zoomLevel * 10)}
-          %
+          {" "}
+          {Math.round(zoomLevel)}
+          px/s
         </span>
         <span className="text-white/10">|</span>
         <span>

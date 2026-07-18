@@ -1,7 +1,7 @@
 "use client";
 
 import type { Project, ProjectOrder, ProjectsListStatus } from "@/app/api/v1/projects/schema";
-import { Archive, ImageIcon, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ImageIcon, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
@@ -23,15 +23,22 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { AutoThumbnail } from "@/features/projects/AutoThumbnail";
 import {
   getFetchErrorMessage,
   useCreateProjectMutation,
-  useDeleteProjectMutation,
   useDeleteThumbnailMutation,
   useGetProjectsQuery,
   useUpdateProjectMutation,
@@ -50,11 +57,10 @@ import {
   setProjectsOrder,
   setProjectsSearchInput,
   setProjectsStatus,
-  setProjectToArchiveId,
-  setProjectToDeleteId,
+  setProjectToTrashId,
   setThumbnailError,
 } from "@/features/projects/projectsSlice";
-import { deleteProjectAndClearWorkspace } from "@/features/projects/services/delete-project-with-cleanup";
+import { deleteAutoThumbnail } from "@/features/projects/services/auto-thumbnail-storage";
 import { ThumbnailCropDialog } from "@/features/projects/ThumbnailCropDialog";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -63,10 +69,8 @@ const DEFAULT_LIMIT = 12;
 const SKELETON_IDS = ["sk1", "sk2", "sk3", "sk4", "sk5", "sk6"] as const;
 
 const SORT_OPTIONS: { label: string, value: ProjectOrder }[] = [
-  { label: "作成日（新しい順）", value: "created_at_desc" },
-  { label: "作成日（古い順）", value: "created_at_asc" },
-  { label: "更新日（新しい順）", value: "updated_at_desc" },
-  { label: "更新日（古い順）", value: "updated_at_asc" },
+  { label: "新しい順", value: "updated_at_desc" },
+  { label: "古い順", value: "updated_at_asc" },
 ];
 
 const THUMBNAIL_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
@@ -87,56 +91,35 @@ function formatDate(value: string | null) {
 function ProjectCard({
   project,
   onEdit,
-  onArchive,
+  onTrash,
   onRestore,
-  onDelete,
-  deleting,
-  archiving,
+  trashing,
 }: {
   project: Project
   onEdit: (project: Project) => void
-  onArchive: (project: Project) => void
+  onTrash: (project: Project) => void
   onRestore: (project: Project) => void
-  onDelete: (project: Project) => void
-  deleting: boolean
-  archiving: boolean
+  trashing: boolean
 }) {
-  const statusLabel = project.status === "archived" ? "アーカイブ" : "アクティブ";
+  const statusLabel = project.status === "trash" ? "ゴミ箱" : "アクティブ";
   const updatedAt = formatDate(project.updated_at);
 
   const editorHref = `/editor/${project.id}`;
 
   return (
-    <Card className="gap-0 overflow-hidden pt-0">
+    <Card className="z-0 gap-0 overflow-hidden pt-0 transition-[transform,box-shadow] duration-200 ease-out hover:z-10 hover:scale-[1.02] hover:shadow-[0_0_20px_rgba(255,255,255,0.85),0_12px_30px_rgba(0,0,0,0.14)] dark:hover:shadow-[0_0_20px_rgba(255,255,255,0.24),0_12px_30px_rgba(0,0,0,0.45)]">
       <Link
         href={editorHref}
         className="block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&:hover]:opacity-95"
         aria-label={`${project.title}を開く`}
       >
         <div className="relative aspect-video w-full overflow-hidden rounded-t-xl bg-muted">
-          {project.thumbnail_url
-            ? (
-                <Image
-                  src={project.thumbnail_url}
-                  alt=""
-                  fill
-                  className="object-cover"
-                  unoptimized
-                />
-              )
-            : (
-                <div className="flex size-full items-center justify-center text-muted-foreground">
-                  <div className="flex items-center gap-2 text-sm">
-                    <ImageIcon className="size-4" aria-hidden />
-                    サムネイル未設定
-                  </div>
-                </div>
-              )}
+          <AutoThumbnail project={project} />
         </div>
         <CardHeader className="space-y-2 pt-4 transition-opacity">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base">{project.title}</CardTitle>
-            <Badge variant={project.status === "archived" ? "warning" : "success"}>
+            <Badge variant={project.status === "trash" ? "destructive" : "success"}>
               {statusLabel}
             </Badge>
           </div>
@@ -167,20 +150,17 @@ function ProjectCard({
             概要
           </Button>
           <div className="ml-auto flex items-center gap-1">
-            {project.status === "archived"
+            {project.status === "trash"
               ? (
-                  <Button type="button" size="icon-sm" variant="success" onClick={() => onRestore(project)} disabled={archiving} aria-label="復元">
+                  <Button type="button" size="icon-sm" variant="success" onClick={() => onRestore(project)} disabled={trashing} aria-label="復元">
                     <RotateCcw className="size-4" aria-hidden />
                   </Button>
                 )
               : (
-                  <Button type="button" size="icon-sm" variant="warning" onClick={() => onArchive(project)} disabled={archiving} aria-label="アーカイブ">
-                    <Archive className="size-4" aria-hidden />
+                  <Button type="button" size="icon-sm" variant="destructive" onClick={() => onTrash(project)} disabled={trashing} aria-label="ゴミ箱に移動">
+                    <Trash2 className="size-4" aria-hidden />
                   </Button>
                 )}
-            <Button type="button" size="icon-sm" variant="destructive" onClick={() => onDelete(project)} disabled={deleting} aria-label="削除">
-              <Trash2 className="size-4" aria-hidden />
-            </Button>
           </div>
         </div>
       </CardContent>
@@ -202,8 +182,7 @@ export function ProjectsDashboard() {
     createError,
     editError,
     thumbnailError,
-    projectToDeleteId,
-    projectToArchiveId,
+    projectToTrashId,
   } = useAppSelector(selectProjectsUi);
 
   // Deferred search query for debouncing
@@ -232,7 +211,6 @@ export function ProjectsDashboard() {
 
   const [createProject, createStatus] = useCreateProjectMutation();
   const [updateProject, updateStatus] = useUpdateProjectMutation();
-  const [deleteProject, deleteStatus] = useDeleteProjectMutation();
   const [uploadThumbnail, uploadThumbnailStatus] = useUploadThumbnailMutation();
   const [deleteThumbnail, deleteThumbnailStatus] = useDeleteThumbnailMutation();
 
@@ -242,13 +220,9 @@ export function ProjectsDashboard() {
     () => items.find(project => project.id === activeProjectId) ?? null,
     [items, activeProjectId],
   );
-  const projectToDelete = useMemo(
-    () => items.find(project => project.id === projectToDeleteId) ?? null,
-    [items, projectToDeleteId],
-  );
-  const projectToArchive = useMemo(
-    () => items.find(project => project.id === projectToArchiveId) ?? null,
-    [items, projectToArchiveId],
+  const projectToTrash = useMemo(
+    () => items.find(project => project.id === projectToTrashId) ?? null,
+    [items, projectToTrashId],
   );
   const isInitialLoading = isFetching && items.length === 0;
   const hasError = isError;
@@ -323,27 +297,30 @@ export function ProjectsDashboard() {
     }
   };
 
-  const handleArchiveClick = (project: Project) => {
-    dispatch(setProjectToArchiveId(project.id));
+  const handleTrashClick = (project: Project) => {
+    dispatch(setProjectToTrashId(project.id));
   };
 
-  const handleArchiveOpenChange = (open: boolean) => {
+  const handleTrashOpenChange = (open: boolean) => {
     if (!open) {
-      dispatch(setProjectToArchiveId(null));
+      dispatch(setProjectToTrashId(null));
     }
   };
 
-  const handleArchiveConfirm = async () => {
-    if (!projectToArchive) {
+  const handleTrashConfirm = async () => {
+    if (!projectToTrash) {
       return;
     }
     try {
       await updateProject({
-        projectId: projectToArchive.id,
-        body: { status: "archived" },
+        projectId: projectToTrash.id,
+        body: { status: "trash" },
       }).unwrap();
+      await deleteAutoThumbnail(projectToTrash.id).catch(() => {
+        // 端末側キャッシュの削除失敗でゴミ箱移動を失敗扱いにしない。
+      });
       await refetch();
-      dispatch(setProjectToArchiveId(null));
+      dispatch(setProjectToTrashId(null));
     }
     catch {
       // noop
@@ -357,33 +334,6 @@ export function ProjectsDashboard() {
         body: { status: "active" },
       }).unwrap();
       await refetch();
-    }
-    catch {
-      // noop
-    }
-  };
-
-  const handleDeleteClick = (project: Project) => {
-    dispatch(setProjectToDeleteId(project.id));
-  };
-
-  const handleDeleteOpenChange = (open: boolean) => {
-    if (!open) {
-      dispatch(setProjectToDeleteId(null));
-    }
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!projectToDelete) {
-      return;
-    }
-    try {
-      await deleteProjectAndClearWorkspace(
-        projectToDelete.id,
-        id => deleteProject(id).unwrap(),
-      );
-      await refetch();
-      dispatch(setProjectToDeleteId(null));
     }
     catch {
       // noop
@@ -465,7 +415,7 @@ export function ProjectsDashboard() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">プロジェクト</h1>
           <p className="mt-1 text-muted-foreground">
-            動画編集プロジェクトの一覧です。新規作成やアーカイブはここから行えます。
+            動画編集プロジェクトの一覧です。新規作成やゴミ箱への移動はここから行えます。
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={handleCreateOpenChange}>
@@ -527,7 +477,7 @@ export function ProjectsDashboard() {
           <Tabs value={status} onValueChange={handleStatusChange}>
             <TabsList>
               <TabsTrigger value="active">アクティブ</TabsTrigger>
-              <TabsTrigger value="archived">アーカイブ</TabsTrigger>
+              <TabsTrigger value="trash">ゴミ箱</TabsTrigger>
             </TabsList>
           </Tabs>
           <div className="flex flex-wrap gap-2">
@@ -542,6 +492,28 @@ export function ProjectsDashboard() {
                 {option.label}
               </Button>
             ))}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={order === "created_at_desc" || order === "created_at_asc" ? "primaryAction" : "outline"}
+                  aria-label="作成日順の並び順を選択"
+                >
+                  作成日順
+                  <ChevronDown className="size-4" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup
+                  value={order === "created_at_desc" || order === "created_at_asc" ? order : undefined}
+                  onValueChange={value => handleOrderChange(value as ProjectOrder)}
+                >
+                  <DropdownMenuRadioItem value="created_at_desc">新しい順</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="created_at_asc">古い順</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </div>
@@ -563,7 +535,7 @@ export function ProjectsDashboard() {
       )}
 
       {isInitialLoading && (
-        <div className="grid items-start gap-0 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SKELETON_IDS.map(id => (
             <Card key={id} className="overflow-hidden">
               <Skeleton className="aspect-video w-full" />
@@ -601,17 +573,15 @@ export function ProjectsDashboard() {
       )}
 
       {!isInitialLoading && items.length > 0 && (
-        <div className="grid items-start gap-0 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map(project => (
             <ProjectCard
               key={project.id}
               project={project}
               onEdit={handleOpenEdit}
-              onArchive={handleArchiveClick}
+              onTrash={handleTrashClick}
               onRestore={handleRestore}
-              onDelete={handleDeleteClick}
-              deleting={deleteStatus.isLoading}
-              archiving={updateStatus.isLoading}
+              trashing={updateStatus.isLoading}
             />
           ))}
         </div>
@@ -738,53 +708,30 @@ export function ProjectsDashboard() {
         onCropComplete={handleThumbnailCropComplete}
       />
 
-      <Dialog open={projectToArchive !== null} onOpenChange={handleArchiveOpenChange}>
+      <Dialog open={projectToTrash !== null} onOpenChange={handleTrashOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>プロジェクトをアーカイブ</DialogTitle>
+            <DialogTitle>プロジェクトをゴミ箱に移動</DialogTitle>
             <DialogDescription>
-              このプロジェクトをアーカイブしますか？アーカイブしたプロジェクトは一覧の「アーカイブ」タブで確認でき、30日以内であれば復元できます。
+              このプロジェクトをゴミ箱に移動しますか？ゴミ箱に移動したプロジェクトは7日後に自動削除されます。7日以内であれば復元できます。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => dispatch(setProjectToArchiveId(null))}>
+            <Button type="button" variant="outline" onClick={() => dispatch(setProjectToTrashId(null))}>
               キャンセル
             </Button>
             <Button
               type="button"
               variant="secondary"
               disabled={updateStatus.isLoading}
-              onClick={handleArchiveConfirm}
+              onClick={handleTrashConfirm}
             >
-              {updateStatus.isLoading ? "アーカイブ中..." : "アーカイブする"}
+              {updateStatus.isLoading ? "移動中..." : "ゴミ箱に移動"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={projectToDelete !== null} onOpenChange={handleDeleteOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>プロジェクトを削除</DialogTitle>
-            <DialogDescription>
-              このプロジェクトを完全に削除しますか？この操作は取り消せません。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => dispatch(setProjectToDeleteId(null))}>
-              キャンセル
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleteStatus.isLoading}
-              onClick={handleDeleteConfirm}
-            >
-              {deleteStatus.isLoading ? "削除中..." : "削除する"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

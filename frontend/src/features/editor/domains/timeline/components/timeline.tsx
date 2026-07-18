@@ -1,14 +1,15 @@
 "use client";
 
 import type * as React from "react";
+import type { PlaybackRate } from "../../../constants";
 import type { HighlightRegion, Marker, MediaItem, TextOverlayStyle, TimelineClip, Track } from "../../../types";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { textOverlayStyleSchema } from "../../../schemas";
 import { useTimelineDrag } from "../hooks/use-timeline-drag";
 import { useTimelineSelection } from "../hooks/use-timeline-selection";
 import { useTimelineSnap } from "../hooks/use-timeline-snap";
 import { useScrollPosition } from "../hooks/use-virtualized-clips";
-import { getTimelineContentWidth, getZoomAnchoredScrollLeft } from "../utils/timeline-scale";
+import { getTimelineContentWidth, getZoomAnchoredScrollLeft, getZoomToFit } from "../utils/timeline-scale";
 import { getVisibleTracks, TIMELINE_TRACK_HEIGHT } from "../utils/timeline-tracks";
 import { TimelineClipItem } from "./timeline-clip";
 import { TimelineHighlights } from "./timeline-highlights";
@@ -29,6 +30,10 @@ type TimelineProps = {
   tool: "select" | "razor"
   isPlaying: boolean
   isLooping: boolean
+  playbackRate: number
+  isPreviewFullscreen: boolean
+  onPlaybackRateChange: (rate: PlaybackRate) => void
+  onTogglePreviewFullscreen: () => void
   onPlayPause: () => void
   onToggleLoop: () => void
   onSeek: (time: number) => void
@@ -44,14 +49,6 @@ type TimelineProps = {
   onDragStart: () => void
   onDragEnd?: () => void
   onAddTextClip?: (trackId: string, start: number) => void
-  isRendering?: boolean
-  renderProgress?: number
-  renderedPreviewUrl?: string | null
-  isPreviewStale?: boolean
-  onRenderPreview?: () => void
-  onCancelRender?: () => void
-  isPreviewPlayback?: boolean
-  onTogglePreviewPlayback?: () => void
   frameRate?: number
   historyCount?: number
   futureCount?: number
@@ -64,7 +61,6 @@ type TimelineProps = {
   onMarkerDelete?: (markerId: string) => void
   onMarkerUpdate?: (markerId: string, changes: Partial<Marker>) => void
   highlights?: HighlightRegion[]
-  onZoomToFit?: () => void
   onOverwriteClips?: (movedClipIds: string[]) => void
   onDropFiles?: (files: File[], trackId: string, time: number) => void
   onDropMedia?: (mediaId: string, trackId: string, time: number) => void
@@ -72,7 +68,7 @@ type TimelineProps = {
   onOpenInspector?: () => void
   activeTab: "timeline" | "errors"
   onTabChange: (tab: "timeline" | "errors") => void
-  hasErrors: boolean
+  errorCount: number
   children?: React.ReactNode
 };
 
@@ -89,6 +85,10 @@ export const Timeline = memo(({
   tool,
   isPlaying,
   isLooping,
+  playbackRate,
+  isPreviewFullscreen,
+  onPlaybackRateChange,
+  onTogglePreviewFullscreen,
   onPlayPause,
   onToggleLoop,
   onSeek,
@@ -105,14 +105,6 @@ export const Timeline = memo(({
   onDragEnd,
 
   onAddTextClip: _onAddTextClip,
-  isRendering = false,
-  renderProgress = 0,
-  renderedPreviewUrl = null,
-  isPreviewStale = false,
-  onRenderPreview,
-  onCancelRender,
-  isPreviewPlayback = false,
-  onTogglePreviewPlayback,
   frameRate = 30,
   historyCount = 0,
   futureCount = 0,
@@ -125,7 +117,6 @@ export const Timeline = memo(({
   onMarkerDelete,
   onMarkerUpdate,
   highlights = [],
-  onZoomToFit,
   onOverwriteClips,
   onDropFiles,
   onDropMedia,
@@ -133,7 +124,7 @@ export const Timeline = memo(({
   onOpenInspector,
   activeTab,
   onTabChange,
-  hasErrors,
+  errorCount,
   children,
 }: TimelineProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -146,6 +137,8 @@ export const Timeline = memo(({
   const durationRef = useRef(duration);
   const maxClipEndRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
+  // Zoom to Fit 直後に scrollLeft を 0 に戻すためのフラグ (アンカー補正より優先)。
+  const pendingFitScrollResetRef = useRef(false);
 
   currentTimeRef.current = currentTime;
   durationRef.current = duration;
@@ -163,6 +156,13 @@ export const Timeline = memo(({
     const container = scrollContainerRef.current;
     if (!container)
       return;
+
+    // Zoom to Fit 直後は全体を先頭から表示する (アンカー補正より優先)。
+    if (pendingFitScrollResetRef.current) {
+      pendingFitScrollResetRef.current = false;
+      container.scrollLeft = 0;
+      return;
+    }
 
     // 再生中の追従は playback effect が責務を持つため、ズーム時のアンカー補正は行わない。
     if (isPlayingRef.current)
@@ -230,13 +230,11 @@ export const Timeline = memo(({
   }, [duration, maxClipEnd, zoomLevel]);
 
   const {
-    snapConfig: _snapConfig,
-    showSnapMenu: _showSnapMenu,
-    setShowSnapMenu: _setShowSnapMenu,
+    snapConfig,
     getSnapTime,
-    toggleSnapEnabled: _toggleSnapEnabled,
-    toggleSnapOption: _toggleSnapOption,
-    setGridInterval: _setGridInterval,
+    toggleSnapEnabled,
+    toggleSnapOption,
+    setGridInterval,
   } = useTimelineSnap({
     clips,
     currentTime,
@@ -244,13 +242,35 @@ export const Timeline = memo(({
     isDraggingPlayhead,
   });
 
+  // Zoom to Fit: コンテンツ全長 (全クリップの最大 end 時刻) が表示領域に収まる
+  // px/秒 を計算して適用する。表示幅の実体 (scrollContainerRef) がこのコンポーネント
+  // にあるため、責務をここに置く。適用後は先頭からの全体表示にするため scrollLeft を
+  // 0 に戻す (ズーム変更時のアンカー補正 useLayoutEffect より優先する)。
+  const handleZoomToFit = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container)
+      return;
+    const fitZoom = getZoomToFit({
+      contentDuration: maxClipEndRef.current,
+      viewportWidth: container.clientWidth,
+    });
+    if (fitZoom === null)
+      return;
+    if (fitZoom === zoomLevel) {
+      container.scrollLeft = 0;
+      return;
+    }
+    pendingFitScrollResetRef.current = true;
+    onZoomChange(fitZoom);
+  }, [zoomLevel, onZoomChange]);
+
   const { dragState, snapIndicator, handleMouseDownClip, handleDragMove, handleDragEnd } = useTimelineDrag({
     clips,
     tracks: displayedTracks,
     selectedClipIds,
     zoomLevel,
     tool,
-    snapEnabled: _snapConfig.enabled,
+    snapEnabled: snapConfig.enabled,
     getSnapTime,
     onClipUpdate,
     onSelectClips,
@@ -337,7 +357,7 @@ export const Timeline = memo(({
 
   return (
     <div
-      className={`${className || ""} relative z-10 flex flex-1 flex-col overflow-hidden bg-neutral-950 transition-none select-none`}
+      className={`${className || ""} relative z-10 flex flex-1 flex-col overflow-hidden bg-(--surface-0) transition-none select-none`}
       style={style}
       role="region"
       aria-label="Video timeline"
@@ -347,31 +367,31 @@ export const Timeline = memo(({
       <TimelineToolbar
         activeTab={activeTab}
         onTabChange={onTabChange}
-        hasErrors={hasErrors}
+        errorCount={errorCount}
         currentTime={currentTime}
         duration={duration}
         isPlaying={isPlaying}
         isLooping={isLooping}
         zoomLevel={zoomLevel}
         selectedClipCount={selectedClipIds.length}
-        isRendering={isRendering}
-        renderProgress={renderProgress}
-        renderedPreviewUrl={renderedPreviewUrl}
-        isPreviewStale={isPreviewStale}
-        isPreviewPlayback={isPreviewPlayback}
+        snapConfig={snapConfig}
         frameRate={frameRate}
         historyCount={historyCount}
         futureCount={futureCount}
+        playbackRate={playbackRate}
+        isPreviewFullscreen={isPreviewFullscreen}
+        onPlaybackRateChange={onPlaybackRateChange}
+        onTogglePreviewFullscreen={onTogglePreviewFullscreen}
+        onToggleSnapEnabled={toggleSnapEnabled}
+        onToggleSnapOption={toggleSnapOption}
+        onGridIntervalChange={setGridInterval}
         onUndo={onUndo}
         onRedo={onRedo}
         onPlayPause={onPlayPause}
         onSeek={onSeek}
         onToggleLoop={onToggleLoop}
         onZoomChange={onZoomChange}
-        onRenderPreview={onRenderPreview}
-        onCancelRender={onCancelRender}
-        onTogglePreviewPlayback={onTogglePreviewPlayback}
-        onZoomToFit={onZoomToFit}
+        onZoomToFit={handleZoomToFit}
       />
 
       {activeTab === "errors" && children
@@ -387,235 +407,252 @@ export const Timeline = memo(({
         style={{ display: activeTab === "timeline" ? undefined : "none" }}
       >
 
-        <TimelineRuler
-          duration={duration}
-          zoomLevel={zoomLevel}
-          scrollContainerRef={scrollContainerRef}
-          onClick={onSeek}
-        />
+        <div className="flex h-8 shrink-0 border-b border-(--border-subtle) bg-(--surface-1)">
+          <TimelineRuler
+            duration={duration}
+            zoomLevel={zoomLevel}
+            scrollContainerRef={scrollContainerRef}
+            onClick={onSeek}
+          />
+        </div>
 
         {/* Scrollable Timeline */}
-        <div
-          ref={scrollContainerRef}
-
-          className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-neutral-950 transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed" : ""}`}
-          onMouseDown={(e) => {
-            const target = e.target as HTMLElement;
-            if (!target.closest("[data-clip]")) {
-              handleMouseDownBackground(e);
-            }
-          }}
-          onDragOver={(e) => {
-            const hasFiles = e.dataTransfer.types.includes("Files");
-            const hasMedia = e.dataTransfer.types.includes("application/vnd.vodai.media-id");
-            const hasTextPreset = e.dataTransfer.types.includes("application/vnd.vodai.text-preset");
-            const hasTextFont = e.dataTransfer.types.includes("application/vnd.vodai.text-font");
-            if ((!onDropFiles || !hasFiles) && (!onDropMedia || !hasMedia) && (!onDropTextPreset || (!hasTextPreset && !hasTextFont)))
-              return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-            setIsDraggingFile(true);
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+        <div className="flex min-h-0 flex-1 overflow-hidden bg-(--surface-0)">
+          <div
+            ref={scrollContainerRef}
+            className={`relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-(--surface-0) transition-[outline] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${isDraggingFile ? "outline-2 -outline-offset-2 outline-(--accent-primary)/60 outline-dashed" : ""}`}
+            onMouseDown={(e) => {
+              const target = e.target as HTMLElement;
+              if (!target.closest("[data-clip]")) {
+                handleMouseDownBackground(e);
+              }
+            }}
+            onDragOver={(e) => {
+              const hasFiles = e.dataTransfer.types.includes("Files");
+              const hasMedia = e.dataTransfer.types.includes("application/vnd.vodai.media-id");
+              const hasTextPreset = e.dataTransfer.types.includes("application/vnd.vodai.text-preset");
+              const hasTextFont = e.dataTransfer.types.includes("application/vnd.vodai.text-font");
+              if ((!onDropFiles || !hasFiles) && (!onDropMedia || !hasMedia) && (!onDropTextPreset || (!hasTextPreset && !hasTextFont)))
+                return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              setIsDraggingFile(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setIsDraggingFile(false);
+              }
+            }}
+            onDrop={(e) => {
               setIsDraggingFile(false);
-            }
-          }}
-          onDrop={(e) => {
-            setIsDraggingFile(false);
 
-            const rect = e.currentTarget.getBoundingClientRect();
-            const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
-            const y = e.clientY - rect.top + (scrollContainerRef.current?.scrollTop ?? 0);
-            const time = Math.max(0, x / zoomLevel);
-            const trackIndex = Math.floor(y / TIMELINE_TRACK_HEIGHT);
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - rect.left + (scrollContainerRef.current?.scrollLeft ?? 0);
+              const y = e.clientY - rect.top + (scrollContainerRef.current?.scrollTop ?? 0);
+              const time = Math.max(0, x / zoomLevel);
+              const trackIndex = Math.floor(y / TIMELINE_TRACK_HEIGHT);
 
-            let trackId: string;
-            if (trackIndex < 0) {
-              trackId = displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
-            }
-            else if (trackIndex < displayedTracks.length) {
-              trackId = displayedTracks[trackIndex]?.id ?? displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
-            }
-            else {
-              trackId = displayedTracks[displayedTracks.length - 1]?.id ?? tracks[tracks.length - 1]?.id ?? "v1";
-            }
-
-            // Handle text preset drop
-            const textPresetData = e.dataTransfer.getData("application/vnd.vodai.text-preset");
-            if (textPresetData && onDropTextPreset) {
-              e.preventDefault();
-              try {
-                const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textPresetData));
-                if (parsed.success)
-                  onDropTextPreset(parsed.data, trackId, time);
+              let trackId: string;
+              if (trackIndex < 0) {
+                trackId = displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
               }
-              catch { /* invalid JSON */ }
-              return;
-            }
-
-            // Handle text font drop (create text with that font)
-            const textFontData = e.dataTransfer.getData("application/vnd.vodai.text-font");
-            if (textFontData && onDropTextPreset) {
-              e.preventDefault();
-              try {
-                const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textFontData));
-                if (parsed.success)
-                  onDropTextPreset(parsed.data, trackId, time);
+              else if (trackIndex < displayedTracks.length) {
+                trackId = displayedTracks[trackIndex]?.id ?? displayedTracks[0]?.id ?? tracks[0]?.id ?? "v1";
               }
-              catch { /* invalid JSON */ }
-              return;
-            }
+              else {
+                trackId = displayedTracks[displayedTracks.length - 1]?.id ?? tracks[tracks.length - 1]?.id ?? "v1";
+              }
+              const targetTrack = tracks.find(track => track.id === trackId);
+              if (targetTrack?.isLocked) {
+                e.preventDefault();
+                return;
+              }
 
-            // Handle media item drop from panel
-            const mediaId = e.dataTransfer.getData("application/vnd.vodai.media-id");
-            if (mediaId && onDropMedia) {
-              e.preventDefault();
-              onDropMedia(mediaId, trackId, time);
-              return;
-            }
+              // Handle text preset drop
+              const textPresetData = e.dataTransfer.getData("application/vnd.vodai.text-preset");
+              if (textPresetData && onDropTextPreset) {
+                e.preventDefault();
+                try {
+                  const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textPresetData));
+                  if (parsed.success)
+                    onDropTextPreset(parsed.data, trackId, time);
+                }
+                catch { /* invalid JSON */ }
+                return;
+              }
 
-            // Handle file drop from OS
-            if (!onDropFiles)
-              return;
-            const files = Array.from(e.dataTransfer.files).filter(
-              f => f.type.startsWith("video/") || f.type.startsWith("audio/") || f.type.startsWith("image/"),
-            );
-            if (files.length === 0)
-              return;
-            e.preventDefault();
-            onDropFiles(files, trackId, time);
-          }}
-        >
-          {/* Timeline Markers overlay */}
-          {markers.length > 0 && onMarkerClick && onMarkerDelete && onMarkerUpdate && (
-            <TimelineMarkers
-              markers={markers}
-              zoomLevel={zoomLevel}
-              scrollLeft={scrollLeft}
-              viewportWidth={viewportWidth}
-              onMarkerClick={onMarkerClick}
-              onMarkerDoubleClick={marker => onMarkerUpdate(marker.id, {})}
-              onMarkerDelete={onMarkerDelete}
-              onMarkerUpdate={onMarkerUpdate}
-            />
-          )}
+              // Handle text font drop (create text with that font)
+              const textFontData = e.dataTransfer.getData("application/vnd.vodai.text-font");
+              if (textFontData && onDropTextPreset) {
+                e.preventDefault();
+                try {
+                  const parsed = textOverlayStyleSchema.partial().safeParse(JSON.parse(textFontData));
+                  if (parsed.success)
+                    onDropTextPreset(parsed.data, trackId, time);
+                }
+                catch { /* invalid JSON */ }
+                return;
+              }
 
-          {/* Highlight regions overlay */}
-          {highlights.length > 0 && (
-            <TimelineHighlights
-              highlights={highlights}
-              zoomLevel={zoomLevel}
-              scrollLeft={scrollLeft}
-              viewportWidth={viewportWidth}
-              onSeek={onSeek}
-            />
-          )}
+              // Handle media item drop from panel
+              const mediaId = e.dataTransfer.getData("application/vnd.vodai.media-id");
+              if (mediaId && onDropMedia) {
+                e.preventDefault();
+                onDropMedia(mediaId, trackId, time);
+                return;
+              }
 
-          {/* Tracks Render */}
-          <div className="relative min-w-full" style={{ width: `${totalWidth}px` }}>
-            {/* Playhead Line (Interactive) */}
-            <div
-              className="group/playhead absolute inset-y-0 z-50"
-              style={{ left: `${currentTime * zoomLevel}px` }}
-            >
-              {/* Hit Area */}
-              <div
-                className="absolute -left-2 z-50 h-full w-4 cursor-ew-resize"
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setIsDraggingPlayhead(true);
-                }}
-              />
-              {/* Visual Line — Premiere blue */}
-              <div
-                className={`pointer-events-none absolute left-0 h-full w-px ${
-                  isDraggingPlayhead ? "bg-blue-300 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-blue-500"
-                }`}
-              />
-              {/* Head/Handle — Premiere inverted triangle */}
-              <div
-                className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
-                  isDraggingPlayhead
-                    ? "border-t-blue-300"
-                    : "border-t-blue-500 group-hover/playhead:border-t-blue-400"
-                }`}
-              />
-            </div>
-
-            {/* Snap Indicator Line */}
-            {snapIndicator !== null && (
-              <div
-                className="pointer-events-none absolute inset-y-0 z-50 w-px bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.5)]"
-                style={{ left: `${snapIndicator * zoomLevel}px` }}
-              />
-            )}
-
-            {/* Marquee Selection Box */}
-            {selectionBox && (
-              <div
-                className="pointer-events-none absolute z-60 border border-blue-400/40 bg-blue-500/15"
-                style={{
-                  left: selectionBox.x,
-                  top: selectionBox.y,
-                  width: selectionBox.w,
-                  height: selectionBox.h,
-                }}
-              />
-            )}
-
-            {/* Track Rows */}
-            {displayedTracks.map((track) => {
-              const trackClips = visibleClipsByTrack[track.id] || [];
-
-              return (
-                <div
-                  key={track.id}
-                  className="group/track relative h-20 border-b border-neutral-700/40 bg-neutral-950"
-                >
-                  {/* Premiere-style subtle grid lines */}
-                  <div
-                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"
-                    style={{ backgroundSize: `${zoomLevel}px 100%` }}
-                  />
-
-                  {trackClips.map((clip, index) => {
-                    const media = mediaMap[clip.mediaId];
-                    const isSelected = selectedClipIds.includes(clip.id);
-
-                    return (
-                      <TimelineClipItem
-                        key={clip.id}
-                        clip={clip}
-                        media={media}
-                        track={track}
-                        zoomLevel={zoomLevel}
-                        isSelected={isSelected}
-                        tool={tool}
-                        showWaveforms={showWaveforms}
-                        onClipUpdate={onClipUpdate}
-                        onToggleMute={(clipId) => {
-                          const current = clip.volume ?? 1;
-                          onClipUpdate(clipId, { volume: current === 0 ? 1 : 0 });
-                        }}
-                        onMouseDown={(e, mode) => handleMouseDownClip(e, clip, mode)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (!selectedClipIds.includes(clip.id)) {
-                            onSelectClips([clip.id]);
-                          }
-                          onOpenInspector?.();
-                        }}
-                        tabIndex={index === 0 ? 0 : -1}
-                      />
-                    );
-                  })}
-                </div>
+              // Handle file drop from OS
+              if (!onDropFiles)
+                return;
+              const files = Array.from(e.dataTransfer.files).filter(
+                f => f.type.startsWith("video/") || f.type.startsWith("audio/") || f.type.startsWith("image/"),
               );
-            })}
+              if (files.length === 0)
+                return;
+              e.preventDefault();
+              onDropFiles(files, trackId, time);
+            }}
+          >
+            {/* Timeline Markers overlay */}
+            {markers.length > 0 && onMarkerClick && onMarkerDelete && onMarkerUpdate && (
+              <TimelineMarkers
+                markers={markers}
+                zoomLevel={zoomLevel}
+                scrollLeft={scrollLeft}
+                viewportWidth={viewportWidth}
+                onMarkerClick={onMarkerClick}
+                onMarkerDelete={onMarkerDelete}
+                onMarkerUpdate={onMarkerUpdate}
+              />
+            )}
 
+            {/* Highlight regions overlay */}
+            {highlights.length > 0 && (
+              <TimelineHighlights
+                highlights={highlights}
+                zoomLevel={zoomLevel}
+                scrollLeft={scrollLeft}
+                viewportWidth={viewportWidth}
+                onSeek={onSeek}
+              />
+            )}
+
+            {/* Empty state hint (クリップなし時のみ。ドロップ/クリック操作を妨げない) */}
+            {clips.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+                <p className="px-4 text-center text-sm text-(--text-muted)">
+                  メディアやテキストをここにドラッグ、または左のパネルからクリックで追加できます
+                </p>
+              </div>
+            )}
+
+            {/* Tracks Render */}
+            <div className="relative min-w-full" style={{ width: `${totalWidth}px` }}>
+              {/* Playhead Line (Interactive) */}
+              <div
+                className="group/playhead absolute inset-y-0 z-50"
+                style={{ left: `${currentTime * zoomLevel}px` }}
+              >
+                {/* Hit Area */}
+                <div
+                  className="absolute -left-2 z-50 h-full w-4 cursor-ew-resize"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setIsDraggingPlayhead(true);
+                  }}
+                />
+                {/* Visual Line — Premiere blue */}
+                <div
+                  className={`pointer-events-none absolute left-0 h-full w-px ${
+                    isDraggingPlayhead ? "bg-(--accent-hover) shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-(--accent-primary)"
+                  }`}
+                />
+                {/* Head/Handle — Premiere inverted triangle */}
+                <div
+                  className={`pointer-events-none absolute top-0 -left-[5.5px] size-0 border-x-[6px] border-t-8 border-x-transparent transition-colors ${
+                    isDraggingPlayhead
+                      ? "border-t-(--accent-hover)"
+                      : "border-t-(--accent-primary) group-hover/playhead:border-t-(--accent-hover)"
+                  }`}
+                />
+              </div>
+
+              {/* Snap Indicator Line */}
+              {snapIndicator !== null && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 z-50 w-px bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.5)]"
+                  style={{ left: `${snapIndicator * zoomLevel}px` }}
+                />
+              )}
+
+              {/* Marquee Selection Box */}
+              {selectionBox && (
+                <div
+                  className="pointer-events-none absolute z-60 border border-(--accent-primary)/40 bg-(--accent-primary)/15"
+                  style={{
+                    left: selectionBox.x,
+                    top: selectionBox.y,
+                    width: selectionBox.w,
+                    height: selectionBox.h,
+                  }}
+                />
+              )}
+
+              {/* Track Rows */}
+              {displayedTracks.map((track) => {
+                const trackClips = visibleClipsByTrack[track.id] || [];
+
+                return (
+                  <div
+                    key={track.id}
+                    className="group/track relative h-20 border-b border-(--border-default)/40 bg-(--surface-0)"
+                  >
+                    {/* Premiere-style subtle grid lines */}
+                    <div
+                      className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,transparent_99%,rgba(255,255,255,0.03)_100%)] opacity-100"
+                      style={{ backgroundSize: `${zoomLevel}px 100%` }}
+                    />
+
+                    {trackClips.map((clip, index) => {
+                      const media = mediaMap[clip.mediaId];
+                      const isSelected = selectedClipIds.includes(clip.id);
+
+                      return (
+                        <TimelineClipItem
+                          key={clip.id}
+                          clip={clip}
+                          media={media}
+                          track={track}
+                          zoomLevel={zoomLevel}
+                          isSelected={isSelected}
+                          tool={tool}
+                          viewportScrollLeft={isSelected ? scrollLeft : undefined}
+                          showWaveforms={showWaveforms}
+                          onClipUpdate={onClipUpdate}
+                          onToggleMute={(clipId) => {
+                            const current = clip.volume ?? 1;
+                            onClipUpdate(clipId, { volume: current === 0 ? 1 : 0 });
+                          }}
+                          onMouseDown={(e, mode) => handleMouseDownClip(e, clip, mode)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!selectedClipIds.includes(clip.id)) {
+                              onSelectClips([clip.id]);
+                            }
+                            onOpenInspector?.();
+                          }}
+                          tabIndex={index === 0 ? 0 : -1}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })}
+
+            </div>
           </div>
         </div>
 

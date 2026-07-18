@@ -147,18 +147,19 @@ export const PanelPresets = memo(({
   return (
     <div className="relative flex h-full flex-col">
       <div className="flex shrink-0 items-center justify-center border-b border-(--border-default) p-3">
-        <span className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+        <span className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
           プリセット
         </span>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2">
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-1 gap-1.5">
           {list.map(preset => (
             <button
               key={preset.id}
               type="button"
               draggable
+              title={preset.label}
               onDragStart={(e) => {
                 e.dataTransfer.setData("application/vnd.vodai.text-preset", JSON.stringify(preset.overlay));
                 e.dataTransfer.effectAllowed = "copy";

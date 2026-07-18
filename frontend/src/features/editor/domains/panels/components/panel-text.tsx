@@ -110,9 +110,9 @@ const FontItem = memo(({ fontOption, isSelected, onSelect, onAddToTimeline }: Fo
   }, [fontOption, onSelect]);
 
   const cardClass = isSelected
-    ? "border-neutral-700 bg-(--surface-2) ring-1 ring-neutral-700 ring-inset"
+    ? "border-(--border-default) bg-(--surface-2) ring-1 ring-(--border-default) ring-inset"
     : "border-transparent bg-transparent hover:border-(--border-default) hover:bg-(--surface-2)";
-  const labelClass = isSelected ? "text-white" : "text-neutral-400 group-hover:text-neutral-200";
+  const labelClass = isSelected ? "text-white" : "text-(--text-muted) group-hover:text-(--text-secondary)";
 
   const handleDragStart = useCallback(
     (e: React.DragEvent) => {
@@ -139,7 +139,7 @@ const FontItem = memo(({ fontOption, isSelected, onSelect, onAddToTimeline }: Fo
       </div>
       <button
         type="button"
-        className="shrink-0 rounded-sm bg-neutral-800 p-1.5 text-neutral-500 opacity-0 transition-all group-hover:opacity-100 hover:bg-(--accent-primary) hover:text-white"
+        className="shrink-0 rounded-sm bg-(--surface-2) p-1.5 text-(--text-faint) opacity-0 transition-all group-hover:opacity-100 hover:bg-(--accent-primary) hover:text-white"
         aria-label="タイムラインに追加"
         title="タイムラインに追加"
         onClick={handleAdd}
@@ -154,7 +154,7 @@ FontItem.displayName = "FontItem";
 function PanelTextHeader() {
   return (
     <div className="flex shrink-0 items-center justify-center border-b border-(--border-default) p-3">
-      <span className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">
+      <span className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">
         フォント
       </span>
     </div>
@@ -233,16 +233,16 @@ export const PanelText = memo(({
 
       <div className="flex-1 overflow-y-auto p-2">
         <div className="mb-3">
-          <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
+          <p className="mb-2 text-xs font-bold tracking-wider text-(--text-tertiary) uppercase">
             フォントをインポート
           </p>
           <FontImportSection />
-          <p className="mt-1.5 text-[10px] text-(--text-muted)">
+          <p className="mt-1.5 text-xs text-(--text-muted)">
             TTF / OTF / WOFF / WOFF2 を選択して追加
           </p>
         </div>
 
-        <p className="mb-2 text-[10px] font-bold tracking-wider text-(--text-tertiary) uppercase">
+        <p className="mb-2 text-xs font-bold tracking-wider text-(--text-tertiary) uppercase">
           Google Fonts
         </p>
         <div className="space-y-1">

@@ -99,6 +99,21 @@ describe("ClipSequence", () => {
       const video = getByTestId("offthread-video");
       expect(video.getAttribute("volume")).toBe("1");
     });
+
+    it("トラックがミュートされている場合は OffthreadVideo の volume が 0 になる", () => {
+      const clip = makeClip({ volume: 0.8 });
+      const media = makeMedia();
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack({ isMuted: true })}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+
+      expect(getByTestId("offthread-video").getAttribute("volume")).toBe("0");
+    });
   });
 
   describe("Audio", () => {
@@ -130,6 +145,21 @@ describe("ClipSequence", () => {
       );
       const audio = getByTestId("audio");
       expect(audio.getAttribute("volume")).toBe("1");
+    });
+
+    it("トラックがミュートされている場合は Audio の volume が 0 になる", () => {
+      const clip = makeClip({ volume: 0.6 });
+      const media = makeMedia({ type: "audio", url: "https://example.com/audio.mp3" });
+      const { getByTestId } = render(
+        <ClipSequence
+          clip={clip}
+          track={makeTrack({ isMuted: true })}
+          mediaMap={{ [media.id]: media }}
+          fps={DEFAULT_FPS}
+        />,
+      );
+
+      expect(getByTestId("audio").getAttribute("volume")).toBe("0");
     });
   });
 

@@ -226,8 +226,6 @@ worker/
 └── tests/                  # pytest テスト
 ```
 
-ルール定義は `.claude/rules/worker/python-worker.md` を参照。
-
 ## 関連ドキュメント
 
 - [実装順序](../docs/implementation/implementation-order.md)

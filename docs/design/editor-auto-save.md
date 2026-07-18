@@ -34,6 +34,7 @@ VODAI のエディタ（`frontend/src/features/editor/`）に **Canva 風の自�
 
 * 編集中の状態は **メモリ上（Zustand: `useWorkspaceStore`）が正本**。ブラウザローカル永続化はしない。
 * タイムライン編集は `useTimelineState()` がメモリで CRUD し、`syncTimelineToCode` 経由で `src/clips/*.tsx` および `timeline-data.ts` に焼き込まれて初めて workspace files の変更となる。
+* タイムラインマーカーは `src/timeline-data.ts` の `markers` に含め、既存 workspace files の保存 API に相乗りしてプロジェクト単位で永続化する。バックエンド API は追加しない。
 * `frontend` は CRUD レイヤーであり、ジョブ制御・状態遷移は持たない（`.claude/rules/backend/typescript-backend.md`）。自動保存は **薄い CRUD（PUT 相当）の連打** として設計する。
 * IndexedDB は使わない（オフライン編集を要件から外す方針）。`localStorage` は UI 設定の保持には使えるが、編集データ本体は保存しない。
 

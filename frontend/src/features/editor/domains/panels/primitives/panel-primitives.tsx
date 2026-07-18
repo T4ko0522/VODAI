@@ -19,7 +19,7 @@ export const PanelHeader = memo(({
 }) => {
   return (
     <div className="flex h-14 shrink-0 items-center justify-between border-b border-(--border-default) px-4">
-      <h2 className="text-[11px] font-bold tracking-widest text-(--text-tertiary) uppercase">{title}</h2>
+      <h2 className="text-xs font-bold tracking-widest text-(--text-tertiary) uppercase">{title}</h2>
       <div className="flex items-center gap-2">
         {children}
         <button
@@ -102,10 +102,11 @@ export const PanelSection = memo(({
         aria-expanded={isOpen}
         aria-label={`${title}セクションを${isOpen ? "閉じる" : "開く"}`}
         onClick={() => setIsOpen(!isOpen)}
-        className="group flex items-center justify-between py-2"
+        className="group flex items-center justify-between py-1.5"
       >
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold text-(--text-secondary) uppercase transition-colors group-hover:text-(--text-tertiary)">
+          <span className="inline-block h-3 w-0.5 rounded-full bg-(--accent-primary)/60" aria-hidden />
+          <span className="text-[11px] font-bold tracking-wide text-(--text-secondary) uppercase transition-colors group-hover:text-(--text-tertiary)">
             {title}
           </span>
           {badge}
@@ -120,7 +121,7 @@ export const PanelSection = memo(({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      {isOpen && <div className="flex flex-col gap-3 pb-3">{children}</div>}
+      {isOpen && <div className="flex flex-col gap-2.5 pt-2 pb-1">{children}</div>}
     </div>
   );
 });
@@ -168,7 +169,7 @@ export const PanelContent = memo(({
   className?: string
 }) => {
   return (
-    <div className={`flex flex-1 flex-col gap-4 overflow-y-auto p-4 ${className}`}>{children}</div>
+    <div className={`flex flex-1 flex-col gap-2.5 overflow-y-auto p-3 ${className}`}>{children}</div>
   );
 });
 
@@ -313,7 +314,7 @@ export const ActionButton = memo(({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border p-3 transition-all ${
+      className={`flex flex-col items-center justify-center gap-1 rounded-md border p-2 transition-all ${
         disabled
           ? "cursor-not-allowed border-(--border-default) bg-(--hover-overlay) opacity-40"
           : variant === "danger"
@@ -322,7 +323,7 @@ export const ActionButton = memo(({
       }`}
     >
       {icon}
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-[11px] font-medium">{label}</span>
     </button>
   );
 });

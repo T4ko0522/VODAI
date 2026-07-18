@@ -16,7 +16,7 @@ properties:
         type: string
         enum:
           - active
-          - archived
+          - trash
       thumbnail_object_key:
         type:
           - string

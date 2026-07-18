@@ -5,7 +5,7 @@ import { makeParams, makeReq } from "@/__test-utils__/api-helpers";
 // Target (import after mocks)
 // ---------------------------------------------------------------------------
 
-import { DELETE, GET } from "./route";
+import { GET, PATCH } from "./route";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   getMinioSignedUrl: vi.fn(),
   getProjectById: vi.fn(),
   updateProject: vi.fn(),
-  deleteProject: vi.fn(),
 }));
 
 vi.mock("@v1/(lib)/apiLogger", () => ({
@@ -44,7 +43,6 @@ vi.mock("@v1/(lib)/minio", () => ({
 vi.mock("@v1/projects/data/projectsRepo", () => ({
   getProjectById: mocks.getProjectById,
   updateProject: mocks.updateProject,
-  deleteProject: mocks.deleteProject,
   mapProject: vi.fn(async (row: Record<string, unknown>) => ({ ...row, thumbnail_url: null })),
 }));
 
@@ -147,13 +145,13 @@ describe("GET /projects/[projectId]", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tests: DELETE
+// Tests: PATCH
 // ---------------------------------------------------------------------------
 
-describe("DELETE /projects/[projectId]", () => {
+describe("PATCH /projects/[projectId]", () => {
   describe("認証エラー", () => {
     it("Authorization ヘッダーも Cookie もない → 401", async () => {
-      const res = await DELETE(makeReq({ auth: null }), makeParams("projectId", PROJECT_ID));
+      const res = await PATCH(makeReq({ auth: null, body: { status: "trash" } }), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(401);
     });
   });
@@ -165,7 +163,7 @@ describe("DELETE /projects/[projectId]", () => {
 
     it("プロジェクトが存在しない → 404", async () => {
       mocks.getProjectById.mockResolvedValueOnce(null);
-      const res = await DELETE(makeReq(), makeParams("projectId", PROJECT_ID));
+      const res = await PATCH(makeReq({ body: { status: "trash" } }), makeParams("projectId", PROJECT_ID));
       expect(res.status).toBe(404);
     });
   });
@@ -175,18 +173,39 @@ describe("DELETE /projects/[projectId]", () => {
       mocks.verifyBearer.mockResolvedValue({ user: { id: USER_ID } });
     });
 
-    it("プロジェクトを削除して 200 を返す", async () => {
+    it("プロジェクトをゴミ箱に移動して 200 を返す", async () => {
       mocks.getProjectById.mockResolvedValueOnce(PROJECT_ROW);
-      mocks.deleteProject.mockResolvedValueOnce(PROJECT_ROW);
+      mocks.updateProject.mockResolvedValueOnce({ ...PROJECT_ROW, status: "trash", deleted_at: "2026-01-02T00:00:00.000Z" });
       mocks.getMinioSignedUrl.mockResolvedValueOnce(null);
 
-      const res = await DELETE(makeReq(), makeParams("projectId", PROJECT_ID));
+      const res = await PATCH(makeReq({ body: { status: "trash" } }), makeParams("projectId", PROJECT_ID));
 
       expect(res.status).toBe(200);
       const body = await res.json() as {
         project: { id: string }
       };
       expect(body.project.id).toBe(PROJECT_ID);
+      expect(mocks.updateProject).toHaveBeenCalledWith(
+        USER_ID,
+        PROJECT_ID,
+        expect.objectContaining({ status: "trash", deleted_at: expect.any(String) }),
+      );
+    });
+
+    it("ゴミ箱から7日を超えると復元できない", async () => {
+      mocks.getProjectById.mockResolvedValueOnce({
+        ...PROJECT_ROW,
+        status: "trash",
+        deleted_at: "2026-01-01T00:00:00.000Z",
+      });
+
+      const res = await PATCH(
+        makeReq({ body: { status: "active" } }),
+        makeParams("projectId", PROJECT_ID),
+      );
+
+      expect(res.status).toBe(400);
+      expect(mocks.updateProject).not.toHaveBeenCalled();
     });
   });
 });

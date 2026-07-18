@@ -11,8 +11,7 @@ import projectsReducer, {
   setProjectsOrder,
   setProjectsSearchInput,
   setProjectsStatus,
-  setProjectToArchiveId,
-  setProjectToDeleteId,
+  setProjectToTrashId,
   setThumbnailError,
 } from "../projectsSlice";
 
@@ -27,8 +26,8 @@ describe("projectsSlice", () => {
   });
 
   it("setProjectsStatus", () => {
-    const state = projectsReducer(undefined, setProjectsStatus("archived"));
-    expect(state.status).toBe("archived");
+    const state = projectsReducer(undefined, setProjectsStatus("trash"));
+    expect(state.status).toBe("trash");
   });
 
   it("setProjectsOrder", () => {
@@ -114,13 +113,8 @@ describe("projectsSlice", () => {
     expect(state.activeProjectId).toBe("proj-1");
   });
 
-  it("setProjectToDeleteId", () => {
-    const state = projectsReducer(undefined, setProjectToDeleteId("proj-1"));
-    expect(state.projectToDeleteId).toBe("proj-1");
-  });
-
-  it("setProjectToArchiveId", () => {
-    const state = projectsReducer(undefined, setProjectToArchiveId("proj-1"));
-    expect(state.projectToArchiveId).toBe("proj-1");
+  it("setProjectToTrashId", () => {
+    const state = projectsReducer(undefined, setProjectToTrashId("proj-1"));
+    expect(state.projectToTrashId).toBe("proj-1");
   });
 });

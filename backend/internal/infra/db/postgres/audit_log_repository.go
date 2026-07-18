@@ -43,11 +43,13 @@ VALUES ($1, $2, $3, $4, $5, COALESCE($6, '{}'::jsonb), $7, $8, $9, COALESCE($10,
 	return nil
 }
 
+// rawOrNil returns the diff as string because pgx sends []byte with the
+// bytea OID, which breaks the `COALESCE($6, '{}'::jsonb)` cast (SQLSTATE 22P02).
 func rawOrNil(b []byte) any {
 	if len(b) == 0 {
 		return nil
 	}
-	return b
+	return string(b)
 }
 
 func nullIfEmpty(s string) any {

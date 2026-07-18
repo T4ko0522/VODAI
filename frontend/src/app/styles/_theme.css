@@ -69,7 +69,7 @@
   /* 作成・成功アクション用の緑（ボタン variant: success で利用） */
   --success: oklch(0.45 0.18 155);
   --success-foreground: oklch(0.98 0 0);
-  /* アーカイブ・注意用のオレンジ（ボタン variant: warning で利用） */
+  /* ゴミ箱・注意用のオレンジ（ボタン variant: warning で利用） */
   --warning: oklch(0.72 0.19 55);
   --warning-foreground: oklch(0.98 0 0);
   --input-error: var(--destructive);

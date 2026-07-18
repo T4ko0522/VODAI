@@ -1,16 +1,18 @@
 "use client";
 
 import type * as React from "react";
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import type { HydrationState } from "../state/workspace-store";
 
 import { useEffect } from "react";
 import {
   clipFilePath,
   computeDataSignature,
+  computeTimelineWriteSignature,
   generateClipFile,
   generateCompositionFile,
   generateTimelineDataFile,
+  migrateLegacyClipFile,
   patchClipPropsBlock,
 } from "../../preview/utils/timeline-data-codegen";
 import { useWorkspaceStore } from "../state/workspace-store";
@@ -23,6 +25,7 @@ type SyncTimelineToCodeParams = {
   clips: TimelineClip[]
   tracks: Track[]
   media: MediaItem[]
+  markers: Marker[]
   fps: number
   lastAppliedSignatureRef: React.MutableRefObject<string | null>
   /**
@@ -72,6 +75,7 @@ export function syncTimelineToCode({
   clips,
   tracks,
   media,
+  markers,
   fps,
   lastAppliedSignatureRef,
   allowEmpty = false,
@@ -86,7 +90,11 @@ export function syncTimelineToCode({
   // "テンプレ再生成結果" ではなく "ストア実体" を使う。テンプレ再生成は
   // patchClipPropsBlock 後の実体と必ずしも一致しないため、両者で揃わないと
   // useWorkspaceRemotionSync と useTimelineToCodeSync が互いを発火し続ける。
-  const newClipContents = clips.map(clip => generateClipFile(clip, mediaMap.get(clip.mediaId)));
+  // track mute はクリップファイルへベイクせず、timeline-data.ts (tracks) と
+  // 生成 Composition の volumeScale で表現する (timeline-data-codegen.ts 参照)。
+  const newClipContents = clips.map(clip =>
+    generateClipFile(clip, mediaMap.get(clip.mediaId)),
+  );
 
   const computeStoreClipSignature = (): string => {
     const currentFiles = useWorkspaceStore.getState().files;
@@ -96,11 +104,22 @@ export function syncTimelineToCode({
     }).join("|");
   };
 
-  const baseSignature = computeDataSignature(media, clips);
-  if (lastAppliedSignatureRef.current === baseSignature + computeStoreClipSignature())
+  const nextTimelineData = generateTimelineDataFile(clips, tracks, media, fps, markers);
+  const nextComposition = generateCompositionFile(clips, media);
+  const currentClipSignature = computeStoreClipSignature();
+  const readSignature = computeDataSignature(media, clips) + currentClipSignature;
+  const writeSignature = computeTimelineWriteSignature(media, clips, tracks, markers) + currentClipSignature;
+  const structuredFilesAreCurrent
+    = store.files.get(DATA_PATH)?.content === nextTimelineData
+      && store.files.get(COMPOSITION_PATH)?.content === nextComposition;
+  if (
+    lastAppliedSignatureRef.current === writeSignature
+    || (lastAppliedSignatureRef.current === readSignature && structuredFilesAreCurrent)
+  ) {
     return;
+  }
 
-  writeFileOrCreate(store, DATA_PATH, generateTimelineDataFile(clips, tracks, media, fps));
+  writeFileOrCreate(store, DATA_PATH, nextTimelineData);
 
   const activeClipPaths = new Set<string>();
   for (let i = 0; i < clips.length; i++) {
@@ -119,6 +138,15 @@ export function syncTimelineToCode({
     if (existing.content === content) {
       continue;
     }
+    // volumeScale 導入前の既定テンプレートのまま (未カスタム) のファイルは
+    // 最新テンプレートへ全体移行する。旧テンプレートは volumeScale prop を
+    // 無視するため、移行しないと track mute がプレビュー / エクスポートに
+    // 反映されない。カスタムありのファイルは対象外 (下の props パッチのみ)。
+    const migrated = migrateLegacyClipFile(existing.content, content);
+    if (migrated !== null) {
+      store.updateFile(path, migrated);
+      continue;
+    }
     // 既存ファイルはレンダラ本体 (LLM やコードエディタが入れたカスタム部分) を
     // 保持し、CLIP_PROPS ブロックだけテンプレート最新値に差し替える。
     // マーカが片側でも欠けている場合は patch 不能 → 既存内容をそのまま残す
@@ -135,17 +163,19 @@ export function syncTimelineToCode({
     }
   }
 
-  writeFileOrCreate(store, COMPOSITION_PATH, generateCompositionFile(clips, media));
+  writeFileOrCreate(store, COMPOSITION_PATH, nextComposition);
 
-  // 書き込み後の実体から再計算して保存する。次回 effect 発火時に
-  // applyWorkspaceToTimeline 側と同じ値で照合できる。
-  lastAppliedSignatureRef.current = baseSignature + computeStoreClipSignature();
+  // 書き込み後の実体から再計算し、applyWorkspaceToTimeline 側と同じ
+  // media/clips + clip file signature を保存する。markers/tracks は上の
+  // 書き込み判定にのみ使い、workspace -> timeline の再 apply 判定には混ぜない。
+  lastAppliedSignatureRef.current = computeDataSignature(media, clips) + computeStoreClipSignature();
 }
 
 export function useTimelineToCodeSync({
   clips,
   tracks,
   media,
+  markers,
   fps,
   lastAppliedSignatureRef,
   hydrationState,
@@ -174,9 +204,10 @@ export function useTimelineToCodeSync({
       clips,
       tracks,
       media,
+      markers,
       fps,
       lastAppliedSignatureRef,
       allowEmpty: hasSyncedNonEmptyRef.current,
     });
-  }, [clips, tracks, media, fps, lastAppliedSignatureRef, hydrationState, enabled, hasSyncedNonEmptyRef]);
+  }, [clips, tracks, media, markers, fps, lastAppliedSignatureRef, hydrationState, enabled, hasSyncedNonEmptyRef]);
 }

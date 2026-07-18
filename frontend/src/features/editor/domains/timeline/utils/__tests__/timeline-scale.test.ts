@@ -5,6 +5,9 @@ import {
   getTimelineContentWidth,
   getZoomAnchoredScrollLeft,
   getZoomConfig,
+  getZoomToFit,
+  MAX_TIMELINE_ZOOM,
+  MIN_TIMELINE_ZOOM,
   ZOOM_CONFIGS,
 } from "../timeline-scale";
 
@@ -82,6 +85,23 @@ describe("getTimelineContentWidth", () => {
     expect(getTimelineContentWidth({ duration: 30, maxClipEnd: 100, zoom: 40 })).toBe(4500);
     expect(getTimelineContentWidth({ duration: 250, maxClipEnd: 1, zoom: 10 })).toBe(2500);
     expect(getTimelineContentWidth({ duration: 1, maxClipEnd: 1, zoom: 10 })).toBe(2000);
+  });
+});
+
+describe("getZoomToFit", () => {
+  it("コンテンツ全長が表示幅に収まる px/秒 を返す", () => {
+    expect(getZoomToFit({ contentDuration: 10, viewportWidth: 800 })).toBe(80);
+    expect(getZoomToFit({ contentDuration: 60, viewportWidth: 1200 })).toBe(20);
+  });
+
+  it("最小/最大ズームにクランプする", () => {
+    expect(getZoomToFit({ contentDuration: 1000, viewportWidth: 800 })).toBe(MIN_TIMELINE_ZOOM);
+    expect(getZoomToFit({ contentDuration: 1, viewportWidth: 800 })).toBe(MAX_TIMELINE_ZOOM);
+  });
+
+  it("コンテンツ長または表示幅が 0 以下なら null を返す", () => {
+    expect(getZoomToFit({ contentDuration: 0, viewportWidth: 800 })).toBeNull();
+    expect(getZoomToFit({ contentDuration: 10, viewportWidth: 0 })).toBeNull();
   });
 });
 

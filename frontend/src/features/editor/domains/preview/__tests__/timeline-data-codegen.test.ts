@@ -1,4 +1,4 @@
-import type { MediaItem, TimelineClip, Track } from "../../../types";
+import type { Marker, MediaItem, TimelineClip, Track } from "../../../types";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TEXT_BOX_PADDING, TEXT_LAYER_TYPOGRAPHY } from "../utils/text-overlay-styles";
 import { generateClipFile, generateCompositionFile, generateTimelineDataFile, getUsedClipTypes, parseTimelineDataFile } from "../utils/timeline-data-codegen";
@@ -75,6 +75,19 @@ describe("generateTimelineDataFile / parseTimelineDataFile", () => {
       expect(typeof pc.duration).toBe("number");
       expect(typeof pc.offset).toBe("number");
     }
+  });
+
+  it("markers を timeline-data.ts に含めて round-trip できる", () => {
+    const markers: Marker[] = [
+      { id: "marker-1", time: 1.5, label: "Intro", color: "blue" },
+      { id: "marker-2", time: 4, label: "Cut", color: "red" },
+    ];
+
+    const content = generateTimelineDataFile([], [], [], FPS, markers);
+    const parsed = parseTimelineDataFile(content);
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.markers).toEqual(markers);
   });
 
   it("timeline-data.ts にはプロパティ情報（textOverlay, speed, effects 等）が含まれない", () => {
@@ -352,5 +365,22 @@ describe("generateCompositionFile", () => {
   it("空のクリップ → clipComponents が空", () => {
     const code = generateCompositionFile([], []);
     expect(code).toContain("clipComponents");
+  });
+
+  it("media クリップには track mute を実行時参照する volumeScale を渡す", () => {
+    const code = generateCompositionFile([videoClip], [videoMedia]);
+    // timelineData.tracks の isMuted を実行時に参照する
+    expect(code).toContain("t.isMuted === true");
+    expect(code).toContain("volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1}");
+  });
+
+  it("text のみの場合は volumeScale を渡さない (音声を持たない)", () => {
+    const code = generateCompositionFile([textClip], []);
+    expect(code).not.toContain("volumeScale=");
+  });
+
+  it("media + text 混在でも media クリップにのみ volumeScale を渡す", () => {
+    const code = generateCompositionFile([videoClip, textClip], [videoMedia]);
+    expect(code).toContain("volumeScale={mutedTrackIds.has(clip.trackId) ? 0 : 1}");
   });
 });

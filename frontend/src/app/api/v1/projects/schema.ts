@@ -1,9 +1,9 @@
 import z from "zod";
 
-export const ProjectStatusSchema = z.enum(["active", "archived"]);
+export const ProjectStatusSchema = z.enum(["active", "trash"]);
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 
-export const ProjectsListStatusSchema = z.enum(["active", "archived", "all"]);
+export const ProjectsListStatusSchema = z.enum(["active", "trash", "all"]);
 export type ProjectsListStatus = z.infer<typeof ProjectsListStatusSchema>;
 
 export const ProjectOrderSchema = z.enum([

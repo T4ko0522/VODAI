@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { makeClip, makeMedia } from "@/__test-utils__/editor-factories";
-import { useTimelineState } from "../use-timeline-state";
+import { createInitialTracks, useTimelineState } from "../use-timeline-state";
 
 vi.mock("../use-blob-url-lifecycle", () => ({
   useBlobUrlLifecycle: vi.fn(),
@@ -14,6 +14,23 @@ vi.mock("../use-blob-url-lifecycle", () => ({
 function setup(opts: Parameters<typeof useTimelineState>[0] = {}) {
   return renderHook(() => useTimelineState(opts));
 }
+
+// ---------------------------------------------------------------------------
+// 0. createInitialTracks (プロジェクト切替リセット用)
+// ---------------------------------------------------------------------------
+describe("createInitialTracks", () => {
+  it("mute / lock されていない初期トラック 50 本を毎回新しく生成する", () => {
+    const tracks = createInitialTracks();
+    expect(tracks).toHaveLength(50);
+    expect(tracks[0]).toMatchObject({ id: "v1", order: 0 });
+    for (const track of tracks) {
+      expect(track.isMuted).toBeUndefined();
+      expect(track.isLocked).toBeUndefined();
+    }
+    // プロジェクト切替リセットで前プロジェクトの状態を共有しない
+    expect(createInitialTracks()).not.toBe(tracks);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // 1. Initial state
@@ -336,6 +353,44 @@ describe("useTimelineState", () => {
   });
 
   // ---------------------------------------------------------------------------
+  // 7.5 handleDetachAudio
+  // ---------------------------------------------------------------------------
+  describe("handleDetachAudio", () => {
+    it("ロック中トラックをデタッチ先の候補から除外する", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 });
+      const { result } = setup({ initialClips: [clip] });
+
+      // 衝突なしで最初に見つかる v2 をロックしておく
+      act(() => {
+        result.current.setTracks(prev => prev.map(t => (t.id === "v2" ? { ...t, isLocked: true } : t)));
+      });
+      act(() => {
+        result.current.handleDetachAudio("c1");
+      });
+
+      const audioClip = result.current.timelineClips.find(c => c.id !== "c1");
+      expect(audioClip).toBeTruthy();
+      expect(audioClip!.trackId).not.toBe("v2");
+      expect(result.current.timelineClips.find(c => c.id === "c1")!.isAudioDetached).toBe(true);
+    });
+
+    it("デタッチ先が全てロックされている場合は何もしない", () => {
+      const clip = makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3 });
+      const { result } = setup({ initialClips: [clip] });
+
+      act(() => {
+        result.current.setTracks(prev => prev.map(t => (t.id === "v1" ? t : { ...t, isLocked: true })));
+      });
+      act(() => {
+        result.current.handleDetachAudio("c1");
+      });
+
+      expect(result.current.timelineClips).toHaveLength(1);
+      expect(result.current.timelineClips[0]!.isAudioDetached).toBeUndefined();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // 8. handleClipUpdate
   // ---------------------------------------------------------------------------
   describe("handleClipUpdate", () => {
@@ -373,6 +428,48 @@ describe("useTimelineState", () => {
       const c2 = result.current.timelineClips.find(c => c.id === "c2")!;
       expect(c1.start).toBe(0);
       expect(c2.start).toBe(1);
+    });
+
+    it("ロック済みクリップの通常プロパティ更新はブロックされる", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.handleClipUpdate("c1", { start: 5 });
+      });
+
+      expect(result.current.timelineClips[0]!.start).toBe(0);
+    });
+
+    it("ロック済みクリップでも isLocked 単独更新（ロック解除）は適用される", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.handleClipUpdate("c1", { isLocked: false });
+      });
+
+      expect(result.current.timelineClips[0]!.isLocked).toBe(false);
+
+      // 解除後は通常の更新も通る
+      act(() => {
+        result.current.handleClipUpdate("c1", { start: 5 });
+      });
+      expect(result.current.timelineClips[0]!.start).toBe(5);
+    });
+
+    it("ロック中トラック上のクリップは isLocked 単独更新もブロックされる", () => {
+      const clips = [makeClip({ id: "c1", trackId: "v1", start: 0, duration: 3, isLocked: true })];
+      const { result } = setup({ initialClips: clips });
+
+      act(() => {
+        result.current.setTracks(prev => prev.map(track => (track.id === "v1" ? { ...track, isLocked: true } : track)));
+      });
+      act(() => {
+        result.current.handleClipUpdate("c1", { isLocked: false });
+      });
+
+      expect(result.current.timelineClips[0]!.isLocked).toBe(true);
     });
 
     it("ドラッグ確定時に一括でオーバーラップを解消し、undo で開始前へ戻る", () => {

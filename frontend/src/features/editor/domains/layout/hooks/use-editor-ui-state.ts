@@ -2,13 +2,17 @@
 
 import type * as React from "react";
 import type { Marker, TimelineClip } from "../../../types";
-import type { ChatMessage } from "../../panels/components/editor-chat";
+import type { ChatMessage, ChatRestoreSnapshot } from "../../panels/components/editor-chat";
 import type { SidebarView } from "../components/sidebar";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { logEditorEvent } from "../../../shared/utils/editor-logger";
+import { isScratchProjectId } from "../../project/utils/project-id";
 import {
   applyChatCodeChanges,
   createConversation,
+  listConversationMessages,
+  listConversations,
   sendChatMessage,
   streamChatMessage,
 } from "../../workspace/services/chat-api";
@@ -85,12 +89,13 @@ type UseEditorUiStateResult = {
   chatMessages: ChatMessage[]
   isChatLoading: boolean
   markers: Marker[]
+  setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>
   showAddMarkerDialog: boolean
   setShowAddMarkerDialog: React.Dispatch<React.SetStateAction<boolean>>
   handleViewChange: (view: SidebarView) => void
   handleTogglePanel: () => void
   handleSendChatMessage: (content: string) => void
-  handleRestoreSnapshot: (snapshot: TimelineClip[]) => void
+  handleRestoreSnapshot: (snapshot: ChatRestoreSnapshot) => void
   handleAddMarker: (marker: Omit<Marker, "id">) => void
   handleMarkerClick: (marker: Marker) => void
   handleMarkerDelete: (markerId: string) => void
@@ -116,6 +121,8 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   const [favoriteMediaIds, setFavoriteMediaIds] = useState<string[]>(() => loadFavoritesFromStorage(storageKey));
   const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const chatMessagesRef = useRef<ChatMessage[]>([]);
+  chatMessagesRef.current = chatMessages;
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [showAddMarkerDialog, setShowAddMarkerDialog] = useState(false);
@@ -127,6 +134,9 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
   // 同時に複数の送信が走った場合に会話を二重作成しないためのインフライトガード。
   // 作成中は Promise を保持し、完了まで待機させる。
   const pendingConversationRef = useRef<Promise<string> | null>(null);
+  // 履歴復元とユーザー送信が競合した場合は、先に始まった復元を破棄する。
+  // storageKey 切替や unmount 時も世代を進め、古い project の履歴適用を防ぐ。
+  const restoreGenerationRef = useRef(0);
 
   // codegen ジョブごとの中断ハンドル。プロジェクト切替/unmount で
   // in-flight な SSE / ポーリングを中断し、別プロジェクトの workspace に
@@ -156,11 +166,22 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       setIsChatLoading(false);
     }
     // プロジェクト切替時は会話IDをリセットして次回送信時に再作成させる
+    restoreGenerationRef.current++;
     conversationIdRef.current = null;
     pendingConversationRef.current = null;
     storageKeyRef.current = storageKey;
     // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
     setFavoriteMediaIds(loadFavoritesFromStorage(storageKey));
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+    setMarkers([]);
+    // 旧プロジェクトのチャットを残さない。ref も同期させておかないと、
+    // 直後に走る履歴復元 effect の `chatMessagesRef.current.length > 0`
+    // ガードが旧メッセージで真になり、新プロジェクトの履歴復元がスキップ
+    // されてしまう（in-place ルーティングで Editor が再マウントされない
+    // ケースの対策）。
+    chatMessagesRef.current = [];
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+    setChatMessages([]);
   }, [storageKey]);
 
   useEffect(() => {
@@ -172,6 +193,79 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       controllers.clear();
     };
   }, []);
+
+  useEffect(() => {
+    const projectId = useWorkspaceStore.getState().projectId;
+    if (!projectId || isScratchProjectId(projectId) || projectId !== storageKey) {
+      return;
+    }
+
+    const generation = ++restoreGenerationRef.current;
+    let isCancelled = false;
+
+    // eslint-disable-next-line react-hooks-extra/no-direct-set-state-in-use-effect
+    setIsChatLoading(true);
+
+    listConversations(projectId)
+      .then(async (conversations) => {
+        const latest = conversations[0];
+        if (!latest) {
+          return null;
+        }
+        const messages = await listConversationMessages(latest.id);
+        return { conversationId: latest.id, messages };
+      })
+      .then((history) => {
+        if (
+          isCancelled
+          || restoreGenerationRef.current !== generation
+          || !history
+          || chatMessagesRef.current.length > 0
+          || pendingConversationRef.current !== null
+          || conversationIdRef.current !== null
+        ) {
+          return;
+        }
+
+        conversationIdRef.current = history.conversationId;
+        const restoredMessages: ChatMessage[] = history.messages
+          .filter(message => message.status === "completed")
+          .filter((message): message is typeof message & { role: "user" | "assistant" } =>
+            message.role === "user" || message.role === "assistant")
+          .map(message => ({
+            id: message.id,
+            role: message.role,
+            content: message.content ?? "",
+          }));
+
+        if (restoredMessages.length > 0) {
+          setChatMessages(restoredMessages);
+        }
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "チャット履歴の復元に失敗しました";
+        logEditorEvent("warn", "editor.chat.restore", {
+          projectId,
+          error: message,
+        });
+      })
+      .finally(() => {
+        if (
+          isCancelled
+          || restoreGenerationRef.current !== generation
+          || chatMessagesRef.current.length > 0
+          || pendingConversationRef.current !== null
+          || inFlightCodegenControllersRef.current.size > 0
+        ) {
+          return;
+        }
+        setIsChatLoading(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [storageKey]);
 
   const toggleFavoriteMedia = useCallback((mediaId: string) => {
     setFavoriteMediaIds((prev) => {
@@ -216,11 +310,13 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     if (!projectId)
       return;
 
-    const snapshot = structuredClone(getTimelineClipsRef.current());
+    restoreGenerationRef.current++;
+    const timelineSnapshot = structuredClone(getTimelineClipsRef.current());
+    const workspaceSnapshot = useWorkspaceStore.getState().snapshotFiles();
 
     setChatMessages(prev => [
       ...prev,
-      { id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "user", content, timelineSnapshot: snapshot },
+      { id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, role: "user", content, timelineSnapshot, workspaceSnapshot },
     ]);
     setIsChatLoading(true);
 
@@ -245,27 +341,29 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
               try {
                 // 適用直前にプロジェクト ID を再確認する。受信中に
                 // プロジェクトを切り替えていた場合、別プロジェクトの workspace
-                // に結果が混入するのを防ぐ。
+                // に変更が混入するのを防ぐ。
                 if (useWorkspaceStore.getState().projectId !== projectId)
                   return;
 
                 const store = useWorkspaceStore.getState();
-                const applied = applyChatCodeChanges(code, {
+                applyChatCodeChanges(code, {
                   createFile: store.createFile,
                   updateFile: store.updateFile,
                   deleteFile: store.deleteFile,
                 });
-                if (applied > 0) {
-                  onApplyWorkspaceToTimelineRef.current();
-                  setChatMessages(prev => [
-                    ...prev,
-                    {
-                      id: `system-${Date.now()}`,
-                      role: "assistant",
-                      content: `${applied}個のファイルを更新しました: ${code.explanation}`,
-                    },
-                  ]);
-                }
+                onApplyWorkspaceToTimelineRef.current();
+                setChatMessages(prev => [
+                  ...prev,
+                  {
+                    id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                    role: "assistant",
+                    content: code.explanation || "コード変更を適用しました。",
+                  },
+                ]);
+                logEditorEvent("info", "editor.chat.code_applied", {
+                  projectId,
+                  fileCount: code.files.length,
+                });
               }
               finally {
                 finishChatRequest();
@@ -330,8 +428,12 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
       });
   }, [getOrCreateConversationId]);
 
-  const handleRestoreSnapshot = useCallback((snapshot: TimelineClip[]) => {
-    restoreTimelineClipsRef.current(structuredClone(snapshot));
+  const handleRestoreSnapshot = useCallback((snapshot: ChatRestoreSnapshot) => {
+    if (snapshot.workspaceSnapshot) {
+      useWorkspaceStore.getState().restoreFiles(snapshot.workspaceSnapshot);
+    }
+    restoreTimelineClipsRef.current(structuredClone(snapshot.timelineSnapshot));
+    onApplyWorkspaceToTimelineRef.current();
   }, []);
 
   const handleAddMarker = useCallback((marker: Omit<Marker, "id">) => {
@@ -379,6 +481,7 @@ export function useEditorUiState({ onSeek, storageKey, getTimelineClips, restore
     chatMessages,
     isChatLoading,
     markers,
+    setMarkers,
     showAddMarkerDialog,
     setShowAddMarkerDialog,
     handleViewChange,

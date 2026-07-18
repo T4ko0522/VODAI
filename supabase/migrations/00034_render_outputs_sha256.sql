@@ -1,4 +1,4 @@
--- Migration: 00033_render_outputs_sha256
+-- Migration: 00034_render_outputs_sha256
 -- Description: Add sha256 integrity hash column to render_outputs.
 --   renderworker computes the SHA-256 of the artifact before uploading to MinIO
 --   and stores it here, so consumers can verify download integrity.

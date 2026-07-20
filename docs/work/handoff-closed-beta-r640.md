@@ -2,7 +2,7 @@
 
   ## 1. 現在地
 
-  `docs/operations/cloudflare-tunnel-deployment-plan.md` の **Phase 5 完了 → Phase 6 進行中**。
+  `docs/work/cloudflare-tunnel-deployment-plan.md` の **Phase 5 完了 → Phase 6 進行中**。
 
   | Phase | 状態 |
   |---|---|

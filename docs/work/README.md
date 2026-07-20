@@ -15,6 +15,7 @@
 |---|---|---|
 | [handoff-closed-beta-r640.md](handoff-closed-beta-r640.md) | Closed Beta デプロイ引き継ぎ (R640)。現在地・既知の不具合・.env 要確認項目・認証情報の入手経路 | 時点スナップショット |
 | [cloudflare-tunnel-deployment-plan.md](cloudflare-tunnel-deployment-plan.md) | Cloudflare Tunnel 経由の production デプロイ計画 (引き継ぎが参照する元計画) | 計画書 |
+| [models-emotion-ja.md](models-emotion-ja.md) | `worker/models/` 感情検出モデル資産の引き継ぎ。git 管理状況・LFS 運用・昇格手順・退避が必要なローカル資産 | 随時更新 |
 
 ## 関連資料 (docs/operations/)
 

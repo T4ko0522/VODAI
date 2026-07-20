@@ -1,6 +1,6 @@
 # Migration Rollback / 復元手順
 
-**上位計画**: [docs/design/m2/50-ops.md](../design/m2/50-ops.md) (T-37)
+**上位計画**: docs/design/m2/50-ops.md (T-37、計画書は削除済み)
 **採用方針**: 案 B（直近 5 件 = `00027`〜`00031` に個別 down スクリプト、それ以前は復元手順書 + バックアップ前提）。
 
 `supabase/migrations/` は `00001`〜`00031` の **UP 方向のみ** 31 ファイルで構成され、down スクリプトは存在しなかった。本タスクで `supabase/migrations/down/` を新設し、直近 5 件の down を追加した。

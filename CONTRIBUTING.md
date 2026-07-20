@@ -67,7 +67,6 @@ PR チェックリスト:
 - `docs/design/product-design.md` — プロダクト設計
 - `docs/design/chat-design.md` — チャット / AI パイプライン設計
 - `docs/design/preference-design.md` — 嗜好メモリ設計
-- `docs/implementation/implementation-order.md` — 全体実装順序
 
 docs 配下の構成は [docs/README.md](docs/README.md) を参照。
 

@@ -1,6 +1,6 @@
 # Secrets / Env 管理
 
-**上位計画**: [docs/design/m2/50-ops.md](../design/m2/50-ops.md) (T-36)
+**上位計画**: docs/design/m2/50-ops.md (T-36、計画書は削除済み)
 **対象**: `backend/.env.example` / `frontend/.env.example` / `worker/.env.example` に現れる全 env / secret 変数の棚卸し、分類、ローテーション・漏洩時対応手順。
 
 > `.env` ファイル自体はユーザー管理領域であり、本ドキュメントの変更対象外。ここでは `.env.example`（placeholder のみ）の整理と運用手順の文書化のみを行う。

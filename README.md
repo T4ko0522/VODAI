@@ -96,8 +96,8 @@ just worker-test         # pytest -q
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 開発フロー・PR 運用・CI・API 契約の変更手順
 - [docs/README.md](docs/README.md) — docs 配下の索引
 - [docs/design/product-design.md](docs/design/product-design.md) — プロダクト設計書
-- [docs/implementation/implementation-order.md](docs/implementation/implementation-order.md) — 実装順序
-- [docs/operations/](docs/operations/) — デプロイ・運用資料 (Cloudflare Tunnel 構成、Closed Beta 引き継ぎなど)
+- [docs/work/](docs/work/) — 引き継ぎ資料 (Closed Beta 引き継ぎ・Cloudflare Tunnel デプロイ計画)
+- [docs/operations/](docs/operations/) — デプロイ・運用資料 (オンプレ runbook、secrets 管理など)
 
 ## Production Docker Deploy
 

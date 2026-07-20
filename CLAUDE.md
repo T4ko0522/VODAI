@@ -77,4 +77,3 @@ When you change specs or implementation, update the corresponding file under `do
 - `docs/design/product-design.md` — Product design
 - `docs/design/chat-design.md` — Chat / AI pipeline design
 - `docs/design/preference-design.md` — Preference memory design
-- `docs/implementation/implementation-order.md` — Overall implementation order

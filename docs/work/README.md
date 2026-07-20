@@ -1,0 +1,23 @@
+# docs/work/ — 引き継ぎ資料
+
+作業引き継ぎのための資料置き場。後任者は以下の順に読む。
+
+## 読む順番
+
+1. **ローカル環境構築** — ルート [README.md](../../README.md) の「セットアップ」章。`mise install` → `just setup` → 各 `.env.example` のコピー。各レイヤーの詳細は `frontend/` `backend/` `worker/` の README を参照。
+2. **開発フロー・規約** — [CONTRIBUTING.md](../../CONTRIBUTING.md)。PR 運用・CI・ドキュメント同期規約。
+3. **デプロイ計画 (全体像)** — [cloudflare-tunnel-deployment-plan.md](cloudflare-tunnel-deployment-plan.md)。R640 + Cloudflare Tunnel 方式の Phase 0〜9、リスク、ロールバック手順。
+4. **デプロイ現在地 (最新スナップショット)** — [handoff-closed-beta-r640.md](handoff-closed-beta-r640.md)。Phase 6 進行中時点の状態、既知の不具合、認証情報の入手経路 (§13)。
+
+## 資料一覧
+
+| ファイル | 内容 | 性質 |
+|---|---|---|
+| [handoff-closed-beta-r640.md](handoff-closed-beta-r640.md) | Closed Beta デプロイ引き継ぎ (R640)。現在地・既知の不具合・.env 要確認項目・認証情報の入手経路 | 時点スナップショット |
+| [cloudflare-tunnel-deployment-plan.md](cloudflare-tunnel-deployment-plan.md) | Cloudflare Tunnel 経由の production デプロイ計画 (引き継ぎが参照する元計画) | 計画書 |
+
+## 関連資料 (docs/operations/)
+
+- [onprem-deployment-runbook.md](../operations/onprem-deployment-runbook.md) — オンプレデプロイ runbook
+- [secrets.md](../operations/secrets.md) — secret 管理方針
+- [migration-rollback.md](../operations/migration-rollback.md) — DB マイグレーションのロールバック手順

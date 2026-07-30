@@ -19,6 +19,7 @@
 | [accounts-migration.md](accounts-migration.md) | 環境変数の背後にあるアカウントの移管手順。サービス別の移管/再発行方式・実施順序・チェックリスト | 随時更新 |
 | [worker-implicit-knowledge.md](worker-implicit-knowledge.md) | worker (Python) の暗黙的情報。設計と実装のズレ・pyannote の壊れやすさ・ASR 制約・縮退動作 | 随時更新 |
 | [worker-deploy.md](worker-deploy.md) | worker (Python) のデプロイ。イメージ構成・既知のギャップ (FT モデル未使用・Chirp 不可)・更新手順 | 随時更新 |
+| [llm-model-config.md](llm-model-config.md) | LLM モデル設定と変更手順。env キーの実際の使われ方・chat/code の切り替え機構・プロバイダ切替例・ハマりどころ | 随時更新 |
 
 ## 関連資料 (docs/operations/)
 
